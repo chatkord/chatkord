@@ -14,7 +14,9 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant 5.15.1 was folded into zbus 6.0.0, and the keyring store and ashpd ask for zbus 5.x" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names 4.3.5, the same zbus 5.19.0 tree" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5.15.1, zvariant's own derive crate on that path" },
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser 0.25.1 draws the shell's Wayland title bar through winit's sctk-adwaita, which takes no newer parser" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser 0.25.1 draws the window's Wayland title bar through winit's sctk-adwaita, which takes no newer parser" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono 0.4.45, which i-slint-core 1.19.1 asks for, its master too; the advisory names no patched version" },
+    { id = "RUSTSEC-2026-0441", reason = "pin-utils 0.1.1 through spin_on, which i-slint-renderer-skia 1.19.1 asks for; slint-ui/slint#15078 drops it after 1.19.1" },
 ]
 
 

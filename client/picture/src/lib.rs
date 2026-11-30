@@ -24,10 +24,10 @@ pub use current::Current;
 #[cfg(windows)]
 pub use d3d12::{Held, Imports, OnWindow, Refused as ImportRefused, import};
 #[cfg(target_os = "linux")]
-pub use dmabuf::{Asleep, FEATURES as IMPORT_FEATURES, Refused as ImportRefused, painting_that_presents, render_node};
+pub use dmabuf::{Asleep, FEATURES as IMPORT_FEATURES, Refused as ImportRefused, painting, render_node};
 pub use drivers::{Drivers, leave_out_sleeping, run_hidden};
 #[cfg(not(target_os = "linux"))]
-pub use elsewhere::{Asleep, Display, IMPORT_FEATURES, adapters, device, instance, painting_that_presents};
+pub use elsewhere::{Asleep, Display, IMPORT_FEATURES, adapters, device, instance, painting};
 pub use frame::{Frame, Malformed, Planes, Slot, Stats};
 pub use media::EndsAlone;
 #[cfg(any(target_os = "linux", windows))]

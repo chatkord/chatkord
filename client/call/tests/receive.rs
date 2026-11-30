@@ -24,6 +24,21 @@ fn the_ffmpeg_beside_the_engine_is_the_hosts_and_can_make_hardware_devices() {
     assert!(media::can_make_hardware_devices(), "the engine's FFmpeg won the link");
 }
 
+/// libwebrtc carries its own dav1d under dav1d's names, and the linker picks one: if it picks that one, AV1's software
+/// decoder runs a dav1d the recipe never built. The recipe's is the one its pkg-config file describes.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_dav1d_beside_the_engine_is_the_one_the_recipe_built() {
+    let described = std::env::var("PKG_CONFIG_PATH").expect("cargo names the built libraries' folder");
+    let file = std::path::Path::new(&described).join("dav1d.pc");
+    let text = std::fs::read_to_string(&file).expect("the recipe describes the dav1d it built");
+    let built = text.lines().find_map(|line| line.strip_prefix("Version: ")).expect("with its version");
+    let running = media::dav1d_version().to_string_lossy();
+    // dav1d names its build by `git describe`: the release, then how far past it and at which commit.
+    let same = running.strip_prefix(built).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'));
+    assert!(same, "the engine's dav1d won the link: running {running}, built {built}");
+}
+
 /// A short H.264 stream of one flat picture from this machine's encoder, or None where none opens.
 fn stream() -> Option<Vec<media::Encoded>> {
     let report = media::survey();

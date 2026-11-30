@@ -1,0 +1,66 @@
+// How loud one sound plays on this device: Mute for me, the slider and its figure.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { IconButton } from "../icon_button.slint";
+import { Label } from "../label.slint";
+import { Slider } from "../slider.slint";
+
+/// One sound's volume as Rust says it.
+export struct VolumeView {
+    /// Where the slider is, from 0 to 100.
+    percent: float,
+    /// The same as a figure.
+    figure: string,
+    /// It is silent on this device.
+    muted: bool,
+    /// The toggle's name: Mute for me, or Unmute for me while silent.
+    mute-label: string,
+    /// The slider's name for a screen reader.
+    slider-label: string,
+}
+
+/// The row for one sound: the toggle, the slider and its figure, as a person's popover and Audio controls draw it.
+export component VolumeRow {
+    /// What it shows.
+    in property <VolumeView> view;
+    /// The slider moved to a whole percent.
+    callback moved(percent: int);
+    /// Mute for me pressed.
+    callback mute();
+    /// The slider let go.
+    callback released();
+
+    HorizontalLayout {
+        spacing: Size.space-s + Size.space-xxs;
+        IconButton {
+            text: view.mute-label;
+            icon: view.muted ? Icons.volume-x : Icons.volume-2;
+            clicked => {
+                root.mute();
+            }
+        }
+        Slider {
+            value: view.percent;
+            minimum: 0;
+            maximum: 100;
+            step: 5;
+            label: view.slider-label;
+            said: view.figure;
+            moved(value) => {
+                root.moved(Math.round(value));
+            }
+            released => {
+                root.released();
+            }
+        }
+        Label {
+            text: view.figure;
+            look: Type.mono;
+            wrap: no-wrap;
+            horizontal-alignment: right;
+            width: Size.volume-figure;
+            color: Colors.content-primary;
+        }
+    }
+}

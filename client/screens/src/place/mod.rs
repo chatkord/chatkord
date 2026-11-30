@@ -73,8 +73,8 @@ pub use crate::call::{
 pub use crate::discussion::{
     AttachState, Attaching, CHOICES_SHOWN, Caught, Choice, Choosing, Compose, ComposerGone, Composing, Discussion,
     DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown, MARK_EVERY, NoPicker,
-    OVERSCAN, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins, PlaceUnread, PreviewMade,
-    PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search, SearchMessage, SearchStage,
+    PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins, PlaceUnread, PreviewMade,
+    PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search, SearchMessage, SearchStage, Spot,
     TextChannel, Title, Typers, Unread, Unsent, Upload, Uploaded, Viewing,
 };
 use crate::discussion::{Held, leave};

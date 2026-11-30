@@ -1,0 +1,514 @@
+// Settings in place of the pane and the content: this device's pages, the server's, the account's.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, Interaction, PillKind, PillLook, PillLooks } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Interact } from "../components/interaction.slint";
+import { VerticalDivider } from "../components/divider.slint";
+import { Label } from "../components/label.slint";
+import { PageStack } from "../components/forms/section.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Callout, CalloutView } from "../components/callout.slint";
+import { SectionHeading } from "../components/forms/form_row.slint";
+import { AboutDid, AboutPage, AboutView } from "settings_about.slint";
+import { AppearanceDid, AppearancePage, AppearanceView } from "settings_appearance.slint";
+import { NotificationsDid, NotificationsPage, NotificationsView } from "settings_notifications.slint";
+import { StartupDid, StartupPage, StartupView } from "settings_startup.slint";
+import { VoicePage } from "settings_voice.slint";
+import { AccountPage } from "settings_account.slint";
+import { OverviewPage } from "settings_overview.slint";
+import { RolesPage } from "settings_roles.slint";
+import { ChannelsPage } from "settings_channels.slint";
+import { EmojiPage } from "settings_emoji.slint";
+import { WebhooksPage, WebhooksSheet } from "settings_webhooks.slint";
+import { InvitesPage } from "settings_invites.slint";
+import { MembersPage } from "settings_members.slint";
+import { ServerAboutPage } from "settings_server_about.slint";
+
+export { AboutView, AppearanceView, NotificationsView, StartupView }
+export { VoiceSheet } from "settings_voice.slint";
+export { AccountSheet } from "settings_account.slint";
+export { OverviewSheet } from "settings_overview.slint";
+export { RolesSheet } from "settings_roles.slint";
+export { ChannelsSheet } from "settings_channels.slint";
+export { EmojiSheet } from "settings_emoji.slint";
+export { WebhooksSheet } from "settings_webhooks.slint";
+export { InvitesSheet } from "settings_invites.slint";
+export { MembersSheet } from "settings_members.slint";
+export { ServerAboutSheet } from "settings_server_about.slint";
+
+/// Which of the list and the open page show.
+export enum SettingsShown {
+    /// The list beside the page.
+    beside,
+    /// The list alone, the whole room wide.
+    list,
+    /// The page alone, with Back to the list.
+    page,
+}
+
+/// Which page is open, which decides which of the views below is filled.
+export enum SettingsPage {
+    /// This device's Appearance.
+    appearance,
+    /// This device's Notifications.
+    notifications,
+    /// This device's Startup and window.
+    startup,
+    /// This device's About.
+    about,
+    /// This device's Voice and video.
+    voice,
+    /// The account on the open server.
+    account,
+    /// The open server's Overview, Roles, Channels, Emoji, Webhooks, Invites, Members and About.
+    overview,
+    roles,
+    channels,
+    emoji,
+    webhooks,
+    invites,
+    members,
+    server-about,
+}
+
+/// A page of the list.
+export struct NavItem {
+    /// Its name.
+    label: string,
+    /// The page open now.
+    current: bool,
+}
+
+/// A group of the list's pages, under its heading.
+export struct NavGroup {
+    /// Its heading; empty for none, where it is named by the list's name.
+    heading: string,
+    /// Its pages.
+    pages: [NavItem],
+    /// Where its first page stands in the whole list, which is how a page pressed is told.
+    first: int,
+}
+
+/// What the settings shows, as Rust says it.
+export struct SettingsView {
+    /// What shows.
+    shown: SettingsShown,
+    /// The page open.
+    page: SettingsPage,
+    /// Whether it stands at the wide measure, else the device column.
+    wide: bool,
+    /// The list's name.
+    title: string,
+    /// The open page's name, on its heading line.
+    heading: string,
+    /// Close's words, its name for a screen reader, and Back's.
+    close: string,
+    close-name: string,
+    back: string,
+    /// The list's groups.
+    nav: [NavGroup],
+    /// The page's main action on the heading line, another beside it, whether each can be pressed, and what is said
+    /// beside them (whether it warns); empty for none.
+    action: string,
+    action-enabled: bool,
+    also: string,
+    also-enabled: bool,
+    note: string,
+    note-warns: bool,
+    /// The page's list, in place of its title, with Back to it; empty for none.
+    heading-back: string,
+    /// What the page says of itself under its heading; empty for none.
+    description: string,
+    /// What the open page says of itself.
+    notices: [CalloutView],
+    /// The width each side of a page, zoomed.
+    gutter: length,
+    appearance: AppearanceView,
+    notifications: NotificationsView,
+    startup: StartupView,
+    about: AboutView,
+}
+
+/// The settings's view, and what a person does in it.
+export global Settings {
+    /// What it shows now.
+    in property <SettingsView> view;
+    /// A page of the list pressed, by its place among all its pages.
+    callback nav(index: int);
+    /// Close, or Escape.
+    callback close();
+    /// Back to the list, above a page shown alone.
+    callback back();
+    /// The page's main action, and the one beside it.
+    callback action();
+    callback also();
+    /// Back to the page's own list, from its heading.
+    callback heading-back();
+    /// A notice's ✕, by its place.
+    callback notice-dismissed(index: int);
+    callback appearance-did(did: AppearanceDid);
+    callback theme-picked(index: int);
+    callback size-picked(index: int);
+    callback gap-picked(index: int);
+    callback language-toggle();
+    callback language-dismissed();
+    callback language-chose(index: int);
+    callback notifications-did(did: NotificationsDid);
+    callback startup-did(did: StartupDid);
+    callback about-did(did: AboutDid);
+    callback notice-toggled(index: int);
+}
+
+/// A page of the list: left-aligned, tinted with the accent while it is the one open.
+component NavPage {
+    /// The page's name, and whether it is open.
+    in property <string> text;
+    in property <bool> chosen;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    property <Interaction> interaction: Interact.of(true, false, touch.pressed, touch.has-hover);
+    property <PillLook> look: PillLooks.pill(PillKind.page, chosen, interaction);
+
+    forward-focus: scope;
+    min-height: Size.nav-item-height;
+    accessible-role: radio-button;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: chosen;
+    accessible-action-default => {
+        clicked();
+    }
+
+    face := Rectangle {
+        background: look.fill;
+        border-radius: self.height / 2;
+    }
+    HorizontalLayout {
+        padding-left: Size.space-m;
+        padding-right: Size.space-m;
+        Label {
+            text: root.text;
+            look: root.look.strong ? Type.body-strong : Type.body;
+            color: root.look.text;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+}
+
+/// The list of pages, in groups under their headings.
+component Nav inherits Rectangle {
+    background: Colors.surface-raised;
+    ScrollArea {
+        fill-height: false;
+        VerticalLayout {
+            alignment: start;
+            padding: Size.space-s;
+            padding-top: Size.space-l;
+            padding-bottom: Size.space-l;
+            spacing: Size.space-xxs;
+            VerticalLayout {
+                padding-top: Size.space-xs;
+                padding-bottom: Size.space-m;
+                padding-left: Size.space-s;
+                padding-right: Size.space-s;
+                Label {
+                    text: Settings.view.title;
+                    look: Type.body-strong;
+                    accessible-role: none;
+                }
+            }
+            for group[at] in Settings.view.nav: Rectangle {
+                accessible-role: groupbox;
+                accessible-label: group.heading != "" ? group.heading : Settings.view.title;
+                VerticalLayout {
+                    spacing: Size.space-xxs;
+                    if group.heading != "": VerticalLayout {
+                        // The first heading sits under the title, which keeps its room below.
+                        padding-top: at == 0 ? Size.space-s : Size.space-l - Size.space-xxs;
+                        padding-bottom: Size.space-xs;
+                        padding-left: Size.space-s;
+                        padding-right: Size.space-s;
+                        SectionHeading {
+                            look: Type.section;
+                            text: group.heading;
+                        }
+                    }
+                    for item[index] in group.pages: NavPage {
+                        text: item.label;
+                        chosen: item.current;
+                        clicked => {
+                            Settings.nav(group.first + index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The open page's heading with its actions beside it while the heading keeps its least, else the actions on a line of
+/// their own under it.
+component HeadingLine inherits Rectangle {
+    // Its width is its parent's to give, whatever it holds, so deciding by it loops on nothing.
+    property <bool> beside: root.width - actions.preferred-width - Size.space-m >= Size.row-words-least;
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    min-height: grid.min-height;
+    preferred-height: grid.preferred-height;
+
+    grid := GridLayout {
+        y: 0;
+        width: root.width;
+        height: root.height;
+        spacing: Size.space-m;
+        HorizontalLayout {
+            row: 0;
+            col: 0;
+            horizontal-stretch: 1;
+            if Settings.view.heading-back == "": Label {
+                text: Settings.view.heading;
+                look: Type.page-title;
+                horizontal-stretch: 1;
+                accessible-role: AccessibleRole.text;
+            }
+            if Settings.view.heading-back != "": HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                Button {
+                    text: Settings.view.heading-back;
+                    icon: Icons.chevron-left;
+                    variant: ButtonVariant.ghost;
+                    size: ButtonHeight.target;
+                    clicked => {
+                        Settings.heading-back();
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            horizontal-stretch: 0;
+            alignment: root.beside ? LayoutAlignment.end : LayoutAlignment.start;
+            actions := HorizontalLayout {
+                spacing: Size.space-m;
+                if Settings.view.note != "": Label {
+                    text: Settings.view.note;
+                    look: Type.mono;
+                    color: Settings.view.note-warns ? Colors.status-warning-text : Colors.content-secondary;
+                    wrap: no-wrap;
+                }
+                if Settings.view.also != "": Button {
+                    text: Settings.view.also;
+                    size: ButtonHeight.compact;
+                    enabled: Settings.view.also-enabled;
+                    clicked => {
+                        Settings.also();
+                    }
+                }
+                if Settings.view.action != "": Button {
+                    text: Settings.view.action;
+                    variant: ButtonVariant.primary;
+                    size: ButtonHeight.compact;
+                    enabled: Settings.view.action-enabled;
+                    clicked => {
+                        Settings.action();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The open page: its heading line with Close and its description, and what it holds scrolling under. The header is
+/// the page's own for every page; the width a page stands at is its kind's: a column for a form, the wide measure for a
+/// table or a list beside its editor.
+component PageArea inherits VerticalLayout {
+    property <SettingsPage> page: Settings.view.page;
+    property <bool> wide: Settings.view.wide;
+    spacing: Size.space-l + Size.space-xxs;
+    padding-top: Size.space-xl + Size.space-xs;
+    VerticalLayout {
+        padding-left: Settings.view.gutter;
+        padding-right: Settings.view.gutter;
+        spacing: Size.space-l + Size.space-xxs;
+        if Settings.view.shown == SettingsShown.page: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: Settings.view.back;
+                icon: Icons.chevron-left;
+                variant: ButtonVariant.ghost;
+                size: ButtonHeight.target;
+                clicked => {
+                    Settings.back();
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.space-m;
+            HeadingLine { }
+            // On the heading's line, where the actions go under it.
+            VerticalLayout {
+                alignment: start;
+                Button {
+                    text: Settings.view.close;
+                    name: Settings.view.close-name;
+                    icon: Icons.x;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        Settings.close();
+                    }
+                }
+            }
+        }
+        if Settings.view.description != "": HorizontalLayout {
+            alignment: start;
+            Label {
+                max-width: Size.settings-list-width;
+                text: Settings.view.description;
+                look: Type.small;
+                color: Colors.content-secondary;
+            }
+        }
+    }
+    // Each page opens at its top, whatever the one before it was scrolled to.
+    changed page => {
+        area.scroll-to(0px);
+    }
+    area := ScrollArea {
+        fill-height: false;
+        HorizontalLayout {
+            padding-left: Settings.view.gutter;
+            padding-right: Settings.view.gutter;
+            padding-bottom: Size.space-xl + Size.space-xs;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                // The page stands at the left of what is left.
+                PageStack {
+                    max-width: root.wide ? Size.settings-wide-most : Size.device-column-width;
+                    for notice[index] in Settings.view.notices: Callout {
+                        view: notice;
+                        dismissed => {
+                            Settings.notice-dismissed(index);
+                        }
+                    }
+                    if Settings.view.page == SettingsPage.voice: VoicePage { }
+                    if Settings.view.page == SettingsPage.account: AccountPage { }
+                    if Settings.view.page == SettingsPage.overview: OverviewPage { }
+                    if Settings.view.page == SettingsPage.roles: RolesPage { }
+                    if Settings.view.page == SettingsPage.channels: ChannelsPage { }
+                    if Settings.view.page == SettingsPage.emoji: EmojiPage { }
+                    if Settings.view.page == SettingsPage.webhooks: WebhooksPage { }
+                    if Settings.view.page == SettingsPage.invites: InvitesPage { }
+                    if Settings.view.page == SettingsPage.members: MembersPage { }
+                    if Settings.view.page == SettingsPage.server-about: ServerAboutPage { }
+                    if Settings.view.page == SettingsPage.appearance: AppearancePage {
+                        view: Settings.view.appearance;
+                        did(did) => {
+                            Settings.appearance-did(did);
+                        }
+                        theme-picked(index) => {
+                            Settings.theme-picked(index);
+                        }
+                        size-picked(index) => {
+                            Settings.size-picked(index);
+                        }
+                        gap-picked(index) => {
+                            Settings.gap-picked(index);
+                        }
+                        language-toggle => {
+                            Settings.language-toggle();
+                        }
+                        language-dismissed => {
+                            Settings.language-dismissed();
+                        }
+                        language-chose(index) => {
+                            Settings.language-chose(index);
+                        }
+                    }
+                    if Settings.view.page == SettingsPage.notifications: NotificationsPage {
+                        view: Settings.view.notifications;
+                        did(did) => {
+                            Settings.notifications-did(did);
+                        }
+                    }
+                    if Settings.view.page == SettingsPage.startup: StartupPage {
+                        view: Settings.view.startup;
+                        did(did) => {
+                            Settings.startup-did(did);
+                        }
+                    }
+                    if Settings.view.page == SettingsPage.about: AboutPage {
+                        view: Settings.view.about;
+                        did(did) => {
+                            Settings.about-did(did);
+                        }
+                        notice-toggled(index) => {
+                            Settings.notice-toggled(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The settings: a region of the window, laid out where the frame puts it.
+export component SettingsContent inherits Rectangle {
+    background: Colors.surface-base;
+    accessible-role: main;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        init => {
+            self.focus();
+        }
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                Settings.close();
+                return accept;
+            }
+            reject
+        }
+        HorizontalLayout {
+            if Settings.view.shown == SettingsShown.list: Nav {
+                horizontal-stretch: 1;
+            }
+            if Settings.view.shown == SettingsShown.beside: Nav {
+                width: Size.settings-nav-width;
+            }
+            if Settings.view.shown == SettingsShown.beside: VerticalDivider { }
+            if Settings.view.shown != SettingsShown.list: PageArea {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}

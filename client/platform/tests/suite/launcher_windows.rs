@@ -18,6 +18,6 @@ fn named() -> Option<String> {
 #[test]
 fn a_start_names_the_process_by_the_shortcut_s_id() {
     assert_eq!(named(), None, "a process is not named until it asks");
-    platform::launcher::keep().unwrap();
+    platform::launcher::keep(&platform::Platform::default()).unwrap();
     assert_eq!(named().as_deref(), Some(APP_USER_MODEL_ID));
 }

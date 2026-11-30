@@ -1,0 +1,128 @@
+// What is drawn on a picture: the name, a note and the bar of tools, each a pill on the scrim.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { Glyph, Glyphs } from "glyph.slint";
+
+/// One control of a card's bar: its icon, its name, and whether it is held (dimmed and pressing nothing, as Volume is
+/// on a paused screen until Resume).
+export struct ToolView {
+    /// The only thing it shows.
+    glyph: Glyph,
+    /// Its name, in its tooltip and for a screen reader.
+    label: string,
+    /// Dimmed and pressing nothing.
+    held: bool,
+}
+
+/// A pill of glyph buttons on the scrim: a card's bar, `small` on a card in the strip, where the glyphs touch.
+export component ToolPill inherits Rectangle {
+    /// Its tools, left to right.
+    in property <[ToolView]> tools;
+    /// The bar of a card in the strip.
+    in property <bool> small;
+    /// The tool at this place pressed.
+    callback pressed(index: int);
+
+    background: Colors.scrim;
+    border-radius: self.height / 2;
+    accessible-role: groupbox;
+    width: row.preferred-width;
+    height: row.preferred-height;
+    row := HorizontalLayout {
+        padding: small ? Size.space-xxs : Size.space-xs;
+        spacing: small ? 0 : Size.space-xxs;
+        for tool[index] in tools: Button {
+            text: tool.label;
+            icon: Glyphs.image(tool.glyph);
+            icon-only: true;
+            variant: ButtonVariant.on-scrim;
+            size: small ? ButtonHeight.small : ButtonHeight.target;
+            enabled: !tool.held;
+            clicked => {
+                root.pressed(index);
+            }
+        }
+    }
+}
+
+/// A name after an icon, on the scrim, with how much it is zoomed while zoom is on.
+export component NamePill inherits Rectangle {
+    /// What it says.
+    in property <string> text;
+    /// The icon before it; none for the name alone.
+    in property <image> icon;
+    /// The zoom, as a figure; empty while it is off.
+    in property <string> zoom;
+    /// The name in the shortest line, for a card in the strip.
+    in property <bool> small;
+
+    background: Colors.scrim;
+    border-radius: self.height / 2;
+    accessible-role: none;
+    width: row.preferred-width;
+    height: row.preferred-height;
+    row := HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: small ? Size.space-s - Size.space-xxs : Size.space-m - Size.space-xxs;
+        padding-right: small ? Size.space-s - Size.space-xxs : Size.space-m - Size.space-xxs;
+        padding-top: small ? 0 : Size.space-xs;
+        padding-bottom: small ? 0 : Size.space-xs;
+        spacing: Size.space-s;
+        if icon.width > 0 && !small: Icon {
+            source: icon;
+            size: Size.icon-s;
+            tint: Colors.on-scrim;
+        }
+        Label {
+            text: root.text;
+            look: small ? Type.caption-strong : Type.small-strong;
+            color: Colors.on-scrim;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if zoom != "" && !small: Label {
+            text: root.zoom;
+            look: Type.small;
+            color: Colors.on-scrim;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A note on a playing stream after its icon, in a pill like its name's: it wraps on a narrow card.
+export component NotePill inherits Rectangle {
+    /// What it says.
+    in property <string> text;
+    /// The icon before it.
+    in property <image> icon;
+
+    background: Colors.scrim;
+    border-radius: Size.radius-l;
+    accessible-role: none;
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Size.space-s;
+        padding-right: Size.space-s;
+        padding-top: Size.space-xs;
+        padding-bottom: Size.space-xs;
+        spacing: Size.space-xs;
+        Icon {
+            source: icon;
+            size: Size.icon-s;
+            tint: Colors.on-scrim;
+        }
+        Label {
+            text: root.text;
+            look: Type.caption-strong;
+            color: Colors.on-scrim;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+    }
+}

@@ -109,9 +109,11 @@ impl Window {
     }
 
     /// What a call's chat column asks of the frame: beside the call the open server shows, never over a screen shown
-    /// whole.
+    /// whole, nor a device page.
     fn call_chat_ask(&self) -> Option<CallChatAsk> {
-        let place = self.open().filter(|place| place.panel() == Panel::Call && self.full_screen().is_none())?;
+        let place = self
+            .open()
+            .filter(|place| place.panel() == Panel::Call && self.full_screen().is_none() && self.device().is_none())?;
         let cards = place.call().map_or(0, |call| call.cards().len());
         Some(CallChatAsk { kept: self.voice.look.call_chat, over: self.layout.call_chat_over, cards })
     }
@@ -171,9 +173,10 @@ impl Window {
     }
 
     /// What the members column asks of the frame: shown beside everything a signed-in server's content area shows, the
-    /// call and the empty panel included, never over a screen shown whole.
+    /// call and the empty panel included, never over a screen shown whole, nor a device page.
     fn members_ask(&self) -> Option<MembersAsk> {
-        let place = self.open().filter(|place| place.signed_in())?;
+        // A device page stands over the open place, whose column is not drawn then and must not narrow the page.
+        let place = self.open().filter(|place| place.signed_in() && self.device().is_none())?;
         let call = match place.panel() {
             Panel::Call if self.full_screen().is_none() => Some(place.call().map_or(0, |call| call.cards().len())),
             Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Conversations => None,
@@ -261,6 +264,15 @@ impl Window {
             (true, _) => SettingsShown::Beside,
             (false, Folded::List) => SettingsShown::List,
             (false, Folded::Page) => SettingsShown::Page,
+        }
+    }
+
+    /// Where Appearance shows its preview in `frame`: beside the choices where both fit the page, else under them.
+    pub fn preview_shown(&self, frame: &Frame) -> PreviewShown {
+        if frame.settings_page(self.settings_shown(frame)) >= PREVIEW_BESIDE_FROM {
+            PreviewShown::Beside
+        } else {
+            PreviewShown::Under
         }
     }
 
@@ -364,6 +376,23 @@ mod tests {
         assert_eq!(window.channels_shown(&wide), Some(Shows::Beside));
         tell(&mut window, &clock, owls, page(Channels::Back));
         assert_eq!(window.channels_shown(&narrow), Some(Shows::List));
+    }
+
+    #[test]
+    fn the_appearance_preview_goes_beside_the_choices_exactly_where_the_page_between_its_gutters_has_its_room() {
+        let clock = Clock(Instant::now());
+        let window = two_signed_in(&clock);
+        let room = |width: f32| Room { width, height: 800.0 };
+        let page = |width: f32| window.frame(room(width)).settings_page(SettingsShown::Beside);
+        // Past the widths that fold the frame, a wider window widens the page between its gutters by as much.
+        let wide = 1600.0;
+        let from = PREVIEW_BESIDE_FROM + (wide - page(wide));
+        assert_eq!(page(from), PREVIEW_BESIDE_FROM);
+        let at = |width: f32| window.preview_shown(&window.frame(room(width)));
+        assert_eq!(at(from), PreviewShown::Beside);
+        assert_eq!(at(from + 200.0), PreviewShown::Beside);
+        assert_eq!(at(from - 1.0), PreviewShown::Under);
+        assert_eq!(at(NARROW.width), PreviewShown::Under);
     }
 
     fn drawer_open(window: &Window, room: Room) -> bool {

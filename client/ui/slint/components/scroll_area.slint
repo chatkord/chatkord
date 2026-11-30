@@ -1,0 +1,105 @@
+// A region that scrolls, with our own scrollbar.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// The thumb at the right edge of a view as tall as this, whose content is `content-height` tall and scrolled to
+/// `content-y`: as long as the share of the content in view, where the scroll puts it. A drag on it scrolls the view
+/// and is told by `dragged`. It never animates: its size is bound to the layout.
+export component ScrollThumb {
+    /// How tall the content is.
+    in property <length> content-height;
+    /// Where the content is, 0 at its top and negative as it scrolls down: bound both ways to the view's.
+    in-out property <length> content-y;
+    /// The person dragged the thumb.
+    callback dragged();
+    property <length> reach: max(0px, content-height - root.height);
+
+    Rectangle {
+        x: parent.width - Size.scroll-rail + (Size.scroll-rail - Size.scroller) / 2;
+        width: Size.scroller;
+        height: max(Size.small-target, root.height * root.height / max(1px, root.content-height));
+        y: (root.height - self.height) * (-root.content-y / max(1px, root.reach));
+        border-radius: self.width / 2;
+        background: thumb.pressed || thumb.has-hover ? Colors.content-secondary : Colors.border-strong;
+        thumb := TouchArea {
+            property <length> grabbed;
+            property <length> from;
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    grabbed = self.mouse-y;
+                    from = -root.content-y;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.content-y = -clamp(
+                        from + (self.mouse-y - grabbed) / max(1px, root.height - parent.height) * root.reach,
+                        0px, root.reach);
+                    root.dragged();
+                }
+            }
+        }
+    }
+}
+
+/// What `@children` lays out, scrolled up and down when it is taller than the area, with a thin thumb at the right
+/// edge while it is. The thumb follows the view and never animates: its size is bound to the layout.
+export component ScrollArea inherits Rectangle {
+    /// A person scrolled the content: a move `scroll-to` made is not told.
+    callback moved();
+    /// How far the content is scrolled, from 0 down.
+    out property <length> scrolled: -view.content-y;
+    property <bool> own-move;
+    changed scrolled => {
+        if own-move {
+            own-move = false;
+        } else {
+            root.moved();
+        }
+    }
+
+    /// Scrolls the content so `offset` is at the top of the area, as far as the content reaches.
+    public function scroll-to(offset: length) {
+        let to = clamp(offset, 0px, max(0px, view.content-height - view.height));
+        own-move = to != scrolled;
+        view.content-y = -to;
+    }
+    // Slint's Flickable keeps its offset when what it holds gets shorter, which can leave nothing in view.
+    property <length> reach: max(0px, view.content-height - view.height);
+    changed reach => {
+        if scrolled > reach {
+            scroll-to(reach);
+        }
+    }
+    /// Whether the content is taller than the area.
+    out property <bool> overflows: view.content-height > view.height;
+    /// The content is drawn at least this tall: the area's height, so a short one can centre in it.
+    in property <bool> fill-height: true;
+    preferred-height: content.preferred-height;
+    min-height: 0;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+
+    view := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        content-height: max(content.preferred-height, fill-height ? self.height : 0);
+        content-width: self.width;
+        // A pointer's drag is a row's or a selection's, as on every desktop; a finger's still scrolls.
+        mouse-drag-pan-enabled: false;
+        content := VerticalLayout {
+            width: parent.width;
+            height: parent.content-height;
+            @children
+        }
+    }
+
+    if overflows: ScrollThumb {
+        width: parent.width;
+        height: view.height;
+        content-height: view.content-height;
+        content-y <=> view.content-y;
+    }
+}

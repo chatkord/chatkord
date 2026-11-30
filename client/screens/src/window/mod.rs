@@ -11,15 +11,15 @@ use crate::chime::{Chime, MESSAGE_CHIME_GAP};
 use crate::client_report::{Counted, Download, Finished, Machine, ReportMessage};
 use crate::door::{self, Door, Opening, Problem, Server, Step};
 use crate::frame::{
-    CallChatAsk, Drawer, Frame, MembersAsk, MembersOver, PANE_STEP, PanePick, ROLES_BESIDE_FROM, RolesShown, Room,
-    SETTINGS_BESIDE_FROM, SettingsShown, Shape,
+    CallChatAsk, Drawer, Frame, MembersAsk, MembersOver, PANE_STEP, PREVIEW_BESIDE_FROM, PanePick, PreviewShown,
+    ROLES_BESIDE_FROM, RolesShown, Room, SETTINGS_BESIDE_FROM, SettingsShown, Shape,
 };
 use crate::invite::{DeletingInvite, InviteMessage, Inviting};
 use crate::loaded::Loaded;
 use crate::members::{self, BanAsk, Banning, Kicking, MemberAction, Resetting, Transferring};
 use crate::notice::{Notice, Subject};
 use crate::place::{self, FullScreen, Lobby, Moment, Panel, Place, PlaceId, Told};
-use crate::proof::Proof;
+use crate::proof::{Leaving, Proof};
 use crate::roles::{Creating, DeletingRole};
 use crate::settings::Page;
 use crate::setup::{Message as SetUpMessage, SetUp};
@@ -97,6 +97,21 @@ pub use seen::{FullView, PoppedOut};
 /// Whether `message` is a call's levels, heard ten times a second, which say themselves whether they changed a tile.
 fn levels(message: &Message) -> bool {
     matches!(message, Message::At(_, place::Message::Call(place::CallMessage::Room(crate::RoomEvent::Levels(_)))))
+}
+
+/// Whether `message` is only a list saying where it is or that the person moved it: what its rows show stays.
+fn placing(message: &Message) -> bool {
+    use place::DiscussionMessage::{Flicked, Scrolled};
+    matches!(
+        message,
+        Message::At(
+            _,
+            place::Message::Discussion(Scrolled { .. } | Flicked)
+                | place::Message::Thread(Scrolled { .. } | Flicked)
+                | place::Message::CallChat(Scrolled { .. } | Flicked)
+                | place::Message::Roster(_)
+        )
+    )
 }
 
 /// Everything the window shows and knows, told by [`Message`]s and answered by [`Ask`]s.
@@ -199,6 +214,9 @@ impl Window {
         // message is drawn, wherever it is routed.
         if !levels(&message) {
             self.times.revision.moved();
+            if !placing(&message) {
+                self.times.rows.moved();
+            }
         }
         let mut todo = self.apply(message, at);
         self.float_back();
@@ -427,7 +445,22 @@ impl Window {
                 self.delete_message(id, place::Pane::Thread, &message, at)
             }
             Message::At(id, place::Message::Discussion(place::DiscussionMessage::Copy(message))) => {
-                self.copy_message(id, &message, at)
+                self.copy_message(id, place::Pane::Content, &message, at)
+            }
+            Message::At(id, place::Message::CallChat(place::DiscussionMessage::Copy(message))) => {
+                self.copy_message(id, place::Pane::CallChat, &message, at)
+            }
+            Message::At(id, place::Message::Thread(place::DiscussionMessage::Copy(message))) => {
+                self.copy_message(id, place::Pane::Thread, &message, at)
+            }
+            Message::At(id, place::Message::Discussion(place::DiscussionMessage::CopySelection)) => {
+                self.copy_selection(id, place::Pane::Content)
+            }
+            Message::At(id, place::Message::CallChat(place::DiscussionMessage::CopySelection)) => {
+                self.copy_selection(id, place::Pane::CallChat)
+            }
+            Message::At(id, place::Message::Thread(place::DiscussionMessage::CopySelection)) => {
+                self.copy_selection(id, place::Pane::Thread)
             }
             Message::Zone(zone) => self.on_zone(zone),
             Message::TogglePopups => self.toggle_popups(),

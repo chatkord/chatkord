@@ -1,0 +1,73 @@
+// A picture a person zooms with the wheel and moves with a drag, and double-clicks to fill the display.
+
+import { Colors } from "@tokens/tokens.slint";
+
+/// A surface over a picture: the wheel zooms toward the pointer, a drag moves it while zoom is on, and a double-click
+/// is `activated`. It sends what happened in the pixels of its own area, which Rust turns into the model's message.
+export component ZoomSurface inherits Rectangle {
+    /// Whether zoom is on: the wheel and the drag mean something.
+    in property <bool> zoomed;
+    /// Whether a double-click does something.
+    in property <bool> fills;
+    /// Whether a right press does something.
+    in property <bool> menu;
+    /// Whether a drag moves what it is on (the floating card), though nothing is zoomed.
+    in property <bool> drags;
+    /// The pointer is hidden over it: a screen over the whole display at rest.
+    in property <bool> cursor-hidden;
+    /// The wheel turned by this many tenths, in (positive) or out, at the pointer.
+    callback wheel(notches: int, x: length, y: length);
+    /// The pointer dragged by this much while zoom is on.
+    callback panned(dx: length, dy: length);
+    /// A double-click.
+    callback activated();
+    /// A right press.
+    callback menu-asked();
+    /// The pointer moved over it.
+    callback stirred();
+
+    property <length> last-x;
+    property <length> last-y;
+    property <bool> moving;
+
+    touch := TouchArea {
+        mouse-cursor: cursor-hidden ? MouseCursor.none
+            : (zoomed || drags) ? (touch.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+        double-clicked => {
+            if fills {
+                root.activated();
+            }
+        }
+        scroll-event(event) => {
+            if zoomed && event.delta-y != 0 {
+                root.wheel(event.delta-y > 0 ? 1 : -1, touch.mouse-x, touch.mouse-y);
+                return accept;
+            }
+            reject
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up && menu {
+                root.menu-asked();
+            }
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                last-x = touch.mouse-x;
+                last-y = touch.mouse-y;
+                moving = zoomed || drags;
+            }
+            if event.kind == PointerEventKind.move {
+                root.stirred();
+            }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                moving = false;
+            }
+        }
+        moved => {
+            if moving && touch.pressed {
+                root.panned(touch.mouse-x - last-x, touch.mouse-y - last-y);
+                last-x = touch.mouse-x;
+                last-y = touch.mouse-y;
+            }
+        }
+    }
+    @children
+}

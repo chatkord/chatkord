@@ -1,0 +1,333 @@
+// The window every system shows: what `screens` decides is showing, its regions laid out by the frame, each drawn
+// by its own screen from the shared components.
+
+import { Colors, Motion, Shadows, Size, Type, Zoom, Time } from "@tokens/tokens.slint";
+import { ButtonLooks, InputLooks, RowLooks, PillLooks, SwitchLooks, SliderLooks, CardLooks, BadgeLooks, StatusLooks, CallLooks, AvatarLooks, FixedLooks } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "components/avatar.slint";
+import { VerticalDivider, Divider } from "components/divider.slint";
+import { Grows, Splitter } from "components/splitter.slint";
+import { Column, ContentShows, FrameShape, Frame, Showing, Split } from "screens/frame.slint";
+import { Door, DoorPanel, DoorWelcome } from "screens/door.slint";
+import { Dialogs, DialogLayer, InviteForm, MakeChannelForm, SetUpForm, NotifyForm, ReportForm, PasswordForm } from "screens/dialogs.slint";
+import { Rail, RailRegion } from "screens/rail.slint";
+import { Pane, PaneRegion } from "screens/pane.slint";
+import { Bar, BarRegion, SearchLayer } from "screens/bar.slint";
+import { Place, PlaceContent } from "screens/place.slint";
+import { Chat, ChatPane, DiscussionSlot } from "screens/place_chat.slint";
+import { Members, MembersColumn } from "screens/members.slint";
+import { Call, CallContent, CallPanel, CallLayer } from "screens/call.slint";
+import { PopOutWindow, PopOut } from "screens/pop_out.slint";
+import { CallChat, CallChatColumn } from "screens/call_chat.slint";
+import { Settings, SettingsContent, VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, ChannelsSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet } from "screens/settings.slint";
+import { FullScreen, FullScreenContent } from "screens/full_screen.slint";
+import { Floating, FloatingCard } from "screens/floating.slint";
+import { Toast, ToastLayer } from "screens/toast.slint";
+import { Menus, MenuLayer } from "screens/menus.slint";
+import { BodyFlows } from "components/body_flow.slint";
+import { Clipboard, Copying } from "components/clipboard.slint";
+import { Tabbing, TabWatch } from "components/tabbing.slint";
+import { Opening, OpeningWatch } from "components/opening.slint";
+import { Hang } from "components/menu.slint";
+import "../assets/fonts/Manrope.ttf";
+import "../assets/fonts/IBMPlexMono-Regular.ttf";
+import "../assets/fonts/Twemoji.Mozilla.ttf";
+
+export { Colors, Motion, Shadows, Size, Type, Zoom, Time, Icons, Pictures, BodyFlows, Copying }
+export { ButtonLooks, InputLooks, RowLooks, PillLooks, SwitchLooks, SliderLooks, CardLooks, BadgeLooks, StatusLooks, CallLooks, AvatarLooks, FixedLooks }
+export { Frame, Door, Dialogs, Rail, Pane, Bar, Place, Chat, Members, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus }
+export { PopOutWindow, PopOut }
+export { VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, ChannelsSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet }
+export { InviteForm, MakeChannelForm, SetUpForm, NotifyForm, ReportForm, PasswordForm }
+
+/// The scrim beside a drawer or a column over the content: a press on it closes what is over.
+component Scrim inherits Rectangle {
+    callback pressed();
+    background: Colors.scrim;
+    TouchArea {
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+/// The app: the rail, the open server's pane and content and the columns beside them, the floating card, and what
+/// is over them.
+component Desk inherits Rectangle {
+    property <bool> settings: Frame.view.content == ContentShows.settings;
+    background: Colors.surface-base;
+
+    HorizontalLayout {
+        if Frame.view.rail: RailRegion {
+            width: Size.rail-width;
+        }
+        if Frame.view.rail: VerticalDivider { }
+        VerticalLayout {
+            if Frame.view.bar: BarRegion {
+                height: Frame.view.top - Size.border-width;
+            }
+            if Frame.view.bar: Divider { }
+            HorizontalLayout {
+                if Frame.view.pane && !settings: PaneRegion {
+                    width: Frame.view.pane-width;
+                }
+                if Frame.view.pane && !settings: VerticalDivider { }
+                if Frame.view.content == ContentShows.nothing: Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if Frame.view.content == ContentShows.place: PlaceContent {
+                    horizontal-stretch: 1;
+                }
+                if Frame.view.content == ContentShows.call: CallContent {
+                    horizontal-stretch: 1;
+                }
+                if Frame.view.content == ContentShows.door-panel: DoorPanel {
+                    horizontal-stretch: 1;
+                }
+                if settings: SettingsContent {
+                    horizontal-stretch: 1;
+                }
+                if Frame.view.call-chat == Column.docked: VerticalDivider { }
+                if Frame.view.call-chat == Column.docked: CallChatColumn {
+                    width: Frame.view.call-chat-width;
+                    ChatPane {
+                        slot: DiscussionSlot.call-chat;
+                    }
+                }
+                if Frame.view.members == Column.docked: VerticalDivider { }
+                if Frame.view.members == Column.docked: MembersColumn {
+                    width: Frame.view.members-width;
+                }
+            }
+        }
+    }
+
+    // Each docked column's grip over the rule on its edge, under the bar: after the columns, so the Tab key reaches it
+    // after them.
+    if Frame.view.pane && !settings: Splitter {
+        x: (Frame.view.rail ? Size.rail-width + Size.border-width : 0) + Frame.view.pane-width
+            + (Size.border-width - self.width) / 2;
+        y: Frame.view.top;
+        height: parent.height - Frame.view.top;
+        label: Frame.view.pane-splitter;
+        column: Frame.view.pane-width;
+        least: Size.pane-least;
+        most: Frame.view.pane-most;
+        grows: Grows.right;
+        dragged(width) => {
+            Frame.split-to(Split.pane, width);
+        }
+        picked(pick) => {
+            Frame.split(Split.pane, pick);
+        }
+    }
+    if Frame.view.call-chat == Column.docked: Splitter {
+        x: parent.width - (Frame.view.members == Column.docked ? Frame.view.members-width + Size.border-width : 0)
+            - Frame.view.call-chat-width - Size.border-width + (Size.border-width - self.width) / 2;
+        y: Frame.view.top;
+        height: parent.height - Frame.view.top;
+        label: Frame.view.call-chat-splitter;
+        column: Frame.view.call-chat-width;
+        least: Size.call-chat-least;
+        most: Size.call-chat-most;
+        grows: Grows.left;
+        dragged(width) => {
+            Frame.split-to(Split.call-chat, width);
+        }
+        picked(pick) => {
+            Frame.split(Split.call-chat, pick);
+        }
+    }
+    if Frame.view.members == Column.docked: Splitter {
+        x: parent.width - Frame.view.members-width - Size.border-width + (Size.border-width - self.width) / 2;
+        y: Frame.view.top;
+        height: parent.height - Frame.view.top;
+        label: Frame.view.members-splitter;
+        column: Frame.view.members-width;
+        least: Size.members-least;
+        most: Size.members-most;
+        grows: Grows.left;
+        dragged(width) => {
+            Frame.split-to(Split.members, width);
+        }
+        picked(pick) => {
+            Frame.split(Split.members, pick);
+        }
+    }
+
+    FloatingCard { }
+
+    // Folded, the rail and the pane open as one drawer over the content: the rail where it was, or back at the edge.
+    if Frame.view.drawer: Scrim {
+        pressed => {
+            Frame.close-drawer();
+        }
+    }
+    if Frame.view.drawer: HorizontalLayout {
+        alignment: start;
+        if Frame.view.shape == FrameShape.drawer: RailRegion {
+            width: Size.rail-width;
+        }
+        if Frame.view.shape == FrameShape.drawer: VerticalDivider { }
+        PaneRegion {
+            width: Frame.view.pane-width;
+            drop-shadow-blur: Shadows.overlay.blur;
+            drop-shadow-offset-y: Shadows.overlay.offset-y;
+            drop-shadow-color: Shadows.overlay.color;
+        }
+    }
+
+    // Where it cannot dock, the members column opens over the content at the window's other edge; so does a call's
+    // chat, over the call.
+    if Frame.view.members == Column.over: Scrim {
+        y: Frame.view.over-top;
+        height: parent.height - Frame.view.over-top;
+        pressed => {
+            Frame.close-members();
+        }
+    }
+    if Frame.view.members == Column.over: MembersColumn {
+        x: parent.width - self.width;
+        y: Frame.view.over-top;
+        width: Frame.view.members-width;
+        height: parent.height - Frame.view.over-top;
+    }
+    if Frame.view.call-chat == Column.over: Scrim {
+        pressed => {
+            Frame.close-call-chat();
+        }
+    }
+    if Frame.view.call-chat == Column.over: CallChatColumn {
+        x: parent.width - self.width;
+        width: Frame.view.call-chat-width;
+        ChatPane {
+            slot: DiscussionSlot.call-chat;
+        }
+    }
+}
+
+/// A zoom key: Ctrl+= or Ctrl++ in, Ctrl+- out, Ctrl+0 back to the default.
+export enum ZoomKey { in, out, reset }
+
+/// The window every system shows.
+export component AppWindow inherits Window {
+    /// The window's room changed: the host tells the model before its next turn.
+    callback room-changed();
+    /// A zoom key pressed, wherever the focus is.
+    callback zoom(ZoomKey);
+    /// The product's name, which the system shows as the window's title: the host's, from its channel.
+    in property <string> product;
+    title: product;
+    default-font-family: "Manrope";
+    preferred-width: Size.window-first-width;
+    preferred-height: Size.window-first-height;
+    background: Colors.surface-base;
+    min-width: Size.window-least-width;
+    min-height: Size.window-least-height;
+
+    changed width => {
+        root.room-changed();
+    }
+    changed height => {
+        Hang.room = self.height;
+        root.room-changed();
+    }
+    init => {
+        Hang.room = self.height;
+    }
+
+    property <string> copying: Copying.text;
+    changed copying => {
+        if root.copying != "" {
+            clipboard.write(root.copying);
+            Copying.copied();
+        }
+    }
+    clipboard := Clipboard { }
+
+    // Its keys hold the focus as the window opens; what a screen focuses as it is built is built after them.
+    forward-focus: keys;
+
+    // The window's own keys: a key the focused element does not take comes up to them, so they work in a field too.
+    keys := FocusScope {
+        // Keys reach it from whatever has the focus, so a press on nothing that takes the focus leaves it where it is.
+        focus-on-click: false;
+        // The door, settings and full screen focus themselves; once one gives way to a screen that does not, the focus
+        // went with it, so it comes back here.
+        property <bool> unheld: Frame.view.showing == Showing.app && Frame.view.content != ContentShows.door-panel
+            && Frame.view.content != ContentShows.settings;
+        changed unheld => {
+            if unheld {
+                self.focus();
+            }
+        }
+        capture-key-pressed(event) => {
+            Tabbing.saw(event);
+            Opening.saw(event);
+            reject
+        }
+        // Escape closes what is over the content beside it: the folded frame's drawer, or a column over the content.
+        key-pressed(event) => {
+            if event.text != Key.Escape {
+                return reject;
+            }
+            if Frame.view.drawer {
+                Frame.close-drawer();
+                return accept;
+            }
+            if Frame.view.members == Column.over {
+                Frame.close-members();
+                return accept;
+            }
+            if Frame.view.call-chat == Column.over {
+                Frame.close-call-chat();
+                return accept;
+            }
+            reject
+        }
+        KeyBinding {
+            keys: @keys(Control + K);
+            activated => {
+                Bar.search-open();
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + Plus);
+            activated => {
+                root.zoom(ZoomKey.in);
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + Equals);
+            activated => {
+                root.zoom(ZoomKey.in);
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + HyphenMinus);
+            activated => {
+                root.zoom(ZoomKey.out);
+            }
+        }
+        KeyBinding {
+            keys: @keys(Control + Digit0);
+            activated => {
+                root.zoom(ZoomKey.reset);
+            }
+        }
+
+        TabWatch {
+            OpeningWatch {
+                if Frame.view.showing == Showing.door: DoorWelcome { }
+                if Frame.view.showing == Showing.app: Desk { }
+                if Frame.view.showing == Showing.full-screen: FullScreenContent { }
+
+                if Bar.view.search.open: SearchLayer { }
+                MenuLayer { }
+                CallLayer { }
+                ToastLayer { }
+                DialogLayer { }
+            }
+        }
+    }
+}

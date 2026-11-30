@@ -15,7 +15,7 @@ pub enum PickFor {
     Composer,
 }
 
-/// A section of the picker's grid, and the tab that starts the grid at it.
+/// A section of the picker's list, and the tab that scrolls the list to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PickerSection {
     /// The emoji this device picked lately.
@@ -33,8 +33,11 @@ pub struct Picking {
     pub target: PickFor,
     /// What its search holds.
     pub query: String,
-    /// The section its grid starts at.
+    /// The section in view: the tab drawn chosen. The list holds every section, one after the other.
     pub section: PickerSection,
+    /// How many times a tab was pressed: a change says the list scrolls to `section`, which a scroll into view never
+    /// bumps.
+    pub jump: u32,
 }
 
 /// What is done in the emoji picker.
@@ -45,8 +48,10 @@ pub enum PickerMessage {
     Open(PickFor),
     /// Its search's text changed.
     Query(String),
-    /// A tab pressed: the grid starts at its section, the search cleared.
+    /// A tab pressed: the list scrolls to its section, the search cleared.
     Section(PickerSection),
+    /// The list scrolled so that this section is the one in view.
+    InView(PickerSection),
     /// An emoji picked: in the tone shown for a Unicode one.
     Pick(ReactionEmoji),
     /// Escape, or a press outside it.
@@ -117,8 +122,12 @@ impl Place {
                     PickFor::Composer => grants.holds(Grant::SendMessage),
                 };
                 open.menu = None;
-                open.picking =
-                    allowed.then_some(Picking { target, query: String::new(), section: PickerSection::Recent });
+                open.picking = allowed.then_some(Picking {
+                    target,
+                    query: String::new(),
+                    section: PickerSection::Recent,
+                    jump: 0,
+                });
             }
             PickerMessage::Query(query) => {
                 if let Some(picking) = open.picking.as_mut()
@@ -130,6 +139,12 @@ impl Place {
             PickerMessage::Section(section) => {
                 if let Some(picking) = open.picking.as_mut() {
                     picking.query.clear();
+                    picking.section = section;
+                    picking.jump += 1;
+                }
+            }
+            PickerMessage::InView(section) => {
+                if let Some(picking) = open.picking.as_mut() {
                     picking.section = section;
                 }
             }
@@ -210,6 +225,31 @@ mod tests {
         assert!(window.places()[0].discussion().is_some_and(|open| open.picking.is_none()), "a pick closes it");
         let todo = tell(&mut window, &clock, owls, picker(PickerMessage::Pick(dice)));
         assert!(todo.is_empty(), "nothing open, nothing picked: {todo:?}");
+    }
+
+    #[test]
+    fn a_tab_scrolls_the_list_to_its_section_and_a_scroll_only_moves_the_chosen_tab() {
+        use crate::place::PickerSection;
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        standing(&mut window, &clock, owls, &[Grant::ChannelRead, Grant::SendMessage, Grant::AddReactions]);
+        tell(&mut window, &clock, owls, picker(PickerMessage::Open(PickFor::Composer)));
+        let state = |window: &crate::window::Window| {
+            window.places()[0]
+                .discussion()
+                .and_then(|open| open.picking.as_ref().map(|picking| (picking.section, picking.jump)))
+        };
+        assert_eq!(state(&window), Some((PickerSection::Recent, 0)));
+        tell(&mut window, &clock, owls, picker(PickerMessage::Query("dice".to_owned())));
+        tell(&mut window, &clock, owls, picker(PickerMessage::Section(PickerSection::Server)));
+        assert_eq!(state(&window), Some((PickerSection::Server, 1)), "a tab says where to scroll");
+        tell(&mut window, &clock, owls, picker(PickerMessage::InView(PickerSection::Recent)));
+        assert_eq!(state(&window), Some((PickerSection::Recent, 1)), "scrolling moves the tab, not the list");
+        let query = window.places()[0].discussion().and_then(|open| open.picking.as_ref().map(|p| p.query.clone()));
+        assert_eq!(query.as_deref(), Some(""), "a tab cleared the search");
+        tell(&mut window, &clock, owls, picker(PickerMessage::Close));
+        tell(&mut window, &clock, owls, picker(PickerMessage::InView(PickerSection::Server)));
+        assert_eq!(state(&window), None, "nothing open, nothing in view");
     }
 
     #[test]

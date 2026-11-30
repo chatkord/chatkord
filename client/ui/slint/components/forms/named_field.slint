@@ -1,0 +1,58 @@
+// A field with its name above it, a word or a rule beside the name, and the line under it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { FieldNote, NoteView, NoteTone } from "../field_note.slint";
+import { Label } from "../label.slint";
+
+/// A field's name, what is said beside it (that it is optional, or fixed), what `@children` lays out under them and the
+/// lines under that.
+export component NamedField inherits VerticalLayout {
+    /// The name above the field.
+    in property <string> name;
+    /// What is said beside the name; empty for none.
+    in property <string> aside;
+    /// The line under the field.
+    in property <NoteView> note: { tone: NoteTone.none, said: "" };
+    /// A line of quiet words under the field and its note; empty for none.
+    in property <string> hint;
+    /// A rule the field is held to, said at the end of the name's line while it is help or kept and under the field when
+    /// it is refused.
+    in property <NoteView> rule: { tone: NoteTone.none, said: "" };
+    property <bool> aside-rule: rule.tone == NoteTone.help || rule.tone == NoteTone.met;
+    spacing: Size.space-xs;
+    HorizontalLayout {
+        spacing: Size.space-s;
+        alignment: stretch;
+        Label {
+            text: root.name;
+            look: Type.label;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.aside-rule: FieldNote {
+            note: root.rule;
+            horizontal-stretch: 0;
+        }
+        if root.aside != "" && !root.aside-rule: Label {
+            text: root.aside;
+            look: Type.caption;
+            color: Colors.content-secondary;
+            horizontal-stretch: 0;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    @children
+    if note.tone != NoteTone.none: FieldNote {
+        note: root.note;
+    }
+    if root.rule.tone == NoteTone.refusal: FieldNote {
+        note: root.rule;
+    }
+    if root.hint != "": Label {
+        text: root.hint;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+}

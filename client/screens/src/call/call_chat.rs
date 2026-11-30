@@ -72,6 +72,30 @@ mod tests {
         assert_eq!(held, Some(1), "the page reaches the call's chat");
     }
 
+    /// Words selected in the call's chat are copied from it, and so is a message by its menu.
+    #[test]
+    fn the_call_chats_selection_and_messages_are_copied_from_it() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = harness::ada_in_call(&clock);
+        let lounge = terms::TimelineId::parse("t-lounge").unwrap();
+        window.update(Message::ToggleCallChat, clock.at());
+        let page =
+            chat::Page { messages: vec![said(1, 3, ADA, "voice chat here")], older: false, newer: false, revision: 3 };
+        let answered = DiscussionMessage::Page { timeline: lounge, end: None, page: Ok(page) };
+        harness::tell(&mut window, &clock, owls, place::Message::Discussion(answered));
+        let row = chat::RowKey::Message(1);
+        let pressed = DiscussionMessage::Pressed { row, spot: place::Spot { at: 0, word: 0..5, paragraph: 0..15 } };
+        harness::tell(&mut window, &clock, owls, place::Message::CallChat(pressed));
+        let dragged = DiscussionMessage::Dragged(place::Spot { at: 5, word: 0..5, paragraph: 0..15 });
+        harness::tell(&mut window, &clock, owls, place::Message::CallChat(dragged));
+        harness::tell(&mut window, &clock, owls, place::Message::CallChat(DiscussionMessage::CopySelection));
+        assert_eq!(window.copying(), Some("voice"));
+        window.update(Message::Copied(Ok(())), clock.at());
+        let copy = DiscussionMessage::Copy(harness::message_id(1));
+        harness::tell(&mut window, &clock, owls, place::Message::CallChat(copy));
+        assert_eq!(window.copying(), Some("voice chat here"));
+    }
+
     /// The Chat button holds a dot while the chat is shut over messages unread, and none once it is open.
     #[test]
     fn the_chat_button_holds_a_dot_while_the_chat_is_shut_over_unread() {

@@ -12,9 +12,6 @@ use proto::rules::TYPING_LAPSE;
 /// The least time between two read marks of one timeline.
 pub const MARK_EVERY: Duration = Duration::from_secs(1);
 
-/// How near its end a list counts as at its end, in pixels.
-const AT_END: f32 = 2.0;
-
 /// What this account has read of a timeline and how much is unread there, whoever owns it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Readings {
@@ -59,9 +56,11 @@ pub enum Typers {
 }
 
 impl Discussion {
-    /// Whether its list shows its newest message: at its end, the newest held being the newest there is.
+    /// Whether its list shows its newest message: at its end, where it opens until it says otherwise, the newest held
+    /// being the newest there is.
     fn at_newest(&self) -> bool {
-        self.scrolled_up() <= AT_END && self.timeline().is_some_and(|timeline| !timeline.newer())
+        self.scrolled_up().is_none_or(|below| below <= super::rows::AT_END)
+            && self.timeline().is_some_and(|timeline| !timeline.newer())
     }
 
     /// The read mark its timeline is due, while it is in view at its newest: none when it is marked already, or a mark
@@ -448,7 +447,7 @@ impl SignedIn {
 #[cfg(test)]
 mod tests {
     use crate::WindowMessage;
-    use crate::harness::{ADA, Clock, chatting, discussion, general_timeline, member, said, tell, told};
+    use crate::harness::{ADA, Clock, chatting, chatting_read, discussion, general_timeline, member, said, tell, told};
     use crate::place::{self, DiscussionMessage, Typers};
     use proto::chatkord_v1::{ChannelStanding, Event, event};
     use std::time::{Duration, Instant};
@@ -527,6 +526,24 @@ mod tests {
         tell(&mut window, &clock, owls, told(said(6, 9, "bo", "hey, edited")));
         tell(&mut window, &clock, owls, told(said(8, 8, ADA, "mine")));
         assert_eq!(counts(&window), (5, 2), "an edit and one's own are not new to read");
+    }
+
+    #[test]
+    fn the_new_line_stands_over_the_first_unread_message_of_a_channel_opened_with_some_and_stays_once_read() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting_read(&clock, 1, 2);
+        tell(&mut window, &clock, owls, told(said(2, 6, "bo", "hi")));
+        tell(&mut window, &clock, owls, told(said(3, 7, "bo", "there")));
+        let first = |window: &crate::window::Window| {
+            let place = &window.places()[0];
+            place.discussion().and_then(|open| open.first_unread(place.me()))
+        };
+        assert_eq!(first(&window), Some(2), "over the message after the read mark");
+        window.update(WindowMessage::Focused, clock.at());
+        assert_eq!(first(&window), Some(2), "reading it does not take the line away");
+        let (window, _) = chatting(&clock);
+        let place = &window.places()[0];
+        assert_eq!(place.discussion().and_then(|open| open.first_unread(place.me())), None, "nothing unread, no line");
     }
 
     #[test]

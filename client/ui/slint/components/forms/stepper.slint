@@ -1,0 +1,64 @@
+// A figure with a button either side that steps it down and up, on a framed rounded ground like a track of choices.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Label } from "../label.slint";
+
+/// A stepper: `figure` between its two icon-only buttons, which carry `lower`'s and `higher`'s words as their names.
+export component Stepper inherits HorizontalLayout {
+    /// The value as words write it.
+    in property <string> figure;
+    /// The names of the button that steps down and the one that steps up.
+    in property <string> lower;
+    in property <string> higher;
+    /// Whether each can step now.
+    in property <bool> lower-enabled: true;
+    in property <bool> higher-enabled: true;
+    /// A button pressed.
+    callback stepped-down();
+    callback stepped-up();
+    alignment: start;
+    Rectangle {
+        background: Colors.surface-raised;
+        border-color: Colors.border-subtle;
+        border-width: Size.border-width;
+        border-radius: self.height / 2;
+        preferred-width: row.preferred-width;
+        accessible-role: groupbox;
+        row := HorizontalLayout {
+            padding: Size.space-xs;
+            spacing: Size.space-xxs;
+            Button {
+                text: root.lower;
+                size: ButtonHeight.target;
+                variant: ButtonVariant.ghost;
+                icon: Icons.minus;
+                icon-only: true;
+                enabled: root.lower-enabled;
+                clicked => {
+                    root.stepped-down();
+                }
+            }
+            Label {
+                text: root.figure;
+                look: Type.mono;
+                horizontal-alignment: center;
+                min-width: Size.zoom-figure;
+                accessible-role: none;
+            }
+            Button {
+                text: root.higher;
+                size: ButtonHeight.target;
+                variant: ButtonVariant.ghost;
+                icon: Icons.plus;
+                icon-only: true;
+                enabled: root.higher-enabled;
+                clicked => {
+                    root.stepped-up();
+                }
+            }
+        }
+    }
+}

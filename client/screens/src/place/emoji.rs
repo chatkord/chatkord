@@ -158,6 +158,11 @@ impl EmojiList {
     }
 }
 
+fn held_picture(emoji: &EmojiList, files: &std::collections::HashMap<FileId, Fetched>, id: &EmojiId) -> Option<FileId> {
+    let file = emoji.get(id)?.file;
+    matches!(files.get(&file), Some(Fetched::Ready)).then_some(file)
+}
+
 impl Place {
     /// The server's emoji.
     pub fn emoji(&self) -> &EmojiList {
@@ -167,6 +172,22 @@ impl Place {
     /// Whether the host holds `file` ready to paint: an emoji's picture, a thumbnail.
     pub fn file_ready(&self, file: &FileId) -> bool {
         matches!(self.files.get(file), Some(Fetched::Ready))
+    }
+
+    /// The picture of the server's emoji `id`, once the host holds it ready to paint: until then the emoji is drawn
+    /// as its written name, in a body as on a reaction.
+    pub fn emoji_picture(&self, id: &EmojiId) -> Option<FileId> {
+        held_picture(&self.emoji, &self.files, id)
+    }
+
+    /// The discussion `pane` names, with whether the host holds each server emoji's picture, which its bodies flow by.
+    pub(crate) fn pane_pictured(
+        &mut self,
+        pane: crate::Pane,
+    ) -> Option<(&mut crate::discussion::Discussion, impl Fn(&EmojiId) -> bool + '_)> {
+        let (emoji, files) = (&self.emoji, &self.files);
+        let Status::Signed(signed) = &mut self.status else { return None };
+        Some((signed.pane_mut(pane)?, move |id: &EmojiId| held_picture(emoji, files, id).is_some()))
     }
 
     /// Where the fetch of `file` stands: none before it is asked.

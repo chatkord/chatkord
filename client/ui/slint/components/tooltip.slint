@@ -1,0 +1,25 @@
+// What a tooltip looks like: Slint's own `Tooltip` places and times it, this draws it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "label.slint";
+
+/// A tooltip's bubble, for the content of Slint's `Tooltip` element: a control's name on the overlay surface.
+export component TooltipBubble inherits Rectangle {
+    /// What it says.
+    in property <string> text;
+    background: Colors.surface-overlay;
+    border-radius: Size.radius-s;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    HorizontalLayout {
+        padding-left: Size.space-s;
+        padding-right: Size.space-s;
+        padding-top: Size.space-xs;
+        padding-bottom: Size.space-xs;
+        Label {
+            text: root.text;
+            look: Type.caption;
+            wrap: no-wrap;
+        }
+    }
+}

@@ -23,7 +23,7 @@ pub const AUTOSTART_ARGUMENT: &str = "--autostart";
 /// The desktop entry the package installs, whose keys an autostart entry repeats with its own command. Its `@ID@` and
 /// `@PRODUCT@` are this channel's id and product name.
 #[cfg(target_os = "linux")]
-const ENTRY: &str = include_str!("../../shell/assets/chatkord.desktop");
+const ENTRY: &str = include_str!("../../desktop/assets/chatkord.desktop");
 
 /// What says a desktop entry is an AppImage's, which follows its file: the launcher's entry and the autostart entry
 /// both carry it.

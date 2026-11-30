@@ -1,67 +1,61 @@
-//! Where a discussion's list is scrolled, which rows it builds and when it reads another page.
+//! Where a discussion's list is, as the list says it, where the model puts it, and when it reads another page.
 
 use super::*;
 use crate::place::ops;
 
-/// Pixels of rows built above and below the viewport, so a scroll shows them before they are measured.
-pub const OVERSCAN: f32 = 600.0;
-
-/// A row's height until one is measured: a one-line message.
-pub(super) const FIRST_GUESS: f32 = 44.0;
-
-/// The viewport's height until the list says it: tall, so the first screen is whole on any monitor.
-pub(super) const FIRST_VIEWPORT: f32 = 2400.0;
-
-/// A page is read once the viewport comes this close to the end of what is held.
+/// A page is read once the list comes this close to the end of what is held.
 const LOAD_MARGIN: f32 = 800.0;
+
+/// Within this many pixels of its end, the list is at its newest end.
+pub(super) const AT_END: f32 = 2.0;
+
+/// Rows over the one at the view's bottom whose pictures show: a tall screen of one-line messages, and a page more.
+const PICTURED_ABOVE: usize = 100;
+
+/// Rows under it whose pictures show.
+const PICTURED_BELOW: usize = 30;
+
+/// How much of a list stands over and under its view, in pixels, as the list said.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Viewed {
+    /// Over its top.
+    pub(super) above: f32,
+    /// Under its bottom.
+    pub(super) below: f32,
+}
 
 impl Discussion {
     /// The first page to read: around the row it was left at, else the newest; none for a thread yet to begin.
     pub(crate) fn first_page(&self) -> Option<Ask> {
         let anchor = match &self.scroll {
-            Scroll::At { row: RowKey::Message(place), .. } => terms::Anchor::Around(*place),
-            Scroll::At { row: RowKey::Day(_), .. } | Scroll::Newest => terms::Anchor::Newest,
+            Scroll::At(RowKey::Message(place)) => terms::Anchor::Around(*place),
+            Scroll::At(RowKey::Day(_)) | Scroll::Newest => terms::Anchor::Newest,
         };
         Some(ops::history(self.timeline_id()?.clone(), anchor, None))
     }
 
-    /// The timeline changed: its rows are known again, heights of rows let go are forgotten, and the row in view
-    /// stays where it was, the list's offset following it.
+    /// The timeline changed: a selection in a message no longer held, or edited, goes.
     pub(super) fn rows_changed(&mut self) {
-        self.keys = self.rows().iter().map(Row::key).collect();
-        self.heights.retain(&self.keys);
-        self.follow_scroll();
+        self.selection_checked();
     }
 
-    /// The offset that keeps the row in view where it was; a row no longer held leaves the offset as it is.
-    pub(super) fn follow_scroll(&mut self) {
-        match self.heights.distance(&self.keys, &self.scroll) {
-            Some(from_end) => self.move_to(from_end),
-            None => self.scroll = self.heights.scroll(&self.keys, self.from_end),
+    /// The first page is read: a list left at a row is put back at it.
+    pub(super) fn first_page_read(&mut self) {
+        if let Scroll::At(row) = self.scroll.clone() {
+            self.put(Scroll::At(row));
         }
     }
 
     /// Back to the newest end.
     pub(super) fn scroll_to_newest(&mut self) {
-        self.scroll = Scroll::Newest;
-        self.move_to(0.0);
+        self.put(Scroll::Newest);
     }
 
-    /// The list moved by the window, not by the person: told to the front end by [`Discussion::moved`].
-    fn move_to(&mut self, from_end: f32) {
-        if (from_end - self.from_end).abs() >= 0.5 {
-            self.moved += 1;
-        }
-        self.from_end = from_end;
-    }
-
-    /// Its messages drawn at another size: the heights of rows not built are forgotten, guessed from the built ones
-    /// the list measures again, and the row in view stays where it was.
-    pub(super) fn rescaled(&mut self) {
-        let built = self.window();
-        let kept = self.keys.get(built.first..built.end).unwrap_or_default().to_vec();
-        self.heights.retain(&kept);
-        self.follow_scroll();
+    /// The model moves the list to `at`, which the front end does each time [`Discussion::moved`] changes.
+    pub(super) fn put(&mut self, at: Scroll) {
+        self.scroll = at.clone();
+        self.put = at;
+        self.moved += 1;
     }
 
     /// The list's rows, oldest first. A thread's replies follow its root, so the day of the first is said only when
@@ -77,38 +71,36 @@ impl Discussion {
         rows
     }
 
-    /// Which rows to build for where the list is scrolled.
-    pub fn window(&self) -> chat::Window {
-        self.heights.window_keeping(&self.keys, self.from_end, self.viewport, OVERSCAN, &self.selected)
+    /// How far the view's bottom is above the list's end, as the list last said; none before it said.
+    pub fn scrolled_up(&self) -> Option<f32> {
+        self.viewed.map(|viewed| viewed.below)
     }
 
-    /// The room above the rows when they are shorter than the viewport, so the list stands on its newest end; none
-    /// in a thread, whose replies stand under its root.
-    pub fn room_above(&self) -> f32 {
-        match self.owner {
-            Owner::Thread { .. } => 0.0,
-            Owner::Channel(_) | Owner::Conversation(_) => {
-                let head = if self.shows_start() || self.reading_older() { self.head } else { 0.0 };
-                (self.viewport - self.heights.total(&self.keys) - head).max(0.0)
-            }
-        }
-    }
-
-    /// How far the viewport's bottom is above the newest message held: where the list is to be, which the front end
-    /// sets when rows below the one in view changed.
-    pub fn scrolled_up(&self) -> f32 {
-        self.from_end
-    }
-
-    /// Where the list is scrolled, by the row in view.
+    /// Where the list is, by the row at the bottom of its view: where it reopens.
     pub fn scroll(&self) -> &Scroll {
         &self.scroll
     }
 
-    /// How many times the window moved the list itself; the front end puts [`Discussion::scrolled_up`] on the list
-    /// each time this changes, and never while the person scrolls it.
+    /// Where the model last put the list, which the front end moves it to each time [`Discussion::moved`] changes.
+    pub fn put_at(&self) -> &Scroll {
+        &self.put
+    }
+
+    /// How many times the model put the list somewhere, rather than following where the list said it was.
     pub fn moved(&self) -> u64 {
         self.moved
+    }
+
+    /// Which of `rows`, the list's rows in order, are near enough its view to show their pictures: round the row at
+    /// the view's bottom, or the newest while the list is at its end. Far from it, a row shows none, so a long list
+    /// fetches and holds only a few screens of pictures.
+    pub fn pictured(&self, rows: &[RowKey]) -> std::ops::Range<usize> {
+        let bottom = match &self.scroll {
+            Scroll::At(row) => rows.iter().position(|each| each == row),
+            Scroll::Newest => None,
+        };
+        let bottom = bottom.unwrap_or(rows.len().saturating_sub(1));
+        bottom.saturating_sub(PICTURED_ABOVE)..(bottom + PICTURED_BELOW + 1).min(rows.len())
     }
 
     /// Older messages are being read.
@@ -121,26 +113,30 @@ impl Discussion {
         self.timeline().is_some_and(Timeline::newer)
     }
 
-    /// The start of the channel is held: nothing older exists.
+    /// The start of the channel is held: nothing older exists, and its start stands above the rows.
     pub fn at_start(&self) -> bool {
         self.timeline().is_some_and(|timeline| !timeline.older())
     }
 
-    /// The channel's start stands above its rows: the oldest message is held and built.
-    pub fn shows_start(&self) -> bool {
-        self.at_start() && self.window().first == 0
+    /// A channel or a conversation whose whole history is held and holds no message: its start is told by a card in the
+    /// middle, not by a line over rows that are not there.
+    pub fn is_blank(&self) -> bool {
+        !matches!(self.owner, Owner::Thread { .. })
+            && self
+                .timeline()
+                .is_some_and(|timeline| !timeline.older() && !timeline.newer() && timeline.messages().next().is_none())
     }
 
     /// A page asked for at `end` of the timeline, if none is out and that end has more.
     pub(super) fn read_more(&mut self) -> Option<Ask> {
         let timeline = self.timeline()?;
+        let viewed = self.viewed?;
         if self.reading.is_some() {
             return None;
         }
-        let above = self.heights.total(&self.keys) - self.from_end - self.viewport;
-        let (end, anchor) = if timeline.older() && above < LOAD_MARGIN {
+        let (end, anchor) = if timeline.older() && viewed.above < LOAD_MARGIN {
             (End::Older, terms::Anchor::Before(timeline.first()?.place))
-        } else if timeline.newer() && self.from_end < LOAD_MARGIN {
+        } else if timeline.newer() && viewed.below < LOAD_MARGIN {
             (End::Newer, terms::Anchor::After(timeline.last()?.place))
         } else {
             return None;
@@ -151,20 +147,17 @@ impl Discussion {
     }
 }
 
-pub(super) fn scrolled(open: &mut Discussion, from_end: f32, viewport: f32) -> Vec<Ask> {
-    open.viewport = viewport.max(1.0);
-    let from_end = from_end.max(0.0);
-    if (from_end - open.reported).abs() >= 0.5 {
-        open.reported = from_end;
-        open.from_end = from_end;
-        open.scroll = open.heights.scroll(&open.keys, from_end);
-    }
-    open.read_more().into_iter().collect()
-}
-
-pub(super) fn row_measured(open: &mut Discussion, row: RowKey, height: f32) -> Vec<Ask> {
-    if open.heights.measured(row, height) {
-        open.follow_scroll();
+/// The list says where it is: `above` pixels of it over its view, `below` under it, and `row` at the view's bottom.
+/// A list holding no message yet says nothing of where it was left.
+pub(super) fn scrolled(open: &mut Discussion, above: f32, below: f32, row: Option<RowKey>) -> Vec<Ask> {
+    let below = below.max(0.0);
+    open.viewed = Some(Viewed { above: above.max(0.0), below });
+    if open.timeline().is_some_and(|timeline| timeline.messages().next().is_some()) {
+        if below <= AT_END {
+            open.scroll = Scroll::Newest;
+        } else if let Some(row) = row {
+            open.scroll = Scroll::At(row);
+        }
     }
     open.read_more().into_iter().collect()
 }
@@ -172,26 +165,22 @@ pub(super) fn row_measured(open: &mut Discussion, row: RowKey, height: f32) -> V
 #[cfg(test)]
 mod tests {
     use crate::harness::wire;
-    use crate::harness::{ADA, Clock, GENERAL, channels, chatting, discussion, first_page, said, tell, told};
+    use crate::harness::{ADA, Clock, GENERAL, channels, chatting, discussion, first_page, said, tell};
     use crate::place;
     use crate::place::PlaceId;
     use crate::window::Window;
     use std::time::Instant;
 
-    /// A channel shorter than its list stands on its newest end, its start above the rows included, so nothing scrolls.
-    #[test]
-    fn a_short_channel_s_room_leaves_out_its_start_so_it_does_not_scroll() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = chatting(&clock);
-        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::JumpToPresent));
-        let page = chat::Page { messages: Vec::new(), older: false, newer: false, revision: 1 };
-        tell(&mut window, &clock, owls, first_page(page));
-        let short = place::DiscussionMessage::Scrolled { from_end: 0.0, viewport: 300.0 };
-        tell(&mut window, &clock, owls, discussion(short));
-        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::HeadMeasured { height: 120.0 }));
-        let open = window.places()[0].discussion().unwrap();
-        assert!(open.shows_start());
-        assert_eq!(open.room_above(), 180.0, "the start and the room fill the list exactly");
+    fn scrolled(above: f32, below: f32, row: Option<u64>) -> place::Message {
+        discussion(place::DiscussionMessage::Scrolled { above, below, row: row.map(chat::RowKey::Message) })
+    }
+
+    fn reads_before(todo: &[crate::Ask], place: u64) -> bool {
+        matches!(
+            todo,
+            [crate::Ask::At(_, ask)]
+            if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Before(place)))
+        )
     }
 
     #[test]
@@ -199,8 +188,6 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = chatting(&clock);
         tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::JumpToPresent));
-        let short = place::DiscussionMessage::Scrolled { from_end: 0.0, viewport: 300.0 };
-        tell(&mut window, &clock, owls, discussion(short));
         let messages = (10..60).map(|n| said(n, n, ADA, "line")).collect();
         let todo = tell(
             &mut window,
@@ -208,88 +195,118 @@ mod tests {
             owls,
             first_page(chat::Page { messages, older: true, newer: false, revision: 60 }),
         );
-        assert!(todo.is_empty(), "the newest page fills a short viewport: {todo:?}");
-        let scrolled = place::DiscussionMessage::Scrolled { from_end: 1_900.0, viewport: 300.0 };
-        let todo = tell(&mut window, &clock, owls, discussion(scrolled.clone()));
+        assert!(todo.is_empty(), "nothing read before the list says where it is: {todo:?}");
+        let todo = tell(&mut window, &clock, owls, scrolled(1_900.0, 0.0, Some(59)));
+        assert!(todo.is_empty(), "the newest page is far from its oldest: {todo:?}");
+        let todo = tell(&mut window, &clock, owls, scrolled(300.0, 1_600.0, Some(20)));
+        assert!(reads_before(&todo, 10), "{todo:?}");
         assert!(
-            matches!(
-                &todo[..],
-                [crate::Ask::At(_, ask)]
-                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Before(10)))
-            ),
-            "{todo:?}"
+            tell(&mut window, &clock, owls, scrolled(200.0, 1_700.0, Some(19))).is_empty(),
+            "one page out at a time"
         );
-        assert!(tell(&mut window, &clock, owls, discussion(scrolled)).is_empty(), "one page out at a time");
     }
 
-    /// #general holding messages 10 to 59, each measured 40 pixels tall, its list 300 tall and scrolled up 1,000.
+    /// #general holding messages 10 to 59, its list scrolled up to message 30 at the bottom of its view.
     fn scrolled_up(clock: &Clock) -> (Window, PlaceId) {
         let (mut window, owls) = chatting(clock);
         tell(&mut window, clock, owls, discussion(place::DiscussionMessage::JumpToPresent));
         let messages = (10..60).map(|n| said(n, n, ADA, "line")).collect();
         tell(&mut window, clock, owls, first_page(chat::Page { messages, older: false, newer: false, revision: 60 }));
-        let rows: Vec<chat::RowKey> =
-            window.places()[0].discussion().map(|open| open.rows().iter().map(chat::Row::key).collect()).unwrap();
-        for row in rows {
-            tell(&mut window, clock, owls, discussion(place::DiscussionMessage::Measured { row, height: 40.0 }));
-        }
-        let up = place::DiscussionMessage::Scrolled { from_end: 1_000.0, viewport: 300.0 };
-        tell(&mut window, clock, owls, discussion(up));
+        tell(&mut window, clock, owls, scrolled(800.0, 1_000.0, Some(30)));
         (window, owls)
     }
 
-    #[test]
-    fn a_page_read_below_keeps_the_rows_in_view_where_they_were() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = scrolled_up(&clock);
-        let open = |window: &Window| window.places()[0].discussion().cloned().unwrap();
-        let before = open(&window).scroll().clone();
-        assert!(matches!(before, chat::Scroll::At { row: chat::RowKey::Message(_), .. }), "{before:?}");
-        let moved = open(&window).moved();
-        let again = place::DiscussionMessage::Scrolled { from_end: 1_020.0, viewport: 300.0 };
-        tell(&mut window, &clock, owls, discussion(again));
-        assert_eq!(open(&window).moved(), moved, "a scroll the person makes is the list's own, never moved back");
-        let back = place::DiscussionMessage::Scrolled { from_end: 1_000.0, viewport: 300.0 };
-        tell(&mut window, &clock, owls, discussion(back));
-        let below = place::DiscussionMessage::Measured { row: chat::RowKey::Message(59), height: 140.0 };
-        tell(&mut window, &clock, owls, discussion(below));
-        assert_eq!(open(&window).scroll(), &before, "the row in view stays the one in view");
-        assert_eq!(open(&window).scrolled_up(), 1_100.0, "and the list moves by what grew below it");
-        assert_eq!(open(&window).moved(), moved + 1, "which the window moves the list to");
-        tell(&mut window, &clock, owls, told(said(60, 61, ADA, "new")));
-        assert_eq!(open(&window).scroll(), &before, "a message told below moves nothing in view either");
-        assert!(open(&window).scrolled_up() > 1_100.0);
+    fn open(window: &Window) -> super::Discussion {
+        window.places()[0].discussion().cloned().unwrap()
     }
 
-    /// A narrower window wraps the rows below the one in view and the list, holding its distance from the end, says so
-    /// again with that distance, before or after the rows' new heights: neither is a scroll the person made.
+    /// The list saying where it is, however it came there, is no scroll: a message's menu opened by then stays, and
+    /// the person moving the list puts it away.
     #[test]
-    fn a_resize_that_wraps_the_rows_below_keeps_the_row_in_view() {
+    fn where_the_list_is_keeps_a_messages_menu_open_and_the_person_moving_it_puts_it_away() {
         let clock = Clock(Instant::now());
-        let open = |window: &Window| window.places()[0].discussion().cloned().unwrap();
-        for measured_first in [false, true] {
-            let (mut window, owls) = scrolled_up(&clock);
-            let before = open(&window).scroll().clone();
-            let resized = place::DiscussionMessage::Scrolled { from_end: 1_000.0, viewport: 280.0 };
-            let wrapped = place::DiscussionMessage::Measured { row: chat::RowKey::Message(58), height: 80.0 };
-            let told = if measured_first { [wrapped, resized] } else { [resized, wrapped] };
-            for message in told {
-                tell(&mut window, &clock, owls, discussion(message));
-            }
-            assert_eq!(open(&window).scroll(), &before, "the row in view stays, measured first: {measured_first}");
-            assert_eq!(open(&window).scrolled_up(), 1_040.0, "the list moves by what grew below it");
-        }
+        let (mut window, owls) = scrolled_up(&clock);
+        let menu = place::DiscussionMessage::Menu(crate::harness::message_id(30));
+        tell(&mut window, &clock, owls, place::Message::Discussion(menu));
+        let shown = |window: &Window| window.places()[0].discussion().is_some_and(|open| open.menu.is_some());
+        assert!(shown(&window), "the menu is open");
+        tell(&mut window, &clock, owls, scrolled(780.0, 1_020.0, Some(30)));
+        assert!(shown(&window), "the list saying where it is is not a scroll");
+        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::Flicked));
+        assert!(!shown(&window), "the person moving it puts it away");
+    }
+
+    /// The list says where it is by the row at its view's bottom, and at its end it follows what arrives.
+    #[test]
+    fn the_list_is_left_at_the_row_it_says_and_at_its_end_at_the_newest() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = scrolled_up(&clock);
+        assert_eq!(open(&window).scroll(), &chat::Scroll::At(chat::RowKey::Message(30)));
+        assert_eq!(open(&window).scrolled_up(), Some(1_000.0));
+        tell(&mut window, &clock, owls, scrolled(1_800.0, 1.0, Some(59)));
+        assert_eq!(open(&window).scroll(), &chat::Scroll::Newest, "within a pixel or two of its end");
+    }
+
+    /// A jump to a message held puts the list at it, a jump to one not held reads around it and puts the list there
+    /// once it is read, and a list put somewhere is told so by the count of its moves.
+    #[test]
+    fn a_jump_puts_the_list_at_the_message_once_it_is_held() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = scrolled_up(&clock);
+        let moved = open(&window).moved();
+        let todo = tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::Jump(12)));
+        assert!(todo.is_empty(), "held: {todo:?}");
+        assert_eq!(open(&window).put_at(), &chat::Scroll::At(chat::RowKey::Message(12)));
+        assert_eq!(open(&window).moved(), moved + 1);
+        let todo = tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::Jump(3)));
+        assert!(
+            matches!(&todo[..], [crate::Ask::At(_, ask)]
+                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Around(3)))),
+            "{todo:?}"
+        );
+        assert_eq!(open(&window).moved(), moved + 1, "not put until it is read");
+        let messages = (1..6).map(|n| said(n, n, ADA, "line")).collect();
+        tell(&mut window, &clock, owls, first_page(chat::Page { messages, older: false, newer: true, revision: 60 }));
+        assert_eq!(open(&window).put_at(), &chat::Scroll::At(chat::RowKey::Message(3)));
+        assert_eq!(open(&window).moved(), moved + 2);
+    }
+
+    /// The list saying where it is, or that the person moved it, leaves what its rows show as it was; a message told
+    /// does not.
+    #[test]
+    fn where_the_list_is_leaves_its_rows_as_they_were() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = scrolled_up(&clock);
+        let rows = window.rows_revision();
+        tell(&mut window, &clock, owls, scrolled(780.0, 1_020.0, Some(29)));
+        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::Flicked));
+        assert_eq!(window.rows_revision(), rows);
+        tell(&mut window, &clock, owls, crate::harness::told(said(60, 61, ADA, "new")));
+        assert_ne!(window.rows_revision(), rows);
+    }
+
+    /// The rows that show their pictures are those round the row at the view's bottom, the newest at the end.
+    #[test]
+    fn pictures_show_only_round_the_view() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::JumpToPresent));
+        let messages = (1..=400).map(|n| said(n, n, ADA, "line")).collect();
+        tell(&mut window, &clock, owls, first_page(chat::Page { messages, older: false, newer: false, revision: 400 }));
+        tell(&mut window, &clock, owls, scrolled(8_000.0, 8_000.0, Some(200)));
+        let rows: Vec<chat::RowKey> = open(&window).rows().iter().map(chat::Row::key).collect();
+        let at = rows.iter().position(|row| *row == chat::RowKey::Message(200)).unwrap();
+        let near = open(&window).pictured(&rows);
+        assert!(near.contains(&at) && near.len() < rows.len(), "{near:?} of {}", rows.len());
+        tell(&mut window, &clock, owls, scrolled(16_000.0, 0.0, Some(400)));
+        let near = open(&window).pictured(&rows);
+        assert!(near.end == rows.len() && near.start > 0, "the newest at the end: {near:?}");
     }
 
     #[test]
     fn a_channel_reopened_reads_around_where_it_was_left() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = scrolled_up(&clock);
-        let chat::Scroll::At { row: chat::RowKey::Message(place), .. } =
-            window.places()[0].discussion().map(|open| open.scroll().clone()).unwrap()
-        else {
-            panic!("scrolled to a message")
-        };
         let mut listed = channels();
         let timeline = terms::TimelineId::parse("t-random").unwrap();
         listed.text.push(place::TextChannel {
@@ -313,8 +330,16 @@ mod tests {
         );
         assert!(
             matches!(&todo[..], [crate::Ask::At(_, ask)]
-                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Around(place)))),
+                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Around(30)))),
             "{todo:?}"
+        );
+        tell(&mut window, &clock, owls, scrolled(0.0, 0.0, None));
+        let messages = (20..40).map(|n| said(n, n, ADA, "line")).collect();
+        tell(&mut window, &clock, owls, first_page(chat::Page { messages, older: true, newer: true, revision: 60 }));
+        assert_eq!(
+            open(&window).put_at(),
+            &chat::Scroll::At(chat::RowKey::Message(30)),
+            "the empty list saying where it is while it is read leaves the row it is put back at"
         );
     }
 
@@ -322,11 +347,6 @@ mod tests {
     fn a_channel_left_for_a_call_reads_around_where_it_was_left() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = scrolled_up(&clock);
-        let Some(chat::Scroll::At { row: chat::RowKey::Message(place), .. }) =
-            window.places()[0].discussion().map(|open| open.scroll().clone())
-        else {
-            panic!("scrolled to a message")
-        };
         let lounge = place::LobbyMessage::Join(crate::harness::channel_id("lounge"));
         tell(&mut window, &clock, owls, place::Message::Lobby(lounge));
         assert!(window.places()[0].discussion().is_none(), "the call is shown");
@@ -334,7 +354,7 @@ mod tests {
         let todo = tell(&mut window, &clock, owls, discussion(general));
         assert!(
             matches!(&todo[..], [crate::Ask::At(_, ask)]
-                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Around(place)))),
+                if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.anchor == Some(wire::history::Anchor::Around(30)))),
             "{todo:?}"
         );
     }

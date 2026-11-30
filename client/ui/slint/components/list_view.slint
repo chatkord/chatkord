@@ -1,0 +1,65 @@
+// A long list of rows of any height, of which Slint builds only those near the view.
+
+import { ScrollThumb } from "scroll_area.slint";
+
+/// The rows of a `for` placed directly in it, which Slint builds lazily, only those in and near the view, keeping
+/// those shown where they are as rows come above; our thin thumb shows at the right edge while it scrolls. A list
+/// shorter than the view stands at its top, or with `rests-on-end` at its bottom.
+export component ListView inherits Rectangle {
+    /// A list shorter than the view stands at its bottom.
+    in property <bool> rests-on-end;
+    /// Where the rows are, 0 at their top and negative as they scroll down.
+    in-out property <length> content-y <=> view.content-y;
+    /// How tall the rows are, measured where built and estimated for the rest.
+    in-out property <length> content-height <=> view.content-height;
+    /// How wide they are.
+    in-out property <length> content-width <=> view.content-width;
+    // The whole area, whatever part of it the rows of a short list take, so Slint builds as many as would fill it.
+    /// How tall the view is.
+    out property <length> visible-height: root.height;
+    /// How wide it is.
+    out property <length> visible-width: view.width;
+    /// The person moved the rows: by the wheel, a finger or the thumb.
+    callback flicked();
+    /// Scrolls row `row` into view; Slint gives it its body.
+    public function ensure-row-visible(row: int, behavior: ScrollBehavior) {}
+    clip: true;
+
+    // Set as the rows are measured, not bound: the rows' height is the layout's own outcome.
+    property <length> room;
+    function stand() {
+        room = rests-on-end ? max(0px, root.height - root.content-height) : 0;
+    }
+    init => {
+        stand();
+    }
+    changed content-height => {
+        stand();
+    }
+    changed height => {
+        stand();
+    }
+
+    view := Flickable {
+        x: 0;
+        y: root.room;
+        width: parent.width;
+        height: parent.height - self.y;
+        // A pointer's drag is a row's or a selection's, as on every desktop; a finger's still scrolls.
+        mouse-drag-pan-enabled: false;
+        flicked => {
+            root.flicked();
+        }
+        @children
+    }
+
+    if view.content-height > view.height: ScrollThumb {
+        width: parent.width;
+        height: view.height;
+        content-height: view.content-height;
+        content-y <=> view.content-y;
+        dragged => {
+            root.flicked();
+        }
+    }
+}

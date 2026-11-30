@@ -1,0 +1,142 @@
+// The members column beside the content: everyone on the server, those online first.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { PersonRow } from "../components/person_row.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { RowDensity } from "../components/list_row.slint";
+import { ListView } from "../components/list_view.slint";
+import { FaceView } from "../components/place/person_face.slint";
+import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+
+/// A line of the column as Rust says it: a heading, or a member.
+export struct MemberLineView {
+    /// Whether it is a heading.
+    heading: bool,
+    /// The heading's words, or the member's name.
+    text: string,
+    /// The member's picture and status dot.
+    face: FaceView,
+    /// Whether they are offline: faint.
+    offline: bool,
+    /// What a screen reader says.
+    label: string,
+    /// Whose row it is, so their popover hangs beside it; empty for a heading.
+    who: string,
+}
+
+/// What the column shows, as Rust says it. The lengths are `screens`' tokens, zoomed.
+export struct MembersView {
+    /// The column's name, which is its header's title.
+    label: string,
+    /// The name of the header's button that hides the column.
+    hide: string,
+    /// Every line, of which Slint builds those in and round the view.
+    lines: [MemberLineView],
+    /// A member row's height.
+    row: length,
+    /// A heading's height.
+    heading: length,
+    /// The room over a heading's words.
+    heading-above: length,
+    /// The room under them.
+    heading-below: length,
+    /// The room over the first line.
+    top: length,
+    /// The room under the last.
+    bottom: length,
+    /// The room at each side.
+    side: length,
+    /// The gap between lines.
+    gap: length,
+}
+
+/// The members column's view, and what a person does in it.
+export global Members {
+    /// What it shows now.
+    in property <MembersView> view;
+    /// The column scrolled, to this far down with this much showing.
+    callback scrolled(offset: length, viewport: length);
+    /// The header's button pressed: the column goes.
+    callback close();
+    /// A member pressed, by their place among the lines; their popover hangs beside their row.
+    callback opened(index: int);
+}
+
+/// The members column: a region of the window, laid out where the frame puts it.
+export component MembersColumn inherits Rectangle {
+    background: Colors.surface-raised;
+    // The column is the group a screen reader names; its header's title would only say that name again.
+    accessible-role: groupbox;
+    accessible-label: Members.view.label;
+    property <length> offset: -lines.content-y;
+    changed offset => {
+        Members.scrolled(offset, lines.visible-height);
+    }
+    changed height => {
+        Members.scrolled(offset, lines.visible-height);
+    }
+    VerticalLayout {
+        PaneHeader {
+            title: Members.view.label;
+            title-read: false;
+            glyph: Icons.users;
+            accessible-role: none;
+            IconButton {
+                text: Members.view.hide;
+                icon: Icons.x;
+                glyph-size: Size.icon-bar;
+                clicked => {
+                    Members.close();
+                }
+            }
+        }
+        lines := ListView {
+            vertical-stretch: 1;
+            accessible-role: list;
+            accessible-label: Members.view.label;
+            for line[index] in Members.view.lines: VerticalLayout {
+                height: (line.heading ? Members.view.heading : Members.view.row) + self.padding-top + self.padding-bottom;
+                padding-top: index == 0 ? Members.view.top : 0;
+                padding-bottom: index == Members.view.lines.length - 1 ? Members.view.bottom : Members.view.gap;
+                padding-left: Members.view.side;
+                padding-right: Members.view.side;
+                VerticalLayout {
+                    height: line.heading ? Members.view.heading : Members.view.row;
+                    padding-top: line.heading ? Members.view.heading-above : 0;
+                    padding-left: line.heading ? Size.space-s : 0;
+                    alignment: start;
+                    if line.heading: SectionHeading {
+                        text: line.text;
+                    }
+                    // Their popover hangs from the row's top left, a gap out from it.
+                    if !line.heading: Rectangle {
+                        height: 0;
+                        MenuHost {
+                            origin: MenuOrigin.members;
+                            who: line.who;
+                            x: 0;
+                            y: 0;
+                        }
+                    }
+                    if !line.heading: PersonRow {
+                        kind: line.offline ? RowKind.quiet : RowKind.plain;
+                        label: line.label;
+                        density: RowDensity.roomy;
+                        person: line.face;
+                        picture: AvatarSize.m;
+                        name: line.text;
+                        name-tone: line.offline ? Colors.content-secondary : Colors.content-primary;
+                        clicked => {
+                            Members.opened(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

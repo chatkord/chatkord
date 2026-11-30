@@ -1,0 +1,41 @@
+// The one surface of a popover: a card of content that hangs over the window, as a menu does a list of choices.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Elevation, Surface } from "panel.slint";
+import { ScrollArea } from "scroll_area.slint";
+
+/// A popover's card on the overlay surface, named `title` for a screen reader, what it holds laid out down it by
+/// `@children`. Its width is its user's: `Size.info-panel-width` or `Size.panel-width`. It does not close itself: the
+/// PopupWindow or the model that shows it says when it is open.
+export component Popover inherits Surface {
+    /// Its name.
+    in property <string> title;
+    /// The room round what it holds.
+    in property <length> inset: Size.space-l;
+    /// The gap between what it holds.
+    in property <length> gap: Size.space-m;
+    /// Whether it is no taller than `most`, what it holds scrolling where it is taller.
+    in property <bool> bounded: false;
+    /// The tallest it stands, while `bounded`.
+    in property <length> most;
+    elevation: Elevation.overlay;
+    radius: Size.radius-xl;
+    edged: true;
+    accessible-role: groupbox;
+    accessible-label: title;
+    preferred-height: stack.preferred-height + 2 * inset;
+    height: bounded ? min(self.preferred-height, most) : self.preferred-height;
+
+    // A press on the card is not a press outside it.
+    TouchArea { }
+    VerticalLayout {
+        padding: inset;
+        ScrollArea {
+            fill-height: false;
+            stack := VerticalLayout {
+                spacing: gap;
+                @children
+            }
+        }
+    }
+}

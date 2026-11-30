@@ -1,0 +1,43 @@
+// A count of what asks for a look.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+
+/// The pill that counts mentions or unread messages, in the accent: `text` is the count as Rust says it, and `label`
+/// what a screen reader says it is.
+export component CountBadge inherits Rectangle {
+    /// The count as it is drawn.
+    in property <string> text;
+    /// What a screen reader says.
+    in property <string> label;
+    /// A count kept from before the connection was lost: quiet.
+    in property <bool> stale;
+    background: stale ? Colors.surface-inset : Colors.accent-fill;
+    border-radius: self.height / 2;
+    min-width: Size.mention-badge;
+    preferred-width: max(Size.mention-badge, digits.preferred-width);
+    height: Size.mention-badge;
+    accessible-role: AccessibleRole.text;
+    accessible-label: label == "" ? text : label;
+    digits := HorizontalLayout {
+        padding-left: Size.space-xs;
+        padding-right: Size.space-xs;
+        Label {
+            text: root.text;
+            look: Type.caption-strong;
+            color: root.stale ? Colors.content-secondary : Colors.accent-on-fill;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The dot beside a channel that has unread messages.
+export component UnreadDot inherits Rectangle {
+    width: Size.unread-dot;
+    height: Size.unread-dot;
+    border-radius: self.width / 2;
+    background: Colors.content-primary;
+    accessible-role: none;
+}

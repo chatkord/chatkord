@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Unpacks the pinned `webrtc-sys` and `libwebrtc` crates, applies the series in patches/webrtc (the one exception to
 # "no patch of our own"), and fetches the prebuilt engine those crates link,
-# each checked against a SHA-256 stated here. The engine's FFmpeg is renamed here, once, on both systems, so no build
-# does it.
+# each checked against a SHA-256 stated here. The engine's FFmpeg (on both systems) and dav1d (on Linux) are renamed
+# here, once, so no build does it.
 # client/Cargo.toml points its [patch] at the crates and client/.cargo/config.toml points LK_CUSTOM_WEBRTC at the engine.
 #
 # The series is one file per concern, N-<concern>.patch, each a commit of a git repository made in patched/: the
@@ -38,11 +38,18 @@ case "$(uname -s)" in
   MINGW* | MSYS*)
     ENGINE_TRIPLE=win-x64-release
     ENGINE_ARCHIVE=lib/webrtc.lib
-    ENGINE_SHA256=862403fcb248c7d8803487e4c22b8821c6130e89100cb9c69be95ef45ff46146 ;;
+    ENGINE_SHA256=862403fcb248c7d8803487e4c22b8821c6130e89100cb9c69be95ef45ff46146
+    # The host's FFmpeg is DLLs, which link their own dav1d inside them: the engine's meets no other.
+    RENAME_DAV1D=
+    RENAME_TOOL=llvm-objcopy ;;
   *)
     ENGINE_TRIPLE=linux-x64-release
     ENGINE_ARCHIVE=lib/libwebrtc.a
-    ENGINE_SHA256=2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd ;;
+    ENGINE_SHA256=2ece73b9a72a2cacd73d0c62ac3a414e202f37885c3c8f49dddb43c1443ac0bd
+    # dav1d calls every symbol of its own `dav1d_`, so those names alone are renamed: its objects' file names are shared
+    # with the engine's FFmpeg, OpenH264 and BoringSSL.
+    RENAME_DAV1D=dav1d_
+    RENAME_TOOL=rust-objcopy ;;
 esac
 
 # One identity and one date for every commit made here, so the series written from them never changes by itself.
@@ -81,10 +88,10 @@ if [ "${1:-}" = diff ]; then
   exit 0
 fi
 
-# The FFmpeg inside the engine's archive carries FFmpeg's own names, and a program that links the host's as well gets
-# whichever the linker meets first, which moved with the crate graph (every hardware path then answered "device
-# refused"). An object of the archive is FFmpeg's when it defines a symbol under these prefixes; its other symbols
-# are FFmpeg's too, whatever they are called.
+# The FFmpeg and dav1d inside the engine's archive carry their own names, and a program that links the host's as well
+# gets whichever the linker meets first, which moved with the crate graph (every hardware path then answered "device
+# refused"; AV1's software decoder ran the engine's dav1d). An object of the archive is FFmpeg's when it defines a
+# symbol under these prefixes; its other symbols are FFmpeg's too, whatever they are called.
 RENAME_PREFIXES="av_ avcodec_ avformat_ avio_ avpriv_ avutil_ avfilter_ swr_ sws_ ff_ ffio_ ffurl_"
 
 # An LLVM tool for Windows' COFF archive: on PATH, else in LLVM's own install directory.
@@ -94,13 +101,20 @@ llvm_tool() {
   return 0
 }
 
-# Renames FFmpeg's symbols in $1 to a `webrtc_` prefix, in the archive and every reference to them. A subshell, so its
-# failure stops the run. Linux's GNU tools read ELF; Windows' LLVM tools read COFF.
-rename_ffmpeg() (
+# Renames FFmpeg's and dav1d's symbols in $1 to a `webrtc_` prefix, in the archive and every reference to them. A
+# subshell, so its failure stops the run. Linux's GNU nm and the toolchain's llvm-objcopy read ELF; Windows' LLVM tools
+# read COFF.
+rename_copies() (
   lib=$(basename "$1"); map=$lib.symbols
   cd "$(dirname "$1")"
   if [ "$ENGINE_TRIPLE" = linux-x64-release ]; then
-    nm=nm; objcopy=objcopy; strip_file=
+    # GNU objcopy unlinks every object's address-significance table, so lld's safe ICF folds none of the engine's
+    # code (and says so for each object). rust-objcopy's run path misses the toolchain's own libLLVM.
+    local sysroot host
+    sysroot=$(rustc --print sysroot) && host=$(rustc -vV | sed -n 's/^host: //p')
+    [ -x "$sysroot/lib/rustlib/$host/bin/rust-objcopy" ] || { echo "FAIL: the Rust toolchain carries no rust-objcopy"; exit 1; }
+    rust_objcopy() { LD_LIBRARY_PATH="$sysroot/lib" "$sysroot/lib/rustlib/$host/bin/rust-objcopy" "$@"; }
+    nm=nm; objcopy=rust_objcopy; strip_file=
   else
     for tool in llvm-nm llvm-objcopy llvm-readobj llvm-ar; do
       [ -n "$(llvm_tool "$tool")" ] || { echo "FAIL: $tool is needed to rename the engine's FFmpeg; install LLVM (winget install LLVM.LLVM)"; exit 1; }
@@ -110,7 +124,8 @@ rename_ffmpeg() (
     # at all; the record is debug only.
     strip_file=--strip-symbol=.file
   fi
-  "$nm" -A -g --defined-only "$lib" 2>/dev/null | tr -d '\r' | awk -v prefixes="$RENAME_PREFIXES" '
+  "$nm" -A -g --defined-only "$lib" 2>/dev/null | tr -d '\r' > "$lib.defined"
+  awk -v prefixes="$RENAME_PREFIXES" '
     BEGIN { prefix_count = split(prefixes, prefix, " ") }
     NF >= 3 {
       symbol = $NF; owner = $0
@@ -120,8 +135,15 @@ rename_ffmpeg() (
       for (i = 1; i <= prefix_count; i++) if (index(symbol, prefix[i]) == 1) ffmpeg[owner] = 1
     }
     END { for (i = 1; i <= count; i++) if (ffmpeg[members[i]]) print symbols[i] " webrtc_" symbols[i] }
-  ' | sort -u > "$map"
+  ' "$lib.defined" | sort -u > "$map"
   [ -s "$map" ] || { echo "FAIL: the engine no longer carries an FFmpeg to rename; drop the rename from $0"; exit 1; }
+  if [ -n "$RENAME_DAV1D" ]; then
+    awk -v prefix="$RENAME_DAV1D" 'NF >= 3 && index($NF, prefix) == 1 { print $NF " webrtc_" $NF }' "$lib.defined" |
+      sort -u > "$map.dav1d"
+    [ -s "$map.dav1d" ] || { echo "FAIL: the engine no longer carries a dav1d to rename; drop RENAME_DAV1D from $0"; exit 1; }
+    sort -u -o "$map" "$map" "$map.dav1d" && rm "$map.dav1d"
+  fi
+  rm "$lib.defined"
   # shellcheck disable=SC2086
   "$objcopy" $strip_file --redefine-syms="$map" "$lib" "$lib.renamed" && mv "$lib.renamed" "$lib"
   [ "$ENGINE_TRIPLE" = linux-x64-release ] || unlist_includes "$lib" "$map"
@@ -172,7 +194,7 @@ unlist_includes() {
 
 # What the unpacked engine in $1 must read as: the zip's digest, the rename's, and the renamed archive's.
 engine_stamp() {
-  echo "$ENGINE_SHA256 $(printf '%s' "$RENAME_PREFIXES" | sha256sum | cut -d' ' -f1) $(sha256sum "$1/$ENGINE_ARCHIVE" 2>/dev/null | cut -d' ' -f1)"
+  echo "$ENGINE_SHA256 $(printf '%s' "$RENAME_PREFIXES${RENAME_DAV1D:+ $RENAME_DAV1D} $RENAME_TOOL" | sha256sum | cut -d' ' -f1) $(sha256sum "$1/$ENGINE_ARCHIVE" 2>/dev/null | cut -d' ' -f1)"
 }
 
 # The engine: fetched here rather than by webrtc-sys-build, which checks no digest.
@@ -188,7 +210,7 @@ if [ "$(cat "$OUT/prebuilt/.sha256" 2>/dev/null)" != "$(engine_stamp "$OUT/prebu
   rm -rf "$OUT/prebuilt.tmp"
   $PYTHON -I -m zipfile -e "$zip" "$OUT/prebuilt.tmp"
   # The zip's root is the triple; dropping it keeps LK_CUSTOM_WEBRTC one path on every target.
-  rename_ffmpeg "$OUT/prebuilt.tmp/$ENGINE_TRIPLE/$ENGINE_ARCHIVE"
+  rename_copies "$OUT/prebuilt.tmp/$ENGINE_TRIPLE/$ENGINE_ARCHIVE"
   engine_stamp "$OUT/prebuilt.tmp/$ENGINE_TRIPLE" > "$OUT/prebuilt.tmp/$ENGINE_TRIPLE/.sha256"
   rm -rf "$OUT/prebuilt" && mv "$OUT/prebuilt.tmp/$ENGINE_TRIPLE" "$OUT/prebuilt" && rm -rf "$OUT/prebuilt.tmp"
 fi

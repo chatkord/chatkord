@@ -1,0 +1,147 @@
+// A dialog over the window.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Elevation, Surface } from "panel.slint";
+import { Button } from "button.slint";
+import { IconButton } from "icon_button.slint";
+import { Label } from "label.slint";
+import { ScrollArea } from "scroll_area.slint";
+import { Opening, OpeningWatch } from "opening.slint";
+
+/// A dialog's, a step's or a form's buttons in a row, a little clear of what is above them: Back at the start where
+/// `back-label` names it, `@children` (Cancel, then the main action) at the end.
+export component ActionRow inherits HorizontalLayout {
+    /// Back's words; empty for no Back.
+    in property <string> back-label;
+    /// Back pressed.
+    callback back();
+    spacing: Size.space-s;
+    padding-top: Size.space-xs;
+    if root.back-label != "": Button {
+        text: root.back-label;
+        clicked => {
+            root.back();
+        }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+    @children
+}
+
+/// A body of a dialog that needs one block of its own (one a condition shows): its parts a dialog's gap apart.
+export component DialogBody inherits VerticalLayout {
+    spacing: Size.dialog-gap;
+}
+
+/// A dialog: the scrim over the whole window, and on it a panel `wide` across with its title, a ✕, and what
+/// `@children` lays out, scrolling where the window is shorter. Escape and the ✕ are `close`; a press on the scrim is
+/// `outside`, which the model may ignore.
+export component Dialog inherits Rectangle {
+    /// Its name, and its title unless `headed` says the content has its own.
+    in property <string> title;
+    /// Whether the panel draws `title` over its content.
+    in property <bool> headed: true;
+    /// The ✕'s name.
+    in property <string> close-label;
+    /// How wide its panel is.
+    in property <length> wide: Size.dialog-width;
+    /// Escape, or the ✕.
+    callback close();
+    /// A press on the scrim.
+    callback outside();
+    /// Enter, where nothing in the dialog took it: its main button's.
+    callback accepted();
+
+    // Slint's own modality: Tab stays in the open popup, a press reaches only it, and closing gives the focus back
+    // to what had it. The model builds a dialog as it opens it, so it is shown as it is built.
+    init => {
+        layer.show();
+    }
+
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        // The model closes it: Escape is the dialog's `close`, not Slint's.
+        close-policy: no-auto-close;
+        // The focus as it opens, for Escape; a field that takes the focus takes it from here.
+        forward-focus: keys;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            // The window's own keys do not reach into a popup.
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close();
+                    return accept;
+                }
+                if event.text == Key.Return {
+                    root.accepted();
+                    return accept;
+                }
+                reject
+            }
+
+            OpeningWatch {
+                Rectangle {
+                    background: Colors.dialog-scrim;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.outside();
+                    }
+                }
+
+                panel := Surface {
+                    elevation: Elevation.overlay;
+                    radius: Size.dialog-radius;
+                    edged: true;
+                    width: min(root.wide, root.width - 2 * Size.space-l);
+                    height: min(self.preferred-height, root.height - 2 * Size.space-l);
+                    x: (root.width - self.width) / 2;
+                    y: (root.height - self.height) / 2;
+                    accessible-role: groupbox;
+                    accessible-label: root.title;
+
+                    // A press on the panel is not a press outside it.
+                    TouchArea { }
+
+                    ScrollArea {
+                        fill-height: false;
+                        VerticalLayout {
+                            padding: Size.space-xl;
+                            spacing: Size.dialog-gap;
+                            if root.headed: HorizontalLayout {
+                                padding-right: Size.space-xxl;
+                                Label {
+                                    text: root.title;
+                                    look: Type.title;
+                                }
+                            }
+                            @children
+                        }
+                    }
+
+                    IconButton {
+                        x: parent.width - self.width - Size.space-m;
+                        y: Size.space-m;
+                        text: root.close-label;
+                        icon: Icons.x;
+                        clicked => {
+                            root.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

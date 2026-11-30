@@ -1,0 +1,53 @@
+// A page's section: its heading, its box and its note under the box.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+import { SectionHeading } from "../section_heading.slint";
+
+/// A page section's heading, above its box.
+export component PageHeading inherits Label {
+    look: Type.subheading;
+    accessible-role: AccessibleRole.text;
+}
+
+/// A line of small, quiet words under a box or a field, or inside a row.
+export component QuietLine inherits Label {
+    look: Type.small;
+    color: Colors.content-secondary;
+}
+
+/// What a settings page holds, its sections one under another.
+export component PageStack inherits VerticalLayout {
+    spacing: Size.space-l + Size.space-xxs;
+}
+
+/// A heading with what `@children` lays out under it (the box), and its note under that, one gap apart.
+export component Section inherits VerticalLayout {
+    /// The heading; empty for none.
+    in property <string> heading;
+    /// Whether the heading is a small caps one, as an editor's sections have, rather than a page's.
+    in property <bool> caps;
+    /// The line under the box; empty for none.
+    in property <string> note;
+    spacing: Size.space-s + Size.space-xxs;
+    if root.heading != "" && !root.caps: PageHeading {
+        text: root.heading;
+    }
+    if root.heading != "" && root.caps: SectionHeading {
+        text: root.heading;
+    }
+    @children
+    if root.note != "": QuietLine {
+        text: root.note;
+    }
+}
+
+/// Whether a list of a server's page is read.
+export enum Loads {
+    /// Asked, not answered.
+    loading,
+    /// The server did not answer.
+    failed,
+    /// The list is here.
+    ready,
+}

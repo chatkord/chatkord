@@ -31,6 +31,19 @@ allow = [
 exceptions = [
     { crate = "ffmpeg-sys-next", allow = ["WTFPL"] },          # bindings only; FFmpeg itself is built by scripts/deps/ffmpeg.sh
     { crate = "libfuzzer-sys", allow = ["NCSA"] },             # LLVM's libFuzzer, in the fuzz targets alone, never shipped
+    # Slint, the window's toolkit, taken under the GPL-3.0-only of its three licences (the maintainer's call, 2026-11-25).
+    { crate = "slint", allow = ["GPL-3.0-only"] },
+    { crate = "slint-build", allow = ["GPL-3.0-only"] },
+    { crate = "slint-macros", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-backend-selector", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-backend-testing", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-backend-winit", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-common", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-compiler", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-core", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-core-macros", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-renderer-skia", allow = ["GPL-3.0-only"] },
+    { crate = "i-slint-renderer-software", allow = ["GPL-3.0-only"] }, # the `ui` tests' headless frames, never shipped
 ]
 
 # Our own crates are checked too, so a manifest that names no licence stops the gate.
@@ -47,10 +60,4 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# The shell's commit-pinned iced and the forks it builds with (the pin ships until iced 0.15).
-allow-git = [
-    "https://github.com/iced-rs/iced",          # iced at the commit the client pins
-    "https://github.com/iced-rs/winit.git",     # iced's winit fork, locked by that commit
-    "https://github.com/hecrj/cosmic-text.git", # iced's cosmic-text fork, locked by that commit
-    "https://github.com/iced-rs/cryoglyph.git", # iced's glyph renderer, locked by that commit
-]
+allow-git = []

@@ -13,7 +13,6 @@ use media::{
     Path, Range, Rate, Runs, Session, Settings, Shown, Sources, Validation, survey,
 };
 use std::num::NonZeroU32;
-use std::time::{Duration, Instant};
 
 const FPS: usize = SETTINGS.frames_per_second as usize;
 
@@ -426,6 +425,8 @@ mod checks {
 
     #[cfg(target_os = "linux")]
     pub(super) fn a_reopen_with_nothing_asked_waits_for_no_lock(encoders: &[Encoder]) {
+        use std::time::{Duration, Instant};
+
         let Some(encoder) = encoders.first() else {
             return;
         };

@@ -182,25 +182,17 @@ pub struct Discussion {
     pub refused: Option<LinkError>,
     /// The message whose menu is open.
     pub menu: Option<MessageId>,
-    /// The rows holding a selection: built wherever the list is scrolled, so the selection outlives the scroll.
-    pub(super) selected: Vec<RowKey>,
+    /// The text selected inside one message.
+    pub(super) selecting: super::selecting::Selecting,
     pub(super) zone: TimeZone,
-    pub(super) heights: Heights,
-    /// What each row of the timeline is known by, oldest first, built when the timeline changes.
-    pub(super) keys: Vec<RowKey>,
-    /// Where the list is scrolled, by the row in view.
+    /// Where the list is, by the row at the bottom of its view.
     pub(super) scroll: Scroll,
-    /// How far the viewport's bottom is above the list's end: as the list last said, or where `scroll` puts it once
-    /// rows below it changed.
-    pub(super) from_end: f32,
-    /// The distance the list last said: said again, it is the list holding its place through a resize, never a scroll.
-    pub(super) reported: f32,
-    /// How many times the window moved the list itself, rather than following where the list said it was.
+    /// Where the model last put the list.
+    pub(super) put: Scroll,
+    /// How many times the model put the list somewhere, rather than following where the list said it was.
     pub(super) moved: u64,
-    pub(super) viewport: f32,
-    /// How tall what stands above the rows was last drawn: the channel's start, or the line saying older messages are
-    /// read.
-    pub(super) head: f32,
+    /// How much of the list stands over and under its view, as it last said; none before it said.
+    pub(super) viewed: Option<super::rows::Viewed>,
     /// A page is asked at this end and not yet answered.
     pub(super) reading: Option<End>,
     /// The read marks sent for it.
@@ -263,16 +255,12 @@ impl Discussion {
             editing: None,
             refused: None,
             menu: None,
-            selected: Vec::new(),
+            selecting: super::selecting::Selecting::default(),
             zone,
-            heights: Heights::new(FIRST_GUESS),
-            keys: Vec::new(),
+            put: scroll.clone(),
             scroll,
-            from_end: 0.0,
-            reported: 0.0,
             moved: 0,
-            viewport: FIRST_VIEWPORT,
-            head: 0.0,
+            viewed: None,
             reading: None,
             marked: super::reading::Marked::default(),
             pins: None,
@@ -308,6 +296,16 @@ impl Discussion {
             return None;
         }
         timeline.messages().find(|message| message.place > after && !wrote(message, me)).map(|message| message.place)
+    }
+
+    /// How many replies a thread says it has: the ones held, or the count its root carries when that is more.
+    pub fn reply_count(&self) -> u32 {
+        let held = self.timeline().map_or(0, |timeline| u32::try_from(timeline.len()).unwrap_or(u32::MAX));
+        let counted = match &self.root {
+            Some(Root::Whole(root)) => root.thread.as_ref().map_or(0, |thread| thread.replies),
+            Some(Root::Brief { .. }) | None => 0,
+        };
+        held.max(counted)
     }
 
     /// This account's reaction `emoji` on the message `id`, shown at once; the server's count follows.
@@ -381,6 +379,11 @@ impl Discussion {
         self.revealed.contains(&(message.clone(), spoiler))
     }
 
+    /// How many of `message`'s spoilers are shown: one shown stays shown, so the count says which changed.
+    pub fn revealed_in(&self, message: &MessageId) -> usize {
+        self.revealed.iter().filter(|(held, _)| held == message).count()
+    }
+
     /// The picture open over the window, and the message's file it is.
     pub fn viewed(&self) -> Option<(&chat::Message, &chat::Attachment)> {
         let viewing = self.viewing.as_ref()?;
@@ -389,17 +392,11 @@ impl Discussion {
         Some((message, file))
     }
 
-    /// The thumbnails of the messages in the rows built, to fetch.
+    /// The thumbnails of the messages held, to fetch.
     pub(super) fn thumbnails(&self) -> Vec<(FileId, proto::files::FileKind)> {
-        let built = self.window();
         let Some(timeline) = self.timeline() else { return Vec::new() };
-        let shown = self.keys.get(built.first..built.end).unwrap_or_default();
-        shown
-            .iter()
-            .filter_map(|key| match key {
-                RowKey::Message(place) => timeline.at(*place),
-                RowKey::Day(_) => None,
-            })
+        timeline
+            .messages()
             .flat_map(|message| {
                 let attached = message.attachments.iter().filter_map(|file| file.picture?.thumbnail);
                 let previewed = message.preview.iter().filter_map(|card| Some(card.picture?.thumbnail));
@@ -486,5 +483,14 @@ mod tests {
         let mut held_reply = said(10, 11, "bo", "and again");
         held_reply.reply = Some(chat::Reply { id: message_id(1), place: 1 });
         assert_eq!(asked(&tell(&mut window, &clock, owls, told(held_reply))), 0, "one held is read from the timeline");
+    }
+
+    #[test]
+    fn a_thread_counts_its_replies_by_the_most_it_holds_or_its_root_says() {
+        let mut root = said(4, 4, "bo", "who is in?");
+        root.thread = Some(chat::ThreadSummary { timeline: general_timeline(), replies: 3, last_reply_at: None });
+        let owner = super::Owner::Thread { channel: crate::harness::channel_id("general"), root: root.id.clone() };
+        let open = super::Discussion::new_thread(owner, super::Root::Whole(Box::new(root)), chat::TimeZone::UTC);
+        assert_eq!(open.reply_count(), 3, "none held yet, the root says three");
     }
 }

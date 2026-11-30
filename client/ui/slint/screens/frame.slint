@@ -1,0 +1,113 @@
+// What the window shows and how its regions are laid out, as `screens::Frame` decides it.
+
+import { SplitterPick } from "../components/splitter.slint";
+
+/// What fills the window.
+export enum Showing {
+    /// The welcome steps, while no server is added.
+    door,
+    /// The rail, the server's pane, its content and the columns beside it.
+    app,
+    /// A watched screen over the whole display.
+    full-screen,
+}
+
+/// What shows beside the content.
+export enum FrameShape {
+    /// The rail and the pane beside the content.
+    docked,
+    /// The rail beside the content; the pane opens as a drawer at the rail's edge.
+    pane-drawer,
+    /// The content alone; the rail and the pane open together as one drawer.
+    drawer,
+}
+
+/// Where a column beside the content shows.
+export enum Column {
+    /// Nowhere.
+    none,
+    /// Beside the content, which it narrows.
+    docked,
+    /// Over the content, at the window's edge.
+    over,
+}
+
+/// What the content region shows.
+export enum ContentShows {
+    /// Nothing: no server is open.
+    nothing,
+    /// A server's channels, a discussion, its lists, or the panel while it is reached.
+    place,
+    /// The call the open server shows.
+    call,
+    /// A server's own sign-in, its deleted account, or its changed key.
+    door-panel,
+    /// Settings: this device's, the open server's, or the account's, in place of the pane and the content.
+    settings,
+}
+
+/// How the window is laid out now, every length already zoomed.
+export struct FrameView {
+    /// What fills the window.
+    showing: Showing,
+    /// What shows beside the content.
+    shape: FrameShape,
+    /// Whether the rail is beside the content.
+    rail: bool,
+    /// Whether the pane is beside the content, docked.
+    pane: bool,
+    /// The pane's width, docked or in its drawer.
+    pane-width: length,
+    /// The widest its splitter may drag the pane now.
+    pane-most: length,
+    /// What a screen reader names the pane's splitter.
+    pane-splitter: string,
+    /// Whether the folded frame's drawer is open over the content.
+    drawer: bool,
+    /// Whether the top bar runs across the pane and the content.
+    bar: bool,
+    /// The room the top bar and its rule take.
+    top: length,
+    /// Where the members column over the content starts: under the bar, or folded, under the header in its place.
+    over-top: length,
+    /// What the content region shows.
+    content: ContentShows,
+    /// Where the members column shows.
+    members: Column,
+    /// Its width.
+    members-width: length,
+    /// What a screen reader names its splitter.
+    members-splitter: string,
+    /// Where a call's chat column shows.
+    call-chat: Column,
+    /// Its width.
+    call-chat-width: length,
+    /// What a screen reader names its splitter.
+    call-chat-splitter: string,
+}
+
+/// A column a splitter sizes.
+export enum Split {
+    /// The pane, its splitter between it and the content.
+    pane,
+    /// The members column, its splitter on its edge.
+    members,
+    /// A call's chat column, its splitter on its edge.
+    call-chat,
+}
+
+/// The frame the window is laid out by, and what a person does to its regions themselves.
+export global Frame {
+    /// The frame now.
+    in property <FrameView> view;
+    /// The scrim beside the drawer pressed, or Escape over it.
+    callback close-drawer();
+    /// A press outside the members column over the content.
+    callback close-members();
+    /// A press outside a call's chat column over the call.
+    callback close-call-chat();
+    /// A column's splitter dragged to this width.
+    callback split-to(column: Split, width: length);
+    /// A column's splitter let go, stepped or reset.
+    callback split(column: Split, pick: SplitterPick);
+}

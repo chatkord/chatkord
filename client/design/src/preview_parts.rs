@@ -5,8 +5,6 @@
 /// The bar over the server's pane and content that holds the search: as tall as a pane's header, which it stands in
 /// for over the pane, in logical pixels.
 pub const SERVER_BAR_HEIGHT: f32 = crate::scale::PANE_HEADER_HEIGHT;
-/// The search field in that bar, centred, in logical pixels.
-pub const SEARCH_FIELD_WIDTH: f32 = 380.0;
 /// That field's height, in logical pixels.
 pub const SEARCH_FIELD_HEIGHT: f32 = 32.0;
 /// The key hint at the end of that field, in logical pixels.
@@ -20,27 +18,33 @@ pub const SEARCH_FILES_LEAST: f32 = 260.0;
 /// The room the layer's start, empty, failed or waiting state takes, in logical pixels.
 pub const SEARCH_STATE_WIDTH: f32 = 420.0;
 
-/// A link's preview under its message, in logical pixels.
-pub const PREVIEW_CARD_WIDTH: f32 = 420.0;
-/// The box a preview's picture is fitted within and never enlarged beyond, width and height, in logical pixels.
-pub const PREVIEW_PICTURE: (f32, f32) = (396.0, 220.0);
+crate::sized! {
+    /// Every one-number length here by its name, as a toolkit's tokens are generated from.
+    PREVIEW_SIZES: f32;
+    /// A link's preview under its message, at its widest, in logical pixels.
+    pub const PREVIEW_CARD_WIDTH: f32 = 420.0;
+    /// The box a preview's picture is fitted within and never enlarged beyond, in logical pixels.
+    pub const PREVIEW_PICTURE_WIDTH: f32 = 396.0;
+    /// Its height.
+    pub const PREVIEW_PICTURE_HEIGHT: f32 = 220.0;
+    /// The picture on the card over the composer, square, in logical pixels.
+    pub const PREVIEW_COMPOSER_PICTURE: f32 = 48.0;
+}
+
 /// How many lines a preview's title keeps.
 pub const PREVIEW_TITLE_LINES: usize = 2;
 /// How many lines a preview's description keeps.
 pub const PREVIEW_DESCRIPTION_LINES: usize = 3;
 
-/// The picture on that card, square, in logical pixels.
-pub const PREVIEW_COMPOSER_PICTURE: f32 = 48.0;
-
-/// The size a picture of `width` by `height` is drawn at inside [`PREVIEW_PICTURE`]: fitted, never enlarged, the
-/// sides' ratio kept. A picture without a side is nothing.
+/// The size a picture of `width` by `height` is drawn at inside the preview's picture box: fitted, never enlarged,
+/// the sides' ratio kept. A picture without a side is nothing.
 pub fn preview_picture_fit(width: u32, height: u32) -> (f32, f32) {
     if width == 0 || height == 0 {
         return (0.0, 0.0);
     }
     #[expect(clippy::cast_precision_loss, reason = "a picture's side is far under 2^24")]
     let (w, h) = (width as f32, height as f32);
-    let scale = (PREVIEW_PICTURE.0 / w).min(PREVIEW_PICTURE.1 / h).min(1.0);
+    let scale = (PREVIEW_PICTURE_WIDTH / w).min(PREVIEW_PICTURE_HEIGHT / h).min(1.0);
     ((w * scale).round(), (h * scale).round())
 }
 

@@ -1,0 +1,142 @@
+// A value along a rail: a volume, a threshold.
+
+import { Size } from "@tokens/tokens.slint";
+import { Interaction, SliderLook, SliderLooks } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+
+/// A slider from `minimum` to `maximum`, drawn from `design`'s slider look. It shows `value`, the model's, and asks
+/// for each new one by `moved`: dragged, pressed on its rail, or stepped by the arrow keys; `released` says the
+/// pointer or the key that moved it let go, where the value it rests at is kept.
+export component Slider {
+    /// The value the model holds.
+    in property <float> value;
+    /// The least value.
+    in property <float> minimum: 0;
+    /// The most value.
+    in property <float> maximum: 1;
+    /// How far an arrow key moves it.
+    in property <float> step: (maximum - minimum) / 20;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// What a screen reader says the value is, as `words` writes it.
+    in property <string> said;
+    /// Whether it can be moved now.
+    in property <bool> enabled: true;
+    /// A new value asked for.
+    callback moved(value: float);
+    /// The pointer or the key that moved it let go.
+    callback released();
+
+    property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
+    property <SliderLook> look: SliderLooks.slider(interaction);
+    property <float> share: maximum > minimum ? clamp((value - minimum) / (maximum - minimum), 0, 1) : 0;
+    property <length> room: self.width - Size.slider-handle;
+
+    function at(x: length) {
+        if room > 0 {
+            root.moved(minimum + clamp((x - Size.slider-handle / 2) / room, 0, 1) * (maximum - minimum));
+        }
+    }
+
+    forward-focus: scope;
+    height: Size.slider-height;
+    horizontal-stretch: 1;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: said;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-enabled: enabled;
+    // A screen reader's step is a press and its release at once.
+    accessible-action-increment => {
+        root.moved(min(maximum, value + step));
+        root.released();
+    }
+    accessible-action-decrement => {
+        root.moved(max(minimum, value - step));
+        root.released();
+    }
+
+    Rectangle {
+        x: Size.slider-handle / 2;
+        width: room;
+        height: Size.slider-rail;
+        border-radius: self.height / 2;
+        background: look.rest;
+    }
+    Rectangle {
+        x: Size.slider-handle / 2;
+        width: room * share;
+        height: Size.slider-rail;
+        border-radius: self.height / 2;
+        background: look.filled;
+    }
+    handle := Rectangle {
+        x: room * share;
+        width: Size.slider-handle;
+        height: Size.slider-handle;
+        border-radius: self.width / 2;
+        background: look.handle;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                at(self.mouse-x);
+            }
+            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                root.released();
+            }
+        }
+        moved => {
+            if self.pressed {
+                at(self.mouse-x);
+            }
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                root.moved(min(maximum, value + step));
+                return accept;
+            }
+            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                root.moved(max(minimum, value - step));
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.moved(minimum);
+                return accept;
+            }
+            if event.text == Key.End {
+                root.moved(maximum);
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.LeftArrow
+                || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End {
+                root.released();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        x: handle.x;
+        y: handle.y;
+        width: handle.width;
+        height: handle.height;
+        shown: scope.has-focus;
+        radius: handle.border-radius;
+    }
+}

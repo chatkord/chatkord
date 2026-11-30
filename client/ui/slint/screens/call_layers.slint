@@ -1,0 +1,400 @@
+// What the call opens over the whole window, whatever page shows: how the connection is, and our own picker of what to
+// share.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, CardLooks, Interaction } from "@tokens/looks.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Button } from "../components/button.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Label } from "../components/label.slint";
+import { Pill } from "../components/pill.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Interact } from "../components/interaction.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { LineGraph } from "../components/call/line_graph.slint";
+import { Divider } from "../components/divider.slint";
+import { Popover } from "../components/popover.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { Call, CallDid, SourceCardView, StatColumn, StatRow, StatTone } from "call_model.slint";
+import { Later } from "../components/later.slint";
+
+/// The colours a figure is drawn in.
+export global Tones {
+    /// The text colour of `tone`.
+    public pure function text(tone: StatTone) -> color {
+        if tone == StatTone.success { return Colors.status-success-text; }
+        if tone == StatTone.warning { return Colors.status-warning-text; }
+        if tone == StatTone.danger { return Colors.status-danger-text; }
+        return Colors.content-primary;
+    }
+}
+
+/// A figure as its tone says, with the dot before it where the row has one.
+component StatValue inherits HorizontalLayout {
+    /// What it shows.
+    in property <StatRow> stat;
+    spacing: Size.space-s - Size.space-xxs;
+    if !stat.dot: Label {
+        text: stat.value;
+        look: Type.mono;
+        color: Tones.text(stat.tone);
+        wrap: no-wrap;
+    }
+    if stat.dot: Rectangle {
+        width: Size.status-dot;
+        height: Size.status-dot;
+        border-radius: self.width / 2;
+        background: Colors.status-success-fill;
+        y: (parent.height - self.height) / 2;
+    }
+    if stat.dot: Label {
+        text: stat.value;
+        look: Type.small;
+        color: Tones.text(stat.tone);
+        wrap: no-wrap;
+    }
+}
+
+/// A name, and its figure under it so a long figure never takes the name's room; `inline` puts the figure at the end
+/// of the name's line, for a short one.
+component StatLine inherits Rectangle {
+    /// What it shows.
+    in property <StatRow> stat;
+    /// The figure on the name's line.
+    in property <bool> inline;
+    preferred-height: column.preferred-height;
+    height: self.preferred-height;
+    column := VerticalLayout {
+        spacing: 0;
+        HorizontalLayout {
+            spacing: Size.space-s;
+            Label {
+                text: stat.name;
+                look: Type.small;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                horizontal-stretch: 1;
+            }
+            if inline: StatValue {
+                stat: root.stat;
+                horizontal-stretch: 0;
+            }
+        }
+        if !inline: StatValue {
+            stat: root.stat;
+        }
+    }
+}
+
+/// A heading over its rows, or the line said in their place.
+component StatBlock inherits VerticalLayout {
+    /// What it shows.
+    in property <StatColumn> block;
+    spacing: Size.space-s - Size.space-xxs;
+    // Side by side with a taller column, it keeps its rows together at the top rather than spread over its height.
+    alignment: start;
+    SectionHeading {
+        text: block.heading;
+    }
+    if block.note != "": Label {
+        text: block.note;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    for each in block.rows: StatLine {
+        stat: each;
+    }
+}
+
+/// How the call's connection is, in a popover over the pane's call panel: the verdict in words and colour, what is
+/// sent and heard, the round trip, this account's own video, and what the call has carried.
+export component StatsPopover inherits Popover {
+    title: Call.stats.title;
+    width: Size.info-panel-width;
+    HorizontalLayout {
+        spacing: Size.space-s - Size.space-xxs;
+        Label {
+            text: Call.stats.title;
+            look: Type.panel-title;
+            horizontal-stretch: 1;
+            wrap: no-wrap;
+        }
+        if Call.stats.verdict != "": Rectangle {
+            width: Size.space-s;
+            height: Size.space-s;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: Tones.text(Call.stats.tone);
+        }
+        if Call.stats.verdict != "": Label {
+            text: Call.stats.verdict;
+            look: Type.caption-strong;
+            color: Tones.text(Call.stats.tone);
+            wrap: no-wrap;
+        }
+    }
+    HorizontalLayout {
+        spacing: Size.space-l;
+        StatBlock {
+            block: Call.stats.sending;
+            horizontal-stretch: 1;
+        }
+        StatBlock {
+            block: Call.stats.receiving;
+            horizontal-stretch: 1;
+        }
+    }
+    if Call.stats.graphed: VerticalLayout {
+        spacing: Size.space-s - Size.space-xxs;
+        Label {
+            text: Call.stats.caption;
+            look: Type.small;
+            color: Colors.content-secondary;
+        }
+        LineGraph {
+            view: Call.stats.graph;
+            tone: Tones.text(Call.stats.tone);
+        }
+    }
+    if Call.stats.own.shown: Divider { }
+    if Call.stats.own.shown: VerticalLayout {
+        spacing: Size.space-s - Size.space-xxs;
+        if Call.stats.own.tabs.length == 0: SectionHeading {
+            text: Call.stats.own.heading;
+        }
+        if Call.stats.own.tabs.length > 0: Rectangle {
+            accessible-role: radio-group;
+            accessible-label: Call.stats.own.tabs-label;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Size.space-xs;
+                for tab[at] in Call.stats.own.tabs: Pill {
+                    text: tab;
+                    chosen: at == Call.stats.own.tab;
+                    clicked => {
+                        Call.stats-tab(at);
+                    }
+                }
+            }
+        }
+        for each in Call.stats.own.rows: StatLine {
+            stat: each;
+            inline: true;
+        }
+    }
+    Divider { }
+    VerticalLayout {
+        spacing: Size.space-s - Size.space-xxs;
+        SectionHeading {
+            text: Call.stats.totals.heading;
+        }
+        HorizontalLayout {
+            spacing: Size.space-l + Size.space-xs;
+            alignment: start;
+            for row in Call.stats.totals.rows: Label {
+                text: row.value;
+                look: Type.mono;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+            }
+        }
+    }
+}
+
+/// A card of the picker: the source's still on the chrome's fill, then its icon, name and note on one line; a press
+/// selects it.
+component SourceCard inherits Rectangle {
+    /// What it shows.
+    in property <SourceCardView> card;
+    /// Its picture's height.
+    in property <length> still-height;
+    /// Pressed.
+    callback chosen();
+
+    property <Interaction> interaction: Interact.of(true, false, touch.pressed, touch.has-hover);
+    forward-focus: scope;
+    background: CardLooks.card(card.selected, interaction).fill;
+    border-radius: Size.source-card-radius;
+    border-color: CardLooks.card(card.selected, interaction).edge;
+    border-width: CardLooks.card(card.selected, interaction).edge-width;
+    accessible-role: radio-button;
+    accessible-label: card.name;
+    accessible-checkable: true;
+    accessible-checked: card.selected;
+    accessible-action-default => {
+        root.chosen();
+    }
+    // The ring of a selected card is wider than the edge of the rest: the room inside gives the difference back, so
+    // the picture never moves.
+    VerticalLayout {
+        padding: Size.space-s + Size.border-width - CardLooks.card(card.selected, interaction).edge-width;
+        spacing: Size.space-s + Size.space-xxs;
+        Rectangle {
+            height: still-height;
+            background: Colors.surface-chrome;
+            border-radius: Size.source-still-radius;
+            clip: true;
+            if card.has-still: Image {
+                width: parent.width;
+                height: parent.height;
+                source: Pictures.slots[card.still];
+                image-fit: contain;
+                accessible-role: none;
+            }
+        }
+        HorizontalLayout {
+            height: Size.source-icon;
+            spacing: Size.space-s;
+            if card.has-icon: Rectangle {
+                width: Size.source-icon;
+                height: Size.source-icon;
+                background: Colors.surface-raised;
+                border-radius: Size.source-icon-radius;
+                clip: true;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: Pictures.slots[card.icon];
+                    image-fit: contain;
+                    accessible-role: none;
+                }
+            }
+            Label {
+                text: card.name;
+                look: Type.small-strong;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            if card.note != "": Label {
+                text: card.note;
+                look: Type.small;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.chosen();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.chosen();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}
+
+/// Our own picker of what to share, where the system has none: Screens and Applications as cards of the source's still
+/// and its name; a press selects a card and Share shares it.
+export component SourcePicker inherits Dialog {
+    title: Call.sources.title;
+    close-label: Call.sources.close;
+    wide: Size.picker-width;
+    close => {
+        Call.did(CallDid.close-over);
+    }
+    outside => {
+        Call.did(CallDid.close-over);
+    }
+
+    ChoiceTrack {
+        label: Call.sources.title;
+        choices: Call.sources.tabs;
+        picked(at) => {
+            Call.source-tab(at);
+        }
+    }
+    ScrollArea {
+        fill-height: false;
+        max-height: Size.picker-grid-height;
+        VerticalLayout {
+            property <int> columns: (self.width - Size.space-l) / 2 >= Size.tile-least ? 2 : 1;
+            property <length> wide: (self.width - (columns - 1) * Size.space-l) / columns;
+            property <length> still: max(0px, (wide - 2 * Size.space-s) * 9 / 16);
+            property <length> tall: 2 * Size.space-s + still + Size.space-s + Size.space-xxs + Size.source-icon;
+            Rectangle {
+                height: ceil(Call.sources.cards.length / columns) * tall + max(0, ceil(Call.sources.cards.length / columns) - 1) * Size.space-l;
+                for card[at] in Call.sources.cards: SourceCard {
+                    card: card;
+                    still-height: still;
+                    width: wide;
+                    height: tall;
+                    x: mod(at, columns) * (wide + Size.space-l);
+                    y: floor(at / columns) * (tall + Size.space-l);
+                    chosen => {
+                        Call.source-select(at);
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Size.space-s;
+        Button {
+            text: Call.sources.cancel;
+            variant: ButtonVariant.secondary;
+            clicked => {
+                Call.did(CallDid.close-over);
+            }
+        }
+        Button {
+            text: Call.sources.share;
+            variant: ButtonVariant.primary;
+            enabled: Call.sources.selected;
+            clicked => {
+                Call.did(CallDid.source-share);
+            }
+        }
+    }
+}
+
+/// The call's layers over the whole window: the connection's popover over the pane's call panel, and our own picker.
+export component CallLayer inherits Rectangle {
+    // The room above the call panel the connection popover stands in, under the window's top margin.
+    property <length> stats-room: root.height - Size.account-strip-height - Size.call-panel-height - 3 * Size.space-s;
+
+    // On Slint's popup: Escape or a press outside closes it, closing gives the focus back, and it is kept inside the
+    // window. The model builds it as it opens it, so it is shown as it is built.
+    if Call.stats.shown: Rectangle {
+        property <bool> showing: stats.is-open;
+        Later {
+            done => {
+                stats.show();
+            }
+        }
+        changed showing => {
+            if !showing {
+                Call.did(CallDid.close-over);
+            }
+        }
+        // Over the pane's call panel.
+        stats := PopupWindow {
+            // Wider than the pane, it stands over the stage; Slint keeps it inside the window.
+            width: Size.info-panel-width;
+            x: Size.rail-width + Size.space-s;
+            y: root.height - Size.account-strip-height - Size.call-panel-height - 2 * Size.space-s - self.height;
+            close-policy: close-on-click-outside;
+            StatsPopover {
+                bounded: true;
+                most: stats-room;
+            }
+        }
+    }
+    if Call.sources.shown: SourcePicker { }
+}

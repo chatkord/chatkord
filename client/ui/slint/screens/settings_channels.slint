@@ -1,0 +1,593 @@
+// Server settings › Channels: every category and channel in the server's order beside the chosen channel: its name, its
+// category, who sees it and who writes in it, and its words one by one under Advanced permissions.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { NoteView } from "../components/field_note.slint";
+import { Select } from "../components/select.slint";
+import { TextField } from "../components/text_field.slint";
+import { DisclosureRow, FieldRow, RowInset, SettingRow } from "../components/forms/form_row.slint";
+import { EditorColumn, ListBox, ListEditor } from "../components/forms/list_editor.slint";
+import { Loads, PageHeading, QuietLine, Section } from "../components/forms/section.slint";
+import { RowRule, SettingCard } from "../components/forms/setting_card.slint";
+import { AccessCard, AccessCardView, ListedWhomView } from "../components/forms/access_card.slint";
+import { AddMenuView, AddWhom, VerdictsView, VerdictTrack, WhomMark, WhomView } from "../components/forms/whom.slint";
+
+/// Which mark a channel of the list has.
+export enum ChannelMark {
+    /// A category: no mark, its name as a heading.
+    category,
+    text,
+    text-private,
+    voice,
+    voice-private,
+}
+
+/// A row of the order: a category, or a channel.
+export struct ChannelEntryView {
+    /// Its name.
+    name: string,
+    mark: ChannelMark,
+    /// The one chosen now.
+    chosen: bool,
+    /// What a screen reader says of a private channel's lock.
+    private-label: string,
+    /// Whether it can be moved, which its grip shows.
+    movable: bool,
+}
+
+/// Which the editor holds.
+export enum ChannelEditing {
+    nothing,
+    /// A category's name and Delete.
+    category,
+    /// A channel.
+    channel,
+}
+
+/// Which of the list and the editor show.
+export enum ChannelsLayout {
+    beside,
+    list,
+    channel,
+}
+
+/// Which add menu is open.
+export enum AddFor {
+    none,
+    /// Who sees a private channel.
+    sight,
+    /// Who may write in a read-only one.
+    writing,
+    /// The target an advanced overwrite is for.
+    advanced,
+}
+
+/// A target an advanced overwrite is for.
+export struct TargetView {
+    /// Whom, and "Everyone" after it for the default role.
+    whom: WhomView,
+    everyone: string,
+    chosen: bool,
+}
+
+/// A row of the words: a group's heading, or a word.
+export struct VerdictRowView {
+    /// A group's heading; empty on a word.
+    heading: string,
+    /// A word's name, the line under it, and why it would lock the person out; empty for none.
+    label: string,
+    note: string,
+    locks-out: string,
+    /// Its three verdicts.
+    verdicts: VerdictsView,
+}
+
+/// Server settings › Channels, as Rust says it.
+export struct ChannelsSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// A server with no category says so; making one is the header's action.
+    no-categories: string,
+    no-categories-body: string,
+    /// What shows.
+    layout: ChannelsLayout,
+    list-label: string,
+    entries: [ChannelEntryView],
+    /// The editor.
+    editing: ChannelEditing,
+    title: string,
+    title-mark: ChannelMark,
+    name-label: string,
+    name: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    /// Delete channel's (or category's) words, and Delete's, its button's.
+    delete: string,
+    delete-action: string,
+    /// The category field of a channel: its name, what it shows, its menu and whether it is open.
+    category-label: string,
+    category-shown: string,
+    categories: [MenuChoice],
+    category-open: bool,
+    /// Access.
+    has-access: bool,
+    access-heading: string,
+    sight-card: AccessCardView,
+    has-writing: bool,
+    writing-card: AccessCardView,
+    stay: string,
+    /// The one add menu, and whose it is.
+    menu: AddMenuView,
+    adding: AddFor,
+    /// Advanced permissions.
+    advanced-label: string,
+    advanced-open: bool,
+    advanced-line: string,
+    targets: [TargetView],
+    /// What a screen reader names the row of whose words they are.
+    whose-words: string,
+    add-target: string,
+    locked: string,
+    lacks: string,
+    rows: [VerdictRowView],
+    remove-target: string,
+}
+
+/// What a person does on the page that carries no more than which.
+export enum ChannelsDid {
+    back,
+    name-saved,
+    name-left,
+    category-menu,
+    /// The Category field's menu closed by a press outside it or Escape.
+    close-category-menu,
+    sight-switch,
+    writing-switch,
+    advanced-toggle,
+    remove-target,
+    delete,
+}
+
+/// The channels page's view, and what a person does in it.
+export global ChannelsSheet {
+    /// What it shows now.
+    in property <ChannelsSheetView> view;
+    callback did(did: ChannelsDid);
+    callback chose(index: int);
+    callback moved(source: int, target: int);
+    /// What a drag of the row at `index` carries.
+    pure callback drag-data(index: int) -> data-transfer;
+    /// Whether what `data` carries may be dropped just above the row at `index`, or just below it where `below`.
+    pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
+    /// Dropped there.
+    callback dropped(data: data-transfer, index: int, below: bool);
+    callback name-edited(text: string);
+    callback category-chose(index: int);
+    /// The add menu's button, its dismissal, its search and a pick.
+    callback add-toggled(target: AddFor);
+    callback add-dismissed();
+    callback add-searched(text: string);
+    callback add-picked(role: bool, index: int);
+    /// An access's listed row taken off, by the access and its place.
+    callback removed(writing: bool, index: int);
+    callback target-chose(index: int);
+    callback verdict(row: int, which: int);
+}
+
+/// A channel's mark: its kind's icon, with a lock while it is private.
+component KindMark inherits Icon {
+    in property <ChannelMark> mark;
+    source: mark == ChannelMark.text ? Icons.hash
+        : mark == ChannelMark.text-private ? Icons.hash-lock
+        : mark == ChannelMark.voice ? Icons.volume-2
+        : Icons.volume-lock;
+    size: Size.icon-s;
+    tint: Colors.content-secondary;
+}
+
+component EntryRow inherits ListRow {
+    in property <ChannelEntryView> entry;
+    in property <int> index;
+    kind: entry.chosen ? RowKind.chosen : RowKind.plain;
+    selected: entry.chosen;
+    label: entry.name;
+    row-height: entry.mark == ChannelMark.category ? Size.settings-heading-row-height : Size.settings-row-height;
+    if entry.movable: Icon {
+        source: Icons.grip-vertical;
+        size: Size.icon-s;
+        tint: Colors.content-secondary;
+    }
+    if entry.mark != ChannelMark.category: KindMark {
+        mark: entry.mark;
+        accessible-role: image;
+        accessible-label: entry.mark == ChannelMark.text-private || entry.mark == ChannelMark.voice-private ? entry.private-label : "";
+    }
+    Label {
+        text: entry.mark == ChannelMark.category ? entry.name.to-uppercase() : entry.name;
+        look: entry.mark == ChannelMark.category ? Type.caption-strong : entry.chosen ? Type.body-strong : Type.body;
+        color: entry.mark == ChannelMark.category ? Colors.content-secondary : Colors.content-primary;
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
+/// A channel's row under the key that moves it, Alt and an arrow; and a drop beside it, the line showing where it
+/// lands.
+component EntryItem inherits DropArea {
+    in property <ChannelEntryView> entry;
+    in property <int> index;
+    in property <int> count;
+    callback clicked();
+    callback moved(source: int, target: int);
+    // The drop is in its lower half: it lands just below.
+    property <bool> below;
+    height: entry.mark == ChannelMark.category ? Size.settings-heading-row-height : Size.settings-row-height;
+    can-drop(event) => {
+        below = event.position.y > self.height / 2;
+        ChannelsSheet.may-drop(event.data, index, below) ? DragAction.move : DragAction.none
+    }
+    dropped(event) => {
+        ChannelsSheet.dropped(event.data, index, below);
+        DragAction.move
+    }
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            // Taken at the ends too, so a move that cannot be made does nothing else.
+            if event.modifiers.alt && event.text == Key.UpArrow {
+                if index > 0 {
+                    root.moved(index, index - 1);
+                }
+                return accept;
+            }
+            if event.modifiers.alt && event.text == Key.DownArrow {
+                if index < count - 1 {
+                    root.moved(index, index + 1);
+                }
+                return accept;
+            }
+            reject
+        }
+        // The whole row is grabbed; a press that never passes Slint's drag distance is the row's own.
+        DragArea {
+            width: parent.width;
+            height: parent.height;
+            enabled: root.entry.movable;
+            allow-move: true;
+            data: ChannelsSheet.drag-data(root.index);
+            EntryRow {
+                width: parent.width;
+                height: parent.height;
+                entry: root.entry;
+                index: root.index;
+                clicked => {
+                    root.clicked();
+                }
+            }
+        }
+    }
+    if root.has-drag: Rectangle {
+        y: (below ? parent.height : 0) - self.height / 2;
+        height: Size.drag-line;
+        border-radius: self.height / 2;
+        background: Colors.accent-fill;
+    }
+}
+
+/// The page.
+export component ChannelsPage inherits VerticalLayout {
+    if ChannelsSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: ChannelsSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if ChannelsSheet.view.loads == Loads.ready && ChannelsSheet.view.no-categories != "": SettingCard {
+        RowInset {
+            spacing: Size.space-xxs;
+            Label {
+                text: ChannelsSheet.view.no-categories;
+                look: Type.body-strong;
+            }
+            QuietLine {
+                text: ChannelsSheet.view.no-categories-body;
+            }
+        }
+    }
+    if ChannelsSheet.view.loads == Loads.ready && ChannelsSheet.view.no-categories == "" && (ChannelsSheet.view.layout != ChannelsLayout.channel || ChannelsSheet.view.editing != ChannelEditing.nothing): ListEditor {
+        if ChannelsSheet.view.layout != ChannelsLayout.channel: ListBox {
+            beside: ChannelsSheet.view.layout == ChannelsLayout.beside;
+            label: ChannelsSheet.view.list-label;
+            for entry[index] in ChannelsSheet.view.entries: VerticalLayout {
+                if index > 0: Divider { }
+                EntryItem {
+                    entry: entry;
+                    index: index;
+                    count: ChannelsSheet.view.entries.length;
+                    clicked => {
+                        ChannelsSheet.chose(index);
+                    }
+                    moved(source, target) => {
+                        ChannelsSheet.moved(source, target);
+                    }
+                }
+            }
+        }
+        if ChannelsSheet.view.layout != ChannelsLayout.list && ChannelsSheet.view.editing != ChannelEditing.nothing: EditorColumn {
+            HorizontalLayout {
+                spacing: Size.space-s;
+                if ChannelsSheet.view.editing == ChannelEditing.channel: KindMark {
+                    mark: ChannelsSheet.view.title-mark;
+                }
+                PageHeading {
+                    text: ChannelsSheet.view.title;
+                }
+            }
+            SettingCard {
+                FieldRow {
+                    name: ChannelsSheet.view.name-label;
+                    note: ChannelsSheet.view.name-note;
+                    TextField {
+                        text: ChannelsSheet.view.name;
+                        label: ChannelsSheet.view.name-label;
+                        invalid: ChannelsSheet.view.name-invalid;
+                        edited(text) => {
+                            ChannelsSheet.name-edited(text);
+                        }
+                        accepted => {
+                            ChannelsSheet.did(ChannelsDid.name-saved);
+                        }
+                        changed has-focus => {
+                            if !self.has-focus {
+                                ChannelsSheet.did(ChannelsDid.name-left);
+                            }
+                        }
+                    }
+                }
+                if ChannelsSheet.view.editing == ChannelEditing.channel: RowRule { }
+                if ChannelsSheet.view.editing == ChannelEditing.channel: FieldRow {
+                    name: ChannelsSheet.view.category-label;
+                    Select {
+                        label: ChannelsSheet.view.category-label;
+                        shown: ChannelsSheet.view.category-shown;
+                        choices: ChannelsSheet.view.categories;
+                        open: ChannelsSheet.view.category-open;
+                        toggle => {
+                            ChannelsSheet.did(ChannelsDid.category-menu);
+                        }
+                        dismissed => {
+                            ChannelsSheet.did(ChannelsDid.close-category-menu);
+                        }
+                        chose(index) => {
+                            ChannelsSheet.category-chose(index);
+                        }
+                    }
+                }
+            }
+            if ChannelsSheet.view.editing == ChannelEditing.channel && ChannelsSheet.view.has-access: Section {
+                heading: ChannelsSheet.view.access-heading;
+                caps: true;
+                note: ChannelsSheet.view.stay;
+                SettingCard {
+                    AccessCard {
+                        access: ChannelsSheet.view.sight-card;
+                        menu: ChannelsSheet.view.menu;
+                        open: ChannelsSheet.view.adding == AddFor.sight;
+                        toggled => {
+                            ChannelsSheet.did(ChannelsDid.sight-switch);
+                        }
+                        removed(index) => {
+                            ChannelsSheet.removed(false, index);
+                        }
+                        add-toggled => {
+                            ChannelsSheet.add-toggled(AddFor.sight);
+                        }
+                        add-dismissed => {
+                            ChannelsSheet.add-dismissed();
+                        }
+                        add-searched(text) => {
+                            ChannelsSheet.add-searched(text);
+                        }
+                        add-picked(role, index) => {
+                            ChannelsSheet.add-picked(role, index);
+                        }
+                    }
+                    if ChannelsSheet.view.has-writing: RowRule { }
+                    if ChannelsSheet.view.has-writing: AccessCard {
+                        access: ChannelsSheet.view.writing-card;
+                        menu: ChannelsSheet.view.menu;
+                        open: ChannelsSheet.view.adding == AddFor.writing;
+                        toggled => {
+                            ChannelsSheet.did(ChannelsDid.writing-switch);
+                        }
+                        removed(index) => {
+                            ChannelsSheet.removed(true, index);
+                        }
+                        add-toggled => {
+                            ChannelsSheet.add-toggled(AddFor.writing);
+                        }
+                        add-dismissed => {
+                            ChannelsSheet.add-dismissed();
+                        }
+                        add-searched(text) => {
+                            ChannelsSheet.add-searched(text);
+                        }
+                        add-picked(role, index) => {
+                            ChannelsSheet.add-picked(role, index);
+                        }
+                    }
+                }
+            }
+            if ChannelsSheet.view.editing == ChannelEditing.channel && ChannelsSheet.view.has-access: SettingCard {
+                DisclosureRow {
+                    title: ChannelsSheet.view.advanced-label;
+                    open: ChannelsSheet.view.advanced-open;
+                    clicked => {
+                        ChannelsSheet.did(ChannelsDid.advanced-toggle);
+                    }
+                }
+            }
+            if ChannelsSheet.view.editing == ChannelEditing.channel && ChannelsSheet.view.has-access && ChannelsSheet.view.advanced-open: VerticalLayout {
+                spacing: Size.space-m;
+                QuietLine {
+                    text: ChannelsSheet.view.advanced-line;
+                }
+                Rectangle {
+                    accessible-role: radio-group;
+                    accessible-label: ChannelsSheet.view.whose-words;
+                    HorizontalLayout {
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        for target[index] in ChannelsSheet.view.targets: Rectangle {
+                            width: chip.preferred-width;
+                            height: chip.preferred-height;
+                            accessible-role: radio-button;
+                            accessible-label: target.whom.name;
+                            accessible-checkable: true;
+                            accessible-checked: target.chosen;
+                            accessible-action-default => {
+                                ChannelsSheet.target-chose(index);
+                            }
+                            chip := Rectangle {
+                                background: target.chosen ? Colors.accent-tint : Colors.surface-raised;
+                                border-radius: Size.radius-full;
+                                border-width: Size.border-width;
+                                border-color: target.chosen ? Colors.accent-ring : Colors.border-subtle;
+                                HorizontalLayout {
+                                    padding-left: Size.space-s;
+                                    padding-right: Size.space-m;
+                                    padding-top: Size.space-xs;
+                                    padding-bottom: Size.space-xs;
+                                    spacing: Size.space-xs + Size.space-xxs;
+                                    WhomMark {
+                                        whom: target.whom;
+                                    }
+                                    Label {
+                                        text: target.whom.name;
+                                        look: Type.small-strong;
+                                        wrap: no-wrap;
+                                    }
+                                    if target.everyone != "": Label {
+                                        text: target.everyone;
+                                        look: Type.caption;
+                                        color: Colors.content-secondary;
+                                        wrap: no-wrap;
+                                    }
+                                }
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    ChannelsSheet.target-chose(index);
+                                }
+                            }
+                        }
+                        AddWhom {
+                            menu: ChannelsSheet.view.menu;
+                            open: ChannelsSheet.view.adding == AddFor.advanced;
+                            toggle => {
+                                ChannelsSheet.add-toggled(AddFor.advanced);
+                            }
+                            dismissed => {
+                                ChannelsSheet.add-dismissed();
+                            }
+                            searched(text) => {
+                                ChannelsSheet.add-searched(text);
+                            }
+                            picked(role, index) => {
+                                ChannelsSheet.add-picked(role, index);
+                            }
+                        }
+                    }
+                }
+                if ChannelsSheet.view.locked != "": QuietLine {
+                    text: ChannelsSheet.view.locked;
+                }
+                if ChannelsSheet.view.lacks != "": QuietLine {
+                    text: ChannelsSheet.view.lacks;
+                }
+                SettingCard {
+                    for row[index] in ChannelsSheet.view.rows: VerticalLayout {
+                        if row.heading != "": RowInset {
+                            PageHeading {
+                                text: row.heading;
+                            }
+                        }
+                        if row.heading == "": VerticalLayout {
+                            if index > 0: RowRule { }
+                            HorizontalLayout {
+                                padding-left: Size.row-inset;
+                                padding-right: Size.row-inset;
+                                padding-top: Size.space-m;
+                                padding-bottom: Size.space-m;
+                                spacing: Size.space-m;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: Size.space-xxs;
+                                    Label {
+                                        text: row.label;
+                                        look: Type.body-strong;
+                                    }
+                                    QuietLine {
+                                        text: row.note;
+                                    }
+                                    if row.locks-out != "": QuietLine {
+                                        text: row.locks-out;
+                                    }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    VerdictTrack {
+                                        view: row.verdicts;
+                                        label: row.label;
+                                        picked(which) => {
+                                            ChannelsSheet.verdict(index, which);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if ChannelsSheet.view.remove-target != "": HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: ChannelsSheet.view.remove-target;
+                        size: ButtonHeight.compact;
+                        clicked => {
+                            ChannelsSheet.did(ChannelsDid.remove-target);
+                        }
+                    }
+                }
+            }
+            SettingCard {
+                SettingRow {
+                    title: ChannelsSheet.view.delete;
+                    danger: true;
+                    Button {
+                        text: ChannelsSheet.view.delete-action;
+                        name: ChannelsSheet.view.delete;
+                        size: ButtonHeight.compact;
+                        variant: ButtonVariant.danger;
+                        clicked => {
+                            ChannelsSheet.did(ChannelsDid.delete);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,130 @@
+// A server's Notification settings: mute it, how much it notifies, and what it suppresses.
+
+import { Size } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { Divider } from "../components/divider.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { MenuButton } from "../components/forms/menu_button.slint";
+import { OptionList, OptionView } from "../components/forms/option_list.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { SettingRow } from "../components/forms/form_row.slint";
+import { SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+
+/// The notification dialog, as Rust says it.
+export struct NotifyFormView {
+    /// The mute row: what it does, its line, its button, and the durations the button's menu offers while it mutes.
+    mute-title: string,
+    mute-note: string,
+    mute-button: string,
+    muted: bool,
+    durations: [MenuChoice],
+    durations-open: bool,
+    /// How much it notifies: the heading and the levels.
+    about: string,
+    levels: [OptionView],
+    /// The two things it suppresses.
+    everyone-label: string,
+    everyone: bool,
+    roles-label: string,
+    roles: bool,
+    /// Done's words.
+    done: string,
+}
+
+/// What a person does in the dialog that carries no more than which.
+export enum NotifyDid {
+    done,
+    unmute,
+    mute-menu,
+    /// The mute menu closed by a press outside it or Escape.
+    close-mute-menu,
+    suppress-everyone,
+    suppress-roles,
+}
+
+/// The notification dialog's view, and what a person does in it.
+export global NotifyForm {
+    /// What it shows now.
+    in property <NotifyFormView> view;
+    callback did(did: NotifyDid);
+    /// A duration of the mute menu, and a level, each by its place.
+    callback duration-chose(index: int);
+    callback level-picked(index: int);
+}
+
+/// The dialog.
+export component NotifyDialog inherits Dialog {
+    close => {
+        NotifyForm.did(NotifyDid.done);
+    }
+    outside => {
+        NotifyForm.did(NotifyDid.done);
+    }
+    SettingCard {
+        SettingRow {
+            title: NotifyForm.view.mute-title;
+            note: NotifyForm.view.mute-note;
+            if NotifyForm.view.muted: Button {
+                text: NotifyForm.view.mute-button;
+                size: ButtonHeight.target;
+                clicked => {
+                    NotifyForm.did(NotifyDid.unmute);
+                }
+            }
+            if !NotifyForm.view.muted: MenuButton {
+                text: NotifyForm.view.mute-button;
+                icon-after: Icons.chevron-down;
+                size: ButtonHeight.target;
+                choices: NotifyForm.view.durations;
+                open: NotifyForm.view.durations-open;
+                toggle => {
+                    NotifyForm.did(NotifyDid.mute-menu);
+                }
+                dismissed => {
+                    NotifyForm.did(NotifyDid.close-mute-menu);
+                }
+                chose(index) => {
+                    NotifyForm.duration-chose(index);
+                }
+            }
+        }
+    }
+    SectionHeading {
+        text: NotifyForm.view.about;
+    }
+    OptionList {
+        options: NotifyForm.view.levels;
+        picked(index) => {
+            NotifyForm.level-picked(index);
+        }
+    }
+    SettingCard {
+        SwitchRow {
+            title: NotifyForm.view.everyone-label;
+            on: NotifyForm.view.everyone;
+            toggled => {
+                NotifyForm.did(NotifyDid.suppress-everyone);
+            }
+        }
+        Divider { }
+        SwitchRow {
+            title: NotifyForm.view.roles-label;
+            on: NotifyForm.view.roles;
+            toggled => {
+                NotifyForm.did(NotifyDid.suppress-roles);
+            }
+        }
+    }
+    ActionRow {
+        Button {
+            text: NotifyForm.view.done;
+            variant: ButtonVariant.primary;
+            clicked => {
+                NotifyForm.did(NotifyDid.done);
+            }
+        }
+    }
+}

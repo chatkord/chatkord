@@ -1,0 +1,138 @@
+// A watched screen or a camera in a window of its own: its picture letterboxed on the picture's ground, whose it is at
+// the bottom left, and under the pointer its bar at the top right: Volume while there is a sound to set, and Close.
+
+import { Colors, Size, Type, Motion } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { NamePill, ToolPill, ToolView } from "../components/call/scrim.slint";
+import { Popover } from "../components/popover.slint";
+import { VolumeRow, VolumeView } from "../components/call/volume_row.slint";
+import { Label } from "../components/label.slint";
+import { Tabbing, TabWatch } from "../components/tabbing.slint";
+
+/// The window of its own, as Rust says it.
+export struct PopOutView {
+    /// Whose it is, as its pill says: "Ada's screen" or "Ada's camera".
+    name: string,
+    /// Whether a screen is shown rather than a camera: its pill has the screen's glyph.
+    screen: bool,
+    /// The bar's tools, left to right: Volume where there is one, then Close.
+    tools: [ToolView],
+    /// Whether the popover of a screen's sound is open.
+    sound-open: bool,
+    /// Its title.
+    sound-title: string,
+    /// How loud the sound plays here.
+    volume: VolumeView,
+}
+
+/// What a person does in the window of its own, and what it shows. It is a global of this window only: the host sets
+/// the picture each frame it has a new one.
+export global PopOut {
+    /// What it shows now.
+    in property <PopOutView> view;
+    /// The picture the host painted.
+    in property <image> picture;
+    /// The tool at this place of the bar pressed.
+    callback tool(index: int);
+    /// A press outside the sound's popover.
+    callback dismissed();
+    /// The sound's slider moved to a whole percent.
+    callback sound-moved(percent: int);
+    /// Mute for me on the sound.
+    callback sound-mute();
+    /// The sound's slider let go.
+    callback sound-released();
+}
+
+/// The second window of the call: one picture filling it, with no frame and above the other windows where the system
+/// lets a program ask. A drag anywhere but its bar moves it, and a drag at its edge resizes it. It is a window of its
+/// own, so it keeps its own copy of the window's tokens, which the host sets as it sets the main window's.
+export component PopOutWindow inherits Window {
+    /// The title the system shows: the host's, without the marks our shaping hides.
+    in property <string> named;
+    title: named;
+    no-frame: true;
+    always-on-top: true;
+    resize-border-width: Size.pop-out-grip;
+    default-font-family: "Manrope";
+    background: Colors.picture-ground;
+    min-width: Size.pop-out-least-width;
+    min-height: Size.pop-out-least-height;
+    forward-focus: keys;
+
+    // The window's own keys, holding the focus as it opens so that its first Tab is seen.
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            Tabbing.saw(event);
+            reject
+        }
+        TabWatch {
+            Rectangle {
+                accessible-role: groupbox;
+                accessible-label: PopOut.view.name;
+
+                WindowMoveArea {
+                    hover := TouchArea {
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: PopOut.picture;
+                            image-fit: contain;
+                            accessible-role: none;
+                        }
+                        NamePill {
+                            x: Size.pill-inset;
+                            y: parent.height - self.height - Size.pill-inset;
+                            text: PopOut.view.name;
+                            icon: PopOut.view.screen ? Icons.monitor : Icons.video;
+                        }
+                        // The bar shows under the pointer, while its popover is open, and while Tab walks the window: hidden, it
+                        // is neither drawn nor read out.
+                        ToolPill {
+                            x: parent.width - self.width - Size.space-s;
+                            y: Size.space-s;
+                            tools: PopOut.view.tools;
+                            visible: hover.has-hover || PopOut.view.sound-open || Tabbing.on;
+                            pressed(index) => {
+                                PopOut.tool(index);
+                            }
+                        }
+                    }
+                }
+
+                // The sound's popover hangs under the bar, from the right edge; a press outside it closes it.
+                if PopOut.view.sound-open: Rectangle {
+                    TouchArea {
+                        clicked => {
+                            PopOut.dismissed();
+                        }
+                    }
+                    Popover {
+                        title: PopOut.view.sound-title;
+                        width: Size.info-panel-width;
+                        x: max(0px, parent.width - self.width - Size.space-s);
+                        y: Size.space-s + Size.hit-target + 2 * Size.space-xxs + Size.space-s;
+                        Label {
+                            text: PopOut.view.sound-title;
+                            look: Type.panel-title;
+                        }
+                        VolumeRow {
+                            view: PopOut.view.volume;
+                            moved(percent) => {
+                                PopOut.sound-moved(percent);
+                            }
+                            released => {
+                                PopOut.sound-released();
+                            }
+                            mute => {
+                                PopOut.sound-mute();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

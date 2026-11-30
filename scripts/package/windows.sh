@@ -43,11 +43,11 @@ fi
 version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
 scripts/deps/webrtc.sh > /dev/null
 # The window and its resources say the version the setup is named by (terms::BUILD).
-(cd client && CHATKORD_VERSION="$version" cargo build --locked --release -p shell)
-within_budget client/target/release/shell.exe windows
+(cd client && CHATKORD_VERSION="$version" cargo build --locked --release -p desktop)
+within_budget client/target/release/chatkord.exe windows
 # Every carried project's licence and our own, and the notices the About page reads, as the setup installs them.
 rm -rf build/package/licenses
-bash scripts/package/notices.sh build/package/licenses "$version" client/shell/Cargo.toml
+bash scripts/package/notices.sh build/package/licenses "$version" client/desktop/Cargo.toml
 
 # The recipe reads the channel's names from these, so a value with a space needs no quoting on ISCC's command line.
 export CHANNEL_ID CHANNEL_PRODUCT CHANNEL_FILE CHANNEL_APP_USER_MODEL_ID CHANNEL_SETUP_ID

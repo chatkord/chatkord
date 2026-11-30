@@ -6,43 +6,23 @@ use crate::common;
 use crate::screen_support;
 
 use cli::{Account, Act, Command, WatchTo, run};
-use common::{Person, Server, hears_a_tone, join_voice, told, voice_of};
+use common::{Person, Server, hears_a_tone, join_voice, told, voice_of, watch_decoded};
 use link::Trust;
 use media::{Decoder, Sources};
 use platform::Platform;
 use proto::chatkord_v1::{TrackKind, event};
-use screen_support::{
-    Canvas, FPS, HEIGHT, QUADRANTS, WIDTH, candidates, candidates_of, decoded_is_the_painting, expected, feed,
-    obu_types,
-};
+use screen_support::{Canvas, FPS, HEIGHT, WIDTH, candidates, candidates_of, decoded_is_the_painting, feed, obu_types};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use terms::Address;
 use tier::skipped;
 use tokio::time::timeout;
-use webrtc::Picture;
-
-/// Whether the middle of each quadrant of a decoded picture is the colour that was painted there.
-fn is_the_painting(picture: &Picture<'_>) -> bool {
-    let (width, height) = (picture.width as usize, picture.height as usize);
-    let (luma_stride, blue_stride, red_stride) =
-        (picture.strides.0 as usize, picture.strides.1 as usize, picture.strides.2 as usize);
-    QUADRANTS.iter().enumerate().all(|(i, rgb)| {
-        let (x, y) = (width / 4 + (i % 2) * width / 2, height / 4 + (i / 2) * height / 2);
-        let got = [
-            f64::from(picture.luma[y * luma_stride + x]),
-            f64::from(picture.blue[(y / 2) * blue_stride + x / 2]),
-            f64::from(picture.red[(y / 2) * red_stride + x / 2]),
-        ];
-        got.iter().zip(expected(*rgb)).all(|(g, w)| (g - w).abs() <= 6.0)
-    })
-}
 
 #[derive(Default)]
 struct Seen {
     pictures: usize,
     right: usize,
-    sizes: Vec<(u32, u32)>,
+    sizes: Vec<(usize, usize)>,
     first_right: Option<Instant>,
 }
 
@@ -98,25 +78,23 @@ async fn watch_one(
     let (receiving, mut taking) = voice_of(&state);
     let record = Arc::clone(&seen);
     let watched_at = Instant::now();
-    taking
-        .watch(&bo, &ada_id, webrtc::Video::Screen, move |picture| {
-            record.change(|seen| {
-                seen.pictures += 1;
-                if is_the_painting(&picture) {
-                    seen.right += 1;
-                    seen.first_right.get_or_insert_with(Instant::now);
-                }
-                if seen.sizes.last() != Some(&(picture.width, picture.height)) {
-                    seen.sizes.push((picture.width, picture.height));
-                }
-            });
-        })
-        .await
-        .expect("the screen is taken");
+    watch_decoded(&mut taking, &bo, &ada_id, webrtc::Video::Screen, move |picture| {
+        record.change(|seen| {
+            seen.pictures += 1;
+            if decoded_is_the_painting(picture) {
+                seen.right += 1;
+                seen.first_right.get_or_insert_with(Instant::now);
+            }
+            let size = (picture.width(), picture.height());
+            if seen.sizes.last() != Some(&size) {
+                seen.sizes.push(size);
+            }
+        });
+    })
+    .await
+    .expect("the screen is taken");
 
-    let enough = |seen: &Seen| {
-        seen.right >= wanted && resize_at.is_none_or(|(_, size)| seen.sizes.contains(&(size.0 as u32, size.1 as u32)))
-    };
+    let enough = |seen: &Seen| seen.right >= wanted && resize_at.is_none_or(|(_, size)| seen.sizes.contains(&size));
     seen.wait(Duration::from_secs(25), |seen| enough(seen).then_some(())).await;
     let engine = sharing.stats().await.expect("the engine reports");
     let keys = feeding.await.expect("the feeding finished");
@@ -156,7 +134,7 @@ async fn watch_one(
         seen.pictures
     );
     if let Some((_, size)) = resize_at {
-        assert_eq!(seen.sizes.last(), Some(&(size.0 as u32, size.1 as u32)), "{name}: the viewer follows the new size");
+        assert_eq!(seen.sizes.last(), Some(&size), "{name}: the viewer follows the new size");
     }
     let _ = (sharing, receiving, taking);
 }
@@ -336,15 +314,14 @@ mod lab {
         bo_hearing.take(&bo, &ada_id, TrackKind::Microphone).await.expect("bo takes ada's tone");
         let seen = common::Shared::new(Seen::default());
         let record = Arc::clone(&seen);
-        bo_hearing
-            .watch(&bo, &ada_id, webrtc::Video::Screen, move |picture| {
-                record.change(|seen| {
-                    seen.pictures += 1;
-                    seen.right += usize::from(is_the_painting(&picture));
-                });
-            })
-            .await
-            .expect("bo takes ada's screen");
+        watch_decoded(&mut bo_hearing, &bo, &ada_id, webrtc::Video::Screen, move |picture| {
+            record.change(|seen| {
+                seen.pictures += 1;
+                seen.right += usize::from(decoded_is_the_painting(picture));
+            });
+        })
+        .await
+        .expect("bo takes ada's screen");
 
         // Ada takes bo's tone as the room tells her it is live.
         let told_of = told(

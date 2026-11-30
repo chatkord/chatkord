@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch", "shell", "shell/ui"]
-# The window and its components link the whole engine and iced; `cargo build` and `cargo test` at the root leave them
-# to `-p shell` and `--workspace`.
+members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch", "ui", "app", "desktop"]
+# The window and its hosts link the whole engine and Slint's renderer; `cargo build` and `cargo test` at the root leave
+# them to `-p desktop` and `--workspace`.
 default-members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch"]
 
 [workspace.package]
@@ -12,7 +12,6 @@ license = "GPL-3.0-or-later"
 proto = { path = "../protocol/proto" }
 report = { path = "../protocol/report" }
 ffmpeg-sys-next = { version = "9.1.1", default-features = false }
-accesskit = "0.25.2"
 ash = { version = "=0.38.0", default-features = false }
 ashpd = { version = "0.13.13", default-features = false }
 fluent-syntax = "0.12.0"
@@ -41,22 +40,16 @@ windows-sys = "0.61.2"
 zbus = { version = "5.19.0", default-features = false }
 zeroize = "1.9.1"
 
-# iced's master, on wgpu 30 like `picture`: 0.14.0 is on wgpu 27 and cannot share the device a picture is imported onto,
-# which the shell's own window loop makes. The revision is stated here once; a member names the crate and adds its
-# features.
-iced_core = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_widget = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9", default-features = false }
-iced_runtime = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_graphics = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_tiny_skia = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_test = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_selector = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9" }
-iced_winit = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9", default-features = false }
-iced_wgpu = { git = "https://github.com/iced-rs/iced", rev = "08eb93ad476597889eb4597f22b4198f5545abb9", default-features = false }
+# The window, one UI on every system. `~1.19`: its wgpu and winit integration is unstable API that may change in a
+# minor release, so a bump is deliberate. Taken under its GPL-3.0-only option.
+slint = { version = "~1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+slint-build = "~1.19.1"
+i-slint-backend-testing = "=1.19.1"
+# The harness reads where an open popup shows from the window, which the testing backend does not say.
+i-slint-core = "=1.19.1"
 
 # Each git pin and the published release that retires it; scripts/deps/released.py fails once that release is out.
 [workspace.metadata.retired-by]
-iced_core = "0.15.0"
 
 # The pinned engine crates plus patches/webrtc: scripts/deps/webrtc.sh unpacks them against the checksums it states,
 # since the patched lock entries carry none.
@@ -128,3 +121,10 @@ strip = "symbols"
 
 [profile.release.package.ffmpeg-sys-next]
 opt-level = 3
+
+# The design check, optimised without the release's whole-program link: following every canvas flow took about
+# 4 minutes here against about 2 hours unoptimised, for about 4 minutes of build.
+[profile.design-check]
+inherits = "release"
+lto = false
+codegen-units = 16

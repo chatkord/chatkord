@@ -124,6 +124,7 @@ mod server {
     /// A server that announces its media by a name the machine resolves to both loopbacks, with a listener on one: the
     /// call reaches it by every address the name has, not by the one family the engine would have picked.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[cfg_attr(windows, ignore = "Windows reaches a container's media at this machine's address, never its loopback")]
     async fn a_call_to_a_server_announced_as_localhost_connects() {
         let (server, invites) = Server::start_announcing("e2e_call_localhost", 1, "localhost").await;
         let (ada, ada_events, booth, ada_id) = registered_as(&server.url(), "ada", &invites[0]).await;

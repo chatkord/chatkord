@@ -1,0 +1,295 @@
+// Settings › Appearance: the theme, the zoom, More contrast and how messages are drawn on this device.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { Select } from "../components/select.slint";
+import { Label } from "../components/label.slint";
+import { Stepper } from "../components/forms/stepper.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { FieldRow } from "../components/forms/form_row.slint";
+import { PageStack, Section } from "../components/forms/section.slint";
+import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+
+/// One line of the message preview, as Rust says it.
+export struct PreviewLine {
+    /// Its author's name, on a run's first line; empty after it.
+    author: string,
+    /// When the run was sent, on its first line; empty after it.
+    stamp: string,
+    /// What the message says.
+    said: string,
+    /// Its author's picture, on a run's first line.
+    avatar: AvatarView,
+}
+
+/// Settings › Appearance, as Rust says it.
+/// Where the preview stands, as the core decides from the page's room.
+export enum PreviewPlace {
+    /// Beside the choices.
+    beside,
+    /// Under them.
+    under,
+}
+
+export struct AppearanceView {
+    /// Where the preview stands.
+    preview-place: PreviewPlace,
+    /// The Display heading.
+    display-heading: string,
+    /// The theme's name, and its choices.
+    theme-label: string,
+    themes: [MenuChoice],
+    /// The zoom's name, its percent, its buttons' names and its keys' line.
+    zoom-label: string,
+    zoom-percent: string,
+    zoom-out: string,
+    zoom-in: string,
+    zoom-out-enabled: bool,
+    zoom-in-enabled: bool,
+    /// Reset's name while the zoom is not 100 %; empty otherwise.
+    zoom-reset: string,
+    zoom-keys: string,
+    /// The Language field: its name, what it shows, its choices and whether its menu is open.
+    language-label: string,
+    language-shown: string,
+    languages: [MenuChoice],
+    language-open: bool,
+    /// The More contrast switch.
+    contrast-label: string,
+    contrast: bool,
+    /// The Messages heading.
+    messages-heading: string,
+    /// A message's text size: name, steps and the line under them.
+    size-label: string,
+    sizes: [MenuChoice],
+    /// What a screen reader says of each size, by place: "12 pixels".
+    size-names: [string],
+    size-note: string,
+    /// The space between runs: name, steps and the line under them.
+    gap-label: string,
+    gaps: [MenuChoice],
+    gap-names: [string],
+    gap-note: string,
+    /// The link previews switch, with its note.
+    previews-label: string,
+    previews-note: string,
+    previews: bool,
+    /// The preview's name, the size its text is set at, its stamps' size and the space between its runs.
+    preview-label: string,
+    preview-size: length,
+    preview-stamp: length,
+    preview-gap: length,
+    preview: [PreviewLine],
+}
+
+/// What a person does on the page.
+export enum AppearanceDid {
+    zoom-out,
+    zoom-in,
+    zoom-reset,
+    more-contrast,
+    previews,
+}
+
+/// The page: the choices, and beside them the two runs they change; under them where the room is short.
+export component AppearancePage inherits Rectangle {
+    in property <AppearanceView> view;
+    callback did(what: AppearanceDid);
+    callback theme-picked(index: int);
+    callback size-picked(index: int);
+    callback gap-picked(index: int);
+    callback language-toggle();
+    callback language-dismissed();
+    callback language-chose(index: int);
+    property <bool> beside: view.preview-place == PreviewPlace.beside;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    preferred-height: grid.preferred-height;
+
+    grid := GridLayout {
+        spacing-horizontal: Size.space-xl;
+        spacing-vertical: Size.space-l + Size.space-xxs;
+        PageStack {
+            row: 0;
+            col: 0;
+            max-width: Size.device-column-width;
+            Section {
+                heading: view.display-heading;
+                SettingCard {
+                    FieldRow {
+                        name: view.theme-label;
+                        ChoiceTrack {
+                            label: view.theme-label;
+                            choices: view.themes;
+                            picked(index) => {
+                                root.theme-picked(index);
+                            }
+                        }
+                    }
+                    RowRule { }
+                    FieldRow {
+                        name: view.zoom-label;
+                        hint: view.zoom-keys;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: Size.space-s;
+                            Stepper {
+                                figure: view.zoom-percent;
+                                lower: view.zoom-out;
+                                higher: view.zoom-in;
+                                lower-enabled: view.zoom-out-enabled;
+                                higher-enabled: view.zoom-in-enabled;
+                                stepped-down => {
+                                    root.did(AppearanceDid.zoom-out);
+                                }
+                                stepped-up => {
+                                    root.did(AppearanceDid.zoom-in);
+                                }
+                            }
+                            if view.zoom-reset != "": Button {
+                                text: view.zoom-reset;
+                                size: ButtonHeight.compact;
+                                clicked => {
+                                    root.did(AppearanceDid.zoom-reset);
+                                }
+                            }
+                        }
+                    }
+                    RowRule { }
+                    SwitchRow {
+                        title: view.contrast-label;
+                        on: view.contrast;
+                        toggled => {
+                            root.did(AppearanceDid.more-contrast);
+                        }
+                    }
+                    RowRule { }
+                    FieldRow {
+                        name: view.language-label;
+                        Select {
+                            label: view.language-label;
+                            shown: view.language-shown;
+                            icon: Icons.globe;
+                            choices: view.languages;
+                            open: view.language-open;
+                            toggle => {
+                                root.language-toggle();
+                            }
+                            dismissed => {
+                                root.language-dismissed();
+                            }
+                            chose(index) => {
+                                root.language-chose(index);
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                heading: view.messages-heading;
+                SettingCard {
+                    FieldRow {
+                        name: view.size-label;
+                        hint: view.size-note;
+                        ChoiceTrack {
+                            label: view.size-label;
+                            choices: view.sizes;
+                            names: view.size-names;
+                            picked(index) => {
+                                root.size-picked(index);
+                            }
+                        }
+                    }
+                    RowRule { }
+                    FieldRow {
+                        name: view.gap-label;
+                        hint: view.gap-note;
+                        ChoiceTrack {
+                            label: view.gap-label;
+                            choices: view.gaps;
+                            names: view.gap-names;
+                            picked(index) => {
+                                root.gap-picked(index);
+                            }
+                        }
+                    }
+                    RowRule { }
+                    SwitchRow {
+                        title: view.previews-label;
+                        note: view.previews-note;
+                        on: view.previews;
+                        toggled => {
+                            root.did(AppearanceDid.previews);
+                        }
+                    }
+                }
+            }
+        }
+        // Beside the settings, the preview's cell is as tall as theirs: it keeps its own height, at the top.
+        VerticalLayout {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            max-width: Size.device-column-width;
+            alignment: start;
+        Section {
+            heading: view.preview-label;
+            // The chat's own ground, since it previews the chat.
+            Rectangle {
+                background: Colors.surface-base;
+                border-radius: Size.card-radius;
+                border-width: Size.border-width;
+                border-color: Colors.border-subtle;
+                accessible-role: groupbox;
+                accessible-label: view.preview-label;
+                VerticalLayout {
+                    padding-left: Size.row-inset;
+                    padding-right: Size.row-inset;
+                    padding-top: Size.space-xs;
+                    padding-bottom: Size.row-inset;
+                    spacing: view.preview-gap;
+                    for line in view.preview: HorizontalLayout {
+                        spacing: Size.space-s + Size.space-xxs;
+                        VerticalLayout {
+                            alignment: start;
+                            width: Size.avatar-s;
+                            if line.author != "": Avatar {
+                                view: line.avatar;
+                                size: AvatarSize.s;
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: Size.space-xxs;
+                            if line.author != "": HorizontalLayout {
+                                spacing: Size.space-s;
+                                alignment: start;
+                                Label {
+                                    text: line.author;
+                                    font-size: view.preview-size;
+                                    font-weight: Type.author.weight;
+                                    wrap: no-wrap;
+                                }
+                                Label {
+                                    text: line.stamp;
+                                    font-size: view.preview-stamp;
+                                    font-family: Type.stamp.family;
+                                    color: Colors.content-secondary;
+                                    wrap: no-wrap;
+                                }
+                            }
+                            Label {
+                                text: line.said;
+                                font-size: view.preview-size;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
+    }
+}

@@ -1,0 +1,174 @@
+// What opens over the whole window: the add dialog, and the confirmations and forms over it.
+
+import { Confirmation, ConfirmView } from "../components/confirmation.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Door, DoorKeys, DoorSlot, DoorSteps } from "door.slint";
+import { InviteDialog } from "dialog_invite.slint";
+import { MakeChannelDialog } from "dialog_channel.slint";
+import { SetUpDialog } from "dialog_set_up.slint";
+import { NotifyDialog } from "dialog_notify.slint";
+import { ReportDialog } from "dialog_report.slint";
+import { PasswordDialog } from "dialog_password.slint";
+import { WebhookDialog, WebhookDialogShows, WebhooksSheet } from "settings_webhooks.slint";
+
+export { ConfirmView } from "../components/confirmation.slint";
+export { InviteForm } from "dialog_invite.slint";
+export { MakeChannelForm } from "dialog_channel.slint";
+export { SetUpForm } from "dialog_set_up.slint";
+export { NotifyForm } from "dialog_notify.slint";
+export { ReportForm } from "dialog_report.slint";
+export { PasswordForm } from "dialog_password.slint";
+
+/// Which dialog is open over the window.
+export enum DialogOpen {
+    /// None.
+    none,
+    /// Adding another server: the door's steps in a dialog.
+    add,
+    /// A confirmation about a server, a name or the password asked, drawn from `DialogsView.confirm`.
+    confirm,
+    /// Inviting people to a server.
+    invite,
+    /// Making a channel.
+    make-channel,
+    /// The set-up a server's owner sees first.
+    set-up,
+    /// A server's notification settings.
+    notify,
+    /// The debug report, the client's or a server's.
+    report,
+    /// Changing the password, over the account page.
+    password,
+}
+
+/// The dialog layer, as Rust says it.
+export struct DialogsView {
+    /// Which dialog is open.
+    open: DialogOpen,
+    /// The open dialog's title.
+    title: string,
+    /// The ✕'s name.
+    close: string,
+    /// The open confirmation, while `open` is confirm.
+    confirm: ConfirmView,
+}
+
+/// The dialog open over the window, and what a person does to its frame.
+export global Dialogs {
+    /// What is open now.
+    in property <DialogsView> view;
+    /// The add dialog's ✕, or Escape on its first step.
+    callback close-add();
+    /// A press outside the add dialog.
+    callback add-outside();
+    /// A confirmation's main button, or Enter.
+    callback confirm();
+    /// A confirmation's Cancel, its ✕, or Escape.
+    callback cancel();
+    /// A press outside a confirmation, which the model may ignore.
+    callback outside();
+    /// The password field's key text, which Rust adds if it is a character a password holds.
+    callback typed(text: string) -> bool;
+    /// Backspace in the password field.
+    callback erased(whole: bool);
+    /// The confirmation's box ticked or cleared.
+    callback also-delete();
+    /// The password field's eye.
+    callback reveal();
+    /// Copy beside the quoted line.
+    callback copy();
+    /// The name field's text changed.
+    callback named(text: string);
+}
+
+/// The layer of dialogs over the window: the scrim and the open dialog, or nothing.
+export component DialogLayer inherits Rectangle {
+    if Dialogs.view.open == DialogOpen.add: Dialog {
+        title: Door.adding.heading != "" ? Door.adding.heading : Dialogs.view.title;
+        headed: Door.adding.heading != "";
+        close-label: Dialogs.view.close;
+        close => {
+            Dialogs.close-add();
+        }
+        outside => {
+            Dialogs.add-outside();
+        }
+        DoorKeys {
+            view: Door.adding;
+            slot: DoorSlot.adding;
+            DoorSteps {
+                view: Door.adding;
+                slot: DoorSlot.adding;
+            }
+        }
+    }
+    if Dialogs.view.open == DialogOpen.confirm: Dialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        // Enter is the default button only where confirming is safe: it never removes or leaves by itself.
+        accepted => {
+            if Dialogs.view.confirm.main.enabled && !Dialogs.view.confirm.danger {
+                Dialogs.confirm();
+            }
+        }
+        Confirmation {
+            view: Dialogs.view.confirm;
+            confirm => {
+                Dialogs.confirm();
+            }
+            cancel => {
+                Dialogs.cancel();
+            }
+            copy => {
+                Dialogs.copy();
+            }
+            toggled => {
+                Dialogs.also-delete();
+            }
+            named(text) => {
+                Dialogs.named(text);
+            }
+            typed(text) => {
+                Dialogs.typed(text)
+            }
+            erased(whole) => {
+                Dialogs.erased(whole);
+            }
+            reveal => {
+                Dialogs.reveal();
+            }
+        }
+    }
+    if Dialogs.view.open == DialogOpen.invite: InviteDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.make-channel: MakeChannelDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.set-up: SetUpDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.notify: NotifyDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.report: ReportDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.password: PasswordDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if WebhooksSheet.view.dialog.shows != WebhookDialogShows.none: WebhookDialog {
+    }
+}

@@ -1,0 +1,271 @@
+// A message's words, laid out in Rust and drawn here as the pieces it positions: runs of text, the grounds behind them,
+// custom emoji, and what can be pressed, with the pointer and the keyboard that select and copy.
+
+import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
+import { Pictures } from "avatar.slint";
+
+/// What a run of text is drawn in.
+export enum BodyInk {
+    primary,
+    secondary,
+    accent,
+    /// A role's mention, in the run's `picked` colour.
+    picked,
+}
+
+/// What a ground is behind.
+export enum BodyGroundKind {
+    /// A mention, a role without a colour or a channel.
+    mark,
+    /// A role's mention, in the ground's `picked` colour.
+    picked,
+    code,
+    /// A spoiler still hidden.
+    hidden,
+    /// A spoiler pressed open.
+    shown,
+    /// A quote's bar, at the left of the room its lines stand in from.
+    quote,
+    /// A code block's box, behind all its lines.
+    code-block,
+}
+
+/// A box in the body's own pixels.
+export struct BodyRect {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+/// One stretch of a line in one look; `baseline` is the line's, from the body's top.
+export struct BodyRun {
+    text: string,
+    x: length,
+    baseline: length,
+    width: length,
+    size: length,
+    weight: int,
+    family: string,
+    italic: bool,
+    ink: BodyInk,
+    /// The colour of a `picked` ink.
+    picked: color,
+}
+
+/// An underline or a strike through a stretch of a line, in the ink of its letters.
+export struct BodyStroke {
+    rect: BodyRect,
+    ink: BodyInk,
+    /// The colour of a `picked` ink.
+    picked: color,
+}
+
+/// The ground behind a stretch of a line.
+export struct BodyGround {
+    kind: BodyGroundKind,
+    /// The colour of a `picked` ground.
+    picked: color,
+    rect: BodyRect,
+}
+
+/// A custom emoji's picture, as a slot of `Pictures`.
+export struct BodyPicture {
+    picture: int,
+    rect: BodyRect,
+}
+
+/// A stretch of a line that a press answers: the `at`th press of the body; its first stretch carries the label.
+export struct BodyPress {
+    at: int,
+    first: bool,
+    label: string,
+    rect: BodyRect,
+}
+
+/// A body laid out at one width.
+export struct BodyLaid {
+    height: length,
+    runs: [BodyRun],
+    grounds: [BodyGround],
+    pictures: [BodyPicture],
+    presses: [BodyPress],
+    strokes: [BodyStroke],
+}
+
+/// What a body is set in: the message's words, code's typeface, the stamp, and what the stamp says; and how far a
+/// quote's lines stand in from its bar's left edge.
+export struct BodySetting {
+    words: TypeLook,
+    code: TypeLook,
+    stamp: TypeLook,
+    edited: string,
+    quote-indent: length,
+    /// How far a code block's lines stand in from each side of its box.
+    code-inset: length,
+    /// The room inside a code block's box above and below its lines.
+    code-pad: length,
+    /// The room between a block and what is beside it.
+    block-gap: length,
+}
+
+/// The layout, which Rust makes: a pure function of the body, its width and its setting, so a resize lays it out again
+/// in the frame it happens in.
+export global BodyFlows {
+    pure callback laid(key: string, revision: int, width: length, setting: BodySetting) -> BodyLaid;
+    pure callback selected(key: string, revision: int, width: length, setting: BodySetting, start: int, end: int) -> [BodyRect];
+}
+
+/// A body of words as the layout in Rust draws it. Its width is the parent's and its height is the layout's.
+export component BodyFlow inherits Rectangle {
+    /// The body's key and revision for the layout.
+    in property <string> key;
+    in property <int> revision;
+    /// What it is set in.
+    in property <BodySetting> setting;
+    /// What a screen reader says of it.
+    in property <string> said;
+    /// The selected stretch of its text, in bytes; none is selected while the end is not past the start.
+    in property <int> selection-start: 0;
+    in property <int> selection-end: 0;
+    /// The pointer went down, moved with the button held, or let go, at a point of the body.
+    callback pressed(x: length, y: length);
+    callback dragged(x: length, y: length);
+    callback released();
+    /// Copy was asked for with the body in focus.
+    callback copy-asked();
+    /// A right press let go at `x`, `y` in the window: what the body stands in opens its menu there.
+    callback menu-asked(x: length, y: length);
+    /// The `at`th press of the body was pressed, on a stretch whose left is at `x`, top at `top` and foot at `bottom`
+    /// in the window, where what it opens hangs.
+    callback linked(at: int, x: length, top: length, bottom: length);
+
+    property <BodyLaid> laid: BodyFlows.laid(root.key, root.revision, root.width, root.setting);
+    property <[BodyRect]> chosen: BodyFlows.selected(root.key, root.revision, root.width, root.setting, root.selection-start, root.selection-end);
+
+    horizontal-stretch: 1;
+    min-width: 0;
+    preferred-height: root.laid.height;
+    accessible-role: text;
+    accessible-label: root.said;
+
+    scope := FocusScope {
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Control + C);
+            activated => {
+                root.copy-asked();
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    scope.focus();
+                    root.pressed(self.mouse-x, self.mouse-y);
+                } else if event.kind == PointerEventKind.up {
+                    root.released();
+                }
+            } else if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.menu-asked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.dragged(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    for area in root.chosen: Rectangle {
+        x: area.x;
+        y: area.y;
+        width: area.width;
+        height: area.height;
+        background: Colors.selection;
+    }
+    for ground in root.laid.grounds: Rectangle {
+        // A block's ground is drawn where it is laid; a stretch's stands out round its letters.
+        property <bool> block: ground.kind == BodyGroundKind.quote || ground.kind == BodyGroundKind.code-block;
+        x: self.block ? ground.rect.x : ground.rect.x - Size.mark-pad;
+        y: self.block ? ground.rect.y : ground.rect.y + Size.mark-pad / 2;
+        width: ground.kind == BodyGroundKind.quote ? Size.quote-bar
+            : self.block ? ground.rect.width : ground.rect.width + Size.mark-pad * 2;
+        height: self.block ? ground.rect.height : ground.rect.height - Size.mark-pad;
+        border-radius: ground.kind == BodyGroundKind.quote ? Size.radius-none
+            : ground.kind == BodyGroundKind.code-block ? Size.radius-s : Size.mark-radius;
+        border-width: ground.kind == BodyGroundKind.code-block ? Size.border-width : 0;
+        border-color: Colors.border-subtle;
+        background: ground.kind == BodyGroundKind.mark ? Colors.accent-tint
+            : ground.kind == BodyGroundKind.picked ? ground.picked
+            : ground.kind == BodyGroundKind.code ? Colors.surface-inset
+            : ground.kind == BodyGroundKind.code-block ? Colors.surface-raised
+            : ground.kind == BodyGroundKind.hidden ? Colors.surface-pressed
+            : ground.kind == BodyGroundKind.shown ? Colors.surface-hover
+            : Colors.border-strong;
+    }
+    for run in root.laid.runs: Text {
+        // Slint centres a line in the box it is given, so the box is put where the line's baseline falls on the layout's.
+        property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
+        x: run.x;
+        y: run.baseline - (self.preferred-height - self.natural) / 2 - self.font-metrics.ascent;
+        width: run.width;
+        height: self.preferred-height;
+        text: run.text;
+        font-size: run.size;
+        font-weight: run.weight;
+        font-family: run.family;
+        font-italic: run.italic;
+        wrap: no-wrap;
+        vertical-alignment: center;
+        color: run.ink == BodyInk.picked ? run.picked
+            : run.ink == BodyInk.accent ? Colors.accent-text
+            : run.ink == BodyInk.secondary ? Colors.content-secondary
+            : Colors.content-primary;
+        accessible-role: none;
+    }
+    for stroke in root.laid.strokes: Rectangle {
+        // A font's decoration can be thinner than a device pixel, which draws nothing; it is never thinner than one.
+        x: stroke.rect.x;
+        y: stroke.rect.y;
+        width: stroke.rect.width;
+        height: max(stroke.rect.height, 1phx);
+        background: stroke.ink == BodyInk.picked ? stroke.picked
+            : stroke.ink == BodyInk.accent ? Colors.accent-text
+            : stroke.ink == BodyInk.secondary ? Colors.content-secondary
+            : Colors.content-primary;
+    }
+    for picture in root.laid.pictures: Image {
+        x: picture.rect.x;
+        y: picture.rect.y;
+        width: picture.rect.width;
+        height: picture.rect.height;
+        source: Pictures.slots[picture.picture];
+        image-fit: contain;
+        accessible-role: none;
+    }
+    for press in root.laid.presses: Rectangle {
+        x: press.rect.x;
+        y: press.rect.y;
+        width: press.rect.width;
+        height: press.rect.height;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.linked(press.at, self.absolute-position.x, self.absolute-position.y,
+                    self.absolute-position.y + self.height);
+            }
+        }
+        if press.first: Rectangle {
+            width: 100%;
+            height: 100%;
+            accessible-role: button;
+            accessible-label: press.label;
+            accessible-action-default => {
+                root.linked(press.at, self.absolute-position.x, self.absolute-position.y,
+                    self.absolute-position.y + self.height);
+            }
+        }
+    }
+}

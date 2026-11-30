@@ -1,0 +1,34 @@
+// A card of settings rows.
+
+import { Divider } from "../divider.slint";
+import { FormCard } from "../panel.slint";
+import { SettingRow } from "form_row.slint";
+import { Switch } from "../switch.slint";
+
+/// A card whose rows (`@children`) stand one under another.
+export component SettingCard inherits FormCard {
+    VerticalLayout {
+        @children
+    }
+}
+
+/// A row of a card with a switch at its end.
+export component SwitchRow inherits SettingRow {
+    /// Whether it is on.
+    in property <bool> on;
+    /// Whether it can be changed now.
+    in property <bool> enabled: true;
+    /// The switch pressed.
+    callback toggled();
+    Switch {
+        on: root.on;
+        label: root.title;
+        enabled: root.enabled;
+        toggled => {
+            root.toggled();
+        }
+    }
+}
+
+/// The hairline between two rows of a card.
+export component RowRule inherits Divider { }

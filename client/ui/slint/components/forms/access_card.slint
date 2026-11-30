@@ -1,0 +1,123 @@
+// One access of a channel: who sees it, or who writes in it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Divider } from "../divider.slint";
+import { IconButton } from "../icon_button.slint";
+import { Label } from "../label.slint";
+import { SwitchRow } from "setting_card.slint";
+import { AddMenuView, AddWhom, WhomMark, WhomView } from "whom.slint";
+
+/// A role or member an access lets in.
+export struct ListedWhomView {
+    /// Whom.
+    whom: WhomView,
+    /// Remove's name, empty where the row cannot be taken off.
+    remove: string,
+    /// Why it may not be taken off, where it would lock this account out; empty otherwise.
+    why: string,
+}
+
+/// One access of a channel: its switch, and while it is on, who it lets in.
+export struct AccessCardView {
+    /// The switch's name, its line and whether it is on.
+    label: string,
+    note: string,
+    on: bool,
+    /// What the list under it is called.
+    caption: string,
+    /// Who it lets in.
+    listed: [ListedWhomView],
+}
+
+/// An access: its switch, and while it is on, who it lets in and the menu that adds one. The menu is the one the page
+/// holds: it shows while `open`.
+export component AccessCard inherits VerticalLayout {
+    /// What it shows.
+    in property <AccessCardView> access;
+    /// The menu under the list, and whether the model has it open for this access.
+    in property <AddMenuView> menu;
+    in property <bool> open;
+    /// The switch pressed.
+    callback toggled();
+    /// A listed row's ✕, by its place.
+    callback removed(index: int);
+    /// The add button, the menu's dismissal, its search and a pick.
+    callback add-toggled();
+    callback add-dismissed();
+    callback add-searched(text: string);
+    callback add-picked(role: bool, index: int);
+    SwitchRow {
+        title: access.label;
+        note: access.note;
+        on: access.on;
+        toggled => {
+            root.toggled();
+        }
+    }
+    if access.on: VerticalLayout {
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        padding-bottom: Size.space-m;
+        spacing: Size.space-s;
+        Label {
+            text: access.caption;
+            look: Type.caption-strong;
+            color: Colors.content-secondary;
+        }
+        if access.listed.length > 0: Rectangle {
+            background: Colors.surface-base;
+            border-radius: Size.input-radius;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            VerticalLayout {
+                for row[index] in access.listed: VerticalLayout {
+                    if index > 0: Divider { }
+                    HorizontalLayout {
+                        padding-left: Size.space-m;
+                        padding-right: Size.space-xs;
+                        spacing: Size.space-s;
+                        height: Size.hit-target;
+                        WhomMark {
+                            whom: row.whom;
+                        }
+                        Label {
+                            text: row.whom.name;
+                            look: Type.label;
+                            horizontal-stretch: 1;
+                            accessible-role: none;
+                        }
+                        if row.remove != "": IconButton {
+                            text: row.remove;
+                            icon: Icons.x;
+                            enabled: row.why == "";
+                            why: row.why;
+                            clicked => {
+                                root.removed(index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            AddWhom {
+                menu: root.menu;
+                open: root.open;
+                toggle => {
+                    root.add-toggled();
+                }
+                dismissed => {
+                    root.add-dismissed();
+                }
+                searched(text) => {
+                    root.add-searched(text);
+                }
+                picked(role, index) => {
+                    root.add-picked(role, index);
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,327 @@
+// Server settings › Webhooks: the server's webhooks in a table, each with Regenerate URL and Delete, and the dialogs the
+// page is in: making one, its URL shown once, and the two confirmations.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { ActionRow, Dialog, DialogBody } from "../components/dialog.slint";
+import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
+import { Label } from "../components/label.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { Select } from "../components/select.slint";
+import { TextField } from "../components/text_field.slint";
+import { Confirmation } from "../components/confirmation.slint";
+import { CopyField } from "../components/forms/copy_field.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { Loads } from "../components/forms/section.slint";
+import { SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { HeadCell, TableCard, TableEmpty, TableHead, TableLoading, TableRow } from "../components/forms/table.slint";
+
+/// A webhook of the table.
+export struct WebhookRowView {
+    /// Its name and the channel it posts in.
+    name: string,
+    /// The names of its two buttons for a screen reader.
+    regenerate-name: string,
+    delete-name: string,
+    channel: string,
+    /// Who made it: their picture, if one is known, and their name.
+    by: AvatarView,
+    has-by: bool,
+    by-name: string,
+    /// When it was made.
+    made: string,
+}
+
+/// Which dialog the page is in.
+export enum WebhookDialogShows {
+    none,
+    /// The form making a webhook.
+    making,
+    /// The URL of the webhook made, shown once.
+    made,
+    /// A confirmation: a new URL, or deleting it.
+    confirming,
+}
+
+/// The dialog the page is in, as Rust says it.
+export struct WebhookDialogView {
+    /// Which one, its title and the ✕'s name.
+    shows: WebhookDialogShows,
+    title: string,
+    close: string,
+    /// Cancel's words.
+    cancel: string,
+    /// The making form: the line, the name, the channel, the mention switch and Create.
+    line: string,
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    channel-label: string,
+    channel-shown: string,
+    channels: [MenuChoice],
+    channel-open: bool,
+    channel-note: NoteView,
+    everyone-label: string,
+    everyone-note: string,
+    everyone: bool,
+    everyone-enabled: bool,
+    create: string,
+    asking: bool,
+    /// The URL made: where it posts, the URL, Copy's words, the warning that it shows once, and Done.
+    posts-in: string,
+    url-label: string,
+    url: string,
+    copy: string,
+    once: string,
+    done: string,
+    /// A confirmation: what it asks, why it was refused, its button and whether that removes something.
+    body: string,
+    problem: string,
+    confirm: string,
+    danger: bool,
+}
+
+/// Server settings › Webhooks, as Rust says it.
+export struct WebhooksSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// The table's name, its heads and its rows, what it says while the list is on its way and with none.
+    table: string,
+    heads: [string],
+    hooks: [WebhookRowView],
+    loading: string,
+    none: string,
+    regenerate: string,
+    delete: string,
+    dialog: WebhookDialogView,
+}
+
+/// The webhooks page's view, and what a person does in it.
+export global WebhooksSheet {
+    /// What it shows now.
+    in property <WebhooksSheetView> view;
+    callback regenerate(index: int);
+    callback delete(index: int);
+    callback named(text: string);
+    callback submit();
+    callback channel-toggle();
+    /// The Channel field's menu closed by a press outside it or Escape.
+    callback channel-closed();
+    callback channel-chose(index: int);
+    callback everyone-toggled();
+    callback copy-url();
+    callback confirm();
+    /// Cancel, Done, ✕ or Escape.
+    callback cancel();
+}
+
+/// The page.
+export component WebhooksPage inherits VerticalLayout {
+    if WebhooksSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: WebhooksSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if WebhooksSheet.view.loads != Loads.failed: TableCard {
+        label: WebhooksSheet.view.table;
+        TableHead {
+            for head[index] in WebhooksSheet.view.heads: HeadCell {
+                text: head;
+                share: index == 0 ? 3 : 2;
+            }
+            HeadCell {
+                share: 3;
+            }
+        }
+        if WebhooksSheet.view.loads == Loads.loading: TableLoading {
+            text: WebhooksSheet.view.loading;
+        }
+        for hook[index] in WebhooksSheet.view.hooks: TableRow {
+            Label {
+                text: hook.name;
+                look: Type.body-strong;
+                horizontal-stretch: 3;
+            }
+            Label {
+                text: hook.channel;
+                look: Type.small;
+                horizontal-stretch: 2;
+            }
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                horizontal-stretch: 2;
+                spacing: Size.space-s;
+                if hook.has-by: Avatar {
+                    view: hook.by;
+                    size: AvatarSize.xs;
+                }
+                Label {
+                    text: hook.by-name;
+                    look: Type.small;
+                    horizontal-stretch: 1;
+                }
+            }
+            Label {
+                text: hook.made;
+                look: Type.small;
+                horizontal-stretch: 2;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 3;
+                alignment: end;
+                spacing: Size.space-xs;
+                Button {
+                    text: WebhooksSheet.view.regenerate;
+                    name: hook.regenerate-name;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        WebhooksSheet.regenerate(index);
+                    }
+                }
+                Button {
+                    text: WebhooksSheet.view.delete;
+                    name: hook.delete-name;
+                    size: ButtonHeight.compact;
+                    variant: ButtonVariant.danger;
+                    clicked => {
+                        WebhooksSheet.delete(index);
+                    }
+                }
+            }
+        }
+        if WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0: TableEmpty {
+            text: WebhooksSheet.view.none;
+        }
+    }
+}
+
+/// The dialog the page is in, over the page; none while it is the list alone.
+export component WebhookDialog inherits Dialog {
+    title: WebhooksSheet.view.dialog.title;
+    close-label: WebhooksSheet.view.dialog.close;
+    close => {
+        WebhooksSheet.cancel();
+    }
+    outside => {
+        WebhooksSheet.cancel();
+    }
+    if WebhooksSheet.view.dialog.shows == WebhookDialogShows.making: DialogBody {
+        Label {
+            text: WebhooksSheet.view.dialog.line;
+            look: Type.body;
+            color: Colors.content-secondary;
+        }
+        NamedField {
+            name: WebhooksSheet.view.dialog.name-label;
+            note: WebhooksSheet.view.dialog.name-note;
+            TextField {
+                text: WebhooksSheet.view.dialog.name;
+                label: WebhooksSheet.view.dialog.name-label;
+                placeholder: WebhooksSheet.view.dialog.name-placeholder;
+                invalid: WebhooksSheet.view.dialog.name-invalid;
+                takes-focus: true;
+                edited(text) => {
+                    WebhooksSheet.named(text);
+                }
+                accepted => {
+                    WebhooksSheet.submit();
+                }
+            }
+        }
+        NamedField {
+            name: WebhooksSheet.view.dialog.channel-label;
+            note: WebhooksSheet.view.dialog.channel-note;
+            Select {
+                label: WebhooksSheet.view.dialog.channel-label;
+                shown: WebhooksSheet.view.dialog.channel-shown;
+                choices: WebhooksSheet.view.dialog.channels;
+                open: WebhooksSheet.view.dialog.channel-open;
+                toggle => {
+                    WebhooksSheet.channel-toggle();
+                }
+                dismissed => {
+                    WebhooksSheet.channel-closed();
+                }
+                chose(index) => {
+                    WebhooksSheet.channel-chose(index);
+                }
+            }
+        }
+        SettingCard {
+            SwitchRow {
+                title: WebhooksSheet.view.dialog.everyone-label;
+                note: WebhooksSheet.view.dialog.everyone-note;
+                on: WebhooksSheet.view.dialog.everyone;
+                enabled: WebhooksSheet.view.dialog.everyone-enabled;
+                toggled => {
+                    WebhooksSheet.everyone-toggled();
+                }
+            }
+        }
+        ActionRow {
+            Button {
+                text: WebhooksSheet.view.dialog.cancel;
+                clicked => {
+                    WebhooksSheet.cancel();
+                }
+            }
+            Button {
+                text: WebhooksSheet.view.dialog.create;
+                variant: ButtonVariant.primary;
+                loading: WebhooksSheet.view.dialog.asking;
+                clicked => {
+                    WebhooksSheet.submit();
+                }
+            }
+        }
+    }
+    if WebhooksSheet.view.dialog.shows == WebhookDialogShows.made: DialogBody {
+        Label {
+            text: WebhooksSheet.view.dialog.posts-in;
+            look: Type.body;
+            color: Colors.content-secondary;
+        }
+        NamedField {
+            name: WebhooksSheet.view.dialog.url-label;
+            CopyField {
+                text: WebhooksSheet.view.dialog.url;
+                copy: WebhooksSheet.view.dialog.copy;
+                label: WebhooksSheet.view.dialog.url-label;
+                copied => {
+                    WebhooksSheet.copy-url();
+                }
+            }
+        }
+        FieldNote {
+            note: { tone: NoteTone.warning, said: WebhooksSheet.view.dialog.once };
+        }
+        ActionRow {
+            Button {
+                text: WebhooksSheet.view.dialog.done;
+                variant: ButtonVariant.primary;
+                clicked => {
+                    WebhooksSheet.cancel();
+                }
+            }
+        }
+    }
+    if WebhooksSheet.view.dialog.shows == WebhookDialogShows.confirming: Confirmation {
+        view: {
+            body: WebhooksSheet.view.dialog.body,
+            problem: WebhooksSheet.view.dialog.problem,
+            keep: WebhooksSheet.view.dialog.cancel,
+            main: { label: WebhooksSheet.view.dialog.confirm, enabled: true, loading: WebhooksSheet.view.dialog.asking },
+            danger: WebhooksSheet.view.dialog.danger,
+        };
+        confirm => {
+            WebhooksSheet.confirm();
+        }
+        cancel => {
+            WebhooksSheet.cancel();
+        }
+    }
+}

@@ -1,0 +1,62 @@
+// The call's floating card over the frame, while its view is elsewhere: the pinned share kept playing, dragged where
+// it is wanted.
+
+import { Colors, Shadows, Size } from "@tokens/tokens.slint";
+import { CardTile } from "call_cards.slint";
+import { CardView } from "call_model.slint";
+
+/// The floating card, as Rust says it.
+export struct FloatingView {
+    /// Whether the card shows.
+    shown: bool,
+    /// Its top left in the window.
+    x: length,
+    /// And its top.
+    y: length,
+    /// Its size.
+    width: length,
+    /// And its height.
+    height: length,
+    /// What it shows: the share, with Go to the call, Reset position and Close on its bar.
+    card: CardView,
+}
+
+/// The floating card's view, and what a person does to it.
+export global Floating {
+    /// What it shows now.
+    in property <FloatingView> view;
+    /// The tool at this place of its bar pressed.
+    callback tool(index: int);
+    /// A drag moved it by this much.
+    callback dragged(dx: length, dy: length);
+}
+
+/// The floating card: a layer over the frame; it holds only the card, which sits where the model says.
+export component FloatingCard inherits Rectangle {
+    background: transparent;
+    accessible-role: none;
+    if Floating.view.shown: Rectangle {
+        x: Floating.view.x;
+        y: Floating.view.y;
+        width: Floating.view.width;
+        height: Floating.view.height;
+        border-radius: Size.tile-radius;
+        background: Colors.picture-ground;
+        drop-shadow-blur: Shadows.overlay.blur;
+        drop-shadow-offset-y: Shadows.overlay.offset-y;
+        drop-shadow-color: Shadows.overlay.color;
+        CardTile {
+            width: parent.width;
+            height: parent.height;
+            alone: true;
+            draggable: true;
+            view: Floating.view.card;
+            tool(index) => {
+                Floating.tool(index);
+            }
+            panned(dx, dy, width, height) => {
+                Floating.dragged(dx, dy);
+            }
+        }
+    }
+}

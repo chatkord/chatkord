@@ -1,0 +1,895 @@
+//! Direct messages, threads, the person popover and one's status: the side pane's two rows and the lists they open, a
+//! conversation (also one whose other member is gone), a message's thread chip and menu, the thread beside the
+//! channel (wide and narrow), the popover's Message, the account's statuses and the rail's unread mark.
+
+use std::time::Instant;
+
+use design::Scheme;
+use i_slint_backend_testing::AccessibleRole;
+use proto::chatkord_v1 as wire;
+use proto::status::Choice;
+use screens::harness::{self, Clock, every_switch_on, said as told_by};
+use screens::{
+    DiscussionMessage, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage, TalkMessage, Window, WindowMessage, chat,
+};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use terms::{ConversationId, TimelineId};
+use ui::headless::Drawn;
+
+use crate::common::{all, click, control, hover, key, labels, matches_both, now, said, settle, shows, texts, typed};
+
+const BUTTON: AccessibleRole = AccessibleRole::Button;
+const ITEM: AccessibleRole = AccessibleRole::ListItem;
+const LIST: AccessibleRole = AccessibleRole::List;
+const TEXT: AccessibleRole = AccessibleRole::Text;
+const FIELD: AccessibleRole = AccessibleRole::TextInput;
+
+/// The canvas's window.
+const WINDOW: PhysicalSize = PhysicalSize::new(1280, 768);
+/// The canvas's narrow window, which a thread covers the channel in.
+const NARROW: PhysicalSize = PhysicalSize::new(669, 568);
+
+fn clock() -> Clock {
+    Clock(Instant::now())
+}
+
+fn talk(message: TalkMessage) -> PlaceMessage {
+    PlaceMessage::Talk(message)
+}
+
+fn tell(window: &mut Window, id: PlaceId, message: PlaceMessage) {
+    drop(harness::tell(window, &clock(), id, message));
+}
+
+/// Ada in #general at a server that offers it all, its people listed; Bo's message there starts a thread.
+fn talkative() -> (Window, PlaceId) {
+    let (mut window, owls) = harness::chatting(&clock());
+    every_switch_on(&mut window, &clock(), owls);
+    harness::people_listed(&mut window, &clock(), owls);
+    harness::roles_listed(&mut window, &clock(), owls);
+    let mut root = told_by(2, 6, "bo", "anyone up for a game later?");
+    root.thread = Some(chat::ThreadSummary {
+        timeline: harness::timeline_id("t-thread"),
+        replies: 3,
+        last_reply_at: Some(root.created_at + 600),
+    });
+    tell(&mut window, owls, harness::told(root));
+    window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
+    (window, owls)
+}
+
+fn conversation(id: &str, with: Option<&str>, sendable: bool, unread: u32, text: &str) -> wire::Conversation {
+    let mut told = harness::conversation_wire(id, with, sendable);
+    told.last = Some(wire::Preview { user_id: with.map(str::to_owned), text: text.into(), created_at: 1_763_035_200 });
+    told.standing = Some(wire::TimelineStanding {
+        timeline_id: told.timeline_id.clone(),
+        read: 1,
+        unread,
+        mentions: unread,
+        followed: false,
+    });
+    told
+}
+
+/// Bo's conversation unread, and Cy's, whose other member is gone.
+fn with_conversations() -> (Window, PlaceId) {
+    let (mut window, owls) = talkative();
+    harness::conversation_told(
+        &mut window,
+        &clock(),
+        owls,
+        conversation("c-bo", Some("bo"), true, 2, "see you at the table"),
+    );
+    harness::conversation_told(&mut window, &clock(), owls, conversation("c-cy", None, false, 0, "any time"));
+    (window, owls)
+}
+
+/// Opens the thread on bo's message, as "Reply in thread" does where the message has one.
+fn start_thread(window: &mut Window, owls: PlaceId) {
+    tell(window, owls, talk(TalkMessage::StartThread(harness::message_id(2))));
+}
+
+/// The thread on bo's message open beside #general.
+fn with_thread() -> (Window, PlaceId) {
+    let (mut window, owls) = talkative();
+    start_thread(&mut window, owls);
+    (window, owls)
+}
+
+/// `window` shown at `size`, settled.
+fn drawn(window: Window, size: PhysicalSize) -> Drawn {
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
+    drop(said(&drawn));
+    drawn
+}
+
+/// `message` of the server `id` told to the model and the window shown again.
+fn say(drawn: &mut Drawn, id: PlaceId, message: PlaceMessage) {
+    tell(&mut drawn.window, id, message);
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+    drop(said(drawn));
+}
+
+/// `message` given to the model and the window shown again.
+fn go(drawn: &mut Drawn, message: WindowMessage) {
+    drop(drawn.window.update(message, now()));
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+    drop(said(drawn));
+}
+
+/// What the window said, given to the model, and the window shown again.
+fn feed(drawn: &mut Drawn) -> Vec<WindowMessage> {
+    let sent = said(drawn);
+    for message in &sent {
+        drop(drawn.window.update(message.clone(), now()));
+    }
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+    sent
+}
+
+/// What the window said when the pointer pressed the control of `role` named `label`.
+fn pressed(drawn: &Drawn, role: AccessibleRole, label: &str) -> Vec<WindowMessage> {
+    click(drawn, control(drawn, role, label).centre);
+    said(drawn)
+}
+
+/// Whether `messages` hold `wanted` for the open server's talk.
+fn sent(messages: &[WindowMessage], wanted: &TalkMessage) -> bool {
+    messages.iter().any(|message| {
+        matches!(message, WindowMessage::At(_, PlaceMessage::Talk(done)) if format!("{done:?}") == format!("{wanted:?}"))
+    })
+}
+
+/// The drafts the channel's composer, and the thread's, reported.
+fn drafts(said: &[WindowMessage]) -> (Vec<String>, Vec<String>) {
+    let (mut channel, mut thread) = (Vec::new(), Vec::new());
+    for message in said {
+        match message {
+            WindowMessage::At(_, PlaceMessage::Discussion(DiscussionMessage::Draft(text))) => {
+                channel.push(text.clone())
+            }
+            WindowMessage::At(_, PlaceMessage::Thread(DiscussionMessage::Draft(text))) => thread.push(text.clone()),
+            _ => {}
+        }
+    }
+    (channel, thread)
+}
+
+/// The label of the one control of `role` whose label starts with `start`.
+fn starting(drawn: &Drawn, role: AccessibleRole, start: &str) -> String {
+    let found: Vec<String> = labels(drawn)
+        .into_iter()
+        .filter_map(|each| each.strip_prefix(&format!("{role:?} ")).map(str::to_string))
+        .filter(|label| label.starts_with(start))
+        .collect();
+    assert_eq!(found.len(), 1, "one {role:?} starting {start:?}: {:#?}", labels(drawn));
+    found[0].clone()
+}
+
+fn word(phrase: words::Phrase) -> String {
+    crate::fixtures::WORDS.phrase(phrase).to_string()
+}
+
+/// The account's own popover, opened from its bar.
+fn own_popover(drawn: &mut Drawn, owls: PlaceId) {
+    let me = drawn.window.open().and_then(|place| place.me().cloned()).expect("signed in");
+    go(drawn, WindowMessage::Person(owls, me, PersonFrom::AccountBar));
+}
+
+/// The server telling the account it chose `choice` until `until`.
+fn chosen(drawn: &mut Drawn, owls: PlaceId, choice: Choice, until: Option<i64>) {
+    say(drawn, owls, talk(TalkMessage::StatusChosen(proto::status::Chosen { choice, until })));
+}
+
+/// Ada signed in, the day known.
+fn with_status() -> (Drawn, PlaceId) {
+    let (mut window, owls) = talkative();
+    let today = chat::local(harness::WALL, &chat::TimeZone::UTC).map(|at| at.date()).expect("a day");
+    drop(window.update(WindowMessage::Today(today), now()));
+    (drawn(window, WINDOW), owls)
+}
+
+#[test]
+fn the_side_pane_offers_direct_messages_then_threads_and_each_opens_its_list_and_says_its_unread() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    let rows = labels(&drawn);
+    let at = |name: &str| rows.iter().position(|said| said == &format!("ListItem {name}"));
+    assert!(
+        at("Direct messages").is_some() && at("Direct messages") < at("Threads"),
+        "direct messages first: {rows:#?}"
+    );
+    let pressing = pressed(&drawn, ITEM, "Direct messages");
+    assert!(sent(&pressing, &TalkMessage::Show(Roll::Conversations)), "{pressing:?}");
+    let pressing = pressed(&drawn, ITEM, "Threads");
+    assert!(sent(&pressing, &TalkMessage::Show(Roll::Threads)), "{pressing:?}");
+    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-bo", Some("bo"), true, 2, "hi"));
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    assert!(shows(&drawn, ITEM, "Direct messages, 2 unread"), "the row follows the model: {:#?}", labels(&drawn));
+    assert!(!shows(&drawn, ITEM, "Direct messages"));
+
+    let drawn = self::drawn(harness::chatting(&clock()).0, WINDOW);
+    assert!(!shows(&drawn, ITEM, "Direct messages") && !shows(&drawn, ITEM, "Threads"), "a server without them");
+}
+
+#[test]
+fn the_conversations_list_says_each_row_and_each_opens_its_own_as_rows_come() {
+    let (window, owls) = with_conversations();
+    let mut drawn = drawn(window, WINDOW);
+    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
+    assert!(shows(&drawn, TEXT, &word(words::Phrase::DirectMessages)), "{:#?}", labels(&drawn));
+    matches_both(&mut drawn, "talk-dm-list");
+    let bo = "Bo, see you at the table, 2 unread";
+    let pressing = pressed(&drawn, ITEM, bo);
+    assert!(sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())), "{pressing:?}");
+    let gone = starting(&drawn, ITEM, "Former member");
+    let pressing = pressed(&drawn, ITEM, &gone);
+    assert!(sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse("c-cy").unwrap())), "{pressing:?}");
+    // A row that comes keeps every press on the conversation it names, the kept rows' among them.
+    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-gr", Some("grace"), true, 1, "new"));
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    let grace = starting(&drawn, ITEM, "grace, ");
+    for (row, id) in [(grace.as_str(), "c-gr"), (bo, "c-bo"), (gone.as_str(), "c-cy")] {
+        let pressing = pressed(&drawn, ITEM, row);
+        assert!(
+            sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse(id).unwrap())),
+            "{row}: {pressing:?}"
+        );
+    }
+}
+
+#[test]
+fn a_list_with_no_rows_says_so() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    say(&mut drawn, owls, talk(TalkMessage::Conversations(Ok(wire::Conversations::default()))));
+    say(&mut drawn, owls, talk(TalkMessage::Followed(Ok(wire::FollowedThreads::default()))));
+    for roll in [Roll::Conversations, Roll::Threads] {
+        say(&mut drawn, owls, talk(TalkMessage::Show(roll)));
+        let main = labels(&drawn);
+        let members = format!("List {}", word(words::Phrase::Members));
+        let content = main.iter().skip_while(|said| !said.starts_with("Main")).take_while(|said| **said != members);
+        let rows = content.filter(|said| said.starts_with("ListItem"));
+        assert_eq!(rows.count(), 0, "{roll:?}: {main:#?}");
+        let panel = screens::CentrePanel::without(roll);
+        let said = crate::fixtures::WORDS.say(&panel.title.expect("a title"));
+        assert!(texts(&drawn).contains(&said.to_string()), "{roll:?} says {said:?}: {:#?}", texts(&drawn));
+        let name = if roll == Roll::Conversations { "talk-dm-list-empty" } else { "talk-thread-list-empty" };
+        matches_both(&mut drawn, name);
+    }
+}
+
+#[test]
+fn a_conversation_has_a_back_arrow_and_no_pins_and_one_whose_member_is_gone_has_no_composer_and_says_so() {
+    let (window, owls) = with_conversations();
+    let mut drawn = drawn(window, WINDOW);
+    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
+    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())));
+    assert!(!shows(&drawn, BUTTON, &word(words::Phrase::PinnedMessages)));
+    assert!(shows(&drawn, BUTTON, &word(words::Phrase::HideMembers)), "the top bar's, the column shown");
+    assert!(shows(&drawn, FIELD, "Message Bo"), "{:#?}", labels(&drawn));
+    matches_both(&mut drawn, "talk-dm-open");
+    let back = starting(&drawn, BUTTON, "Back");
+    let pressing = pressed(&drawn, BUTTON, &back);
+    assert!(sent(&pressing, &TalkMessage::Back), "{pressing:?}");
+    say(&mut drawn, owls, talk(TalkMessage::Back));
+    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-cy").unwrap())));
+    let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput")).count();
+    assert_eq!(fields, 0, "no composer: {:#?}", labels(&drawn));
+    assert!(shows(&drawn, TEXT, "Former member is no longer on this server."), "{:#?}", labels(&drawn));
+    matches_both(&mut drawn, "talk-dm-gone");
+}
+
+/// A `#` typed in a conversation offers the channels the writer sees.
+#[test]
+fn a_conversation_offers_the_channels_the_writer_sees() {
+    let (window, owls) = with_conversations();
+    let mut drawn = drawn(window, WINDOW);
+    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
+    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())));
+    let before = all(&drawn, ITEM, "general").len();
+    say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Draft("the rules are in #".into())));
+    assert_eq!(all(&drawn, ITEM, "general").len(), before + 1, "the chooser offers it: {:#?}", labels(&drawn));
+    matches_both(&mut drawn, "talk-dm-channels");
+}
+
+#[test]
+fn a_message_with_a_thread_shows_its_chip_which_opens_it_and_its_menu_offers_a_reply_in_thread() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    let chip = starting(&drawn, BUTTON, "3 replies");
+    let pressing = pressed(&drawn, BUTTON, &chip);
+    assert!(sent(&pressing, &TalkMessage::OpenThread(harness::message_id(2))), "{pressing:?}");
+    say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Menu(harness::message_id(2))));
+    let pressing = pressed(&drawn, ITEM, &word(words::Phrase::ReplyInThread));
+    assert!(sent(&pressing, &TalkMessage::StartThread(harness::message_id(2))), "{pressing:?}");
+
+    let mut root = told_by(2, 9, "bo", "anyone up for a game later?");
+    root.thread =
+        Some(chat::ThreadSummary { timeline: harness::timeline_id("t-thread"), replies: 0, last_reply_at: None });
+    say(&mut drawn, owls, harness::told(root));
+    let chips = labels(&drawn).into_iter().filter(|said| said.starts_with("Button") && said.contains(" repl")).count();
+    assert_eq!(chips, 0, "nothing to open, so nothing to press: {:#?}", labels(&drawn));
+}
+
+#[test]
+fn a_right_press_on_a_messages_words_asks_for_its_menu() {
+    let (window, _) = talkative();
+    let drawn = drawn(window, WINDOW);
+    let words = all(&drawn, AccessibleRole::Text, "anyone up for a game later?").into_iter().next().expect("its words");
+    let position = LogicalPosition::new(words.at.x + 4.0, words.at.y + words.size.height / 2.0);
+    let (window, button) = (drawn.shown.component().window(), PointerEventButton::Right);
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed { position, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    let asked = said(&drawn);
+    let menu = |message: &WindowMessage| matches!(message, WindowMessage::At(_, PlaceMessage::Discussion(DiscussionMessage::Menu(id))) if *id == harness::message_id(2));
+    assert!(asked.iter().any(menu), "{asked:?}");
+}
+
+#[test]
+fn one_composer_holds_the_keyboard_as_a_thread_opens_beside_the_channel_and_a_reply_begins_there() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    typed(&drawn, "a");
+    assert_eq!(drafts(&feed(&mut drawn)), (vec!["a".into()], vec![]), "the channel's composer has it first");
+    start_thread(&mut drawn.window, owls);
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    typed(&drawn, "b");
+    let typing = drafts(&feed(&mut drawn));
+    assert_eq!(typing, (vec![], vec!["b".into()]), "the thread opened took the keyboard, and the channel's let it go");
+    say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Reply(harness::message_id(2))));
+    typed(&drawn, "c");
+    let typing = drafts(&feed(&mut drawn));
+    assert_eq!(typing, (vec!["ac".into()], vec![]), "the reply begun took it back, and the thread's let it go");
+}
+
+#[test]
+fn a_space_typed_in_a_thread_begun_from_the_menu_reaches_the_thread_and_not_the_menu_left_behind() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Menu(harness::message_id(2))));
+    let pressing = pressed(&drawn, ITEM, &word(words::Phrase::ReplyInThread));
+    assert!(sent(&pressing, &TalkMessage::StartThread(harness::message_id(2))), "{pressing:?}");
+    for message in pressing {
+        drop(drawn.window.update(message, now()));
+    }
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    hover(&drawn, LogicalPosition::new(640.0, 300.0));
+    typed(&drawn, "why x");
+    let typing = feed(&mut drawn);
+    let replied = typing
+        .iter()
+        .any(|message| matches!(message, WindowMessage::At(_, PlaceMessage::Discussion(DiscussionMessage::Reply(_)))));
+    assert!(!replied, "the space pressed the menu's Reply: {typing:?}");
+    let thread = ["w", "wh", "why", "why ", "why x"].map(String::from).to_vec();
+    assert_eq!(drafts(&typing), (vec![], thread));
+}
+
+#[test]
+fn a_thread_open_beside_the_channel_has_its_bell_and_its_close_and_a_composer_of_its_own() {
+    let (window, _) = with_thread();
+    let mut drawn = drawn(window, WINDOW);
+    matches_both(&mut drawn, "talk-thread-open");
+    assert!(shows(&drawn, FIELD, &word(words::Phrase::ReplyInThread)), "{:#?}", labels(&drawn));
+    assert!(shows(&drawn, FIELD, "Message #general"), "the channel's too");
+    let timeline = TimelineId::parse("t-thread").unwrap();
+    let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::FollowThread));
+    assert!(
+        sent(&pressing, &TalkMessage::Follow { timeline, follow: true }),
+        "one who opens a thread follows it only once they reply or ask: {pressing:?}"
+    );
+    let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::CloseThread));
+    assert!(sent(&pressing, &TalkMessage::CloseThread), "{pressing:?}");
+}
+
+#[test]
+fn a_thread_covers_the_channel_where_there_is_no_room_for_both_and_its_back_arrow_closes_it() {
+    let (window, _) = with_thread();
+    let mut drawn = drawn(window, NARROW);
+    matches_both(&mut drawn, "talk-thread-narrow");
+    assert!(!shows(&drawn, BUTTON, &word(words::Phrase::CloseThread)), "a back arrow stands where the close does");
+    assert!(!shows(&drawn, FIELD, "Message #general"), "the channel is covered: {:#?}", labels(&drawn));
+    let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::Back));
+    assert!(sent(&pressing, &TalkMessage::CloseThread), "{pressing:?}");
+}
+
+#[test]
+fn the_members_column_goes_while_a_thread_leaves_the_channel_less_than_its_least() {
+    let members = word(words::Phrase::Members);
+    let (mut window, _) = with_thread();
+    window.set_room(screens::frame::Room { width: 1480.0, height: WINDOW.height as f32 });
+    let wide = drawn(window, PhysicalSize::new(1480, WINDOW.height));
+    assert!(shows(&wide, LIST, &members), "room for the channel, the thread and the members: {:#?}", labels(&wide));
+    let (window, _) = with_thread();
+    let drawn = drawn(window, WINDOW);
+    assert!(!shows(&drawn, LIST, &members), "{:#?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(words::Phrase::ShowMembers)), "the toggle says the column is away");
+}
+
+#[test]
+fn the_popover_of_a_member_offers_message_and_no_volume_and_stands_beside_their_row() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    let row =
+        all(&drawn, ITEM, "Bo").into_iter().max_by(|a, b| a.at.x.total_cmp(&b.at.x)).expect("Bo's row in the column");
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    matches_both(&mut drawn, "talk-dm-person");
+    let message = word(words::Phrase::Message);
+    let pressing = pressed(&drawn, BUTTON, &message);
+    assert!(sent(&pressing, &TalkMessage::Message(harness::member("bo"))), "{pressing:?}");
+    assert!(!labels(&drawn).iter().any(|said| said.ends_with(" Volume")), "{:#?}", labels(&drawn));
+    let card = control(&drawn, AccessibleRole::Groupbox, "Bo");
+    assert!((card.at.y - row.at.y).abs() < 1.0, "level with the row's top: {:?} {:?}", card.at, row.at);
+    let gap = row.at.x - (card.at.x + card.size.width);
+    assert!((gap - design::Space::Xl.px()).abs() < 1.0, "clear of the column, left of the row: {gap}");
+}
+
+#[test]
+fn a_members_popover_open_as_the_window_is_built_stands_beside_their_row() {
+    let (mut window, owls) = talkative();
+    drop(window.update(WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members), now()));
+    let drawn = drawn(window, WINDOW);
+    let row =
+        all(&drawn, ITEM, "Bo").into_iter().max_by(|a, b| a.at.x.total_cmp(&b.at.x)).expect("Bo's row in the column");
+    let card = control(&drawn, AccessibleRole::Groupbox, "Bo");
+    assert!((card.at.y - row.at.y).abs() < 1.0, "level with the row's top: {:?} {:?}", card.at, row.at);
+    let gap = row.at.x - (card.at.x + card.size.width);
+    assert!((gap - design::Space::Xl.px()).abs() < 1.0, "clear of the column, left of the row: {gap}");
+}
+
+#[test]
+fn the_popover_of_a_seat_stands_a_gap_right_of_it_level_with_its_top() {
+    let mut drawn = drawn(crate::fixtures::call(&["Ada Lovelace", "Bo"]), WINDOW);
+    let owls = crate::fixtures::first(&drawn.window);
+    let pane = crate::common::pane(&drawn);
+    let seat = crate::common::control_in(&drawn, &pane, ITEM, "Bo");
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Seat));
+    // Bo's call card is a group named for him too; the popover is the one an info panel wide.
+    let mut cards = all(&drawn, AccessibleRole::Groupbox, "Bo");
+    cards.retain(|card| (card.size.width - design::INFO_PANEL_WIDTH).abs() < 0.5);
+    assert_eq!(cards.len(), 1, "the popover: {:#?}", labels(&drawn));
+    let card = cards.remove(0);
+    assert!((card.at.y - seat.at.y).abs() < 1.0, "level with the seat's top: {:?} {:?}", card.at, seat.at);
+    let gap = card.at.x - (seat.at.x + seat.size.width);
+    assert!((gap - design::Space::S.px()).abs() < 1.0, "a gap right of the seat: {gap} {:?} {:?}", card.at, seat.at);
+}
+
+#[test]
+fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    let me = drawn.window.open().and_then(|place| place.me().cloned()).expect("signed in");
+    let bar = "Ada, Online";
+    let pressing = pressed(&drawn, ITEM, bar);
+    let opened: Vec<_> = pressing.iter().filter(|said| matches!(said, WindowMessage::Person(..))).collect();
+    assert!(
+        matches!(&opened[..], [WindowMessage::Person(_, who, PersonFrom::AccountBar)] if *who == me),
+        "the bar opens one's own: {pressing:?}"
+    );
+    own_popover(&mut drawn, owls);
+    matches_both(&mut drawn, "talk-account-person");
+    let found = labels(&drawn);
+    assert!(!found.iter().any(|said| said.ends_with(" Message") || said.ends_with(" Volume")), "{found:#?}");
+    let bar = control(&drawn, ITEM, bar);
+    let card = control(&drawn, AccessibleRole::Groupbox, "Ada");
+    let margin = design::Space::Xs.px() + design::Space::Xxs.px();
+    let strip = bar.at.y - (design::ACCOUNT_STRIP_HEIGHT - bar.size.height) / 2.0;
+    assert!(
+        (strip - (card.at.y + card.size.height) - margin).abs() < 1.0,
+        "a margin above the strip: {:?} {:?} {:?}",
+        card.at,
+        card.size,
+        bar.at
+    );
+    assert!((card.at.x - bar.at.x).abs() < 1.0, "level with the bar's button: {:?} {:?}", card.at, bar.at);
+}
+
+#[test]
+fn the_volume_popup_of_a_call_card_is_the_name_and_the_volume_alone() {
+    let (mut window, owls) =
+        harness::moderator_in_call(&clock(), harness::ADMIN_PLACE, proto::rules::Grants::default());
+    every_switch_on(&mut window, &clock(), owls);
+    let mut drawn = drawn(window, WINDOW);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Card));
+    let found = labels(&drawn);
+    assert!(found.iter().any(|said| said.ends_with(" Volume")), "{found:#?}");
+    assert!(!found.iter().any(|said| said.ends_with(" Message")), "{found:#?}");
+}
+
+#[test]
+fn the_notifications_page_switches_popups_and_points_to_the_status_which_says_its_end() {
+    let (mut drawn, owls) = with_status();
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Notifications));
+    matches_both(&mut drawn, "talk-notifications");
+    let popups = word(words::Phrase::ShowPopups);
+    assert_eq!(control(&drawn, AccessibleRole::Switch, &popups).element.accessible_checked(), Some(true));
+    let pressing = pressed(&drawn, AccessibleRole::Switch, &popups);
+    assert!(matches!(&pressing[..], [WindowMessage::TogglePopups]), "{pressing:?}");
+    let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::ChooseStatus));
+    assert!(matches!(&pressing[..], [WindowMessage::Status(StatusMessage::Choose)]), "{pressing:?}");
+    chosen(&mut drawn, owls, Choice::DoNotDisturb, Some(harness::WALL + 3_600));
+    let note = "On until 13:00: no popups or sounds on any of your devices.";
+    assert!(texts(&drawn).iter().any(|said| said == note), "the status's end is said: {:#?}", texts(&drawn));
+    go(&mut drawn, WindowMessage::Status(StatusMessage::Choose));
+    assert_eq!(drawn.window.person().map(|card| card.open.from), Some(PersonFrom::AccountBar));
+    assert!(shows(&drawn, AccessibleRole::Groupbox, "Ada"), "the account's popover shows: {:#?}", labels(&drawn));
+}
+
+#[test]
+fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    matches_both(&mut drawn, "talk-status-menu");
+    for (name, chosen) in [("Online", true), ("Away", false), ("Do not disturb", false), ("Invisible", false)] {
+        let radio = control(&drawn, ITEM, name);
+        assert_eq!(radio.element.accessible_checked(), Some(chosen), "{name}");
+    }
+    let pressing = pressed(&drawn, ITEM, "Do not disturb");
+    let picked =
+        |message: &WindowMessage| matches!(message, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
+    assert!(pressing.iter().any(picked), "{pressing:?}");
+    go(&mut drawn, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
+    matches_both(&mut drawn, "talk-status-pick");
+    let pressing = pressed(&drawn, ITEM, "Until tomorrow");
+    let tomorrow = |message: &WindowMessage| {
+        matches!(message, WindowMessage::Status(StatusMessage::For(screens::StatusFor::Tomorrow)))
+    };
+    assert!(pressing.iter().any(tomorrow), "{pressing:?}");
+}
+
+/// The popover keeps the keys as a menu does: its arrows walk the statuses, and the durations listed under the one
+/// being chosen come next, before the statuses under it.
+#[test]
+fn the_account_popovers_arrows_walk_its_statuses_and_the_durations_under_the_one_being_chosen() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    key(&drawn, Key::Return);
+    assert!(said(&drawn).is_empty(), "opened by no key, no row is highlighted");
+    for _ in 0..3 {
+        key(&drawn, Key::DownArrow);
+    }
+    let heard = ui::headless::announced(drawn.shown.component());
+    let busy = crate::fixtures::WORDS.phrase(screens::StatusWord::DoNotDisturb.phrase());
+    assert_eq!(heard.as_deref(), Some(&*busy), "a screen reader follows the highlighted row");
+    key(&drawn, Key::Return);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|message| matches!(message, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)))),
+        "{sent:?}"
+    );
+    go(&mut drawn, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
+    key(&drawn, Key::DownArrow);
+    key(&drawn, Key::Return);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|message| matches!(message, WindowMessage::Status(StatusMessage::For(_)))),
+        "the first duration under it: {sent:?}"
+    );
+    key(&drawn, Key::UpArrow);
+    key(&drawn, Key::UpArrow);
+    key(&drawn, Key::Return);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|message| matches!(message, WindowMessage::Status(StatusMessage::Pick(Choice::Away)))),
+        "back over it: {sent:?}"
+    );
+}
+
+#[test]
+fn the_account_bar_says_the_status_and_the_menu_marks_its_end_and_follows_a_new_one() {
+    let (mut drawn, owls) = with_status();
+    chosen(&mut drawn, owls, Choice::DoNotDisturb, Some(harness::WALL + 86_400));
+    assert!(shows(&drawn, ITEM, "Ada, Do not disturb"), "the account bar says it: {:#?}", labels(&drawn));
+    matches_both(&mut drawn, "talk-status-dnd");
+    own_popover(&mut drawn, owls);
+    let marked = control(&drawn, ITEM, "Do not disturb Until tomorrow 12:00");
+    assert_eq!(marked.element.accessible_checked(), Some(true), "the chosen one with its end");
+    chosen(&mut drawn, owls, Choice::Invisible, None);
+    assert_eq!(
+        control(&drawn, ITEM, "Invisible").element.accessible_checked(),
+        Some(true),
+        "the open menu follows the model"
+    );
+    assert_eq!(control(&drawn, ITEM, "Do not disturb").element.accessible_checked(), Some(false));
+    matches_both(&mut drawn, "talk-status-invisible");
+}
+
+#[test]
+fn the_rail_says_what_is_unread_on_a_server() {
+    let (window, owls) = talkative();
+    let mut drawn = drawn(window, WINDOW);
+    let name = starting(&drawn, ITEM, "Night Owls");
+    assert_eq!(name, "Night Owls", "nothing unread yet");
+    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-bo", Some("bo"), true, 3, "hi"));
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    assert!(shows(&drawn, ITEM, "Night Owls, 3 mentions"), "{:#?}", labels(&drawn));
+    say(&mut drawn, owls, harness::told(told_by(5, 12, "bo", "hello")));
+    matches_both(&mut drawn, "talk-rail-badge");
+}
+
+#[test]
+fn the_members_column_marks_each_status_by_its_dot() {
+    let (mut drawn, owls) = with_status();
+    let shown = vec![
+        (harness::member("grace"), proto::status::Shown::Away),
+        (harness::member("bo"), proto::status::Shown::DoNotDisturb),
+    ];
+    say(&mut drawn, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
+    matches_both(&mut drawn, "talk-members-status");
+}
+
+/// A server of thousands: the column builds the rows round its view, a scroll brings others, and the model is told
+/// where it is, which pictures it shows.
+#[test]
+fn the_members_column_of_thousands_builds_only_the_rows_round_its_view_and_follows_a_scroll() {
+    const MEMBERS: u64 = 5_000;
+    let (mut window, owls) = harness::chatting(&clock());
+    every_switch_on(&mut window, &clock(), owls);
+    window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
+    let entries = (0..MEMBERS)
+        .map(|at| {
+            let id = format!("m{at:04}");
+            let named = screens::Named { name: id.clone(), colour: None, roles: Vec::new(), picture: None };
+            (harness::member(&id), named, proto::status::Shown::Online)
+        })
+        .collect();
+    let page = screens::PeoplePage { entries, next: None, presence: 1 };
+    tell(&mut window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
+    let mut drawn = drawn(window, WINDOW);
+    let rows = |drawn: &Drawn| -> Vec<String> {
+        labels(drawn).into_iter().filter_map(|said| said.strip_prefix("ListItem m").map(str::to_string)).collect()
+    };
+    let first = rows(&drawn);
+    assert!(first.contains(&"0000".to_string()) && first.len() < 100, "{first:?}");
+    let column = control(&drawn, LIST, &word(words::Phrase::Members));
+    let at = column.centre;
+    let window = drawn.shown.component().window();
+    window.dispatch_event(WindowEvent::PointerMoved { position: at });
+    for _ in 0..20 {
+        window.dispatch_event(WindowEvent::PointerScrolled { position: at, delta_x: 0.0, delta_y: -600.0 });
+    }
+    let scrolled = feed(&mut drawn);
+    assert!(scrolled.iter().any(|said| matches!(said, WindowMessage::At(_, PlaceMessage::Roster(_)))), "{scrolled:?}");
+    let later = rows(&drawn);
+    assert!(!later.contains(&"0000".to_string()) && !later.is_empty() && later.len() < 100, "{later:?}");
+}
+
+/// Where each message of the open channel's list shows, by its place, top to bottom.
+fn shown_at(drawn: &Drawn) -> Vec<(u64, f32)> {
+    let mut shown: Vec<(u64, f32)> = all_of(drawn, ITEM)
+        .into_iter()
+        .filter_map(|(label, y)| Some((label.split("line ").nth(1)?.get(..4)?.parse().ok()?, y)))
+        .collect();
+    shown.sort_by(|one, other| one.1.total_cmp(&other.1));
+    shown
+}
+
+/// A frame of a 60 Hz host.
+const FRAME: std::time::Duration = std::time::Duration::from_micros(16_667);
+
+/// The open list's bounds, top and bottom, in the window.
+fn list_bounds(drawn: &Drawn) -> (f32, f32) {
+    let list =
+        i_slint_backend_testing::ElementHandle::find_by_element_type_name(drawn.shown.component(), "MessageList")
+            .next()
+            .unwrap();
+    (list.absolute_position().y, list.absolute_position().y + list.size().height)
+}
+
+/// Wheels the open list `steps` times by `delta`, the window drawn and the model told what it said frame by frame
+/// as the host's loop does while the wheel's animation runs, and checks at every frame that each message still shown
+/// moved the way the wheel went, never back; the places shown at the end.
+fn wheeled(drawn: &mut Drawn, steps: usize, delta: f32) -> Vec<(u64, f32)> {
+    let (top, bottom) = list_bounds(drawn);
+    let at = LogicalPosition::new(400.0, (top + bottom) / 2.0);
+    let mut before = shown_at(drawn);
+    for step in 0..steps {
+        drawn.shown.component().window().dispatch_event(WindowEvent::PointerMoved { position: at });
+        ui::headless::wheeled(drawn.shown.component(), at, delta);
+        for frame in 0..200 {
+            ui::headless::wait(FRAME);
+            drop(drawn.draw());
+            let seen = shown_at(drawn);
+            for (place, y) in &seen {
+                if let Some((_, was)) = before.iter().find(|(one, _)| one == place) {
+                    let moved = y - was;
+                    assert!(
+                        moved * delta.signum() >= -0.5,
+                        "step {step}, frame {frame}: message {place} moved {moved} against a wheel of {delta}"
+                    );
+                }
+            }
+            before = seen;
+            let told = said(drawn);
+            // The wheel's own animation runs on for a while after the notch: every frame of it is checked.
+            if told.is_empty() && FRAME * frame > std::time::Duration::from_millis(250) {
+                break;
+            }
+            for message in told {
+                drop(drawn.window.update(message, now()));
+            }
+            drawn.shown.show(&drawn.window);
+        }
+    }
+    before
+}
+
+/// A message of a long channel: some one line, some three, some wrapped over several.
+fn long_body(place: u64) -> String {
+    match place % 5 {
+        0 => format!("line {place:04} {}", "and on ".repeat(60)),
+        3 => format!("line {place:04}\nsecond\nthird"),
+        _ => format!("line {place:04}"),
+    }
+}
+
+/// #general holding its first `count` messages, all there is, shown.
+fn long_channel(count: u64) -> (Drawn, PlaceId) {
+    let (mut window, owls) = harness::chatting(&clock());
+    window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
+    tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
+    let messages = (1..=count).map(|place| told_by(place, place, "ada", &long_body(place))).collect();
+    let page = chat::Page { messages, older: false, newer: false, revision: count };
+    tell(&mut window, owls, harness::first_page(page));
+    (drawn(window, WINDOW), owls)
+}
+
+/// A long channel of rows of many heights: the wheel moves it only the way the wheel goes, up and back down, and at
+/// its end it stays there as messages arrive.
+#[test]
+fn a_long_channel_moves_only_the_way_the_wheel_goes_and_keeps_to_its_end_as_messages_arrive() {
+    let (mut drawn, owls) = long_channel(200);
+    let (_, bottom) = list_bounds(&drawn);
+    let newest = |drawn: &Drawn| shown_at(drawn).last().map(|(place, _)| *place);
+    assert_eq!(newest(&drawn), Some(200), "it opens at its end: {:?}", shown_at(&drawn));
+    let up = wheeled(&mut drawn, 30, 60.0);
+    assert!(up.iter().all(|(place, _)| *place < 190), "thirty notches up leave the end: {up:?}");
+    let down = wheeled(&mut drawn, 60, -60.0);
+    assert_eq!(down.last().map(|(place, _)| *place), Some(200), "and back down reach it: {down:?}");
+    for place in 201..=205 {
+        say(&mut drawn, owls, harness::told(told_by(place, place, "ada", &long_body(place))));
+        let shown = shown_at(&drawn);
+        assert_eq!(newest(&drawn), Some(place), "the end follows what arrives: {shown:?}");
+        let last = control_where(&drawn, place);
+        assert!(last <= bottom + 0.5, "message {place} ends at {last}, the list at {bottom}");
+    }
+}
+
+/// A channel shorter than its list stands on its newest end, its beginning right above its first message.
+#[test]
+fn a_short_channel_stands_on_its_newest_end_under_its_beginning() {
+    let (drawn, _) = long_channel(2);
+    let (top, bottom) = list_bounds(&drawn);
+    let last = control_where(&drawn, 2);
+    assert!((bottom - last).abs() < 40.0, "the newest message ends at {last}, the list at {bottom}");
+    let shown = shown_at(&drawn);
+    let welcome = all_of(&drawn, TEXT).into_iter().find(|(label, _)| label.starts_with("Welcome to"));
+    let Some((_, welcome)) = welcome else { panic!("the beginning shows: {:#?}", labels(&drawn)) };
+    assert!(
+        welcome > top + 100.0 && welcome < shown[0].1,
+        "the beginning at {welcome}, over {shown:?}, the list from {top}"
+    );
+}
+
+/// A jump to a message far up the list puts it in view, and the list no longer follows its end.
+#[test]
+fn a_jump_puts_the_message_in_view_and_the_end_is_no_longer_followed() {
+    let (mut drawn, owls) = long_channel(200);
+    let (top, bottom) = list_bounds(&drawn);
+    go(&mut drawn, WindowMessage::At(owls, harness::discussion(DiscussionMessage::Jump(20))));
+    let at = shown_at(&drawn).into_iter().find(|(place, _)| *place == 20);
+    assert!(at.is_some_and(|(_, y)| y >= top - 0.5 && y < bottom), "message 20 at {at:?} in {top}..{bottom}");
+    say(&mut drawn, owls, harness::told(told_by(201, 201, "ada", "line 0201")));
+    assert!(shown_at(&drawn).iter().any(|(place, _)| *place == 20), "a message arriving leaves the list where it was");
+}
+
+/// A word selected in a message stays selected when the message is scrolled out of view, its row let go, and back.
+#[test]
+fn a_selection_outlives_its_row_scrolled_away_and_back() {
+    let (mut drawn, _) = long_channel(200);
+    let body = control(&drawn, TEXT, "line 0199");
+    let at = LogicalPosition::new(body.at.x + 8.0, body.centre.y);
+    click(&drawn, at);
+    click(&drawn, at);
+    drop(feed(&mut drawn));
+    let selected = |drawn: &Drawn| {
+        drawn.window.places()[0]
+            .discussion()
+            .and_then(|open| open.selection_in(&chat::RowKey::Message(199), &|_| false))
+    };
+    assert!(selected(&drawn).is_some(), "a double press selects the word");
+    let (top, bottom) = list_bounds(&drawn);
+    let middle = LogicalPosition::new(400.0, (top + bottom) / 2.0);
+    let wheel = |drawn: &mut Drawn, delta_y: f32| {
+        for _ in 0..20 {
+            let window = drawn.shown.component().window();
+            window.dispatch_event(WindowEvent::PointerMoved { position: middle });
+            window.dispatch_event(WindowEvent::PointerScrolled { position: middle, delta_x: 0.0, delta_y });
+            drop(feed(drawn));
+        }
+    };
+    wheel(&mut drawn, 300.0);
+    assert!(!shown_at(&drawn).iter().any(|(place, _)| *place == 199), "scrolled away: {:?}", shown_at(&drawn));
+    wheel(&mut drawn, -300.0);
+    assert!(shows(&drawn, TEXT, "line 0199"), "back in view");
+    assert!(selected(&drawn).is_some(), "and still selected");
+}
+
+/// A scroll builds no row again but those coming near the view or going from it, whose pictures come or go.
+#[test]
+fn a_scroll_builds_only_the_rows_whose_pictures_come_or_go() {
+    let (mut drawn, _) = long_channel(400);
+    let (top, bottom) = list_bounds(&drawn);
+    let middle = LogicalPosition::new(400.0, (top + bottom) / 2.0);
+    let before = drawn.shown.rows_made();
+    for _ in 0..5 {
+        let window = drawn.shown.component().window();
+        window.dispatch_event(WindowEvent::PointerMoved { position: middle });
+        window.dispatch_event(WindowEvent::PointerScrolled { position: middle, delta_x: 0.0, delta_y: 120.0 });
+        drop(feed(&mut drawn));
+    }
+    let built = drawn.shown.rows_made() - before;
+    assert!(built < 100, "five notches built {built} rows of 400 and more");
+}
+
+/// A scroll down a long members column builds only the lines whose pictures come or go, never the whole column.
+#[test]
+fn a_scroll_of_the_members_builds_only_the_lines_whose_pictures_come_or_go() {
+    let (mut window, owls) = harness::chatting(&clock());
+    let entries = (0..2_000u64)
+        .map(|at| {
+            let id = format!("m{at:04}");
+            let mut bytes = [0u8; proto::files::FileId::LEN];
+            bytes[..8].copy_from_slice(&(at + 1).to_le_bytes());
+            let picture = Some(proto::files::FileId::from_bytes(bytes));
+            let named = screens::Named { name: id.clone(), colour: None, roles: Vec::new(), picture };
+            (harness::member(&id), named, proto::status::Shown::Online)
+        })
+        .collect();
+    let page = screens::PeoplePage { entries, next: None, presence: 1 };
+    tell(&mut window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
+    let mut drawn = Drawn::new(window, Scheme::Dark, WINDOW);
+    settle(&mut drawn);
+    let before = drawn.shown.rows_made();
+    for step in 1..=5u8 {
+        let scrolled = screens::RosterMessage::Scrolled { offset: 400.0 * f32::from(step), viewport: 600.0 };
+        drop(drawn.window.update(WindowMessage::At(owls, PlaceMessage::Roster(scrolled)), now()));
+        drawn.shown.show(&drawn.window);
+    }
+    let built = drawn.shown.rows_made() - before;
+    assert!(built < 200, "five scrolls built {built} member lines of 2,000 and more");
+}
+
+/// Every element of `role` the window shows, by its label and its top.
+fn all_of(drawn: &Drawn, role: AccessibleRole) -> Vec<(String, f32)> {
+    ui::headless::laid(drawn.shown.component())
+        .into_iter()
+        .filter(|(element, _)| element.accessible_role() == Some(role))
+        .filter(|(element, _)| element.size().height > 0.0)
+        .map(|(element, _)| (element.accessible_label().unwrap_or_default().to_string(), element.absolute_position().y))
+        .collect()
+}
+
+/// The bottom of the row of the message at `place`.
+fn control_where(drawn: &Drawn, place: u64) -> f32 {
+    ui::headless::laid(drawn.shown.component())
+        .into_iter()
+        .map(|(element, _)| element)
+        .find(|element| {
+            element.accessible_role() == Some(ITEM)
+                && element.accessible_label().is_some_and(|label| label.contains(&format!("line {place:04}")))
+        })
+        .map(|element| element.absolute_position().y + element.size().height)
+        .unwrap_or(f32::INFINITY)
+}

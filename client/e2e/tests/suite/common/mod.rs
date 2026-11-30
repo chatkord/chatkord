@@ -191,6 +191,42 @@ pub(crate) fn voice_of(joined: &VoiceState) -> (Voice, Hearing) {
     Voice::new(engine(), joined, located).expect("both connections")
 }
 
+/// Takes `user_id`'s picture of `video` as it was sent and decodes it with `media`, as a window does, from its first
+/// key frame on: each picture is lent to `seen` on a thread of its own.
+pub(crate) async fn watch_decoded(
+    hearing: &mut Hearing,
+    link: &Link,
+    user_id: &str,
+    video: webrtc::Video,
+    mut seen: impl FnMut(&media::Nv12) + Send + 'static,
+) -> Result<webrtc::KeyFrames, webrtc::VoiceRefused> {
+    let (frames, arriving) = std::sync::mpsc::channel::<(Vec<u8>, i64, bool, webrtc::Codec)>();
+    std::thread::spawn(move || {
+        let mut decoder = None;
+        for (data, pts, key_frame, codec) in arriving {
+            if decoder.is_none() && key_frame {
+                let codec = match codec {
+                    webrtc::Codec::H264 => media::Codec::H264,
+                    webrtc::Codec::Av1 => media::Codec::Av1,
+                };
+                decoder = Some(media::Decoder::open(codec, &media::Sources::system()).expect("a decoder opens"));
+            }
+            // Units before the first key frame have no decoder to go to.
+            if let (Some(decoder), Ok(unit)) = (decoder.as_mut(), media::Coded::copied(&data)) {
+                for decoded in decoder.decode(&unit, pts).unwrap_or_default() {
+                    seen(&decoded.picture);
+                }
+            }
+        }
+    });
+    hearing
+        .watch_encoded(link, user_id, video, move |frame| {
+            // Refused only once a decoder that did not open ended the thread: the test then sees no picture.
+            let _ = frames.send((frame.data.to_vec(), frame.render_time_us, frame.key_frame, frame.codec));
+        })
+        .await
+}
+
 /// Reads `hearing` until it reports a stream loud enough to be a tone.
 pub(crate) async fn hears_a_tone(hearing: &Voice) -> u8 {
     looks::Looks::levels()

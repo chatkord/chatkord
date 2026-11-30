@@ -1,0 +1,83 @@
+// One of a few choices on a track, stacked into a column where the track does not fit across.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { PillKind } from "@tokens/looks.slint";
+import { MenuChoice } from "../menu.slint";
+import { Pill } from "../pill.slint";
+
+/// A track of pills on a framed rounded ground, the one chosen standing out; picking one is `picked` with its place in
+/// `choices`, of which each says its `label` and whether it is `chosen`. By default the track is as wide as its words
+/// and sits at the start of whatever room its parent gives it; filling, it takes all of that room, each pill its words
+/// and an equal share of the rest, cut short where too little. Where the room is narrower than its words, as on a
+/// phone, the same pills stack into a column, one choice a line, as a phone's settings list them: never cut, never
+/// scrolled sideways.
+export component ChoiceTrack {
+    /// What a screen reader names the group of choices.
+    in property <string> label;
+    /// Every choice, in order.
+    in property <[MenuChoice]> choices;
+    /// A fuller name for a screen reader than the words of each choice, by place; a choice past its end is named by its
+    /// words.
+    in property <[string]> names;
+    /// Whether the track takes all the room its parent gives and the pills share it, rather than each taking its words'.
+    in property <bool> fill: false;
+    /// A choice pressed.
+    callback picked(index: int);
+    // The row is measured whether or not it shows, so which form fits never depends on which shows.
+    property <length> natural: across.preferred-width;
+    property <bool> fits: root.width >= natural;
+    min-width: 0;
+    preferred-width: natural;
+    horizontal-stretch: fill ? 1 : 0;
+    preferred-height: track.height;
+    min-height: track.height;
+    max-height: track.height;
+
+    track := Rectangle {
+        x: 0;
+        y: 0;
+        width: root.fits && !root.fill ? root.natural : parent.width;
+        height: root.fits ? across.preferred-height : down.preferred-height;
+        background: Colors.surface-raised;
+        border-color: Colors.border-subtle;
+        border-width: Size.border-width;
+        border-radius: root.fits ? self.height / 2 : Size.radius-xl;
+        accessible-role: groupbox;
+        accessible-label: root.label;
+        Rectangle {
+            visible: root.fits;
+            across := HorizontalLayout {
+                padding: Size.space-xs;
+                spacing: Size.space-xxs;
+                for choice[index] in root.choices: Pill {
+                    horizontal-stretch: root.fill ? 1 : 0;
+                    squeezes: root.fill;
+                    text: choice.label;
+                    name: index < root.names.length ? root.names[index] : "";
+                    kind: PillKind.choice;
+                    chosen: choice.chosen;
+                    clicked => {
+                        root.picked(index);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            visible: !root.fits;
+            down := VerticalLayout {
+                padding: Size.space-xs;
+                spacing: Size.space-xxs;
+                for choice[index] in root.choices: Pill {
+                    squeezes: true;
+                    text: choice.label;
+                    name: index < root.names.length ? root.names[index] : "";
+                    kind: PillKind.choice;
+                    chosen: choice.chosen;
+                    clicked => {
+                        root.picked(index);
+                    }
+                }
+            }
+        }
+    }
+}

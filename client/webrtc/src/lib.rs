@@ -36,7 +36,7 @@ pub use probe::Probe;
 pub use processing::{Gain, Noise, Processing};
 pub use proto::video::Video;
 pub use reach::Reach;
-pub use receive::{Encoded, KeyFrames, Picture, Start, WatchStats, Watching, pause, resume};
+pub use receive::{Encoded, KeyFrames, Start, WatchStats, Watching, pause, resume};
 pub use rtc::{Resolved, Scope};
 pub use sharing::{Feeder, SendStats, SentVideo, Sharing, SoundFeeder};
 pub use speaking::Speaking;

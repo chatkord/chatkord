@@ -1,0 +1,172 @@
+// The button: words, an icon, or both, drawn from `design`'s button look.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { ButtonLook, ButtonLooks, ButtonVariant, Interaction } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { TooltipBubble } from "tooltip.slint";
+
+/// A button as Rust says it.
+export struct ActionView {
+    /// Its words.
+    label: string,
+    /// Whether it does something now.
+    enabled: bool,
+    /// Its work is under way.
+    loading: bool,
+}
+
+/// How tall a button is: a form's control, a hit target in a bar, the small glyph on a card, or the compact action of a
+/// settings page's heading and rows, or the small action inside a field.
+export enum ButtonHeight {
+    control,
+    target,
+    small,
+    compact,
+    inline,
+}
+
+/// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
+/// says; an icon-only one shows it in a tooltip. While `loading` its words end in an ellipsis and it takes no input.
+export component Button {
+    /// Its words, and its name for a screen reader.
+    in property <string> text;
+    /// A fuller name for a screen reader than its words; empty, its words are its name.
+    in property <string> name;
+    /// What it is for, which sets its colours.
+    in property <ButtonVariant> variant: ButtonVariant.secondary;
+    /// The icon before its words, if it has one.
+    in property <image> icon;
+    /// The icon after its words, if it has one: a chevron that says it opens a menu.
+    in property <image> icon-after;
+    /// Only the icon shows; the words are its tooltip and its name.
+    in property <bool> icon-only;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// Why it does nothing now, where that is worth saying: read after its name, and an icon-only one's tooltip.
+    in property <string> why;
+    /// Its work is under way.
+    in property <bool> loading;
+    /// How tall it is.
+    in property <ButtonHeight> size: ButtonHeight.control;
+    /// The side of an icon-only button's glyph, one of `Size.icon-*`.
+    in property <length> glyph-size: Size.icon-s;
+    /// The door's one main action, a little wider than any other primary.
+    in property <bool> wide;
+    /// Pressed.
+    callback clicked();
+
+    out property <bool> has-focus: scope.has-focus;
+    property <bool> active: enabled && !loading;
+    property <Interaction> interaction: Interact.of(enabled, loading, touch.pressed, touch.has-hover);
+    property <ButtonLook> look: ButtonLooks.button(variant, interaction);
+    // An icon is in the colour of the look's text, which changes with being disabled, never with the pointer.
+    property <color> tone: ButtonLooks.button(variant, active ? Interaction.idle : Interaction.disabled).text;
+    property <bool> link: variant == ButtonVariant.link;
+    property <bool> stressed: variant == ButtonVariant.primary || variant == ButtonVariant.danger;
+    property <TypeLook> type: size == ButtonHeight.compact || size == ButtonHeight.inline ? (stressed ? Type.small-strong : Type.small)
+        : size != ButtonHeight.control ? Type.label
+        : stressed ? Type.body-strong
+        : link ? Type.small : Type.body;
+    property <length> tall: size == ButtonHeight.control ? Size.control-height
+        : size == ButtonHeight.target ? Size.hit-target
+        : size == ButtonHeight.compact ? Size.nav-item-height
+        : size == ButtonHeight.inline ? Size.inline-action-height : Size.small-target;
+    property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.compact ? Size.icon-line : Size.icon-m;
+    property <bool> has-icon: icon.width > 0;
+    // A link is its words, inline; a compact action's sides are the canvas's own, its main one a little wider.
+    property <length> side: link ? 0 : icon-only ? (tall - glyph) / 2
+        : size == ButtonHeight.compact || size == ButtonHeight.inline ? (variant == ButtonVariant.primary ? Size.space-m + Size.space-xxs : Size.space-m)
+        : (wide && variant == ButtonVariant.primary) ? Size.space-l + Size.space-xs : Size.space-l;
+
+    forward-focus: scope;
+    // A link wraps at its words like the sentence it sits in; any other button keeps its words on one line.
+    min-height: link ? max(type.line-height, inside.min-height) : tall;
+    // A parent reading `preferred-height` gets the button's height, not the content's.
+    preferred-height: self.min-height;
+    // Never narrower than its words, so a row too narrow for them wraps or scrolls instead of cutting them.
+    min-width: inside.min-width;
+    accessible-role: button;
+    accessible-label: name == "" ? text : name;
+    accessible-enabled: active;
+    accessible-description: why;
+    accessible-action-default => {
+        if active {
+            clicked();
+        }
+    }
+
+    face := Rectangle {
+        background: look.fill;
+        border-color: look.border;
+        border-width: look.border == transparent ? 0 : Size.border-width;
+        border-radius: min(Size.button-radius, self.height / 2);
+    }
+
+    inside := HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: side;
+        padding-right: side;
+        spacing: Size.space-s;
+        alignment: center;
+        if has-icon: Icon {
+            source: icon;
+            size: glyph;
+            tint: tone;
+        }
+        if !icon-only: VerticalLayout {
+            alignment: center;
+            spacing: 0;
+            Label {
+                text: loading ? root.text + "…" : root.text;
+                look: type;
+                color: look.text;
+                wrap: link ? word-wrap : no-wrap;
+                horizontal-alignment: link ? left : center;
+                accessible-role: none;
+            }
+            if link: Rectangle {
+                height: Size.border-width;
+                background: look.text;
+            }
+        }
+        if icon-after.width > 0 && !icon-only: Icon {
+            source: icon-after;
+            size: glyph;
+            tint: tone;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: active;
+        mouse-cursor: active ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    scope := FocusScope {
+        enabled: active;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if icon-only: Tooltip {
+        TooltipBubble {
+            text: root.why == "" ? root.text : root.why;
+        }
+    }
+
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+}

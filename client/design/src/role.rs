@@ -79,6 +79,33 @@ listed! {
 }
 
 listed! {
+    /// The accent roles a button on a reversed ground takes from the other scheme: its fills and what reads on them.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum ReversedRole {
+        /// The fill at rest.
+        Fill,
+        /// The fill under the pointer.
+        FillHover,
+        /// The fill while it is pressed.
+        FillPressed,
+        /// Text and icons on any of the three fills.
+        OnFill,
+    }
+}
+
+impl ReversedRole {
+    /// The other scheme's accent role it is.
+    pub const fn accent(self) -> AccentRole {
+        match self {
+            ReversedRole::Fill => AccentRole::Fill,
+            ReversedRole::FillHover => AccentRole::FillHover,
+            ReversedRole::FillPressed => AccentRole::FillPressed,
+            ReversedRole::OnFill => AccentRole::OnFill,
+        }
+    }
+}
+
+listed! {
     /// The kinds of news a screen gives.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Status {
@@ -158,6 +185,9 @@ pub enum Role {
     PictureEdge,
     /// The ring around a person who is speaking.
     Speaking,
+    /// An accent role as the other scheme has it: a button on the reversed ground of a toast, which is the main
+    /// text's colour.
+    Reversed(ReversedRole),
 }
 
 impl Role {
@@ -171,7 +201,8 @@ impl Role {
             .into_iter()
             .flat_map(|status| StatusRole::ALL.into_iter().map(move |part| Role::Status(status, part)));
         let destructive = DestructiveRole::ALL.into_iter().map(Role::Destructive);
-        surfaces.chain(content).chain(borders).chain(accent).chain(status).chain(destructive).chain([
+        let reversed = ReversedRole::ALL.into_iter().map(Role::Reversed);
+        surfaces.chain(content).chain(borders).chain(accent).chain(status).chain(destructive).chain(reversed).chain([
             Role::OnScrim,
             Role::OnScrimDanger,
             Role::OnScrimDisabled,

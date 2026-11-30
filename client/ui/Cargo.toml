@@ -1,0 +1,52 @@
+[package]
+name = "ui"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "The window every system shows, on Slint: its tokens from `design`, its components and screens in .slint, bound to `screens`' values"
+
+[features]
+# The harness: Slint's testing backend, a headless render to pixels and the reference-image comparator.
+testing = ["dep:png", "dep:i-slint-backend-testing", "dep:i-slint-core", "slint/renderer-software"]
+
+[dependencies]
+# Skia, the renderer on every system (Android has only Skia), so a screen is drawn the same everywhere; each host
+# brings its own backend.
+slint = { workspace = true, features = ["accessibility", "renderer-skia", "unstable-fontique-012"] }
+design = { path = "../design" }
+terms = { path = "../terms" }
+screens = { path = "../screens" }
+words = { path = "../words" }
+choices = { path = "../choices" }
+chat = { path = "../chat" }
+# A server's picture is named by its file id.
+proto = { path = "../../protocol/proto" }
+# The app icon drawn from the mark (`app_icon`), at the version Slint's own SVG support builds.
+resvg = { version = "0.49", default-features = false }
+png = { version = "0.18.1", optional = true }
+# The harness's element queries: what the window lists, a popup's elements where the popup shows them.
+i-slint-backend-testing = { workspace = true, optional = true }
+# Where an open popup shows: the window's own list of them, at the version the testing backend reads.
+i-slint-core = { workspace = true, optional = true }
+# The exact version Slint 1.19.1 shapes with, so a body laid out by it lands where Slint draws it.
+parley = { version = "=0.12.0", features = ["complex-scripts"] }
+
+[build-dependencies]
+slint-build.workspace = true
+# The tokens' tables, which the Slint globals are generated from.
+design = { path = "../design" }
+
+[dev-dependencies]
+# Its own tests and the design check run on the harness, so the workspace's test run and lint reach them.
+ui = { path = ".", features = ["testing"] }
+screens = { path = "../screens", features = ["testing"] }
+# Element queries by accessible label for the tests.
+i-slint-backend-testing.workspace = true
+
+# Our side of the design check: each state of the canvas drawn and listed, with the harness the tests use.
+[[example]]
+name = "design"
+required-features = ["testing"]
+
+[lints]
+workspace = true

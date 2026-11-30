@@ -1,0 +1,58 @@
+// A slider with its value at its right.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+import { Slider } from "../slider.slint";
+
+/// A slider as Rust says it: the value in its own unit, how far it goes, and the figure that says it.
+export struct FiguredView {
+    /// The value now.
+    value: float,
+    /// The least and the most.
+    least: float,
+    most: float,
+    /// The value as words write it.
+    figure: string,
+    /// Whether it can be moved.
+    enabled: bool,
+}
+
+/// A slider of whole units: every move while it is dragged is `tuned`, and the value it rests at is `settled` once the
+/// pointer or the key lets go.
+export component FiguredSlider inherits HorizontalLayout {
+    /// What it shows.
+    in property <FiguredView> view;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// A whole new value while it moves.
+    callback tuned(value: int);
+    /// The value it stopped at.
+    callback settled(value: int);
+    property <int> last;
+    spacing: Size.space-s + Size.space-xxs;
+    Slider {
+        value: view.value;
+        minimum: view.least;
+        maximum: view.most;
+        step: 1;
+        label: root.label;
+        said: view.figure;
+        enabled: view.enabled;
+        moved(value) => {
+            root.last = Math.round(value);
+            root.tuned(root.last);
+        }
+        released => {
+            root.settled(root.last);
+        }
+    }
+    Label {
+        text: view.figure;
+        look: Type.mono;
+        color: view.enabled ? Colors.content-primary : Colors.content-disabled;
+        horizontal-alignment: right;
+        wrap: no-wrap;
+        width: Size.decibel-figure;
+        accessible-role: none;
+    }
+}

@@ -11,7 +11,7 @@ run = "bash scripts/gate/gate.sh"
 
 [hooks]
 description = "Install the git hooks lefthook.yml names"
-run = "git config --unset core.hooksPath || true; lefthook install"
+run = "bash scripts/gate/install-hooks.sh"
 
 # The toolchain and components rust-toolchain.toml names, installed once before the stages that call cargo fan out:
 # on a machine without them each stage's first cargo would install them at the same time, and the installs collide.
@@ -49,10 +49,9 @@ run = "bash protocol/scripts/gate/lints.sh"
 depends = ["gate:pinned"]
 run = "bash scripts/gate/rules.sh"
 
-# The engine crates are unpacked first, which deny.sh no longer does: cargo-deny reads their patched locks.
 ["gate:deny"]
 depends = ["gate:pinned", "gate:toolchain"]
-run = "bash scripts/deps/webrtc.sh > /dev/null && bash protocol/scripts/gate/deny.sh"
+run = "bash scripts/gate/deny.sh"
 
 # Not a stage: the parsers an untrusted peer feeds, fuzzed in the builder.
 [fuzz]

@@ -14,6 +14,8 @@ locked = true
 # The Rust packages' notices each package carries (scripts/package/notices.sh); aqua has no entry for it.
 "github:EmbarkStudios/cargo-about" = "0.9.3"
 "aqua:lycheeverse/lychee" = "0.24.2"
+# Windows builds Skia from source, as the static CRT the engine needs has no prebuilt Skia; Linux downloads it.
+"aqua:ninja-build/ninja" = { version = "1.13.2", os = ["windows"] }
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "aqua:evilmartians/lefthook" = "2.2.2"
 

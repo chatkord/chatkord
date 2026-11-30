@@ -500,13 +500,30 @@ pub fn sound() -> crate::Sound {
 
 /// Night Owls offering messages, with this account allowed to send, its #general open and its newest page read.
 pub fn chatting(clock: &Clock) -> (Window, PlaceId) {
+    chatting_read(clock, 0, 0)
+}
+
+/// The same, with #general told read through `read` and `unread` messages after it, as the channel list brings them.
+pub fn chatting_read(clock: &Clock, read: u64, unread: u32) -> (Window, PlaceId) {
     let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
     let owls = id(&window, 0);
     tell(&mut window, clock, owls, flow(token()));
     let ada = standing_as(ADA);
     tell(&mut window, clock, owls, flow(Report::Accepted { token: None, named: None, standing: ada }));
     // The channels arriving with none open open the first text one, #general.
-    let todo = standing(&mut window, clock, owls, &[Grant::ChannelRead, Grant::SendMessage]);
+    let grants: Grants = [Grant::ChannelRead, Grant::SendMessage].into_iter().collect();
+    tell(
+        &mut window,
+        clock,
+        owls,
+        place::Message::Session(place::SessionMessage::Standing { place: proto::rules::Place::BOTTOM, grants }),
+    );
+    let mut listed = channels_holding(grants);
+    if let Some(general) = listed.standings.get_mut(&channel_id("general")) {
+        general.read = read;
+        general.unread = unread;
+    }
+    let todo = tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
     assert!(
         matches!(&todo[..], [Ask::At(_, ask)] if sends(ask, proto::chatkord_v1::History { timeline_id: general_timeline().as_str().into(), anchor: None, limit: 0 })),
         "{todo:?}"

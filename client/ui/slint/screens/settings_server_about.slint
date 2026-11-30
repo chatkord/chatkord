@@ -1,0 +1,73 @@
+// Server settings › About: the server's release and protocol, and its debug report.
+
+import { Colors, Type } from "@tokens/tokens.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Label } from "../components/label.slint";
+import { PageStack, Section } from "../components/forms/section.slint";
+import { SettingRow } from "../components/forms/form_row.slint";
+import { RowRule, SettingCard } from "../components/forms/setting_card.slint";
+import { FactView } from "settings_about.slint";
+
+/// Server settings › About, as Rust says it.
+export struct ServerAboutSheetView {
+    /// The About heading and the server's facts; none while it states none.
+    facts-heading: string,
+    facts: [FactView],
+    /// The Debug report heading, title, line, whether the line is a refusal, the button and whether the report is
+    /// being made.
+    report-heading: string,
+    report-title: string,
+    report-line: string,
+    report-refused: bool,
+    report-button: string,
+    preparing: bool,
+    /// Whether the debug report is offered at all.
+    has-report: bool,
+}
+
+/// The server About page's view, and what a person does in it.
+export global ServerAboutSheet {
+    /// What it shows now.
+    in property <ServerAboutSheetView> view;
+    /// Download pressed.
+    callback download();
+}
+
+/// The page.
+export component ServerAboutPage inherits PageStack {
+    if ServerAboutSheet.view.facts.length > 0: Section {
+        heading: ServerAboutSheet.view.facts-heading;
+        SettingCard {
+            for fact[index] in ServerAboutSheet.view.facts: VerticalLayout {
+                if index > 0: RowRule { }
+                SettingRow {
+                    title: fact.name;
+                    Label {
+                        text: fact.value;
+                        look: Type.mono;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                    }
+                }
+            }
+        }
+    }
+    if ServerAboutSheet.view.has-report: Section {
+        heading: ServerAboutSheet.view.report-heading;
+        SettingCard {
+            SettingRow {
+                title: ServerAboutSheet.view.report-title;
+                note: ServerAboutSheet.view.report-line;
+                refused: ServerAboutSheet.view.report-refused;
+                Button {
+                    text: ServerAboutSheet.view.report-button;
+                    size: ButtonHeight.compact;
+                    loading: ServerAboutSheet.view.preparing;
+                    clicked => {
+                        ServerAboutSheet.download();
+                    }
+                }
+            }
+        }
+    }
+}

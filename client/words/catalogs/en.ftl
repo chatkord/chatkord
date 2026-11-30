@@ -25,6 +25,7 @@ no-channels-yet = No channels yet.
 try-again = Try again
 leave-call = Leave
 back-to-channels = Back to the channels
+back-to = Back to { $place }
 joining-call = Joining the call.
 # The call button's action while the microphone is on.
 mute-mic = Mute
@@ -305,6 +306,8 @@ not-you = Not you? Use another account
 # A sign-in under way on a server's own panel.
 signing-in-now = Signing in…
 close = Close
+close-settings = Close settings
+close-server-settings = Close server settings
 copy-address = Copy server address
 remove-here = Remove from this device
 sign-out-action = Sign out
@@ -349,7 +352,6 @@ no-invites = No invites working right now. Make one to invite people.
 no-note = No note
 delete-invite-title = Delete this invite?
 delete-invite-body = Anyone who hasn’t used it yet won’t be able to join with it.
-keep-it = Keep it
 delete-invite = Delete invite
 cant-delete-invite = You can’t delete this invite.
 plain-text-only = Use plain text only.
@@ -357,6 +359,8 @@ members = Members
 reset-password-action = Reset password
 make-owner = Make owner
 choose-new-owner = Choose a new owner
+also-delete-my-messages = Also delete my messages
+shown-as-deleted-for-everyone = They’ll show as deleted for everyone.
 # Server settings › Members: its two lists, the search over them, and a banned member's row.
 who-to-list = Who to list
 banned = Banned
@@ -538,7 +542,16 @@ choose-picture = Choose a picture
 change-picture = Change picture
 remove-picture = Remove
 uploading = Uploading…
+# The one row of a settings table while its list is on its way.
+loading-list = Loading…
 server-name = Server name
+# Account page: the section of the username, name, picture and colour.
+profile-heading = Profile
+# Server settings › Overview: the section of the server's picture, name and colour, and the picture's name.
+server-heading = Server
+picture-label = Picture
+# Settings › Appearance: the section of theme, zoom, contrast and language.
+display-heading = Display
 # The profile's colour: its name, and under it who sees it, or that none is picked yet.
 your-colour = Your colour
 name-not-allowed = Only an admin can change this.
@@ -562,6 +575,11 @@ message-size-label = Text size
 message-size-note = In pixels; { $default } is the default. Zoom sizes the whole window.
 run-gap-label = Space between message groups
 run-gap-note = In pixels; { $default } is the default.
+# A size or a space in pixels, as a screen reader names a choice of it.
+pixels = { $count ->
+    [one] { $count } pixel
+   *[other] { $count } pixels
+}
 preview-label = Preview
 # The preview's two runs: a question in two messages and an answer, each with its author's name.
 preview-first-author = grace
@@ -582,6 +600,8 @@ camera-resolution = Resolution
 camera-frame-rate = Frame rate
 test-camera = Test camera
 starting-camera = Starting camera…
+# The camera's frame in the voice settings, while no picture is coming.
+camera-off-hint = Your camera is off. Test it to see yourself here.
 mirror-camera = Mirror my camera
 # What a screen reader says of a person in the side pane's list whose camera is on.
 camera-on = Camera on
@@ -1096,8 +1116,8 @@ pin-message = Pin message
 unpin-message = Unpin message
 # A message's reactions: the way to add one, and a chip as a screen reader says it, one's own marked.
 add-reaction = Add a reaction
-reaction-chip = { $emoji }: { $count }
-reaction-chip-yours = { $emoji }: { $count }, yours among them
+reaction-chip = { $emoji }, { $count }
+reaction-chip-yours = { $emoji }, { $count }, with you
 # The bar over the composer while replying: the words before the name, whether the author is mentioned, and its way
 # out.
 replying-to = Replying to
@@ -1156,7 +1176,8 @@ drop-note = Files go to #{ $channel }, up to { $most } each.
 emoji = Emoji
 upload-emoji = Upload emoji
 emoji-note = Everyone on { $server } can use these in messages and reactions. PNG, JPEG or WebP, up to 256 KB.
-added-by = Added by { $name }
+# The Emoji table's column of who added each.
+emoji-added-by-head = Added by
 rename-emoji = Rename :{ $name }:
 delete-emoji = Delete :{ $name }:
 emoji-name-rule = Use 2 to 32 letters, digits or underscores.
@@ -1296,6 +1317,10 @@ unmute-channel = Unmute channel
 use-server-default = Use server default
 # A channel's row in the list, for a reader of the screen.
 channel-unread = { $channel }, unread
+unread-count = { $line }, { $count ->
+    [one] 1 unread
+   *[other] { $count } unread
+}
 channel-mentions = { $channel }, { $count ->
     [one] 1 mention
    *[other] { $count } mentions
@@ -1309,6 +1334,8 @@ show-chat = Show chat
 show-chat-unread = Show chat, unread messages
 hide-chat = Hide chat
 close-chat = Close chat
+close-thread = Close thread
+close-members = Close members
 # An upload under way in the composer's strip: "4.1 of 12 MB".
 upload-progress = { $sent } of { $size }
 # A file card's note: its size, then its kind from its name's extension: "1.2 MB · PDF".
@@ -1440,6 +1467,8 @@ webhook-channel-head = Channel
 webhook-made-by-head = Made by
 webhook-made-head = Made
 no-webhooks = No webhooks yet. Make one to let an app post in a channel.
+# The Emoji table while the server has none.
+no-emoji = No emoji yet. Upload one to give the server its own.
 regenerate-url = Regenerate URL
 delete-webhook = Delete webhook
 new-webhook-line = It posts in one channel under its own name, marked as an app.
@@ -1458,6 +1487,9 @@ app-badge = APP
 # The dialogs about one webhook, by the name it posts under.
 webhook-url-for = Webhook URL for { $name }
 webhook-posts-in = Paste it into the app that posts. It posts in #{ $channel }.
+# A webhook row's buttons as a screen reader names them.
+regenerate-webhook-name = Regenerate the URL of { $name }
+delete-webhook-name = Delete { $name }
 regenerate-webhook-title = Regenerate the URL of { $name }?
 delete-webhook-title = Delete { $name }?
 # A webhook's post: the name its app gave.

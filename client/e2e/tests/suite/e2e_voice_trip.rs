@@ -234,10 +234,12 @@ mod lab {
             let pictures = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
             if std::env::var(CAMERA).is_ok() {
                 let counted = std::sync::Arc::clone(&pictures);
-                let seen = move |_: webrtc::Picture<'_>| {
+                let seen = move |_: &media::Nv12| {
                     counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 };
-                hearing.watch(&bo, &ada_id, proto::video::Video::Camera, seen).await.expect("bo watches ada's camera");
+                common::watch_decoded(&mut hearing, &bo, &ada_id, proto::video::Video::Camera, seen)
+                    .await
+                    .expect("bo watches ada's camera");
             }
 
             let file = std::env::temp_dir().join(format!("chatkord_trip_{}.wav", std::process::id()));

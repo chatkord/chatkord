@@ -1,0 +1,60 @@
+// The line under a field.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+
+/// What a line under a field is.
+export enum NoteTone {
+    /// Nothing is said.
+    none,
+    /// A hint, or where the field stands: muted, with no icon.
+    help,
+    /// What was asked was refused: the danger colour after an alert circle.
+    refusal,
+    /// A rule kept: the success colour, stressed.
+    met,
+    /// What must be done now: stressed in the warning colour after a triangle.
+    warning,
+}
+
+/// A line under a field, as Rust says it.
+export struct NoteView {
+    /// What kind of line it is; none shows nothing.
+    tone: NoteTone,
+    /// What it says.
+    said: string,
+}
+
+/// The line under a field: a refusal, a warning or help, or nothing.
+export component FieldNote inherits VerticalLayout {
+    /// What it says.
+    in property <NoteView> note;
+    property <color> tint: note.tone == NoteTone.refusal ? Colors.status-danger-text
+        : note.tone == NoteTone.warning ? Colors.status-warning-text
+        : note.tone == NoteTone.met ? Colors.status-success-text : Colors.content-secondary;
+    if note.tone != NoteTone.none: HorizontalLayout {
+        accessible-role: AccessibleRole.text;
+        accessible-label: note.said;
+        spacing: Size.space-xs + Size.space-xxs;
+        alignment: start;
+        if note.tone == NoteTone.refusal || note.tone == NoteTone.warning: VerticalLayout {
+            padding-top: (Type.caption.line-height - Size.icon-field) / 2;
+            alignment: start;
+            Icon {
+                source: note.tone == NoteTone.refusal ? Icons.circle-alert : Icons.triangle-alert;
+                size: Size.icon-field;
+                tint: tint;
+            }
+        }
+        Label {
+            text: note.said;
+            look: note.tone == NoteTone.warning || note.tone == NoteTone.met ? Type.caption-strong : Type.caption;
+            color: tint;
+            vertical-alignment: top;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+    }
+}

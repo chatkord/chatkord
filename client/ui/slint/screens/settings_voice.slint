@@ -1,0 +1,434 @@
+// Settings › Voice and video: the microphones with how loud the one in use is, what it goes through before it is sent,
+// the speakers with a test sound, and the cameras with the picture asked, a preview and the mirror.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, CalloutView, Tone } from "../components/callout.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Spinner } from "../components/spinner.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { FiguredSlider, FiguredView } from "../components/forms/figured_slider.slint";
+import { FieldRow, RowInset } from "../components/forms/form_row.slint";
+import { LevelMeter } from "../components/forms/level_meter.slint";
+import { OptionRows, OptionView } from "../components/forms/option_list.slint";
+import { PageHeading, PageStack, QuietLine, Section } from "../components/forms/section.slint";
+import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { Well } from "../components/well.slint";
+import { MenuChoice } from "../components/menu.slint";
+
+/// How loud the microphone is, as Rust says it.
+export struct MeterView {
+    /// Why there is nothing to see; empty while there is.
+    failed: string,
+    /// How full the bar is, from 0 to 100.
+    level: float,
+    /// Whether the gate's mark shows, and where.
+    marked: bool,
+    mark: float,
+    /// The gate's threshold in words, beside the bar; empty while the gate is off.
+    figure: string,
+    /// The test's button, and whether it can be pressed.
+    test: string,
+    testable: bool,
+    /// What to do to see the bar, or that the test is on.
+    hint: string,
+}
+
+/// What the camera's preview shows.
+export enum PreviewShows {
+    /// Nothing yet: the well at rest.
+    empty,
+    /// The camera's picture.
+    picture,
+    /// Why there is no picture.
+    failed,
+    /// The picture is coming.
+    starting,
+}
+
+/// The camera's preview, as Rust says it.
+export struct PreviewView {
+    /// What it shows.
+    shows: PreviewShows,
+    /// The picture's slot of `Pictures`, while it shows one.
+    picture: int,
+    /// The sentence while it shows a failure, the line while it starts, or the hint while it waits for a test.
+    said: string,
+    /// The test's button; empty while a call sends the camera.
+    test: string,
+    /// Whether the button can be pressed.
+    testable: bool,
+}
+
+/// Settings › Voice and video, as Rust says it.
+export struct VoiceSheetView {
+    /// What the engine said about the devices.
+    notices: [CalloutView],
+    /// The Microphone heading, its devices and the meter.
+    microphone-heading: string,
+    microphones: [OptionView],
+    meter: MeterView,
+    /// The Speaker heading, the test sound's button, whether it can be played and the devices.
+    speaker-heading: string,
+    play: string,
+    can-play: bool,
+    speakers: [OptionView],
+    /// The processing heading.
+    processing-heading: string,
+    echo-label: string,
+    echo-note: string,
+    echo: bool,
+    suppression-label: string,
+    suppression: [MenuChoice],
+    suppression-note: string,
+    gain-label: string,
+    gain-note: string,
+    gain: bool,
+    volume-label: string,
+    volume: FiguredView,
+    volume-note: string,
+    gate-label: string,
+    gate-note: string,
+    gate: bool,
+    threshold-label: string,
+    threshold: FiguredView,
+    room: string,
+    room-offered: bool,
+    /// The Camera heading, its devices, the picture and rate asked of it, the preview and the mirror.
+    camera-heading: string,
+    cameras: [OptionView],
+    resolution-label: string,
+    resolutions: [MenuChoice],
+    rate-label: string,
+    rates: [MenuChoice],
+    preview: PreviewView,
+    mirror-label: string,
+    mirror: bool,
+}
+
+/// What a person does on the page that carries no more than which.
+export enum VoiceDid {
+    play-test-sound,
+    test-microphone,
+    echo,
+    automatic-gain,
+    noise-gate,
+    gate-from-room,
+    test-camera,
+    mirror,
+}
+
+/// The voice page's view, and what a person does in it.
+export global VoiceSheet {
+    /// What it shows now.
+    in property <VoiceSheetView> view;
+    callback did(did: VoiceDid);
+    callback microphone-picked(index: int);
+    callback speaker-picked(index: int);
+    callback camera-picked(index: int);
+    callback suppression-picked(index: int);
+    callback resolution-picked(index: int);
+    callback rate-picked(index: int);
+    /// The volume dragged to a whole dB, and the dB it rests at.
+    callback volume-tuned(db: int);
+    callback volume-settled(db: int);
+    /// The threshold dragged to a whole dB, and the dB it rests at.
+    callback threshold-tuned(db: int);
+    callback threshold-settled(db: int);
+    /// A notice's ✕, by its place.
+    callback notice-dismissed(index: int);
+}
+
+component Preview inherits Well {
+    in property <PreviewView> view;
+    height: Size.camera-preview-height;
+    clip: true;
+    accessible-role: AccessibleRole.image;
+    if view.shows == PreviewShows.picture: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Pictures.slots[view.picture];
+        image-fit: contain;
+        accessible-role: none;
+    }
+    if view.shows == PreviewShows.empty || view.shows == PreviewShows.failed: VerticalLayout {
+        alignment: center;
+        spacing: Size.space-s;
+        padding: Size.space-l;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            alignment: center;
+            Icon {
+                source: Icons.video-off;
+                size: Size.icon-l;
+                tint: Colors.content-secondary;
+            }
+        }
+        Label {
+            text: view.said;
+            look: view.shows == PreviewShows.failed ? Type.body-strong : Type.small;
+            color: view.shows == PreviewShows.failed ? Colors.content-primary : Colors.content-secondary;
+            horizontal-alignment: center;
+        }
+    }
+    if view.shows == PreviewShows.starting: VerticalLayout {
+        alignment: center;
+        spacing: Size.space-s;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            alignment: center;
+            Spinner {
+                label: view.said;
+            }
+        }
+        QuietLine {
+            text: view.said;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// The page.
+export component VoicePage inherits PageStack {
+    for notice[index] in VoiceSheet.view.notices: Callout {
+        view: notice;
+        dismissed => {
+            VoiceSheet.notice-dismissed(index);
+        }
+    }
+
+    Section {
+        heading: VoiceSheet.view.microphone-heading;
+        SettingCard {
+            if VoiceSheet.view.meter.failed == "": RowInset {
+                spacing: Size.space-xs;
+                HorizontalLayout {
+                    spacing: Size.space-s;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        LevelMeter {
+                            level: VoiceSheet.view.meter.level;
+                            marked: VoiceSheet.view.meter.marked;
+                            mark: VoiceSheet.view.meter.mark;
+                        }
+                    }
+                    if VoiceSheet.view.meter.figure != "": Label {
+                        text: VoiceSheet.view.meter.figure;
+                        look: Type.mono;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                    }
+                    Button {
+                        text: VoiceSheet.view.meter.test;
+                        size: ButtonHeight.compact;
+                        enabled: VoiceSheet.view.meter.testable;
+                        clicked => {
+                            VoiceSheet.did(VoiceDid.test-microphone);
+                        }
+                    }
+                }
+                QuietLine {
+                    text: VoiceSheet.view.meter.hint;
+                }
+            }
+            if VoiceSheet.view.meter.failed == "": RowRule { }
+            OptionRows {
+                options: VoiceSheet.view.microphones;
+                picked(index) => {
+                    VoiceSheet.microphone-picked(index);
+                }
+            }
+        }
+        if VoiceSheet.view.meter.failed != "": Callout {
+            view: { shown: true, tone: Tone.danger, title: "", said: VoiceSheet.view.meter.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+        }
+    }
+
+    Section {
+        heading: VoiceSheet.view.processing-heading;
+        SettingCard {
+            SwitchRow {
+                title: VoiceSheet.view.echo-label;
+                note: VoiceSheet.view.echo-note;
+                on: VoiceSheet.view.echo;
+                toggled => {
+                    VoiceSheet.did(VoiceDid.echo);
+                }
+            }
+            RowRule { }
+            FieldRow {
+                name: VoiceSheet.view.suppression-label;
+                hint: VoiceSheet.view.suppression-note;
+                ChoiceTrack {
+                    label: VoiceSheet.view.suppression-label;
+                    choices: VoiceSheet.view.suppression;
+                    picked(index) => {
+                        VoiceSheet.suppression-picked(index);
+                    }
+                }
+            }
+            RowRule { }
+            SwitchRow {
+                title: VoiceSheet.view.gain-label;
+                note: VoiceSheet.view.gain-note;
+                on: VoiceSheet.view.gain;
+                toggled => {
+                    VoiceSheet.did(VoiceDid.automatic-gain);
+                }
+            }
+            RowRule { }
+            RowInset {
+                spacing: Size.space-xs;
+                Label {
+                    text: VoiceSheet.view.volume-label;
+                    look: Type.body-strong;
+                    color: VoiceSheet.view.volume.enabled ? Colors.content-primary : Colors.content-disabled;
+                    accessible-role: none;
+                }
+                FiguredSlider {
+                    view: VoiceSheet.view.volume;
+                    label: VoiceSheet.view.volume-label;
+                    tuned(db) => {
+                        VoiceSheet.volume-tuned(db);
+                    }
+                    settled(db) => {
+                        VoiceSheet.volume-settled(db);
+                    }
+                }
+                if VoiceSheet.view.volume-note != "": QuietLine {
+                    text: VoiceSheet.view.volume-note;
+                }
+            }
+            RowRule { }
+            SwitchRow {
+                title: VoiceSheet.view.gate-label;
+                note: VoiceSheet.view.gate-note;
+                on: VoiceSheet.view.gate;
+                toggled => {
+                    VoiceSheet.did(VoiceDid.noise-gate);
+                }
+            }
+            if VoiceSheet.view.gate: RowInset {
+                padding-top: 0;
+                spacing: Size.space-s;
+                Label {
+                    text: VoiceSheet.view.threshold-label;
+                    look: Type.label;
+                    accessible-role: none;
+                }
+                FiguredSlider {
+                    view: VoiceSheet.view.threshold;
+                    label: VoiceSheet.view.threshold-label;
+                    tuned(db) => {
+                        VoiceSheet.threshold-tuned(db);
+                    }
+                    settled(db) => {
+                        VoiceSheet.threshold-settled(db);
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: VoiceSheet.view.room;
+                        size: ButtonHeight.compact;
+                        enabled: VoiceSheet.view.room-offered;
+                        clicked => {
+                            VoiceSheet.did(VoiceDid.gate-from-room);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Section {
+        HorizontalLayout {
+            spacing: Size.space-s;
+            PageHeading {
+                text: VoiceSheet.view.speaker-heading;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: VoiceSheet.view.play;
+                size: ButtonHeight.compact;
+                enabled: VoiceSheet.view.can-play;
+                clicked => {
+                    VoiceSheet.did(VoiceDid.play-test-sound);
+                }
+            }
+        }
+        SettingCard {
+            OptionRows {
+                options: VoiceSheet.view.speakers;
+                picked(index) => {
+                    VoiceSheet.speaker-picked(index);
+                }
+            }
+        }
+    }
+
+    Section {
+        heading: VoiceSheet.view.camera-heading;
+        SettingCard {
+            OptionRows {
+                options: VoiceSheet.view.cameras;
+                picked(index) => {
+                    VoiceSheet.camera-picked(index);
+                }
+            }
+            if VoiceSheet.view.cameras.length > 0: RowRule { }
+            FieldRow {
+                name: VoiceSheet.view.resolution-label;
+                ChoiceTrack {
+                    label: VoiceSheet.view.resolution-label;
+                    choices: VoiceSheet.view.resolutions;
+                    picked(index) => {
+                        VoiceSheet.resolution-picked(index);
+                    }
+                }
+            }
+            RowRule { }
+            FieldRow {
+                name: VoiceSheet.view.rate-label;
+                ChoiceTrack {
+                    label: VoiceSheet.view.rate-label;
+                    choices: VoiceSheet.view.rates;
+                    picked(index) => {
+                        VoiceSheet.rate-picked(index);
+                    }
+                }
+            }
+            RowRule { }
+            RowInset {
+                spacing: Size.space-s;
+                Preview {
+                    view: VoiceSheet.view.preview;
+                }
+                if VoiceSheet.view.preview.test != "": HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: VoiceSheet.view.preview.test;
+                        size: ButtonHeight.compact;
+                        enabled: VoiceSheet.view.preview.testable;
+                        clicked => {
+                            VoiceSheet.did(VoiceDid.test-camera);
+                        }
+                    }
+                }
+            }
+            RowRule { }
+            SwitchRow {
+                title: VoiceSheet.view.mirror-label;
+                on: VoiceSheet.view.mirror;
+                toggled => {
+                    VoiceSheet.did(VoiceDid.mirror);
+                }
+            }
+        }
+    }
+}

@@ -11,21 +11,21 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 binary="${1:-}"
 if [[ -z "$binary" ]]; then
-    for built in client/target/release/shell client/target/debug/shell; do
+    for built in client/target/release/chatkord client/target/debug/chatkord; do
         [[ -x "$built" ]] && { binary="$built"; break; }
     done
 fi
-[[ -n "$binary" && -x "$binary" ]] || { echo "FAIL: no window built; cargo build -p shell in client, or name one"; exit 1; }
+[[ -n "$binary" && -x "$binary" ]] || { echo "FAIL: no window built; cargo build -p desktop in client, or name one"; exit 1; }
 binary="$(realpath "$binary")"
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-for png in client/shell/assets/icon/chatkord-*.png; do
+for png in client/desktop/assets/icon/chatkord-*.png; do
     side="${png##*-}"; side="${side%.png}"
     install -D -m 644 "$png" "$data/icons/hicolor/${side}x${side}/apps/$CHANNEL_ID.png"
 done
 mkdir -p "$data/applications"
 sed -e "s|@ID@|$CHANNEL_ID|g" -e "s|@PRODUCT@|$CHANNEL_PRODUCT|g" -e "s|^Exec=.*|Exec=$binary|" \
-    client/shell/assets/chatkord.desktop > "$data/applications/$CHANNEL_ID.desktop"
+    client/desktop/assets/chatkord.desktop > "$data/applications/$CHANNEL_ID.desktop"
 command -v gtk-update-icon-cache > /dev/null && gtk-update-icon-cache -q -t "$data/icons/hicolor" || true
 command -v update-desktop-database > /dev/null && update-desktop-database -q "$data/applications" || true
 echo "installed $CHANNEL_ID.desktop and its icons in $data, starting $binary"

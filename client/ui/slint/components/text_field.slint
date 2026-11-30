@@ -1,0 +1,175 @@
+// A single line of text a person types.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { InputLook, InputLooks, InputState } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { Icon } from "icon.slint";
+import { Later } from "later.slint";
+
+/// A text field as Rust says it.
+export struct FieldView {
+    /// Its name, above it and for a screen reader.
+    label: string,
+    /// What the model holds.
+    text: string,
+    /// What it shows while empty.
+    placeholder: string,
+    /// What was typed is refused.
+    invalid: bool,
+}
+
+component Mark inherits Text {
+    in property <TypeLook> look;
+    horizontal-stretch: 0;
+    font-size: look.size;
+    font-weight: look.weight;
+    font-family: look.family;
+    vertical-alignment: center;
+    accessible-role: none;
+}
+
+/// A field of one line, drawn from `design`'s input look. `text` is what the model holds: the field shows it, keeps
+/// what is typed until the model answers, and tells each edit by `edited`. Enter is `accepted`.
+export component TextField {
+    /// What the model holds; set again after each edit.
+    in property <string> text;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// What it shows while empty.
+    in property <string> placeholder;
+    /// What was typed is refused: the edge is the danger colour.
+    in property <bool> invalid;
+    /// Whether it can be typed in.
+    in property <bool> enabled: true;
+    /// The type it is set in.
+    in property <TypeLook> look: Type.body;
+    /// Room kept at its end for a control drawn over it.
+    in property <length> trailing-room;
+    /// An icon at its start, in the placeholder's colour: a search field's magnifier.
+    in property <image> leading;
+    /// Its corners.
+    in property <length> radius: Size.input-radius;
+    /// A mark either side of what is typed, never part of it: an emoji name's colons.
+    in property <string> around;
+    /// Whether it takes the focus a turn after it is built: the field a dialog or form is typed into first, over
+    /// the dialog that takes it as it is built.
+    in property <bool> takes-focus;
+    /// The whole text after an edit.
+    callback edited(text: string);
+    /// Enter.
+    callback accepted();
+
+    out property <bool> has-focus: input.has-focus;
+    property <InputState> state: Interact.input(enabled, input.has-focus, touch.has-hover);
+    property <InputLook> drawn: InputLooks.input(state, invalid);
+    property <bool> has-leading: leading.width > 0;
+    // Offsets are bytes and clamped to the text, and a character is at most four of them.
+    property <int> end: input.text.character-count * 4;
+
+    forward-focus: input;
+    min-height: Size.control-height;
+    horizontal-stretch: 1;
+    accessible-role: text-input;
+    accessible-label: label;
+    accessible-value: input.text;
+    accessible-placeholder-text: placeholder;
+    accessible-enabled: enabled;
+    // As Slint's own LineEdit: what an assistive tool sets is typed.
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited(value);
+    }
+
+    // Placing the caret shows it even in a field without the focus, so it is placed only in one that has it.
+    changed text => {
+        if input.text != text {
+            input.text = text;
+            if input.has-focus {
+                input.set-selection-offsets(end, end);
+            }
+        }
+    }
+    init => {
+        input.text = text;
+    }
+
+    // Slint gives a dialog's popup its own focus after what is built in it has run its `init`.
+    if root.takes-focus: Later {
+        done => {
+            input.focus();
+            input.set-selection-offsets(end, end);
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+    }
+
+    Rectangle {
+        background: drawn.fill;
+        border-color: drawn.border;
+        border-width: drawn.border-width;
+        border-radius: root.radius;
+    }
+
+    HorizontalLayout {
+        padding-left: Size.space-m;
+        padding-right: Size.space-m + trailing-room;
+        spacing: root.around != "" ? Size.space-xxs : Size.space-xs + Size.space-xxs;
+        if root.around != "": Mark {
+            text: root.around;
+            look: root.look;
+            color: drawn.placeholder;
+        }
+        if has-leading: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: leading;
+                size: Size.icon-s;
+                tint: drawn.placeholder;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            // However long the text, the field keeps the width it is given and its input scrolls within it.
+            min-width: 0;
+            Text {
+                visible: input.text == "" && input.preedit-text == "";
+                text: placeholder;
+                color: drawn.placeholder;
+                font-size: look.size;
+                font-weight: look.weight;
+                font-family: look.family;
+                vertical-alignment: center;
+                width: 100%;
+                overflow: elide;
+                accessible-role: none;
+            }
+            input := TextInput {
+                enabled: root.enabled;
+                color: drawn.text;
+                font-size: look.size;
+                font-weight: look.weight;
+                font-family: look.family;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Colors.selection;
+                selection-foreground-color: drawn.text;
+                width: 100%;
+                accessible-role: none;
+                edited => {
+                    root.edited(self.text);
+                }
+                accepted => {
+                    root.accepted();
+                }
+            }
+        }
+        if root.around != "": Mark {
+            text: root.around;
+            look: root.look;
+            color: drawn.placeholder;
+        }
+    }
+}

@@ -1,0 +1,11 @@
+// A glyph alone as a button.
+
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "button.slint";
+
+/// A button that is only its icon, round, with its name as its tooltip and what a screen reader says.
+export component IconButton inherits Button {
+    icon-only: true;
+    variant: ButtonVariant.ghost;
+    size: ButtonHeight.target;
+}

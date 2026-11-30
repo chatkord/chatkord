@@ -117,28 +117,18 @@ fn importing(adapter: &wgpu::Adapter, asleep: &Asleep) -> Option<String> {
 /// GPU here can import them (the pictures are then copied to memory).
 pub(crate) fn painting_render_node() -> Option<String> {
     let asleep = Asleep::now();
-    let adapters = crate::vulkan::Listing::of_window();
-    // Not under the loader's lock: each probe takes it for its own decoder.
-    let nodes: Vec<Option<String>> = adapters.iter().map(|adapter| importing(adapter, &asleep)).collect();
-    let candidates: Vec<Candidate> =
-        adapters.iter().zip(&nodes).map(|(adapter, node)| Candidate::of(adapter, true, node.is_some())).collect();
-    chosen(&candidates, crate::vulkan::ORDER).and_then(|at| nodes[at].clone())
+    painting(&crate::vulkan::Listing::of_window(), &asleep).and_then(|(_, node)| node)
 }
 
-/// The adapter among `adapters` that paints `surface`, with the render node to open the decoder on when it also takes
-/// the decoder's pictures as they are (`None`: painted from memory); `None` as a whole where no GPU here shows the
-/// window. `asleep` is read before `adapters` were listed.
-pub fn painting_that_presents(
-    adapters: &[wgpu::Adapter],
-    asleep: &Asleep,
-    surface: &wgpu::Surface<'_>,
-) -> Option<(wgpu::Adapter, Option<String>)> {
+/// The adapter among `adapters` that paints the window, with the render node to open the decoder on when it also takes
+/// the decoder's pictures as they are (`None`: painted from memory); `None` as a whole where no GPU here paints. Chosen
+/// before the window has a surface (its toolkit makes one on the adapter chosen), so every adapter is taken to present.
+/// `asleep` is read before `adapters` were listed.
+pub fn painting(adapters: &[wgpu::Adapter], asleep: &Asleep) -> Option<(wgpu::Adapter, Option<String>)> {
+    // Not under the loader's lock: each probe takes it for its own decoder.
     let nodes: Vec<Option<String>> = adapters.iter().map(|adapter| importing(adapter, asleep)).collect();
-    let candidates: Vec<Candidate> = adapters
-        .iter()
-        .zip(&nodes)
-        .map(|(adapter, node)| Candidate::of(adapter, adapter.is_surface_supported(surface), node.is_some()))
-        .collect();
+    let candidates: Vec<Candidate> =
+        adapters.iter().zip(&nodes).map(|(adapter, node)| Candidate::of(adapter, true, node.is_some())).collect();
     chosen(&candidates, crate::vulkan::ORDER).and_then(|at| Some((adapters.get(at)?.clone(), nodes.get(at)?.clone())))
 }
 

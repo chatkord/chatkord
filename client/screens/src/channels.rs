@@ -230,6 +230,7 @@ impl Confirming for Naming {
             DialogMessage::Confirm => self.ask().map_or(Next::Stays, Next::Asks),
             DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
@@ -255,6 +256,8 @@ pub enum MakingMessage {
     Kind(Kind),
     /// The Category field pressed: its menu opens, or closes while it is open.
     CategoryMenu,
+    /// A press outside the Category field's open menu, or Escape: it closes.
+    CloseCategoryMenu,
     /// The category it goes in; the field's menu closes.
     Category(CategoryId),
     /// An access's switch.
@@ -426,6 +429,11 @@ impl Making {
             MakingMessage::CategoryMenu => {
                 self.menu = if self.menu == Some(Opened::Category) { None } else { Some(Opened::Category) };
             }
+            MakingMessage::CloseCategoryMenu => {
+                if self.menu == Some(Opened::Category) {
+                    self.menu = None;
+                }
+            }
             MakingMessage::Category(category) => {
                 self.category = category;
                 self.menu = None;
@@ -537,6 +545,7 @@ impl Confirming for Making {
             DialogMessage::Named(_)
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
@@ -651,6 +660,7 @@ impl Confirming for Deleting {
             DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
@@ -736,6 +746,7 @@ impl Confirming for DeletingCategory {
             DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)

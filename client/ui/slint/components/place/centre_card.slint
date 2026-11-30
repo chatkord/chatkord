@@ -1,0 +1,138 @@
+// What an area says when it has nothing else to show: a mark, a title, a line and up to two offers.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Button } from "../button.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { Spinner } from "../spinner.slint";
+import { Face, FaceView } from "person_face.slint";
+
+/// The mark a centre card carries.
+export enum CentreMark {
+    /// A wait: the spinner.
+    waiting,
+    /// A server that does not answer.
+    offline,
+    /// Text channels.
+    channels,
+    /// Voice channels.
+    voice,
+    /// Threads.
+    threads,
+    /// Conversations.
+    conversations,
+    /// Categories.
+    categories,
+    /// A failure.
+    failed,
+    /// A search.
+    search,
+}
+
+/// A button of a centre card as Rust says it.
+export struct OfferView {
+    /// Its words.
+    label: string,
+    /// The first offer is the accented one.
+    primary: bool,
+}
+
+/// A centre card as Rust says it.
+export struct CentreView {
+    /// Whether there is a card.
+    shown: bool,
+    /// Its mark.
+    mark: CentreMark,
+    /// Its title; empty for none.
+    title: string,
+    /// Its line; empty for none.
+    body: string,
+    /// Its offers, the first accented.
+    offers: [OfferView],
+    /// What a screen reader says the wait is.
+    waiting: string,
+}
+
+/// A card centred in its area.
+export component CentreCard inherits Rectangle {
+    /// What it shows.
+    in property <CentreView> view;
+    /// A person's picture in the mark's place, as a conversation's card is of the one it is with.
+    in property <FaceView> face;
+    /// Whether the picture takes the mark's place.
+    in property <bool> pictured;
+    /// An offer pressed, by its place in `view.offers`.
+    callback offered(index: int);
+    property <bool> danger: view.mark == CentreMark.failed;
+    VerticalLayout {
+        alignment: center;
+        padding: Size.space-xl;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(Size.centre-width, parent.width);
+                spacing: Size.space-s;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: Size.centre-mark;
+                        height: Size.centre-mark;
+                        border-radius: self.width / 2;
+                        background: pictured ? transparent : danger ? Colors.status-danger-tint : Colors.accent-tint;
+                        if pictured: Face {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            view: root.face;
+                            size: AvatarSize.profile;
+                            ground: Colors.surface-base;
+                        }
+                        if !pictured && view.mark == CentreMark.waiting: Spinner {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            tint: Colors.accent-text;
+                            label: view.waiting;
+                        }
+                        if !pictured && view.mark != CentreMark.waiting: Icon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: view.mark == CentreMark.offline ? Icons.wifi-off
+                                : view.mark == CentreMark.channels ? Icons.hash
+                                : view.mark == CentreMark.voice ? Icons.volume-2
+                                : view.mark == CentreMark.threads ? Icons.messages-square
+                                : view.mark == CentreMark.conversations ? Icons.message-square
+                                : view.mark == CentreMark.categories ? Icons.folder
+                                : view.mark == CentreMark.search ? Icons.search : Icons.circle-alert;
+                            size: Size.icon-l;
+                            tint: danger ? Colors.status-danger-text : Colors.accent-text;
+                        }
+                    }
+                }
+                if view.title != "": Label {
+                    text: view.title;
+                    look: Type.title;
+                    horizontal-alignment: center;
+                }
+                if view.body != "": Label {
+                    text: view.body;
+                    look: Type.body;
+                    color: Colors.content-secondary;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: Size.space-s;
+                    for offer[index] in view.offers: Button {
+                        text: offer.label;
+                        variant: offer.primary ? ButtonVariant.primary : ButtonVariant.secondary;
+                        clicked => {
+                            root.offered(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

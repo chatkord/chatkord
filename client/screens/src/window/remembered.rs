@@ -137,11 +137,7 @@ impl Window {
 
     /// A choice on the Appearance page: told to every place and kept.
     pub(super) fn pick_look(&mut self, pick: LookPick) -> Vec<Ask> {
-        let messages = self.voice.look.messages;
         self.voice.look.pick(pick);
-        if self.voice.look.messages != messages {
-            self.places.iter_mut().for_each(Place::messages_rescaled);
-        }
         self.tell_places();
         vec![Ask::Keep(Keep::Look(self.voice.look))]
     }
@@ -271,64 +267,6 @@ mod tests {
         let size = design::MessageSize::of_px(24).unwrap();
         let todo = window.update(Message::Look(LookPick::MessageSize(size)), clock.at());
         assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if kept.messages.size == size), "{todo:?}");
-    }
-
-    /// A message size or spacing picked while a channel is open: the rows built say their new heights, the rows not
-    /// built are guessed from those, never their old height, and the row in view stays the one in view.
-    #[test]
-    fn a_message_scale_picked_re_measures_the_rows_and_keeps_the_one_in_view() {
-        use crate::harness::{chatting, discussion, first_page, said};
-        use crate::place::DiscussionMessage;
-        let clock = Clock(Instant::now());
-        let open = |window: &Window| window.places()[0].discussion().cloned().unwrap();
-        for pick in [
-            LookPick::MessageSize(design::MessageSize::of_px(24).unwrap()),
-            LookPick::RunGap(design::RunGap::of_px(0).unwrap()),
-        ] {
-            let (mut window, owls) = chatting(&clock);
-            let page = chat::Page {
-                messages: (10..60).map(|n| said(n, n, ADA, "line")).collect(),
-                older: false,
-                newer: false,
-                revision: 60,
-            };
-            tell(&mut window, &clock, owls, first_page(page));
-            let rows: Vec<chat::RowKey> = open(&window).rows().iter().map(chat::Row::key).collect();
-            for row in &rows {
-                tell(
-                    &mut window,
-                    &clock,
-                    owls,
-                    discussion(DiscussionMessage::Measured { row: row.clone(), height: 40.0 }),
-                );
-            }
-            tell(
-                &mut window,
-                &clock,
-                owls,
-                discussion(DiscussionMessage::Scrolled { from_end: 1_000.0, viewport: 300.0 }),
-            );
-            let before = open(&window);
-            let chat::Scroll::At { row: anchor, offset } = before.scroll().clone() else { panic!("scrolled up") };
-            let built = before.window();
-            assert!(built.first > 0 && built.end < rows.len(), "rows not built either side: {built:?}");
-
-            window.update(Message::Look(pick), clock.at());
-            assert_eq!(open(&window).scroll(), before.scroll(), "{pick:?}: nothing measured yet, nothing moves");
-            for row in &rows[built.first..built.end] {
-                tell(
-                    &mut window,
-                    &clock,
-                    owls,
-                    discussion(DiscussionMessage::Measured { row: row.clone(), height: 60.0 }),
-                );
-            }
-            let after = open(&window);
-            assert_eq!(after.scroll(), before.scroll(), "{pick:?}: the row in view stays the one in view");
-            let below = rows.len() - 1 - rows.iter().position(|row| *row == anchor).unwrap();
-            let grown = 60.0 - offset + 60.0 * below as f32;
-            assert_eq!(after.scrolled_up(), grown, "{pick:?}: every row below it is now 60 tall, measured or guessed");
-        }
     }
 
     #[test]

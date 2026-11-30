@@ -1,0 +1,88 @@
+// The debug report's dialog: what the file will hold, every section listed in full and a log by its newest lines.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button } from "../components/button.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { FieldNote, NoteTone } from "../components/field_note.slint";
+import { Label } from "../components/label.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+
+/// The report dialog, as Rust says it.
+export struct ReportFormView {
+    /// What the report is and what it holds.
+    body: string,
+    /// What the file will hold, as lines in mono.
+    listing: string,
+    /// That it could not be saved; empty for none.
+    failed: string,
+    /// Cancel's and Download's words, and whether it is being saved.
+    cancel: string,
+    download: string,
+    saving: bool,
+}
+
+/// The report dialog's view, and what a person does in it.
+export global ReportForm {
+    /// What it shows now.
+    in property <ReportFormView> view;
+    /// Download pressed.
+    callback download();
+    /// Cancel, ✕, Escape or a press outside.
+    callback cancel();
+}
+
+/// The dialog.
+export component ReportDialog inherits Dialog {
+    close => {
+        ReportForm.cancel();
+    }
+    outside => {
+        ReportForm.cancel();
+    }
+    Label {
+        text: ReportForm.view.body;
+        look: Type.body;
+        color: Colors.content-secondary;
+    }
+    Rectangle {
+        height: Size.report-text-height;
+        background: Colors.surface-inset;
+        border-radius: Size.input-radius;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        clip: true;
+        ScrollArea {
+            width: parent.width;
+            height: parent.height;
+            fill-height: false;
+            VerticalLayout {
+                padding: Size.space-m;
+                Label {
+                    text: ReportForm.view.listing;
+                    look: Type.mono-caption;
+                }
+            }
+        }
+    }
+    if ReportForm.view.failed != "": FieldNote {
+        note: { tone: NoteTone.refusal, said: ReportForm.view.failed };
+    }
+    ActionRow {
+        Button {
+            text: ReportForm.view.cancel;
+            clicked => {
+                ReportForm.cancel();
+            }
+        }
+        Button {
+            text: ReportForm.view.download;
+            variant: ButtonVariant.primary;
+            enabled: !ReportForm.view.saving;
+            loading: ReportForm.view.saving;
+            clicked => {
+                ReportForm.download();
+            }
+        }
+    }
+}

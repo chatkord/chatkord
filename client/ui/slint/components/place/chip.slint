@@ -1,0 +1,49 @@
+// A pill with an edge under a message: a reaction, or the thread's replies.
+
+import { Size } from "@tokens/tokens.slint";
+import { ChipLook, ChipLooks } from "@tokens/looks.slint";
+import { Interact } from "../interaction.slint";
+
+/// A chip around its children, a press on it asking for what it names; one's own is ringed in the accent on its tint.
+/// Its label says whether it is one's own.
+export component Chip inherits Rectangle {
+    /// This account's own reaction.
+    in property <bool> mine;
+    /// The room before and after its children.
+    in property <length> side: Size.space-s;
+    /// What a screen reader says of it.
+    in property <string> label;
+    /// Pressed.
+    callback clicked();
+
+    property <ChipLook> look: ChipLooks.chip(mine, Interact.of(true, false, touch.pressed, touch.has-hover));
+    /// What its words are drawn in.
+    out property <color> ink: look.text;
+
+    height: Size.chip-height;
+    width: row.preferred-width;
+    border-radius: self.height / 2;
+    border-width: Size.border-width;
+    background: look.fill;
+    border-color: look.edge;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    row := HorizontalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: Size.chip-gap;
+        alignment: center;
+        cross-axis-alignment: center;
+        @children
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}

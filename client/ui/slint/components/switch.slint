@@ -1,0 +1,71 @@
+// A setting that is on or off.
+
+import { Size } from "@tokens/tokens.slint";
+import { Interaction, SwitchLook, SwitchLooks } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+
+/// A switch drawn from `design`'s switch look; pressing it asks for the other state, which the model answers.
+export component Switch {
+    /// Whether it is on.
+    in property <bool> on;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// Whether it can be changed now.
+    in property <bool> enabled: true;
+    /// Pressed: the other state is asked for.
+    callback toggled();
+
+    property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
+    property <SwitchLook> look: SwitchLooks.switch(on, interaction);
+
+    forward-focus: scope;
+    width: Size.switch-width;
+    height: Size.switch-height;
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if enabled {
+            toggled();
+        }
+    }
+
+    track := Rectangle {
+        background: look.track;
+        border-radius: self.height / 2;
+        opacity: look.opacity;
+        Rectangle {
+            width: Size.switch-knob;
+            height: Size.switch-knob;
+            x: on ? parent.width - self.width - Size.switch-pad : Size.switch-pad;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: look.knob;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.toggled();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.toggled();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: track.border-radius;
+    }
+}

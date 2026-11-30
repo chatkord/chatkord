@@ -1,0 +1,1063 @@
+// Getting in: the welcome window's steps, the same steps in the add dialog, and the panel a server's sign-in shows
+// in the app window. It lays out what Rust says of a `screens::Door` and decides nothing.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { ActionView, Button } from "../components/button.slint";
+import { Callout, CalloutView } from "../components/callout.slint";
+import { Clipboard } from "../components/clipboard.slint";
+import { VerticalDivider } from "../components/divider.slint";
+import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { ActionRow } from "../components/dialog.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { SecretField, SecretView } from "../components/secret_field.slint";
+import { Select } from "../components/select.slint";
+import { FieldView, TextField } from "../components/text_field.slint";
+
+/// Which door a view is of: the welcome window's, the add dialog's, or the open server's panel.
+export enum DoorSlot {
+    welcome,
+    adding,
+    panel,
+}
+
+/// The step a door shows.
+export enum DoorStep {
+    /// "Add a server", and the look for it under way.
+    add,
+    /// "Is this the right server?" of a server no authority vouches for.
+    trust,
+    /// "Is this the right server?"
+    preview,
+    /// "Create an account" with the invite.
+    create,
+    /// A username and password.
+    sign-in,
+    /// An account made, a sign-in or a password saved, under way.
+    working,
+    /// A temporary password to replace.
+    new-password,
+    /// A remembered account opening by itself.
+    waiting,
+    /// The remembered account's server did not answer.
+    retrying,
+    /// The open server's own sign-in, in the app window.
+    signed-out,
+    /// The open server no longer has the account.
+    deleted,
+    /// The open server presented another key than the one trusted.
+    key-changed,
+}
+
+/// What a person does on a door that carries nothing with it.
+export enum DoorDid {
+    submit,
+    back,
+    cancel,
+    paste,
+    to-create,
+    to-sign-in,
+    trust,
+    start-over,
+    forgot,
+    other-account,
+    open-listed,
+    retry,
+    remove,
+    trust-new-key,
+    sign-out-instead,
+}
+
+/// Which password field a key went to.
+export enum SecretWhich {
+    password,
+    again,
+}
+
+/// A server's card: its picture, its name and its address, and the way back to pick another.
+export struct ServerCardView {
+    /// Its picture.
+    avatar: AvatarView,
+    /// Its name, else its address.
+    name: string,
+    /// Its address under its name, when it has a name of its own; empty otherwise.
+    host: string,
+    /// A word on the route its address takes, in the warning colour; empty when none.
+    warning: string,
+    /// "Not this one? Change".
+    change: string,
+}
+
+/// A server's key in the monospaced face, its rows one per line, under its name.
+export struct KeyView {
+    /// What the key is called here.
+    label: string,
+    /// Its rows, a line each.
+    rows: string,
+}
+
+/// A line under a form: a sentence and the link after it.
+export struct FooterView {
+    /// The sentence.
+    lead: string,
+    /// The link's words.
+    link: string,
+    /// What the link does.
+    did: DoorDid,
+}
+
+/// What a door shows at its step, every word said already.
+export struct DoorView {
+    /// The step.
+    step: DoorStep,
+    /// The step's heading.
+    heading: string,
+    /// What is said under the heading, where the step says something.
+    body: string,
+    /// The invite link or address field.
+    address: FieldView,
+    /// The field's Paste button.
+    paste: string,
+    /// The clipboard is wanted for the field.
+    pasting: bool,
+    /// The step's main button.
+    main: ActionView,
+    /// "Back".
+    back: string,
+    /// "Cancel", where the step offers it.
+    cancel: string,
+    /// Whether the step offers Cancel.
+    cancellable: bool,
+    /// The preview's other way on: "I have an account", where the invite is refused.
+    other: ActionView,
+    /// Whether the preview offers `other` in place of `main`.
+    other-shown: bool,
+    /// A problem under the field it is about.
+    problem: NoteView,
+    /// A problem about the server, in a box of its own.
+    problem-box: CalloutView,
+    /// The server being looked at.
+    server: ServerCardView,
+    /// "Invite works", where it does and makes no owner.
+    invite-works: string,
+    /// Until when it works.
+    invite-until: string,
+    /// The invite's box: the owner's invite, or a refused one.
+    invite-box: CalloutView,
+    /// A quiet line under the card: where to sign in, or nothing.
+    line: string,
+    /// The warning about the server's certificate.
+    warning: CalloutView,
+    /// The server's key, on Trust.
+    key: KeyView,
+    /// "Trust this server".
+    trust: string,
+    /// The username field.
+    username: FieldView,
+    /// The line under it.
+    name-note: NoteView,
+    /// "Sign in instead", where the name is taken; empty otherwise.
+    taken-link: string,
+    /// "Not you? Use another account", where a username is typed on a server's own sign-in; empty otherwise.
+    other-account: string,
+    /// The password field.
+    password: SecretView,
+    /// The field that repeats it.
+    again: SecretView,
+    /// The length note under a new password.
+    length-note: NoteView,
+    /// The note under the repeated one.
+    match-note: NoteView,
+    /// Why a remembered account is asked for its password.
+    why: CalloutView,
+    /// "Forgot password?".
+    forgot-link: string,
+    /// The note on a forgotten password, while open.
+    forgot: CalloutView,
+    /// The line at the form's foot.
+    footer: FooterView,
+    /// What is under way, or the remembered account's state.
+    doing: string,
+    /// Something to tell that is not a fault, while the remembered account waits; empty when none.
+    notice: string,
+    /// "Try again".
+    retry: string,
+    /// The key this device trusts, on a changed key.
+    previous: KeyView,
+    /// The key the server presented.
+    presented: KeyView,
+    /// What a changed key's box says under its sentence.
+    key-body: string,
+    /// "Remove from this device".
+    remove: string,
+    /// "Trust the new certificate".
+    trust-new: string,
+    /// The panel's way out: Remove, or Sign out instead.
+    way-out: string,
+    /// Whether the panel offers its way out.
+    way-out-shown: bool,
+}
+
+/// What became of the client's debug report, at the welcome window's foot.
+export enum ReportLine {
+    /// The report is offered.
+    ask,
+    /// It was saved.
+    downloaded,
+    /// It could not be made.
+    refused,
+}
+
+/// The welcome window's side and foot.
+export struct DoorFoot {
+    /// The product's name beside its mark.
+    wordmark: string,
+    /// What the product is.
+    tagline: string,
+    /// The Language field's name.
+    language: string,
+    /// The language the window is said in, as the field shows it.
+    language-shown: string,
+    /// Match system, then every language this build carries.
+    languages: [MenuChoice],
+    /// Whether the Language field's menu is open.
+    language-open: bool,
+    /// What became of the report.
+    report: ReportLine,
+    /// The line: the offer, or what became of it.
+    said: string,
+    /// The offer's link.
+    link: string,
+}
+
+/// Every door the window shows, and what a person does on one.
+export global Door {
+    /// The welcome window's door.
+    in property <DoorView> welcome;
+    /// Whether the welcome window keeps its side beside the form.
+    in property <bool> side;
+    /// The welcome window's side and foot.
+    in property <DoorFoot> foot;
+    /// The add dialog's door.
+    in property <DoorView> adding;
+    /// The open server's panel.
+    in property <DoorView> panel;
+    /// Something done on a door that carries nothing.
+    callback did(slot: DoorSlot, did: DoorDid);
+    /// The invite link or address field's whole text after an edit.
+    callback address-edited(slot: DoorSlot, text: string);
+    /// What the clipboard held, read for the field.
+    callback pasted(slot: DoorSlot, text: string);
+    /// The username field's whole text after an edit.
+    callback username-edited(slot: DoorSlot, text: string);
+    /// A key's text in a password field; whether Rust took it.
+    callback typed(slot: DoorSlot, which: SecretWhich, text: string) -> bool;
+    /// Backspace in a password field: one character, or with Control all of them.
+    callback erased(slot: DoorSlot, which: SecretWhich, whole: bool);
+    /// A password field's eye.
+    callback reveal(slot: DoorSlot, which: SecretWhich);
+    /// "Download a debug report" at the welcome window's foot.
+    callback report();
+    /// The Language field pressed.
+    callback language-toggle();
+    /// Its menu closed by a press outside it or Escape.
+    callback language-dismissed();
+    /// The language at `index` of `foot.languages`.
+    callback language-chose(index: int);
+}
+
+/// A plain line of secondary text.
+component Quiet inherits Label {
+    color: Colors.content-secondary;
+    look: Type.body;
+}
+
+/// A link inline with what it follows.
+component Link inherits Button {
+    variant: ButtonVariant.link;
+}
+
+/// A sentence and the link after it.
+component Footer inherits HorizontalLayout {
+    in property <FooterView> footer;
+    in property <DoorSlot> slot;
+    spacing: Size.space-xs;
+    alignment: start;
+    Quiet {
+        text: footer.lead;
+        look: Type.small;
+    }
+    Link {
+        text: footer.link;
+        clicked => {
+            Door.did(slot, footer.did);
+        }
+    }
+}
+
+/// A server's key in the monospaced face on the inset surface.
+component Fingerprint inherits NamedField {
+    in property <KeyView> key;
+    name: key.label;
+    Rectangle {
+        background: Colors.surface-inset;
+        border-radius: Size.radius-s;
+        HorizontalLayout {
+            padding-top: Size.space-s;
+            padding-bottom: Size.space-s;
+            padding-left: Size.space-s + Size.space-xxs;
+            padding-right: Size.space-s + Size.space-xxs;
+            Label {
+                text: key.rows;
+                look: Type.mono;
+                wrap: no-wrap;
+            }
+        }
+    }
+}
+
+/// The server as a card: its picture, its name and address, and "Not this one? Change".
+component ServerCard inherits Surface {
+    in property <ServerCardView> card;
+    in property <DoorSlot> slot;
+    elevation: Elevation.raised;
+    radius: Size.radius-m;
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-top: Size.space-s + Size.space-xxs;
+        padding-bottom: Size.space-s + Size.space-xxs;
+        padding-left: Size.space-m;
+        padding-right: Size.space-m;
+        spacing: Size.space-m;
+        Avatar {
+            view: card.avatar;
+            size: AvatarSize.l;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Label {
+                text: card.name;
+                look: Type.title;
+            }
+            if card.host != "": Label {
+                text: card.host;
+                look: Type.mono;
+                color: Colors.content-secondary;
+            }
+            if card.warning != "": Label {
+                text: card.warning;
+                look: Type.small;
+                color: Colors.status-warning-text;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Link {
+                text: card.change;
+                clicked => {
+                    Door.did(slot, DoorDid.back);
+                }
+            }
+        }
+    }
+}
+
+/// A password field under its name, with its note.
+component Password inherits NamedField {
+    in property <SecretView> secret;
+    in property <DoorSlot> slot;
+    in property <SecretWhich> which;
+    in property <bool> first;
+    name: secret.label;
+    SecretField {
+        length: secret.length;
+        revealed: secret.revealed;
+        shown: secret.shown;
+        label: secret.label;
+        placeholder: secret.placeholder;
+        reveal-label: secret.reveal-label;
+        invalid: secret.invalid;
+        init => {
+            if first {
+                self.focus();
+            }
+        }
+        typed(text) => {
+            Door.typed(slot, which, text)
+        }
+        erased(whole) => {
+            Door.erased(slot, which, whole);
+        }
+        accepted => {
+            Door.did(slot, DoorDid.submit);
+        }
+        reveal => {
+            Door.reveal(slot, which);
+        }
+    }
+}
+
+/// The username field under its name.
+component Username inherits NamedField {
+    in property <FieldView> field;
+    in property <DoorSlot> slot;
+    name: field.label;
+    TextField {
+        text: field.text;
+        label: field.label;
+        invalid: field.invalid;
+        takes-focus: true;
+        edited(text) => {
+            Door.username-edited(slot, text);
+        }
+        accepted => {
+            Door.did(slot, DoorDid.submit);
+        }
+    }
+}
+
+/// The server's picture in its speaking ring, and what is under way.
+component Working inherits VerticalLayout {
+    in property <DoorView> view;
+    in property <DoorSlot> slot;
+    spacing: Size.space-l;
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            border-radius: Size.radius-xl;
+            border-width: Size.space-xxs + Size.border-width;
+            border-color: Colors.speaking;
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                padding: Size.space-xxs + Size.border-width;
+                Avatar {
+                    view: view.server.avatar;
+                    size: AvatarSize.l;
+                }
+            }
+        }
+    }
+    Label {
+        text: view.doing;
+        look: Type.title;
+        horizontal-alignment: center;
+    }
+    @children
+}
+
+/// One step of a door: its heading (the add dialog's title already says it) and the line under it, what `@children`
+/// lays out, the buttons and the line after them.
+component DoorStepFrame inherits VerticalLayout {
+    /// The door.
+    in property <DoorView> view;
+    /// Which door it is.
+    in property <DoorSlot> slot;
+    /// Whether the step says a line under its heading.
+    in property <bool> with-body;
+    /// Whether Back is offered at the start of the buttons.
+    in property <bool> backs;
+    /// Whether the step has buttons.
+    in property <bool> acts: true;
+    /// Whether the sentence and link of the form's foot follow the buttons.
+    in property <bool> footed;
+    /// A button before the main one, and what it does; empty for none.
+    in property <string> second-label;
+    in property <DoorDid> second-did: DoorDid.cancel;
+    /// The main button.
+    in property <string> main-label: view.main.label;
+    in property <DoorDid> main-did: DoorDid.submit;
+    in property <ButtonVariant> main-variant: ButtonVariant.primary;
+    in property <bool> main-enabled: view.main.enabled;
+    in property <bool> main-loading: view.main.loading;
+    property <bool> titled: slot != DoorSlot.adding;
+    spacing: Size.space-l;
+
+    if titled && with-body: VerticalLayout {
+        spacing: Size.space-xs;
+        Label {
+            text: view.heading;
+            look: Type.heading;
+        }
+        Quiet {
+            text: view.body;
+        }
+    }
+    if titled && !with-body: Label {
+        text: view.heading;
+        look: Type.heading;
+    }
+    if !titled && with-body: Quiet {
+        text: view.body;
+    }
+    @children
+    if acts: ActionRow {
+        back-label: backs ? view.back : "";
+        back => {
+            Door.did(slot, DoorDid.back);
+        }
+        if second-label != "": Button {
+            text: second-label;
+            clicked => {
+                Door.did(slot, second-did);
+            }
+        }
+        Button {
+            text: main-label;
+            variant: main-variant;
+            wide: true;
+            enabled: main-enabled;
+            loading: main-loading;
+            clicked => {
+                Door.did(slot, main-did);
+            }
+        }
+    }
+    if footed: Footer {
+        footer: view.footer;
+        slot: slot;
+    }
+}
+
+/// The add step: the invite link or address, with Paste in the field.
+component AddStep inherits DoorStepFrame {
+    property <bool> pasting: root.view.pasting;
+    changed pasting => {
+        if pasting {
+            Door.pasted(root.slot, clipboard.read());
+        }
+    }
+    with-body: true;
+    second-label: root.view.cancellable ? root.view.cancel : "";
+
+    NamedField {
+        name: root.view.address.label;
+        Rectangle {
+            clipboard := Clipboard { }
+            address := TextField {
+                width: parent.width;
+                text: root.view.address.text;
+                label: root.view.address.label;
+                placeholder: root.view.address.placeholder;
+                invalid: root.view.address.invalid;
+                look: Type.mono;
+                trailing-room: paste.preferred-width + Size.space-xs;
+                takes-focus: true;
+                edited(text) => {
+                    Door.address-edited(root.slot, text);
+                }
+                accepted => {
+                    Door.did(root.slot, DoorDid.submit);
+                }
+            }
+            HorizontalLayout {
+                padding-right: Size.space-xs;
+                alignment: end;
+                VerticalLayout {
+                    alignment: center;
+                    paste := Button {
+                        text: root.view.paste;
+                        size: target;
+                        clicked => {
+                            Door.did(root.slot, DoorDid.paste);
+                        }
+                    }
+                }
+            }
+        }
+        if root.view.problem.tone != NoteTone.none: FieldNote {
+            note: root.view.problem;
+        }
+        if root.view.problem-box.shown: Callout {
+            view: root.view.problem-box;
+            act => {
+                Door.did(root.slot, DoorDid.open-listed);
+            }
+        }
+    }
+}
+
+/// The lines of the step `view` is on.
+export component DoorSteps inherits VerticalLayout {
+    /// The door.
+    in property <DoorView> view;
+    /// Which door it is.
+    in property <DoorSlot> slot;
+    spacing: Size.space-l;
+
+    if view.step == DoorStep.add: AddStep {
+        view: view;
+        slot: slot;
+    }
+
+    if view.step == DoorStep.trust: DoorStepFrame {
+        view: view;
+        slot: slot;
+        backs: true;
+        main-label: view.trust;
+        main-did: DoorDid.trust;
+        main-enabled: true;
+        main-loading: false;
+        ServerCard {
+            card: view.server;
+            slot: slot;
+        }
+        Callout {
+            view: view.warning;
+            Fingerprint {
+                key: view.key;
+            }
+        }
+        if view.line != "": Quiet {
+            text: view.line;
+        }
+    }
+
+    if view.step == DoorStep.preview: DoorStepFrame {
+        view: view;
+        slot: slot;
+        backs: true;
+        main-label: view.other-shown ? view.other.label : view.main.label;
+        main-did: view.other-shown ? DoorDid.to-sign-in : DoorDid.submit;
+        main-variant: view.other-shown ? ButtonVariant.secondary : ButtonVariant.primary;
+        main-enabled: view.other-shown || view.main.enabled;
+        main-loading: false;
+        ServerCard {
+            card: view.server;
+            slot: slot;
+        }
+        if view.invite-box.shown: Callout {
+            view: view.invite-box;
+        }
+        if view.invite-works != "": HorizontalLayout {
+            spacing: Size.space-xs;
+            alignment: start;
+            Label {
+                text: view.invite-works;
+                look: Type.body-strong;
+                color: Colors.status-success-text;
+                wrap: no-wrap;
+            }
+            Quiet {
+                text: view.invite-until;
+            }
+        }
+        if view.line != "": Quiet {
+            text: view.line;
+        }
+    }
+
+    if view.step == DoorStep.create: DoorStepFrame {
+        view: view;
+        slot: slot;
+        backs: true;
+        footed: true;
+        VerticalLayout {
+            spacing: Size.space-xs;
+            Username {
+                field: view.username;
+                slot: slot;
+            }
+            VerticalLayout {
+                spacing: Size.space-xxs;
+                if view.name-note.tone != NoteTone.none: FieldNote {
+                    note: view.name-note;
+                }
+                if view.taken-link != "": HorizontalLayout {
+                    alignment: start;
+                    Link {
+                        text: view.taken-link;
+                        clicked => {
+                            Door.did(slot, DoorDid.to-sign-in);
+                        }
+                    }
+                }
+            }
+        }
+        Password {
+            secret: view.password;
+            rule: view.length-note;
+            slot: slot;
+            which: SecretWhich.password;
+        }
+        Password {
+            secret: view.again;
+            rule: view.match-note;
+            slot: slot;
+            which: SecretWhich.again;
+        }
+        if view.problem.tone != NoteTone.none: FieldNote {
+            note: view.problem;
+        }
+        if view.problem-box.shown: Callout {
+            view: view.problem-box;
+            act => {
+                Door.did(slot, DoorDid.open-listed);
+            }
+        }
+    }
+
+    if view.step == DoorStep.sign-in || view.step == DoorStep.signed-out: DoorStepFrame {
+        view: view;
+        slot: slot;
+        backs: view.step == DoorStep.sign-in;
+        footed: view.step == DoorStep.sign-in;
+        if view.why.shown: Callout {
+            view: view.why;
+        }
+        VerticalLayout {
+            spacing: Size.space-xs;
+            Username {
+                field: view.username;
+                slot: slot;
+            }
+            if view.other-account != "": HorizontalLayout {
+                alignment: start;
+                Link {
+                    text: view.other-account;
+                    clicked => {
+                        Door.did(slot, DoorDid.other-account);
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: Size.space-xs;
+            Password {
+                secret: view.password;
+                rule: { tone: none, said: "" };
+                slot: slot;
+                which: SecretWhich.password;
+            }
+            if view.problem.tone != NoteTone.none: FieldNote {
+                note: view.problem;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Link {
+                    text: view.forgot-link;
+                    clicked => {
+                        Door.did(slot, DoorDid.forgot);
+                    }
+                }
+            }
+        }
+        if view.forgot.shown: Callout {
+            view: view.forgot;
+            dismissed => {
+                Door.did(slot, DoorDid.forgot);
+            }
+        }
+        if view.problem-box.shown: Callout {
+            view: view.problem-box;
+            act => {
+                Door.did(slot, DoorDid.open-listed);
+            }
+        }
+    }
+
+    if view.step == DoorStep.new-password: DoorStepFrame {
+        view: view;
+        slot: slot;
+        with-body: true;
+        Password {
+            secret: view.password;
+            rule: view.length-note;
+            slot: slot;
+            which: SecretWhich.password;
+            first: true;
+        }
+        Password {
+            secret: view.again;
+            rule: view.match-note;
+            slot: slot;
+            which: SecretWhich.again;
+        }
+        if view.problem.tone != NoteTone.none: FieldNote {
+            note: view.problem;
+        }
+        if view.problem-box.shown: Callout {
+            view: view.problem-box;
+            act => {
+                Door.did(slot, DoorDid.open-listed);
+            }
+        }
+    }
+
+    if view.step == DoorStep.working || view.step == DoorStep.waiting: Working {
+        view: view;
+        slot: slot;
+        if view.cancellable: HorizontalLayout {
+            alignment: center;
+            Button {
+                text: view.cancel;
+                clicked => {
+                    Door.did(slot, DoorDid.cancel);
+                }
+            }
+        }
+    }
+
+    if view.step == DoorStep.retrying: Working {
+        view: view;
+        slot: slot;
+        if view.notice != "": Quiet {
+            text: view.notice;
+            look: Type.small;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button {
+                text: view.retry;
+                variant: ButtonVariant.primary;
+                clicked => {
+                    Door.did(slot, DoorDid.retry);
+                }
+            }
+        }
+    }
+
+    if view.step == DoorStep.deleted: DoorStepFrame {
+        view: view;
+        slot: slot;
+        acts: false;
+        if view.why.shown: Callout {
+            view: view.why;
+        }
+    }
+
+    if view.step == DoorStep.key-changed: DoorStepFrame {
+        view: view;
+        slot: slot;
+        second-label: view.remove;
+        second-did: DoorDid.remove;
+        main-label: view.trust-new;
+        main-did: DoorDid.trust-new-key;
+        main-enabled: true;
+        main-loading: false;
+        Callout {
+            view: view.warning;
+            Quiet {
+                text: view.key-body;
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.space-m;
+            Fingerprint {
+                key: view.previous;
+                horizontal-stretch: 1;
+            }
+            Fingerprint {
+                key: view.presented;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    if view.way-out-shown && view.step == DoorStep.deleted: Button {
+        text: view.way-out;
+        variant: ButtonVariant.danger;
+        clicked => {
+            Door.did(slot, DoorDid.remove);
+        }
+    }
+    if view.way-out-shown && view.step != DoorStep.deleted: HorizontalLayout {
+        alignment: start;
+        Link {
+            text: view.way-out;
+            clicked => {
+                Door.did(slot, DoorDid.sign-out-instead);
+            }
+        }
+    }
+}
+
+/// Escape goes back one step or stops what is under way; Enter is the step's main button. A step with neither leaves
+/// Escape to what holds the door.
+export component DoorKeys inherits FocusScope {
+    in property <DoorView> view;
+    in property <DoorSlot> slot;
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if event.text == Key.Escape && view.step != DoorStep.add && view.step != DoorStep.waiting {
+            Door.did(slot, DoorDid.back);
+            return accept;
+        }
+        if event.text == Key.Return && view.main.enabled {
+            Door.did(slot, DoorDid.submit);
+            return accept;
+        }
+        reject
+    }
+}
+
+/// The welcome window's foot: the Language field over the line about the report, both centred.
+component Foot inherits VerticalLayout {
+    in property <DoorFoot> foot;
+    spacing: Size.space-m;
+    alignment: end;
+    HorizontalLayout {
+        alignment: center;
+        Select {
+            label: foot.language;
+            shown: foot.language-shown;
+            icon: Icons.globe;
+            choices: foot.languages;
+            open: foot.language-open;
+            toggle => {
+                Door.language-toggle();
+            }
+            dismissed => {
+                Door.language-dismissed();
+            }
+            chose(index) => {
+                Door.language-chose(index);
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: Size.space-xs;
+        Label {
+            text: foot.said;
+            look: Type.small;
+            color: foot.report == ReportLine.refused ? Colors.status-danger-text : Colors.content-secondary;
+        }
+        if foot.report == ReportLine.ask: Link {
+            text: foot.link;
+            clicked => {
+                Door.report();
+            }
+        }
+    }
+}
+
+/// The welcome window: the mark, the name and what the product is at its side where the window has the room, the
+/// form centred and scrolling where the window is shorter, and the foot under it.
+export component DoorWelcome inherits Rectangle {
+    property <DoorView> view: Door.welcome;
+    background: Colors.surface-base;
+    forward-focus: keys;
+    // The step's keys hold the focus as it shows, and a field that takes the focus takes it from them.
+    init => {
+        keys.focus();
+    }
+    property <DoorStep> step: view.step;
+    changed step => {
+        keys.focus();
+    }
+
+    HorizontalLayout {
+        if Door.side: Rectangle {
+            width: Size.brand-pane-width;
+            background: Colors.surface-raised;
+            VerticalLayout {
+                padding-top: Size.space-xxl;
+                padding-bottom: Size.space-xxl;
+                padding-left: Size.space-l + Size.space-m;
+                padding-right: Size.space-l + Size.space-m;
+                HorizontalLayout {
+                    cross-axis-alignment: center;
+                    spacing: Size.space-s + Size.space-xxs;
+                    alignment: start;
+                    Icon {
+                        source: Icons.chatkord-mark;
+                        size: Size.icon-l;
+                        tint: Colors.accent-text;
+                    }
+                    Label {
+                        text: Door.foot.wordmark;
+                        look: Type.wordmark;
+                        wrap: no-wrap;
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+                Quiet {
+                    text: Door.foot.tagline;
+                    look: Type.small;
+                }
+            }
+        }
+        if Door.side: VerticalDivider { }
+        keys := DoorKeys {
+            view: view;
+            slot: DoorSlot.welcome;
+            // The foot has its own row, so the step never runs under it; where the window has the room, the step
+            // stands that much lower too, so it centres on the whole window.
+            property <bool> centred: steps.preferred-height + 2 * (Size.space-l + bottom.preferred-height) <= self.height;
+            VerticalLayout {
+                ScrollArea {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        padding: Size.space-l;
+                        padding-top: keys.centred ? bottom.preferred-height + Size.space-l : Size.space-l;
+                        HorizontalLayout {
+                            alignment: center;
+                            steps := DoorSteps {
+                                max-width: Size.form-width;
+                                preferred-width: Size.form-width;
+                                horizontal-stretch: 1;
+                                view: view;
+                                slot: DoorSlot.welcome;
+                            }
+                        }
+                    }
+                }
+                bottom := Foot {
+                    padding-bottom: Size.space-l + Size.space-xs;
+                    foot: Door.foot;
+                }
+            }
+        }
+    }
+}
+
+/// A server's own panel inside the app window: its sign-in, a temporary password to replace, its deleted account or
+/// its changed key, in a column the panel's width, centred and scrolling where the window is shorter.
+export component DoorPanel inherits Rectangle {
+    property <DoorView> view: Door.panel;
+    background: Colors.surface-base;
+    forward-focus: keys;
+    // The step's keys hold the focus as it shows, and a field that takes the focus takes it from them.
+    init => {
+        keys.focus();
+    }
+    property <DoorStep> step: view.step;
+    changed step => {
+        keys.focus();
+    }
+    keys := DoorKeys {
+        view: view;
+        slot: DoorSlot.panel;
+        column := ScrollArea {
+            VerticalLayout {
+                alignment: center;
+                padding: Size.space-xl;
+                HorizontalLayout {
+                    alignment: center;
+                    DoorSteps {
+                        max-width: Size.panel-width;
+                        preferred-width: Size.panel-width;
+                        horizontal-stretch: 1;
+                        view: view;
+                        slot: DoorSlot.panel;
+                        spacing: Size.space-m + Size.space-xxs;
+                    }
+                }
+            }
+        }
+    }
+}

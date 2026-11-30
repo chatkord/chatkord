@@ -67,16 +67,6 @@ impl Place {
         }
     }
 
-    /// The open channel's messages drawn at another size or spacing.
-    pub(crate) fn messages_rescaled(&mut self) {
-        let open: Vec<&mut Discussion> = match &mut self.status {
-            Status::Signed(signed) => signed.open_mut().collect(),
-            Status::Reconnecting(again) => again.discussion.iter_mut().collect(),
-            Status::Door(_) => Vec::new(),
-        };
-        open.into_iter().for_each(Discussion::rescaled);
-    }
-
     /// The sends not yet answered from `compose`, oldest first.
     pub fn unsent(&self, compose: &Compose) -> &[Unsent] {
         self.held.get(compose).map_or(&[], |held| held.unsent.as_slice())
@@ -158,10 +148,17 @@ impl Place {
     /// The discussion `pane` names, while signed in.
     pub(crate) fn pane_mut(&mut self, pane: Pane) -> Option<&mut Discussion> {
         let Status::Signed(signed) = &mut self.status else { return None };
+        signed.pane_mut(pane)
+    }
+}
+
+impl SignedIn {
+    /// The discussion `pane` names.
+    pub(crate) fn pane_mut(&mut self, pane: Pane) -> Option<&mut Discussion> {
         match pane {
-            Pane::Content => signed.content.discussion_mut(),
-            Pane::CallChat => signed.call_chat.as_mut(),
-            Pane::Thread => signed.content.beside().and_then(Option::as_mut),
+            Pane::Content => self.content.discussion_mut(),
+            Pane::CallChat => self.call_chat.as_mut(),
+            Pane::Thread => self.content.beside().and_then(Option::as_mut),
         }
     }
 }

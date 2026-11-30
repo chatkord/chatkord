@@ -1,0 +1,107 @@
+// A table: named columns over rows set apart by hairlines, in a card.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Divider } from "../divider.slint";
+import { SectionHeading } from "../section_heading.slint";
+import { Label } from "../label.slint";
+import { FormCard } from "../panel.slint";
+import { Spinner } from "../spinner.slint";
+
+/// The card a table stands in: its head and rows (`@children`), one under another.
+export component TableCard inherits FormCard {
+    /// The table's name, for a screen reader.
+    in property <string> label;
+    accessible-role: table;
+    accessible-label: label;
+    VerticalLayout {
+        @children
+    }
+}
+
+/// A column's head, in capitals; `share` is the width it takes beside the others'.
+export component HeadCell inherits SectionHeading {
+    /// The width this column takes beside the others'.
+    in property <float> share: 1;
+    horizontal-stretch: share;
+}
+
+/// The row of column heads.
+export component TableHead inherits HorizontalLayout {
+    padding-left: Size.row-inset;
+    padding-right: Size.row-inset;
+    padding-top: Size.space-s;
+    padding-bottom: Size.space-s;
+    spacing: Size.space-m;
+    @children
+}
+
+/// A row of cells under a hairline; each cell sets its own `horizontal-stretch` to its column's share. A `chosen` row
+/// stands on the chosen ground, as a list's does.
+export component TableRow inherits Rectangle {
+    /// Whether it is the row being worked on.
+    in property <bool> chosen;
+    background: chosen ? Colors.accent-tint : transparent;
+    min-height: rows.min-height;
+    preferred-height: rows.preferred-height;
+    rows := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        Divider { }
+        HorizontalLayout {
+            padding-left: Size.row-inset;
+            padding-right: Size.row-inset;
+            padding-top: Size.space-s + Size.space-xxs;
+            padding-bottom: Size.space-s + Size.space-xxs;
+            spacing: Size.space-m;
+            @children
+        }
+    }
+}
+
+/// What a table says in place of rows when it has none.
+export component TableEmpty inherits VerticalLayout {
+    /// What it says.
+    in property <string> text;
+    /// Whether a rule sets it apart from the head above it.
+    in property <bool> ruled: true;
+    if root.ruled: Divider { }
+    VerticalLayout {
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        padding-top: Size.space-l;
+        padding-bottom: Size.space-l;
+        Label {
+            text: root.text;
+            look: Type.body;
+            color: Colors.content-secondary;
+        }
+    }
+}
+
+/// What a table says in place of rows while they are on their way: a line with a spinner.
+export component TableLoading inherits VerticalLayout {
+    /// What it says, and what a screen reader says of the spinner.
+    in property <string> text;
+    /// Whether a rule sets it apart from the head above it.
+    in property <bool> ruled: true;
+    if root.ruled: Divider { }
+    HorizontalLayout {
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        padding-top: Size.space-l;
+        padding-bottom: Size.space-l;
+        spacing: Size.space-s;
+        alignment: start;
+        cross-axis-alignment: center;
+        Spinner {
+            label: root.text;
+        }
+        Label {
+            text: root.text;
+            look: Type.body;
+            color: Colors.content-secondary;
+        }
+    }
+}

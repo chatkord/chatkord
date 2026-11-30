@@ -1,0 +1,51 @@
+// The surfaces things stand on.
+
+import { Colors, Shadows, Size } from "@tokens/tokens.slint";
+
+/// How far a surface stands above the window, which sets its colour and its shadow.
+export enum Elevation {
+    flat,
+    raised,
+    overlay,
+}
+
+/// A surface at `elevation`, with its corners and the shadow its scheme casts; what it holds is laid out inside.
+export component Surface inherits Rectangle {
+    /// How far it stands.
+    in property <Elevation> elevation: Elevation.raised;
+    /// Its corners.
+    in property <length> radius: Size.card-radius;
+    /// An edge in the subtle border colour round it.
+    in property <bool> edged;
+    background: elevation == Elevation.overlay ? Colors.surface-overlay
+        : elevation == Elevation.raised ? Colors.surface-raised : Colors.surface-base;
+    border-radius: radius;
+    border-width: edged ? Size.border-width : 0;
+    border-color: Colors.border-subtle;
+    drop-shadow-offset-y: elevation == Elevation.overlay ? Shadows.overlay.offset-y
+        : elevation == Elevation.raised ? Shadows.raised.offset-y : 0;
+    drop-shadow-blur: elevation == Elevation.overlay ? Shadows.overlay.blur
+        : elevation == Elevation.raised ? Shadows.raised.blur : 0;
+    drop-shadow-color: elevation == Elevation.overlay ? Shadows.overlay.color
+        : elevation == Elevation.raised ? Shadows.raised.color : transparent;
+}
+
+/// A panel on the window: a raised surface with a card's corners and room inside.
+export component Panel inherits Surface {
+    elevation: Elevation.raised;
+    radius: Size.card-radius;
+    VerticalLayout {
+        padding: Size.space-l;
+        spacing: Size.space-m;
+        @children
+    }
+}
+
+/// The one box of a settings page: the field's ground with an edge round it, laid out by what it holds; its rows are
+/// set apart by a rule and inset by `Size.row-inset`.
+export component FormCard inherits Rectangle {
+    background: Colors.surface-inset;
+    border-radius: Size.card-radius;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+}

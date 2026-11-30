@@ -255,6 +255,8 @@ pub enum Message {
     Name(String),
     /// The Channel field pressed: its menu opens, or closes while it is open.
     ChannelMenu,
+    /// A press outside the Channel field's open menu, or Escape: it closes.
+    CloseChannelMenu,
     /// A channel chosen; the field's menu closes.
     Channel(ChannelId),
     /// "May mention everyone" turned on or off.
@@ -329,6 +331,10 @@ impl Webhooks {
             }
             (Message::ChannelMenu, Stage::Making(making)) if !making.asking => {
                 making.channel_menu = !making.channel_menu;
+                None
+            }
+            (Message::CloseChannelMenu, Stage::Making(making)) => {
+                making.channel_menu = false;
                 None
             }
             (Message::Channel(channel), Stage::Making(making)) if !making.asking => {

@@ -14,7 +14,7 @@ The pass-through encoder and the decoders name 640034, the factory matches forma
 and the pass-through's implementations come last.
 
 diff --git a/webrtc-sys/src/passthrough_video_encoder.cpp b/webrtc-sys/src/passthrough_video_encoder.cpp
-index f4cd1a9..99b4313 100644
+index f4cd1a9..316b32c 100644
 --- a/webrtc-sys/src/passthrough_video_encoder.cpp
 +++ b/webrtc-sys/src/passthrough_video_encoder.cpp
 @@ -412,8 +412,9 @@ class PassthroughVideoEncoder final : public VideoEncoder {
@@ -29,7 +29,7 @@ index f4cd1a9..99b4313 100644
        {"packetization-mode", "1"},
    };
 diff --git a/webrtc-sys/src/video_decoder_factory.cpp b/webrtc-sys/src/video_decoder_factory.cpp
-index a9f6a30..e46a130 100644
+index a9f6a30..189527f 100644
 --- a/webrtc-sys/src/video_decoder_factory.cpp
 +++ b/webrtc-sys/src/video_decoder_factory.cpp
 @@ -152,6 +152,9 @@ std::vector<webrtc::SdpVideoFormat> VideoDecoderFactory::GetSupportedFormats()

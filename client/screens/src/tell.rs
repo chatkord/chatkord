@@ -223,13 +223,15 @@ impl Faults {
     }
 }
 
-/// What a line under a field is: a refusal of what was asked, or help.
+/// What a line under a field is: a refusal of what was asked, help, or a rule kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldTone {
     /// What was asked was refused: the danger colour, with an alert circle before it.
     Refusal,
     /// A hint, or where the field stands: muted, with no icon.
     Help,
+    /// A rule the field now keeps: in the success colour, as "✓ Long enough".
+    Met,
 }
 
 /// One line under a field in a form, a dialog or a page.
@@ -245,6 +247,11 @@ impl FieldSaid {
     /// A refusal.
     pub fn refusal(said: Sentence) -> FieldSaid {
         FieldSaid { tone: FieldTone::Refusal, said }
+    }
+
+    /// A rule kept.
+    pub fn met(said: Sentence) -> FieldSaid {
+        FieldSaid { tone: FieldTone::Met, said }
     }
 
     /// A help line.

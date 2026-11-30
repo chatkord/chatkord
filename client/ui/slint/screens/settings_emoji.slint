@@ -1,0 +1,252 @@
+// Server settings › Emoji: who may use them, in the header; then a table of them: its picture and `:name:`, who added it,
+// rename and delete; the one being named across its row.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView, Pictures } from "../components/avatar.slint";
+import { Button } from "../components/button.slint";
+import { Callout, CalloutView } from "../components/callout.slint";
+import { FieldNote, NoteTone } from "../components/field_note.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { TextField } from "../components/text_field.slint";
+import { PageStack } from "../components/forms/section.slint";
+import { HeadCell, TableCard, TableEmpty, TableHead, TableRow } from "../components/forms/table.slint";
+
+/// An emoji of the table.
+export struct EmojiCardView {
+    /// Its name between colons, and the same for a screen reader.
+    name: string,
+    /// Its picture's slot of `Pictures`, while the host has it.
+    pictured: bool,
+    picture: int,
+    /// Who added it: their picture and name.
+    by: AvatarView,
+    added: string,
+    /// Rename's and Delete's names.
+    rename: string,
+    delete: string,
+    /// Whether it is being named across its row, with what is typed and the field's name.
+    editing: bool,
+    draft: string,
+    edit-label: string,
+    /// The rule for a name, said under the field while the last was refused; empty otherwise.
+    rule: string,
+}
+
+/// Server settings › Emoji, as Rust says it.
+export struct EmojiSheetView {
+    /// That the server is full, and what was last refused (with a ✕).
+    full: CalloutView,
+    refused: CalloutView,
+    /// The table's name, its heads, its emoji, what it says with none and the line under the one being named.
+    list-label: string,
+    heads: [string],
+    cards: [EmojiCardView],
+    none: string,
+    hint-escape: string,
+    hint-cancel: string,
+    hint-enter: string,
+    hint-save: string,
+}
+
+/// The emoji page's view, and what a person does in it.
+export global EmojiSheet {
+    /// What it shows now.
+    in property <EmojiSheetView> view;
+    /// Rename pressed on a row, by its place.
+    callback rename(index: int);
+    callback delete(index: int);
+    /// The name typed, Enter or save, Escape or cancel.
+    callback draft(text: string);
+    callback save();
+    callback cancel();
+    /// The refusal's ✕.
+    callback dismissed();
+}
+
+component EmojiPicture inherits Rectangle {
+    in property <EmojiCardView> card;
+    width: Size.emoji-card-picture;
+    height: Size.emoji-card-picture;
+    accessible-role: image;
+    accessible-label: card.name;
+    if card.pictured: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Pictures.slots[card.picture];
+        image-fit: contain;
+        accessible-role: none;
+    }
+    if !card.pictured: Label {
+        text: card.name;
+        look: Type.caption;
+        color: Colors.content-secondary;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// The room a row's two buttons take.
+component Actions inherits HorizontalLayout {
+    horizontal-stretch: 0;
+    min-width: Size.emoji-actions-width;
+    max-width: Size.emoji-actions-width;
+    spacing: Size.space-xs;
+    alignment: end;
+    @children
+}
+
+/// The page.
+export component EmojiPage inherits PageStack {
+    if EmojiSheet.view.full.shown: Callout {
+        view: EmojiSheet.view.full;
+    }
+    if EmojiSheet.view.refused.shown: Callout {
+        view: EmojiSheet.view.refused;
+        dismissed => {
+            EmojiSheet.dismissed();
+        }
+    }
+    TableCard {
+        label: EmojiSheet.view.list-label;
+        TableHead {
+            HeadCell {
+                text: EmojiSheet.view.heads[0];
+                share: 3;
+            }
+            HeadCell {
+                text: EmojiSheet.view.heads[1];
+                share: 0;
+                width: Size.emoji-by-width;
+            }
+            Actions { }
+        }
+        for card[index] in EmojiSheet.view.cards: TableRow {
+            chosen: card.editing;
+            accessible-role: list-item;
+            accessible-label: card.name;
+            if !card.editing: HorizontalLayout {
+                horizontal-stretch: 3;
+                spacing: Size.space-m;
+                cross-axis-alignment: center;
+                EmojiPicture {
+                    card: card;
+                }
+                Label {
+                    text: card.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            if card.editing: FocusScope {
+                horizontal-stretch: 3;
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        EmojiSheet.cancel();
+                        return accept;
+                    }
+                    reject
+                }
+                HorizontalLayout {
+                    spacing: Size.space-m;
+                    EmojiPicture {
+                        card: card;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        max-width: Size.form-width;
+                        spacing: Size.space-xs;
+                        alignment: center;
+                        TextField {
+                            around: ":";
+                            text: card.draft;
+                            label: card.edit-label;
+                            invalid: card.rule != "";
+                            takes-focus: true;
+                            edited(text) => {
+                                EmojiSheet.draft(text);
+                            }
+                            accepted => {
+                                EmojiSheet.save();
+                            }
+                        }
+                        if card.rule != "": FieldNote {
+                            note: { tone: NoteTone.refusal, said: card.rule };
+                        }
+                        HorizontalLayout {
+                            spacing: Size.space-xs;
+                            alignment: start;
+                            Label {
+                                text: EmojiSheet.view.hint-escape;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: EmojiSheet.view.hint-cancel;
+                                variant: ButtonVariant.link;
+                                clicked => {
+                                    EmojiSheet.cancel();
+                                }
+                            }
+                            Label {
+                                text: EmojiSheet.view.hint-enter;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: EmojiSheet.view.hint-save;
+                                variant: ButtonVariant.link;
+                                clicked => {
+                                    EmojiSheet.save();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !card.editing: HorizontalLayout {
+                horizontal-stretch: 0;
+                width: Size.emoji-by-width;
+                spacing: Size.space-s;
+                cross-axis-alignment: center;
+                Avatar {
+                    view: card.by;
+                    size: AvatarSize.s;
+                }
+                Label {
+                    text: card.added;
+                    look: Type.small;
+                    color: Colors.content-secondary;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+            if !card.editing: Actions {
+                IconButton {
+                    text: card.rename;
+                    icon: Icons.pencil;
+                    clicked => {
+                        EmojiSheet.rename(index);
+                    }
+                }
+                IconButton {
+                    text: card.delete;
+                    icon: Icons.trash;
+                    clicked => {
+                        EmojiSheet.delete(index);
+                    }
+                }
+            }
+        }
+        if EmojiSheet.view.cards.length == 0: TableEmpty {
+            text: EmojiSheet.view.none;
+        }
+    }
+}

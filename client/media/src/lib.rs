@@ -13,6 +13,8 @@ mod av;
 pub mod camera;
 mod coded;
 mod colours;
+#[cfg(target_os = "linux")]
+mod dav1d;
 mod decode;
 mod decoders;
 mod device;
@@ -42,6 +44,8 @@ pub use capture::{CaptureError, Frame, Layout, Native, Pixels};
 pub use capture::{Card, Reported, Validation, card};
 pub use coded::{Coded, CodedError};
 pub use colours::{Colours, Matrix, Range};
+#[cfg(target_os = "linux")]
+pub use dav1d::dav1d_version;
 pub use decode::{DecodeError, Decoded, Decoder, Shown};
 #[cfg(windows)]
 pub use device::d3d12::{D3d12Device, D3d12Surface, Lender};

@@ -202,9 +202,9 @@ pub(crate) fn delete_emoji(emoji: &chat::EmojiId) -> Ask {
     op(ask, |answer| PageMessage::Emoji(crate::emoji_settings::Message::Deleted(done(answer))))
 }
 
-/// Deletes this account, proved by the password in force.
-pub(crate) fn leave_server(password: &Secret) -> Ask {
-    let ask = wire::LeaveServer { current: password.expose().to_string(), delete_messages: false };
+/// Deletes this account, proved by the password in force, taking its messages too when `delete_messages`.
+pub(crate) fn leave_server(password: &Secret, delete_messages: bool) -> Ask {
+    let ask = wire::LeaveServer { current: password.expose().to_string(), delete_messages };
     op(ask, |answer| SessionMessage::LeaveAnswered(done(answer)))
 }
 

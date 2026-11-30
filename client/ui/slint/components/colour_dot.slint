@@ -1,0 +1,15 @@
+// A colour as a dot.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// A role's colour as a dot, in the strong edge's colour where none was picked.
+export component ColourDot inherits Rectangle {
+    /// The colour picked, and whether one was.
+    in property <color> colour;
+    in property <bool> coloured: true;
+    width: Size.colour-dot;
+    height: Size.colour-dot;
+    border-radius: self.width / 2;
+    background: coloured ? colour : Colors.border-strong;
+    accessible-role: none;
+}

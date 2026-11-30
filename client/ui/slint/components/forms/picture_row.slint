@@ -1,0 +1,74 @@
+// A picture a person or a server has: shown, with the buttons that choose, change or remove it.
+
+import { Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../avatar.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { FieldNote, NoteTone } from "../field_note.slint";
+import { Label } from "../label.slint";
+import { QuietLine } from "section.slint";
+
+/// A picture row as Rust says it.
+export struct PictureRowView {
+    /// The picture, or the letters standing for it.
+    avatar: AvatarView,
+    /// The line shown in place of the buttons while a picture goes up; empty otherwise.
+    uploading: string,
+    /// Choose's or Change's words; and Remove's, empty while there is no picture to remove.
+    choose: string,
+    remove: string,
+    /// Whether a press does nothing for now.
+    busy: bool,
+    /// Why the last picture was not taken; empty for none.
+    refusal: string,
+}
+
+/// The picture at its profile size with its buttons beside it, and under them what refused the last one.
+export component PictureRow inherits VerticalLayout {
+    /// What it shows.
+    in property <PictureRowView> view;
+    /// Choose or Change pressed.
+    callback choose();
+    /// Remove pressed.
+    callback remove();
+    spacing: Size.space-xs;
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        spacing: Size.space-s;
+        alignment: start;
+        Avatar {
+            view: view.avatar;
+            size: AvatarSize.profile;
+        }
+        VerticalLayout {
+            alignment: center;
+            if view.uploading != "": QuietLine {
+                text: view.uploading;
+            }
+            if view.uploading == "": HorizontalLayout {
+                spacing: Size.space-xs;
+                Button {
+                    text: view.choose;
+                    enabled: !view.busy;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        root.choose();
+                    }
+                }
+                if view.remove != "": Button {
+                    text: view.remove;
+                    variant: ButtonVariant.quiet;
+                    enabled: !view.busy;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        root.remove();
+                    }
+                }
+            }
+        }
+    }
+    if view.refusal != "": FieldNote {
+        note: { tone: NoteTone.refusal, said: view.refusal };
+    }
+}

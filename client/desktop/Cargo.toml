@@ -1,0 +1,65 @@
+[package]
+name = "desktop"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "The Chatkord window on Linux and Windows: the app on Slint's winit backend, with the desktop's own tray, pop-out and file drop"
+
+[[bin]]
+name = "chatkord"
+path = "src/main.rs"
+
+[dependencies]
+app = { path = "../app" }
+# The window's component, which the desktop keeps a handle of, and the app icon its windows carry.
+ui = { path = "../ui" }
+# Slint's winit backend, whose window events (a file dropped, a window minimised) the desktop reads.
+slint = { workspace = true, features = ["backend-winit", "unstable-winit-030"] }
+platform = { path = "../platform" }
+# The product name the window, its fatal alert and its messages go by.
+channel = { path = "../channel" }
+# The package an update hands the next run.
+errands = { path = "../errands" }
+# Which drivers the loader and libva try, decided before any thread starts, and the helpers this binary runs hidden.
+picture = { path = "../picture" }
+media = { path = "../media" }
+# The size a watched screen's own window opens at.
+design = { path = "../design" }
+# The fatal sentence said in the person's language.
+words = { path = "../words" }
+report = { path = "../../protocol/report" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+slint = { workspace = true, features = ["backend-winit-wayland", "backend-winit-x11"] }
+# The command line, which this binary is when given its words.
+cli = { path = "../cli" }
+
+# The executable's own icon and name (what Explorer and Task Manager show), compiled into its resources; the name
+# is the channel's product. No `toml`: nothing is read from the manifest.
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+channel = { path = "../channel" }
+
+[dev-dependencies]
+# The app icon's files: the `.ico` and its PNGs the `app_icon` example writes from the mark.
+ico = "0.6.0"
+# The anonymity test builds its window from the screens' fixtures, with the choices a person makes, the secret it
+# holds and a timeline's page.
+screens = { path = "../screens", features = ["testing"] }
+choices = { path = "../choices" }
+terms = { path = "../terms" }
+chat = { path = "../chat" }
+# The schema's marks of its secrets, read from its descriptor.
+proto = { path = "../../protocol/proto", features = ["testing"] }
+# The adapter a report states, as wgpu describes it.
+wgpu = { version = "30.0.2", default-features = false, features = ["std"] }
+# The ring of notes a report is read from, as the run's own subscriber holds it.
+tracing.workspace = true
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "registry", "std"] }
+tier = { path = "../tier" }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_RestartManager", "Win32_UI_WindowsAndMessaging"] }
+
+[lints]
+workspace = true

@@ -10,10 +10,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-# What each workspace builds from beside the workspaces it builds on. `platform` embeds the shell's desktop entry and
+# What each workspace builds from beside the workspaces it builds on. `platform` embeds the window's desktop entry and
 # icons, the fuzz targets call the client's parsers, and `protocol` is the submodule both build `proto` and `report` from.
 BUILDS_FROM = {
-    "client": ({"client", "client/shell/assets", "protocol"}, set()),
+    "client": ({"client", "client/desktop/assets", "protocol"}, set()),
     "fuzz": ({"fuzz", "protocol"}, {"client"}),
 }
 WORKSPACES = list(BUILDS_FROM)
@@ -61,8 +61,8 @@ def changed(base, root="."):
 def self_test():
     cases = {
         "a fuzz target reaches the fuzz workspace alone": (["fuzz/fuzz_targets/invite_link.rs"], ["fuzz"]),
-        "a shell asset reaches the client, which embeds it": (["client/shell/assets/chatkord.desktop"], WORKSPACES),
-        "the shell's code reaches the client and the fuzz targets": (["client/shell/src/main.rs"], WORKSPACES),
+        "a desktop asset reaches the client, which embeds it": (["client/desktop/assets/chatkord.desktop"], WORKSPACES),
+        "the desktop's code reaches the client and the fuzz targets": (["client/desktop/src/main.rs"], WORKSPACES),
         "the protocol reaches the client and the fuzz targets, which build on it": (
             ["protocol/wire/chatkord/v1/wire.proto"],
             WORKSPACES,

@@ -15,6 +15,7 @@ no-channels-yet = Δεν υπάρχουν κανάλια ακόμη.
 try-again = Δοκιμάστε ξανά
 leave-call = Αποχώρηση
 back-to-channels = Πίσω στα κανάλια
+back-to = Πίσω: { $place }
 joining-call = Σύνδεση στην κλήση.
 mute-mic = Σίγαση
 unmute-mic = Άρση σίγασης
@@ -206,6 +207,8 @@ rail-in-call = βρίσκεστε σε κλήση εδώ
 not-you = Δεν είστε εσείς; Χρήση άλλου λογαριασμού
 signing-in-now = Σύνδεση…
 close = Κλείσιμο
+close-settings = Κλείσιμο ρυθμίσεων
+close-server-settings = Κλείσιμο ρυθμίσεων διακομιστή
 copy-address = Αντιγραφή διεύθυνσης διακομιστή
 remove-here = Αφαίρεση από αυτήν τη συσκευή
 sign-out-action = Αποσύνδεση
@@ -244,7 +247,6 @@ no-invites = Δεν υπάρχουν ενεργές προσκλήσεις αυ�
 no-note = Χωρίς σημείωση
 delete-invite-title = Διαγραφή αυτής της πρόσκλησης;
 delete-invite-body = Όσοι δεν την έχουν χρησιμοποιήσει ακόμη δεν θα μπορούν να συνδεθούν με αυτήν.
-keep-it = Διατήρηση
 delete-invite = Διαγραφή πρόσκλησης
 cant-delete-invite = Δεν μπορείτε να διαγράψετε αυτήν την πρόσκληση.
 plain-text-only = Χρησιμοποιήστε μόνο απλό κείμενο.
@@ -252,6 +254,8 @@ members = Μέλη
 reset-password-action = Επαναφορά κωδικού
 make-owner = Ορισμός ως ιδιοκτήτη
 choose-new-owner = Επιλογή νέου ιδιοκτήτη
+also-delete-my-messages = Διαγραφή και των μηνυμάτων μου
+shown-as-deleted-for-everyone = Θα εμφανίζονται ως διαγραμμένα για όλους.
 who-to-list = Ποιους να εμφανίσω
 banned = Αποκλεισμένοι
 search-members = Αναζήτηση μελών
@@ -397,7 +401,12 @@ choose-picture = Επιλογή εικόνας
 change-picture = Αλλαγή εικόνας
 remove-picture = Αφαίρεση
 uploading = Μεταφόρτωση…
+loading-list = Φόρτωση…
 server-name = Όνομα διακομιστή
+profile-heading = Προφίλ
+server-heading = Διακομιστής
+picture-label = Εικόνα
+display-heading = Οθόνη
 your-colour = Το χρώμα σας
 name-not-allowed = Μόνο ένας διαχειριστής μπορεί να το αλλάξει.
 set-up-body = Είστε ο ιδιοκτήτης αυτού του διακομιστή. Δώστε του ένα όνομα, μια εικόνα και ένα χρώμα που θα αναγνωρίζουν οι άνθρωποι.
@@ -416,6 +425,11 @@ message-size-label = Μέγεθος κειμένου
 message-size-note = Σε εικονοστοιχεία· η προεπιλογή είναι { $default }. Η εστίαση αλλάζει το μέγεθος ολόκληρου του παραθύρου.
 run-gap-label = Διάστημα μεταξύ ομάδων μηνυμάτων
 run-gap-note = Σε εικονοστοιχεία· η προεπιλογή είναι { $default }.
+# A size or a space in pixels, as a screen reader names a choice of it.
+pixels = { $count ->
+    [one] { $count } εικονοστοιχείο
+   *[other] { $count } εικονοστοιχεία
+}
 preview-label = Προεπισκόπηση
 preview-first-author = grace
 preview-first-line = ποιος είναι εδώ απόψε;
@@ -433,6 +447,8 @@ camera-resolution = Ανάλυση
 camera-frame-rate = Ρυθμός καρέ
 test-camera = Δοκιμή κάμερας
 starting-camera = Εκκίνηση κάμερας…
+# The camera's frame in the voice settings, while no picture is coming.
+camera-off-hint = Η κάμερά σου είναι κλειστή. Δοκίμασέ την για να δεις τον εαυτό σου εδώ.
 mirror-camera = Καθρέφτισμα της κάμεράς μου
 camera-on = Κάμερα ενεργή
 decibels = { $db } dB
@@ -881,7 +897,8 @@ drop-note = Τα αρχεία πηγαίνουν στο #{ $channel }, έως { 
 emoji = Emoji
 upload-emoji = Μεταφόρτωση emoji
 emoji-note = Όλοι στο { $server } μπορούν να τα χρησιμοποιούν σε μηνύματα και αντιδράσεις. PNG, JPEG ή WebP, έως 256 KB.
-added-by = Προσθήκη από { $name }
+# The Emoji table's column of who added each.
+emoji-added-by-head = Προσθήκη από
 rename-emoji = Μετονομασία του :{ $name }:
 delete-emoji = Διαγραφή του :{ $name }:
 emoji-name-rule = Χρησιμοποιήστε 2 έως 32 γράμματα, ψηφία ή κάτω παύλες.
@@ -992,6 +1009,10 @@ mute-channel = Σίγαση καναλιού
 unmute-channel = Άρση σίγασης καναλιού
 use-server-default = Χρήση προεπιλογής διακομιστή
 channel-unread = { $channel }, μη αναγνωσμένο
+unread-count = { $line }, { $count ->
+    [one] 1 μη αναγνωσμένο
+   *[other] { $count } μη αναγνωσμένα
+}
 channel-mentions = { $channel }, { $count ->
     [one] 1 αναφορά
    *[other] { $count } αναφορές
@@ -1004,6 +1025,8 @@ show-chat = Εμφάνιση συνομιλίας
 show-chat-unread = Εμφάνιση συνομιλίας, μη αναγνωσμένα μηνύματα
 hide-chat = Απόκρυψη συνομιλίας
 close-chat = Κλείσιμο συνομιλίας
+close-thread = Κλείσιμο νήματος
+close-members = Κλείσιμο μελών
 upload-progress = { $sent } από { $size }
 file-note = { $size } · { $kind }
 pinned-at = { $day } · { $time }
@@ -1100,6 +1123,7 @@ webhook-channel-head = Κανάλι
 webhook-made-by-head = Δημιουργός
 webhook-made-head = Δημιουργία
 no-webhooks = Δεν υπάρχουν ακόμη webhooks. Δημιουργήστε ένα για να επιτρέψετε σε μια εφαρμογή να δημοσιεύει σε ένα κανάλι.
+no-emoji = Δεν υπάρχουν ακόμη emoji. Ανεβάστε ένα για να έχει ο διακομιστής τα δικά του.
 regenerate-url = Αναδημιουργία URL
 delete-webhook = Διαγραφή webhook
 new-webhook-line = Δημοσιεύει σε ένα κανάλι με το δικό του όνομα, σημειωμένο ως εφαρμογή.
@@ -1116,6 +1140,9 @@ delete-webhook-body = Η εφαρμογή δεν μπορεί πια να δημ
 app-badge = APP
 webhook-url-for = URL webhook για το { $name }
 webhook-posts-in = Επικολλήστε το στην εφαρμογή που δημοσιεύει. Δημοσιεύει στο #{ $channel }.
+# A webhook row's buttons as a screen reader names them.
+regenerate-webhook-name = Αναδημιουργία του URL για το { $name }
+delete-webhook-name = Διαγραφή του { $name }
 regenerate-webhook-title = Αναδημιουργία του URL για το { $name };
 delete-webhook-title = Διαγραφή του { $name };
 webhook-posted-by = Δημοσιεύτηκε από το webhook «{ $name }»

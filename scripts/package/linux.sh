@@ -22,7 +22,7 @@ cd "$(dirname "$0")/../.."
 RUNTIME_RELEASE=20251108
 RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 runtime="build/tools/appimage-runtime-$RUNTIME_RELEASE"
-entry=client/shell/assets/chatkord.desktop
+entry=client/desktop/assets/chatkord.desktop
 summary="$(sed -n 's/^Comment=//p' "$entry")"
 # The entry is a template: the channel's id and product fill its placeholders.
 filled() { sed -e "s|@ID@|$CHANNEL_ID|g" -e "s|@PRODUCT@|$CHANNEL_PRODUCT|g" "$entry"; }
@@ -37,15 +37,17 @@ metainfo_checked() {
 }
 
 appimage() {
-  local version=$1 dir=build/package/AppDir home rpath
-  # Arrays from --config join the config files', so the linker flag lld needs stays.
-  rpath=(--config 'target.x86_64-unknown-linux-gnu.rustflags=["-C", "link-arg=-Wl,-rpath,$ORIGIN"]')
+  local version=$1 dir=build/package/AppDir home linking
+  # Arrays from --config join the config files', so the linker flag lld needs stays. Packed relative relocations
+  # (glibc 2.36+) took 3.47 MB off the stripped window and safe ICF 0.65 MB; neither changes the code that runs.
+  linking=(--config 'target.x86_64-unknown-linux-gnu.rustflags=["-C", "link-arg=-Wl,-rpath,$ORIGIN",
+    "-C", "link-arg=-Wl,-z,pack-relative-relocs", "-C", "link-arg=-Wl,--icf=safe"]')
   # CHATKORD_PACKAGE: the carried video driver is the one beside the binary, not the tree's. CHATKORD_VERSION: the
   # binary says the version the AppImage is named by (terms::BUILD).
   (cd client && CHATKORD_PACKAGE=linux CHATKORD_VERSION="$version" \
-    cargo build --locked --release -p shell "${rpath[@]}")
+    cargo build --locked --release -p desktop "${linking[@]}")
   rm -rf "$dir" && home="$dir$CHATKORD_HOME" && mkdir -p "$home/dri" "$dir/usr/bin"
-  install -m 755 "$CARGO_TARGET_DIR/release/shell" "$home/$CHANNEL_ID"
+  install -m 755 "$CARGO_TARGET_DIR/release/chatkord" "$home/$CHANNEL_ID"
   within_budget "$home/$CHANNEL_ID" linux
   for lib in libdrm.so.2 libdrm_amdgpu.so.1; do
     install -m 755 "$(realpath build/deps/lib/$lib)" "$home/$lib"
@@ -65,19 +67,19 @@ EOF
   filled > "$dir/usr/share/applications/$CHANNEL_ID.desktop"
   chmod 644 "$dir/usr/share/applications/$CHANNEL_ID.desktop"
   cp "$dir/usr/share/applications/$CHANNEL_ID.desktop" "$dir/$CHANNEL_ID.desktop"
-  for png in client/shell/assets/icon/chatkord-*.png; do
+  for png in client/desktop/assets/icon/chatkord-*.png; do
     side="${png##*-}"; side="${side%.png}"
     install -D -m 644 "$png" "$dir/usr/share/icons/hicolor/${side}x${side}/apps/$CHANNEL_ID.png"
   done
-  cp client/shell/assets/icon/chatkord-256.png "$dir/$CHANNEL_ID.png"
+  cp client/desktop/assets/icon/chatkord-256.png "$dir/$CHANNEL_ID.png"
   ln -s "$CHANNEL_ID.png" "$dir/.DirIcon"
   mkdir -p "$dir/usr/share/metainfo"
   sed -e "s|@ID@|$CHANNEL_ID|g" -e "s|@NAME@|$CHANNEL_PRODUCT|" -e "s|@SUMMARY@|$summary|" \
-    -e "s|@VERSION@|$version|" -e "s|@DATE@|$(git log -1 --format=%cs)|" client/shell/assets/chatkord.metainfo.xml.in \
+    -e "s|@VERSION@|$version|" -e "s|@DATE@|$(git log -1 --format=%cs)|" client/desktop/assets/chatkord.metainfo.xml.in \
     > "$dir/usr/share/metainfo/$CHANNEL_ID.metainfo.xml"
 
   # Every carried project's licence and our own, and the notices the About page reads.
-  bash scripts/package/notices.sh "$dir/usr/share/licenses/$CHANNEL_ID" "$version" client/shell/Cargo.toml
+  bash scripts/package/notices.sh "$dir/usr/share/licenses/$CHANNEL_ID" "$version" client/desktop/Cargo.toml
   # The recipe that made what the AppImage carries, for anyone who rebuilds it, as the GPL of FFmpeg and x264 asks.
   local recipe="$dir/usr/share/doc/$CHANNEL_ID/recipe"
   mkdir -p "$recipe"

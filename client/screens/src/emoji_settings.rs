@@ -1,5 +1,5 @@
 //! Server settings › Emoji, as Discord's page: Upload emoji picks a picture and sends it, then the new emoji is named
-//! in place before it is added; a card's pencil renames its emoji in place and its bin asks first. A name out of shape
+//! in place before it is added; a row's pencil renames its emoji in place and its bin asks first. A name out of shape
 //! is said under its field and never sent; what the server refuses is said once on the page.
 
 use crate::picture_row::Picked;
@@ -78,7 +78,7 @@ pub enum Message {
     Picked(Picked),
     /// The picture went up as this file, or why not.
     Uploaded(Result<FileId, FileError>),
-    /// A card's pencil: its emoji renamed in place.
+    /// A row's pencil: its emoji renamed in place.
     Rename(EmojiId),
     /// The name in the field, as typed.
     Draft(String),
@@ -86,7 +86,7 @@ pub enum Message {
     Save,
     /// Escape or Cancel in the field.
     Cancel,
-    /// A card's bin: the window asks first.
+    /// A row's bin: the window asks first.
     Delete(EmojiId),
     /// What the page says, put away.
     Dismiss,

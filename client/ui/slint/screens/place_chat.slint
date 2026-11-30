@@ -1,0 +1,1880 @@
+// A text channel, a conversation or a thread as a pane: its header, its list of messages, who is typing, the composer
+// with its reply, files and chooser, the emoji picker, the pins and the file viewer over it. The content, a thread
+// beside it and a call's chat are each one of these, told apart by their `DiscussionSlot`.
+
+import { Colors, Size, Time, Type, Motion } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView, Pictures } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Divider } from "../components/divider.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { BodyFlow } from "../components/body_flow.slint";
+import { ListRow, RowDensity } from "../components/list_row.slint";
+import { PersonRow } from "../components/person_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Spinner } from "../components/spinner.slint";
+import { TextField } from "../components/text_field.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { Popover } from "../components/popover.slint";
+import { CentreCard, CentreMark } from "../components/place/centre_card.slint";
+import { ComposerField } from "../components/place/composer_field.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { ListView } from "../components/list_view.slint";
+import { SectionHeading } from "../components/forms/form_row.slint";
+import { Beginning, DayLine, MessageRow, MessageRowView, NewLine, TimelineRow } from "place_message.slint";
+import { Menus } from "menus.slint";
+import { Later } from "../components/later.slint";
+
+/// Which of a place's discussions a pane shows.
+export enum DiscussionSlot {
+    /// The content area's.
+    content,
+    /// The thread beside the content, or over it where there is no room.
+    thread,
+    /// The chat beside a call.
+    call-chat,
+}
+
+/// What a header is of.
+export enum HeaderKind {
+    /// A text channel.
+    channel,
+    /// A conversation with a person.
+    person,
+    /// A thread.
+    thread,
+    /// A call's chat.
+    call-chat,
+}
+
+/// A header as Rust says it.
+export struct HeaderView {
+    /// What it is of.
+    kind: HeaderKind,
+    /// Its title: the channel's, the person's, the thread's word.
+    title: string,
+    /// A thread's channel, under its title.
+    channel: string,
+    /// Whether the channel is private.
+    locked: bool,
+    /// What says so.
+    locked-label: string,
+    /// A conversation's picture.
+    face: FaceView,
+    /// The back arrow's name; empty for none.
+    back: string,
+    /// The close button's name; empty for none.
+    close: string,
+    /// The button that opens the folded pane; empty for none.
+    channels: string,
+    /// The follow button's name; empty for none.
+    follow: string,
+    /// Whether the thread is followed.
+    following: bool,
+    /// The pins button's name; empty for none.
+    pins: string,
+    /// Whether the pins are open.
+    pins-open: bool,
+    /// The folded search button's name; empty for none.
+    search: string,
+    /// Whether the search is open.
+    search-open: bool,
+    /// The folded members toggle's name; empty for none.
+    members: string,
+    /// Whether the members column shows.
+    members-open: bool,
+}
+
+/// What stands before a chooser row's name.
+export enum ChooserMark {
+    /// A member's picture.
+    person,
+    /// A role's dot.
+    role,
+    /// A text channel's mark.
+    text-channel,
+    /// A voice channel's mark.
+    voice-channel,
+    /// `@everyone` or `@here`.
+    everyone,
+    /// A Unicode emoji.
+    emoji,
+    /// One of the server's own emoji, its picture.
+    picture,
+}
+
+/// A row of the chooser over the composer.
+export struct ChooserRowView {
+    /// The heading of the group it begins; empty where it goes on with the group above.
+    heading: string,
+    /// What it is called.
+    name: string,
+    /// What it adds, empty for none.
+    secondary: string,
+    /// What stands before its name.
+    mark: ChooserMark,
+    /// A member's picture.
+    face: FaceView,
+    /// A role's colour, where it has one.
+    colour: color,
+    /// Whether the role has a colour; a role with none is dotted in the strong edge's.
+    coloured: bool,
+    /// The glyphs of a Unicode emoji.
+    glyph: string,
+    /// A server emoji's picture slot.
+    picture: int,
+}
+
+/// What is under way with a file about to be sent.
+export enum PendingKind {
+    /// Going up.
+    uploading,
+    /// Ready.
+    ready,
+    /// Refused.
+    refused,
+}
+
+/// A file about to be sent.
+export struct PendingView {
+    /// Its name.
+    name: string,
+    /// How it stands.
+    kind: PendingKind,
+    /// How far it is up, 0 to 1.
+    progress: float,
+    /// How it stands, said.
+    said: string,
+    /// The remove button's name.
+    cancel: string,
+    /// Whether `picture` is its picture, once it is up: a slot of `Pictures`.
+    pictured: bool,
+    picture: int,
+}
+
+/// The reply written, as Rust says it.
+export struct ReplyView {
+    /// Whether one is written.
+    shown: bool,
+    /// "Replying to".
+    label: string,
+    /// Whom.
+    name: string,
+    /// Whether they are mentioned.
+    mention: bool,
+    /// The toggle's words: on, or off.
+    mention-label: string,
+    /// What a screen reader names the toggle.
+    mention-name: string,
+    /// The cancel button's name.
+    cancel: string,
+}
+
+/// The link bar over the composer.
+export struct PreviewBarView {
+    /// Whether there is one.
+    shown: bool,
+    /// What it says whole, for a screen reader: the host being waited on, or the page's host and title.
+    said: string,
+    /// The page's host.
+    host: string,
+    /// The page's title; empty while it loads.
+    title: string,
+    /// Whether it is still loading.
+    loading: bool,
+    /// The remove button's name.
+    remove: string,
+}
+
+/// The composer and what stands over and under it, as Rust says it.
+export struct ComposerView {
+    /// Whether a message may be written here; else `gone` says why not.
+    writable: bool,
+    /// Why nothing may be written.
+    gone: string,
+    /// What is written.
+    text: string,
+    /// The field's name and placeholder.
+    placeholder: string,
+    /// Where the caret is, in bytes: the text's end where the model puts it nowhere else.
+    caret: int,
+    /// Counts the model's moves of the caret.
+    caret-moved: int,
+    /// Counts the model's asks for the keyboard.
+    focus-asked: int,
+    /// The reply being written.
+    reply: ReplyView,
+    /// Files about to be sent, and what a screen reader names their list.
+    files: [PendingView],
+    files-label: string,
+    /// What the files' strip says of the files together; empty for none.
+    note: string,
+    /// The link bar.
+    preview: PreviewBarView,
+    /// How many characters, said; empty while there is no room to count.
+    count: string,
+    /// The text is too long.
+    over: bool,
+    /// The attach button's name; empty where none may be attached.
+    attach: string,
+    /// The emoji button's name.
+    emoji: string,
+    /// Whether the picker is open for the composer.
+    emoji-open: bool,
+    /// The send button's name.
+    send: string,
+    /// Whether it can be sent.
+    sendable: bool,
+    /// The chooser is open.
+    choosing: bool,
+    /// The chooser's name.
+    choose-label: string,
+    /// Its rows.
+    choices: [ChooserRowView],
+    /// The row chosen now.
+    selected: int,
+    /// Who is typing, said; empty for none.
+    typing: string,
+    /// What was refused, one sentence each.
+    problems: [string],
+    /// The words that say an older part is shown; empty while the newest is.
+    behind: string,
+    /// The jump to the present button's words.
+    jump: string,
+}
+
+/// The messages of a pane, and where the model puts the list.
+export struct ListState {
+    /// Counts the discussions the pane has shown: another starts at its end.
+    which: int,
+    /// What a screen reader is told the line over the first unread row marks.
+    new-label: string,
+    /// Counts the model's moves of the list; a change puts it at `put-row`.
+    moved: int,
+    /// Whether the model put the list at a row it holds, and which.
+    puts-row: bool,
+    put-row: int,
+    /// The list is at its newest end and stays there as rows come.
+    follows: bool,
+    /// A list shorter than its view stands on its newest end; a thread's stands under its root.
+    rests-on-end: bool,
+    /// The words that say how many replies follow a thread's root; empty for none.
+    replies: string,
+    /// The beginning's words.
+    welcome: string,
+    /// What it adds.
+    began: string,
+    /// A channel or a conversation whose start is held and in which nothing was said: its start is told by a card in the
+    /// middle, not by a row of the list.
+    blank: bool,
+    /// A conversation's person.
+    person: bool,
+    /// Their picture.
+    face: FaceView,
+    /// What says older messages are being read; empty for none.
+    loading: string,
+    /// The text size a person set for messages over the default.
+    size-factor: float,
+    /// The space above a run's first message.
+    gap: length,
+    /// Every row, the beginning, a thread's root and the line saying older ones are read among them.
+    rows: [MessageRowView],
+}
+
+/// A tab of the emoji picker.
+export enum PickerTabKind {
+    /// What was picked lately.
+    recent,
+    /// The server's own.
+    server,
+    /// Smileys.
+    smileys,
+    /// People.
+    people,
+    /// Nature.
+    nature,
+    /// Food.
+    food,
+    /// Activities.
+    activities,
+    /// Objects.
+    objects,
+}
+
+/// A tab as Rust says it.
+export struct PickerTabView {
+    /// Which.
+    kind: PickerTabKind,
+    /// Its name.
+    label: string,
+    /// Whether it holds the section shown.
+    chosen: bool,
+    /// The server's picture, for its tab.
+    server: AvatarView,
+}
+
+/// An emoji of the picker.
+export struct PickerCellView {
+    /// The glyphs of a Unicode emoji; empty for a server's.
+    glyph: string,
+    /// A server's own, as a slot of `Pictures`.
+    picture: int,
+    /// Whether `picture` is drawn.
+    pictured: bool,
+    /// Its name.
+    label: string,
+    /// A section's name where this is the heading that opens it; empty for an emoji.
+    heading: string,
+    /// How many headings stand above it in the list.
+    heads: int,
+    /// How many rows of emoji stand above it.
+    rows: int,
+    /// Its column.
+    col: int,
+}
+
+/// The emoji picker as Rust says it.
+export struct PickerView {
+    /// Whether it is open.
+    open: bool,
+    /// Whether it is for a message, so it hangs from what opened it; the composer's stands over the composer.
+    for-message: bool,
+    /// Its name.
+    label: string,
+    /// The search field's name and placeholder.
+    search: string,
+    /// What is searched.
+    query: string,
+    /// The skin tone's sample.
+    tone: string,
+    /// The tone button's name.
+    tone-label: string,
+    /// The tabs.
+    tabs: [PickerTabView],
+    /// The headings and emoji of every section, one after the other.
+    cells: [PickerCellView],
+    /// How many emoji stand in a row.
+    columns: int,
+    /// How many headings the list has.
+    heads: int,
+    /// How many rows of emoji it has.
+    rows: int,
+    /// Counts the tabs pressed: a change scrolls the list to `jump-to`.
+    jump: int,
+    /// Where the pressed tab's section starts in the list.
+    jump-to: length,
+    /// What it says where none matched.
+    none: string,
+}
+
+/// A pinned message as a card.
+export struct PinCardView {
+    /// Its author.
+    name: string,
+    /// Their picture.
+    face: FaceView,
+    /// When it was written, said.
+    at: string,
+    /// Its words, as a screen reader says them; that it has only files where it has no words.
+    text: string,
+    /// Its words' key and revision for the layout, where it has any.
+    body-key: string,
+    body-revision: int,
+    has-body: bool,
+    /// The jump's name.
+    jump: string,
+    /// The unpin's name; empty where it may not be.
+    unpin: string,
+}
+
+/// The pins as Rust says them.
+export struct PinsView {
+    /// Whether the panel is open.
+    open: bool,
+    /// Its name.
+    label: string,
+    /// Its cards.
+    cards: [PinCardView],
+    /// What it says where there are none, or while it reads.
+    note: string,
+    /// The more button's words; empty for none.
+    more: string,
+}
+
+/// The file viewer as Rust says it.
+export struct ViewerView {
+    /// Whether it is open.
+    open: bool,
+    /// The picture, as a slot of `Pictures`.
+    picture: int,
+    /// Whether there is a picture to draw.
+    pictured: bool,
+    /// The file's name.
+    name: string,
+    /// Its size or what failed, said.
+    note: string,
+    /// The save button's words.
+    save: string,
+    /// The close button's words.
+    close: string,
+    /// The picture's width in pixels.
+    width: int,
+    /// The picture's height in pixels.
+    height: int,
+}
+
+/// A pane as Rust says it.
+export struct DiscussionView {
+    /// Whether the pane has a discussion.
+    shown: bool,
+    /// Its header.
+    header: HeaderView,
+    /// Its list.
+    list: ListState,
+    /// Its composer.
+    composer: ComposerView,
+    /// Its emoji picker.
+    picker: PickerView,
+    /// Its pins.
+    pins: PinsView,
+    /// Its file viewer.
+    viewer: ViewerView,
+    /// What a file dragged over it would do, said; empty while none is.
+    drop: string,
+    /// The drop card's title.
+    drop-title: string,
+    /// The room either side of its messages and composer, and before its header: the frame decides it.
+    side: length,
+}
+
+/// The panes of a place and what a person does in them; each callback names the pane.
+export global Chat {
+    /// The content area's discussion.
+    in property <DiscussionView> content;
+    /// The thread's.
+    in property <DiscussionView> thread;
+    /// The call's chat's.
+    in property <DiscussionView> call-chat;
+
+    callback back(slot: DiscussionSlot);
+    callback close(slot: DiscussionSlot);
+    callback channels();
+    callback follow(slot: DiscussionSlot);
+    callback pins(slot: DiscussionSlot);
+    callback search();
+    callback members();
+    /// Where the list is: how much of it stands over and under its view, and the row at the view's bottom.
+    callback scrolled(slot: DiscussionSlot, above: length, below: length, row: int);
+    /// The person moved the list.
+    callback flicked(slot: DiscussionSlot);
+    callback author(slot: DiscussionSlot, index: int);
+    callback linked(slot: DiscussionSlot, index: int, at: int);
+    callback body-pressed(slot: DiscussionSlot, index: int, x: length, y: length);
+    callback body-dragged(slot: DiscussionSlot, index: int, x: length, y: length);
+    callback body-released(slot: DiscussionSlot, index: int);
+    /// Copy asked for on the selected words.
+    callback copy-selection(slot: DiscussionSlot);
+    callback quote(slot: DiscussionSlot, index: int);
+    callback picture(slot: DiscussionSlot, index: int, at: int);
+    callback save(slot: DiscussionSlot, index: int, at: int);
+    callback card(slot: DiscussionSlot, index: int);
+    callback react(slot: DiscussionSlot, index: int, at: int);
+    callback react-add(slot: DiscussionSlot, index: int);
+    callback thread-open(slot: DiscussionSlot, index: int);
+    callback reply(slot: DiscussionSlot, index: int);
+    callback menu(slot: DiscussionSlot, index: int);
+    callback edited(slot: DiscussionSlot, text: string);
+    callback edit-save(slot: DiscussionSlot);
+    callback edit-cancel(slot: DiscussionSlot);
+    callback draft(slot: DiscussionSlot, text: string);
+    callback caret(slot: DiscussionSlot, text: string, offset: int);
+    callback send(slot: DiscussionSlot);
+    callback escape(slot: DiscussionSlot);
+    callback chose-next(slot: DiscussionSlot);
+    callback chose-previous(slot: DiscussionSlot);
+    callback chose(slot: DiscussionSlot, index: int);
+    callback chose-current(slot: DiscussionSlot);
+    callback attach(slot: DiscussionSlot);
+    callback emoji(slot: DiscussionSlot);
+    callback cancel-reply(slot: DiscussionSlot);
+    callback mention-author(slot: DiscussionSlot);
+    callback remove-file(slot: DiscussionSlot, index: int);
+    callback remove-preview(slot: DiscussionSlot);
+    callback jump-present(slot: DiscussionSlot);
+    callback tone();
+    callback picker-query(slot: DiscussionSlot, text: string);
+    callback picker-tab(slot: DiscussionSlot, index: int);
+    callback picker-pick(slot: DiscussionSlot, index: int);
+    callback picker-scrolled(slot: DiscussionSlot, offset: length);
+    callback picker-close(slot: DiscussionSlot);
+    callback pin-jump(slot: DiscussionSlot, index: int);
+    callback pin-unpin(slot: DiscussionSlot, index: int);
+    callback pins-more(slot: DiscussionSlot);
+    callback viewer-save(slot: DiscussionSlot);
+    callback viewer-close(slot: DiscussionSlot);
+}
+
+/// A pane's header: the way back, the title and its buttons.
+component Header inherits PaneHeader {
+    in property <DiscussionSlot> slot;
+    in property <HeaderView> header;
+    title: header.title;
+    subtitle: header.channel != "" ? "#" + header.channel : "";
+    pictured: header.kind == HeaderKind.person;
+    face: header.face;
+    glyph: header.kind == HeaderKind.call-chat ? Icons.message-square
+        : header.kind == HeaderKind.channel ? (header.locked ? Icons.hash-lock : Icons.hash) : @image-url("");
+    glyph-label: header.kind == HeaderKind.channel && header.locked ? header.locked-label : "";
+    // A channel's mark is a glyph that sits close to its name, as a "#" typed before it would.
+    glyph-gap: header.kind == HeaderKind.channel ? Size.space-xxs : Size.space-m - Size.space-xxs;
+    channels-name: header.channels;
+    back-name: header.back;
+    channels => {
+        Chat.channels();
+    }
+    back => {
+        Chat.back(slot);
+    }
+    if header.follow != "": IconButton {
+        text: header.follow;
+        icon: header.following ? Icons.bell-off : Icons.bell;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            Chat.follow(slot);
+        }
+    }
+    if header.pins != "": IconButton {
+        text: header.pins;
+        icon: Icons.pin;
+        glyph-size: Size.icon-bar;
+        variant: header.pins-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+        clicked => {
+            Chat.pins(slot);
+        }
+    }
+    if header.search != "": IconButton {
+        text: header.search;
+        icon: Icons.search;
+        glyph-size: Size.icon-bar;
+        variant: header.search-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+        clicked => {
+            Chat.search();
+        }
+    }
+    if header.members != "": IconButton {
+        text: header.members;
+        icon: Icons.users;
+        glyph-size: Size.icon-bar;
+        variant: header.members-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+        clicked => {
+            Chat.members();
+        }
+    }
+    if header.close != "": IconButton {
+        text: header.close;
+        icon: Icons.x;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            Chat.close(slot);
+        }
+    }
+}
+
+/// The dots that say someone is typing, each pulsing a step after the one before.
+component TypingDots inherits Rectangle {
+    width: 3 * Size.typing-dot + 2 * Size.typing-dot-gap;
+    height: Size.typing-dot;
+    for step in [0, 1, 2]: Rectangle {
+        x: step * (Size.typing-dot + Size.typing-dot-gap);
+        width: Size.typing-dot;
+        height: Size.typing-dot;
+        border-radius: self.width / 2;
+        background: Colors.content-secondary;
+        opacity: Motion.reduced ? 1 : Size.typing-dim + (1 - Size.typing-dim) * abs(sin(360deg * mod(animation-tick() - step * Time.typing-stagger, Time.typing-pulse) / Time.typing-pulse));
+    }
+}
+
+/// The list of a pane: its rows, of which Slint builds those near the view. Ours is only that it stays at its end
+/// while the model says it follows, goes where the model puts it, and says where it is.
+component MessageList inherits Rectangle {
+    in property <DiscussionSlot> slot;
+    in property <ListState> list;
+    /// The room either side of a message, as the frame decides.
+    in property <length> side;
+    property <int> which: list.which;
+    property <int> moved: list.moved;
+    property <int> count: list.rows.length;
+    property <length> above: -view.content-y;
+    property <length> below: view.content-height - view.visible-height + view.content-y;
+    property <length> bottom: min(view.visible-height, view.content-height) - view.content-y;
+    property <int> bottom-row: -1;
+
+    function follow() {
+        if list.follows && count > 0 {
+            view.ensure-row-visible(count - 1, ScrollBehavior.instant);
+        }
+    }
+    function said() {
+        Chat.scrolled(slot, above, below, bottom-row);
+    }
+
+    changed which => {
+        follow();
+    }
+    changed moved => {
+        if list.puts-row && list.put-row < count {
+            view.ensure-row-visible(list.put-row, ScrollBehavior.instant);
+        }
+    }
+    changed count => {
+        follow();
+    }
+    changed height => {
+        follow();
+    }
+    changed above => {
+        said();
+    }
+    changed below => {
+        said();
+    }
+    changed bottom-row => {
+        said();
+    }
+
+    view := ListView {
+        width: parent.width;
+        height: parent.height;
+        rests-on-end: list.rests-on-end;
+        flicked => {
+            Chat.flicked(slot);
+        }
+        for row[index] in list.rows: VerticalLayout {
+            property <bool> holds-bottom: self.y < root.bottom && self.y + self.height >= root.bottom;
+            changed holds-bottom => {
+                if self.holds-bottom {
+                    root.bottom-row = index;
+                }
+            }
+            // Rows come and go above a row kept in view, which then stands at another index.
+            property <int> at: index;
+            changed at => {
+                if self.holds-bottom {
+                    root.bottom-row = index;
+                }
+            }
+            // The newest row growing, its picture or card come, keeps a list that follows at its end.
+            changed height => {
+                if index == root.count - 1 {
+                    root.follow();
+                }
+            }
+            if row.kind == TimelineRow.start: Beginning {
+                side: root.side;
+                glyph: slot == DiscussionSlot.call-chat ? Icons.message-square : Icons.hash;
+                welcome: list.welcome;
+                start: list.began;
+                person: list.person;
+                face: list.face;
+            }
+            if row.kind == TimelineRow.root: VerticalLayout {
+                MessageRow {
+                    message: row;
+                    factor: list.size-factor;
+                    gap: list.gap;
+                    side: root.side;
+                }
+                if list.replies != "": VerticalLayout {
+                    padding-top: Size.space-m;
+                    padding-left: root.side;
+                    padding-right: root.side;
+                    Label {
+                        text: list.replies;
+                        look: Type.caption-strong;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                    }
+                }
+            }
+            if row.kind == TimelineRow.loading: Label {
+                text: list.loading;
+                look: Type.caption-strong;
+                color: Colors.content-secondary;
+                horizontal-alignment: center;
+            }
+            if row.kind == TimelineRow.day: VerticalLayout {
+                padding-top: Size.day-line-above;
+                padding-bottom: Size.day-line-below;
+                padding-left: root.side;
+                padding-right: root.side;
+                DayLine {
+                    day: row.day;
+                }
+            }
+            if row.kind == TimelineRow.message && row.new-mark != "": VerticalLayout {
+                padding-top: Size.space-s + Size.space-xxs;
+                padding-bottom: Size.space-xxs;
+                padding-left: root.side;
+                padding-right: root.side;
+                NewLine {
+                    said: row.new-mark;
+                    label: list.new-label;
+                }
+            }
+            if row.kind == TimelineRow.message: MessageRow {
+                message: row;
+                factor: list.size-factor;
+                gap: list.gap;
+                side: root.side;
+                author-pressed => {
+                    Menus.anchor-at(self.absolute-position.x + root.side, self.absolute-position.y + Size.space-m + Size.avatar-author);
+                    Chat.author(slot, index);
+                }
+                linked(at) => {
+                    Chat.linked(slot, index, at);
+                }
+                body-pressed(x, y) => {
+                    Chat.body-pressed(slot, index, x, y);
+                }
+                body-dragged(x, y) => {
+                    Chat.body-dragged(slot, index, x, y);
+                }
+                body-released => {
+                    Chat.body-released(slot, index);
+                }
+                body-copied => {
+                    Chat.copy-selection(slot);
+                }
+                quote-pressed => {
+                    Chat.quote(slot, index);
+                }
+                picture-pressed(at) => {
+                    Chat.picture(slot, index, at);
+                }
+                file-saved(at) => {
+                    Chat.save(slot, index, at);
+                }
+                card-pressed => {
+                    Chat.card(slot, index);
+                }
+                reacted(at) => {
+                    Chat.react(slot, index, at);
+                }
+                react-added => {
+                    Chat.react-add(slot, index);
+                }
+                thread-pressed => {
+                    Chat.thread-open(slot, index);
+                }
+                react-pressed => {
+                    Chat.react-add(slot, index);
+                }
+                reply-pressed => {
+                    Chat.reply(slot, index);
+                }
+                menu-asked => {
+                    Chat.menu(slot, index);
+                }
+                edited(text) => {
+                    Chat.edited(slot, text);
+                }
+                edit-saved => {
+                    Chat.edit-save(slot);
+                }
+                edit-cancelled => {
+                    Chat.edit-cancel(slot);
+                }
+            }
+        }
+    }
+}
+
+/// What the writer is offered while typing a mention, a channel or an emoji: the matches in groups under their
+/// headings, the one Enter chooses drawn chosen; it scrolls where it is taller than its most.
+component Chooser inherits Surface {
+    in property <DiscussionSlot> slot;
+    in property <ComposerView> composer;
+    elevation: Elevation.overlay;
+    radius: Size.menu-radius;
+    accessible-role: AccessibleRole.list;
+    accessible-label: composer.choose-label;
+    preferred-height: list.preferred-height + 2 * Size.chooser-pad;
+    max-height: Size.chooser-height;
+    list := ScrollArea {
+        x: Size.chooser-pad;
+        y: Size.chooser-pad;
+        width: parent.width - 2 * Size.chooser-pad;
+        height: parent.height - 2 * Size.chooser-pad;
+        fill-height: false;
+        VerticalLayout {
+            spacing: Size.space-xxs;
+            for choice[index] in composer.choices: VerticalLayout {
+                if choice.heading != "": VerticalLayout {
+                    padding-left: Size.space-s;
+                    padding-right: Size.space-s;
+                    padding-top: index == 0 ? Size.space-xs : Size.space-s;
+                    padding-bottom: Size.space-xs;
+                    SectionHeading {
+                        text: choice.heading;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+                if choice.mark == ChooserMark.person: PersonRow {
+                    selected: index == composer.selected;
+                    label: choice.name;
+                    density: RowDensity.standard;
+                    person: choice.face;
+                    picture: AvatarSize.s;
+                    ground: Colors.surface-overlay;
+                    name: choice.name;
+                    name-look: Type.small;
+                    clicked => {
+                        Chat.chose(slot, index);
+                    }
+                    Label {
+                        text: choice.secondary;
+                        look: Type.small;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-alignment: right;
+                        accessible-role: none;
+                    }
+                }
+                if choice.mark != ChooserMark.person: ListRow {
+                    selected: index == composer.selected;
+                    label: choice.name;
+                    density: RowDensity.standard;
+                    clicked => {
+                        Chat.chose(slot, index);
+                    }
+                    Rectangle {
+                        width: Size.chooser-leading;
+                        height: Size.chooser-leading;
+                        if choice.mark == ChooserMark.role: Rectangle {
+                            width: Size.icon-mark;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: choice.coloured ? choice.colour : Colors.border-strong;
+                        }
+                        if choice.mark == ChooserMark.text-channel || choice.mark == ChooserMark.voice-channel
+                            || choice.mark == ChooserMark.everyone: Icon {
+                            source: choice.mark == ChooserMark.text-channel ? Icons.hash
+                                : choice.mark == ChooserMark.voice-channel ? Icons.volume-2 : Icons.at-sign;
+                            size: Size.icon-bar;
+                            tint: Colors.content-secondary;
+                        }
+                        if choice.mark == ChooserMark.emoji: Text {
+                            text: choice.glyph;
+                            font-family: "Twemoji Mozilla";
+                            font-size: Size.chooser-glyph;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        if choice.mark == ChooserMark.picture: Image {
+                            source: Pictures.slots[choice.picture];
+                            width: Size.chooser-picture;
+                            height: Size.chooser-picture;
+                            image-fit: contain;
+                            accessible-role: none;
+                        }
+                    }
+                    Label {
+                        text: choice.name;
+                        look: Type.small;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    Label {
+                        text: choice.secondary;
+                        look: Type.small;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        horizontal-alignment: right;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A file waiting to be sent: its picture or file mark, its name, then its progress, its size or why it was refused,
+/// and its way out at the corner.
+component PendingTile inherits Rectangle {
+    in property <PendingView> file;
+    callback removed();
+    property <bool> refused: file.kind == PendingKind.refused;
+    width: refused ? Size.pending-refused-width : Size.pending-width;
+    background: Colors.surface-raised;
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: refused ? Colors.status-danger-fill : Colors.border-subtle;
+    accessible-role: list-item;
+    accessible-label: file.name;
+    HorizontalLayout {
+        padding: Size.space-s;
+        padding-right: Size.pending-close-room;
+        spacing: Size.space-s + Size.space-xxs;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            if file.pictured && !refused: Image {
+                width: Size.pending-preview;
+                height: Size.pending-preview;
+                source: Pictures.slots[file.picture];
+                image-fit: cover;
+                accessible-role: none;
+            }
+            if !file.pictured || refused: Rectangle {
+                width: Size.pending-preview;
+                height: Size.pending-preview;
+                background: Colors.surface-base;
+                border-radius: Size.radius-s;
+                border-width: Size.border-width;
+                border-color: Colors.border-subtle;
+                Icon {
+                    source: Icons.file;
+                    size: Size.icon-m;
+                    tint: refused ? Colors.status-danger-text : Colors.content-secondary;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Size.space-xs;
+            horizontal-stretch: 1;
+            Label {
+                text: file.name;
+                look: Type.small-strong;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if file.kind == PendingKind.uploading: Rectangle {
+                height: Size.space-xs;
+                border-radius: self.height / 2;
+                background: Colors.surface-inset;
+                accessible-role: progress-indicator;
+                accessible-label: file.said;
+                accessible-value: round(file.progress * 100);
+                accessible-value-minimum: 0;
+                accessible-value-maximum: 100;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(file.progress, 0, 1);
+                    border-radius: parent.border-radius;
+                    background: Colors.accent-fill;
+                }
+            }
+            Label {
+                text: file.said;
+                look: refused ? Type.small : Type.stamp;
+                color: refused ? Colors.status-danger-text : Colors.content-secondary;
+                wrap: refused ? word-wrap : no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+    IconButton {
+        x: parent.width - self.width - Size.space-xs - Size.space-xxs;
+        y: Size.space-xs + Size.space-xxs;
+        text: file.cancel;
+        icon: Icons.x;
+        variant: ButtonVariant.quiet;
+        size: ButtonHeight.small;
+        clicked => {
+            root.removed();
+        }
+    }
+}
+
+/// The composer's files waiting to be sent, side by side, scrolling across where they are wider than it.
+component PendingStrip inherits Flickable {
+    in property <DiscussionSlot> slot;
+    in property <ComposerView> composer;
+    // As wide as the composer whatever its files: wider ones scroll across.
+    min-width: 0;
+    preferred-width: 0;
+    height: tiles.preferred-height;
+    content-width: tiles.preferred-width;
+    content-height: self.height;
+    // A pointer's drag is a press on a tile, as on every desktop; a finger's still scrolls.
+    mouse-drag-pan-enabled: false;
+    accessible-role: list;
+    accessible-label: composer.files-label;
+    tiles := HorizontalLayout {
+        padding: Size.space-s + Size.space-xxs;
+        spacing: Size.space-s;
+        alignment: start;
+        for file[index] in composer.files: PendingTile {
+            file: file;
+            removed => {
+                Chat.remove-file(slot, index);
+            }
+        }
+    }
+}
+
+/// The composer and what stands over it.
+component Bottom inherits VerticalLayout {
+    in property <DiscussionSlot> slot;
+    in property <ComposerView> composer;
+    /// The room either side of the composer, as the frame decides.
+    in property <length> side;
+    padding-top: Size.space-s;
+    padding-bottom: Size.message-side;
+    padding-left: side;
+    padding-right: side;
+    spacing: Size.space-xs;
+    if composer.behind != "": Rectangle {
+        background: Colors.surface-raised;
+        border-radius: Size.radius-m;
+        HorizontalLayout {
+            padding-left: Size.space-m;
+            padding-right: Size.space-m;
+            padding-top: Size.space-xs;
+            padding-bottom: Size.space-xs;
+            spacing: Size.space-s;
+            Label {
+                text: composer.behind;
+                look: Type.small;
+                color: Colors.content-secondary;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: composer.jump;
+                variant: ButtonVariant.secondary;
+                size: ButtonHeight.small;
+                clicked => {
+                    Chat.jump-present(slot);
+                }
+            }
+        }
+    }
+    for problem in composer.problems: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: problem, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    Rectangle {
+        height: Type.caption.line-height;
+        if composer.typing != "": HorizontalLayout {
+            spacing: Size.space-xs;
+            VerticalLayout {
+                alignment: center;
+                TypingDots { }
+            }
+            Label {
+                text: composer.typing;
+                look: Type.caption;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+            }
+        }
+    }
+    if !composer.writable: Rectangle {
+        // Sized by its words: a bare rectangle would take all the room the list leaves.
+        height: gone-words.preferred-height + 2 * Size.space-m;
+        background: Colors.surface-inset;
+        border-radius: Size.radius-m;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        gone-words := Label {
+            x: Size.space-m;
+            y: Size.space-m;
+            width: parent.width - 2 * Size.space-m;
+            height: self.preferred-height;
+            text: composer.gone;
+            look: Type.body;
+            color: Colors.content-secondary;
+            horizontal-alignment: center;
+        }
+    }
+    if composer.writable: Rectangle {
+        background: Colors.surface-base;
+        border-radius: Size.radius-m;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        VerticalLayout {
+            // Inside the edge, so its ground leaves the edge drawn.
+            if composer.reply.shown: VerticalLayout {
+                padding: Size.border-width;
+                padding-bottom: 0;
+                Rectangle {
+                    height: Size.reply-bar-height;
+                    background: Colors.surface-raised;
+                    border-top-left-radius: Size.radius-m - Size.border-width;
+                    border-top-right-radius: Size.radius-m - Size.border-width;
+                    HorizontalLayout {
+                        padding-left: Size.space-m;
+                        padding-right: Size.space-xs;
+                        spacing: Size.space-xs;
+                        Label {
+                            text: composer.reply.label;
+                            look: Type.small;
+                            color: Colors.content-secondary;
+                            wrap: no-wrap;
+                        }
+                        Label {
+                            text: composer.reply.name;
+                            look: Type.small-strong;
+                            wrap: no-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: composer.reply.mention-label;
+                            accessible-role: switch;
+                            accessible-label: composer.reply.mention-name;
+                            accessible-checkable: true;
+                            accessible-checked: composer.reply.mention;
+                            variant: ButtonVariant.ghost;
+                            size: ButtonHeight.small;
+                            icon: Icons.at-sign;
+                            clicked => {
+                                Chat.mention-author(slot);
+                            }
+                        }
+                        IconButton {
+                            text: composer.reply.cancel;
+                            icon: Icons.x;
+                            size: ButtonHeight.small;
+                            clicked => {
+                                Chat.cancel-reply(slot);
+                            }
+                        }
+                    }
+                    Divider {
+                        y: parent.height - self.height;
+                    }
+                }
+            }
+            if composer.files.length > 0: PendingStrip {
+                slot: root.slot;
+                composer: root.composer;
+            }
+            if composer.note != "": Label {
+                text: composer.note;
+                look: Type.small;
+                color: Colors.status-danger-text;
+            }
+            if composer.preview.shown: HorizontalLayout {
+                padding: Size.space-xs;
+                padding-bottom: 0;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Colors.surface-raised;
+                    border-radius: Size.radius-m;
+                    border-width: Size.border-width;
+                    border-color: Colors.border-subtle;
+                    accessible-role: list-item;
+                    accessible-label: composer.preview.said;
+                    HorizontalLayout {
+                        padding: Size.space-s;
+                        spacing: Size.space-s + Size.space-xxs;
+                        if composer.preview.loading: VerticalLayout {
+                            alignment: center;
+                            Spinner { }
+                        }
+                        if composer.preview.loading: Label {
+                            text: composer.preview.said;
+                            look: Type.small;
+                            color: Colors.content-secondary;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            accessible-role: none;
+                        }
+                        if !composer.preview.loading: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: Size.pending-preview;
+                                height: Size.pending-preview;
+                                background: Colors.surface-base;
+                                border-radius: Size.radius-s;
+                                border-width: Size.border-width;
+                                border-color: Colors.border-subtle;
+                                Icon {
+                                    source: Icons.globe;
+                                    size: Size.icon-m;
+                                    tint: Colors.content-secondary;
+                                }
+                            }
+                        }
+                        if !composer.preview.loading: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Label {
+                                text: composer.preview.host;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                            if composer.preview.title != "": Label {
+                                text: composer.preview.title;
+                                look: Type.body-strong;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                accessible-role: none;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                text: composer.preview.remove;
+                                icon: Icons.x;
+                                size: ButtonHeight.small;
+                                clicked => {
+                                    Chat.remove-preview(slot);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-right: Size.space-xs;
+                spacing: Size.space-xs;
+                ComposerField {
+                    text: composer.text;
+                    placeholder: composer.placeholder;
+                    label: composer.placeholder;
+                    caret: composer.caret;
+                    caret-moved: composer.caret-moved;
+                    focus-asked: composer.focus-asked;
+                    choosing: composer.choosing;
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        Chat.draft(slot, text);
+                    }
+                    moved(text, offset) => {
+                        Chat.caret(slot, text, offset);
+                    }
+                    submitted => {
+                        Chat.send(slot);
+                    }
+                    escaped => {
+                        Chat.escape(slot);
+                    }
+                    chose-next => {
+                        Chat.chose-next(slot);
+                    }
+                    chose-previous => {
+                        Chat.chose-previous(slot);
+                    }
+                    chose => {
+                        Chat.chose-current(slot);
+                    }
+                }
+                if composer.count != "": VerticalLayout {
+                    alignment: end;
+                    Label {
+                        text: composer.count;
+                        look: Type.stamp;
+                        color: composer.over ? Colors.status-danger-text : Colors.content-secondary;
+                        wrap: no-wrap;
+                    }
+                }
+                if composer.attach != "": VerticalLayout {
+                    alignment: end;
+                    padding-bottom: Size.space-xs;
+                    IconButton {
+                        text: composer.attach;
+                        icon: Icons.paperclip;
+                        clicked => {
+                            Chat.attach(slot);
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: Size.space-xs;
+                    IconButton {
+                        text: composer.emoji;
+                        icon: Icons.smile;
+                        variant: composer.emoji-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+                        clicked => {
+                            Chat.emoji(slot);
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    padding-bottom: Size.space-xs;
+                    Button {
+                        text: composer.send;
+                        icon: Icons.send-horizontal;
+                        icon-only: true;
+                        variant: ButtonVariant.primary;
+                        size: ButtonHeight.target;
+                        enabled: composer.sendable;
+                        clicked => {
+                            Chat.send(slot);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The emoji picker: a search, the skin tone, the sections as tabs and every section's emoji in one list under its heading.
+component Picker inherits Surface {
+    in property <DiscussionSlot> slot;
+    in property <PickerView> picker;
+    elevation: Elevation.overlay;
+    radius: Size.radius-xl;
+    edged: true;
+    property <int> jump: picker.jump;
+    changed jump => {
+        list.scroll-to(picker.jump-to);
+    }
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: picker.label;
+    TouchArea { }
+    VerticalLayout {
+        padding: Size.space-s;
+        spacing: Size.space-xs;
+        HorizontalLayout {
+            spacing: Size.space-xs;
+            TextField {
+                text: picker.query;
+                label: picker.search;
+                placeholder: picker.search;
+                edited(text) => {
+                    Chat.picker-query(slot, text);
+                }
+                takes-focus: true;
+            }
+            Rectangle {
+                width: Size.control-height;
+                height: Size.control-height;
+                background: tone-touch.has-hover ? Colors.surface-hover : transparent;
+                border-radius: Size.input-radius;
+                accessible-role: button;
+                accessible-label: picker.tone-label;
+                accessible-action-default => {
+                    Chat.tone();
+                }
+                Text {
+                    text: picker.tone;
+                    font-family: "Twemoji Mozilla";
+                    font-size: Type.body.size;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                tone-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Chat.tone();
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.space-xxs;
+            alignment: start;
+            for tab[index] in picker.tabs: Rectangle {
+                width: Size.hit-target;
+                height: Size.hit-target;
+                background: tab.chosen ? Colors.surface-hover : transparent;
+                border-radius: Size.row-radius;
+                accessible-role: radio-button;
+                accessible-label: tab.label;
+                accessible-checkable: true;
+                accessible-checked: tab.chosen;
+                accessible-action-default => {
+                    Chat.picker-tab(slot, index);
+                }
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: tab.kind == PickerTabKind.recent ? Icons.clock
+                        : tab.kind == PickerTabKind.smileys ? Icons.smile
+                        : tab.kind == PickerTabKind.people ? Icons.hand
+                        : tab.kind == PickerTabKind.nature ? Icons.leaf
+                        : tab.kind == PickerTabKind.food ? Icons.apple
+                        : tab.kind == PickerTabKind.activities ? Icons.dice-5
+                        : tab.kind == PickerTabKind.objects ? Icons.lightbulb : Icons.hash;
+                    size: Size.icon-bar;
+                    tint: tab.chosen ? Colors.content-primary : Colors.content-secondary;
+                    visible: tab.kind != PickerTabKind.server;
+                }
+                if tab.kind == PickerTabKind.server: Avatar {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    view: tab.server;
+                    size: AvatarSize.xs;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Chat.picker-tab(slot, index);
+                    }
+                }
+            }
+        }
+        Divider { }
+        if picker.none != "": Label {
+            text: picker.none;
+            look: Type.small;
+            color: Colors.content-secondary;
+        }
+        list := ScrollArea {
+            fill-height: false;
+            moved => {
+                Chat.picker-scrolled(slot, self.scrolled);
+            }
+            Rectangle {
+                property <length> cell-width: self.width / picker.columns;
+                height: picker.heads * Size.emoji-picker-heading + picker.rows * Size.emoji-cell;
+                for cell[index] in picker.cells: Rectangle {
+                    x: cell.col * parent.cell-width;
+                    y: cell.heads * Size.emoji-picker-heading + cell.rows * Size.emoji-cell;
+                    width: cell.heading != "" ? parent.width : parent.cell-width;
+                    height: cell.heading != "" ? Size.emoji-picker-heading : Size.emoji-cell;
+                    if cell.heading != "": SectionHeading {
+                        y: parent.height - self.height - Size.space-xs;
+                        text: cell.heading;
+                    }
+                    if cell.heading == "": Rectangle {
+                        background: cell-touch.has-hover ? Colors.surface-hover : transparent;
+                        border-radius: Size.row-radius;
+                        accessible-role: button;
+                        accessible-label: cell.label;
+                        accessible-action-default => {
+                            Chat.picker-pick(slot, index);
+                        }
+                        if !cell.pictured && cell.glyph != "": Text {
+                            text: cell.glyph;
+                            font-family: "Twemoji Mozilla";
+                            font-size: Size.emoji-cell-glyph;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            accessible-role: none;
+                        }
+                        if cell.pictured: Image {
+                            source: Pictures.slots[cell.picture];
+                            width: Size.emoji-cell-picture;
+                            height: Size.emoji-cell-picture;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                        }
+                        // A server's own whose picture the host does not hold yet keeps its place.
+                        if !cell.pictured && cell.glyph == "": Rectangle {
+                            width: Size.emoji-cell-picture;
+                            height: Size.emoji-cell-picture;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            background: Colors.surface-inset;
+                            border-radius: Size.radius-s;
+                        }
+                        cell-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                Chat.picker-pick(slot, index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The pinned messages of a channel, over its list.
+component Pins inherits Popover {
+    in property <DiscussionSlot> slot;
+    in property <PinsView> pins;
+    title: pins.label;
+    bounded: true;
+    Label {
+        text: pins.label;
+        look: Type.panel-title;
+        accessible-role: none;
+    }
+    if pins.note != "": Label {
+        text: pins.note;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    VerticalLayout {
+        spacing: Size.space-s;
+        for card[index] in pins.cards: Rectangle {
+            background: Colors.surface-inset;
+            border-radius: Size.radius-m;
+            accessible-role: list-item;
+            accessible-label: card.name + ". " + card.text;
+            VerticalLayout {
+                padding: Size.space-m;
+                spacing: Size.space-xs;
+                HorizontalLayout {
+                    spacing: Size.space-s;
+                    VerticalLayout {
+                        alignment: center;
+                        Face {
+                            view: card.face;
+                            size: AvatarSize.xs;
+                            ground: Colors.surface-inset;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Label {
+                            text: card.name;
+                            look: Type.author;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: card.at;
+                            look: Type.stamp;
+                            color: Colors.content-secondary;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                    Button {
+                        text: card.jump;
+                        variant: ButtonVariant.secondary;
+                        size: ButtonHeight.small;
+                        clicked => {
+                            Chat.pin-jump(slot, index);
+                        }
+                    }
+                    if card.unpin != "": Button {
+                        text: card.unpin;
+                        variant: ButtonVariant.secondary;
+                        size: ButtonHeight.small;
+                        clicked => {
+                            Chat.pin-unpin(slot, index);
+                        }
+                    }
+                }
+                if card.has-body: BodyFlow {
+                    key: card.body-key;
+                    revision: card.body-revision;
+                    said: card.text;
+                    accessible-role: none;
+                    setting: {
+                        words: Type.message,
+                        code: Type.mono,
+                        stamp: Type.stamp,
+                        edited: "",
+                        quote-indent: Size.quote-bar + Size.space-m,
+                        code-inset: Size.space-m,
+                        code-pad: Size.space-s,
+                        block-gap: Size.block-gap,
+                    };
+                }
+                if !card.has-body: Label {
+                    text: card.text;
+                    look: Type.message;
+                    accessible-role: none;
+                }
+            }
+        }
+        if pins.more != "": HorizontalLayout {
+            alignment: center;
+            Button {
+                text: pins.more;
+                variant: ButtonVariant.secondary;
+                size: ButtonHeight.small;
+                clicked => {
+                    Chat.pins-more(slot);
+                }
+            }
+        }
+    }
+}
+
+/// A picture of a message over the window, with its name, its size and what to do with it.
+component Viewer inherits Rectangle {
+    in property <DiscussionSlot> slot;
+    in property <ViewerView> viewer;
+    // On Slint's popup over the pane: Escape or a press outside the pane closes it, Tab stays in it, and closing
+    // gives the focus back; a press on the scrim round the picture closes it too. Built as it opens, shown as built.
+    property <bool> showing: layer.is-open;
+    init => {
+        layer.show();
+    }
+    changed showing => {
+        if !showing {
+            Chat.viewer-close(slot);
+        }
+    }
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Colors.dialog-scrim;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: viewer.name;
+            TouchArea {
+                clicked => {
+                    Chat.viewer-close(slot);
+                }
+            }
+            VerticalLayout {
+                padding: Size.space-xl;
+                spacing: Size.space-m;
+                area := Rectangle {
+                    property <float> aspect: viewer.height > 0 ? viewer.width / viewer.height : 1;
+                    vertical-stretch: 1;
+                    if viewer.pictured: Rectangle {
+                        x: (area.width - self.width) / 2;
+                        y: (area.height - self.height) / 2;
+                        width: min(area.width, area.height * area.aspect);
+                        height: self.width / area.aspect;
+                        Image {
+                            source: Pictures.slots[viewer.picture];
+                            width: 100%;
+                            height: 100%;
+                            image-fit: contain;
+                        }
+                        // A press on the picture is its own; only the scrim round it closes the viewer.
+                        TouchArea { }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Size.space-m;
+                    alignment: center;
+                    VerticalLayout {
+                        Label {
+                            text: viewer.name;
+                            look: Type.body-strong;
+                            color: Colors.on-scrim;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        Label {
+                            text: viewer.note;
+                            look: Type.caption;
+                            color: Colors.on-scrim;
+                        }
+                    }
+                    Button {
+                        text: viewer.save;
+                        variant: ButtonVariant.on-scrim;
+                        icon: Icons.download;
+                        clicked => {
+                            Chat.viewer-save(slot);
+                        }
+                    }
+                    Button {
+                        text: viewer.close;
+                        variant: ButtonVariant.on-scrim;
+                        icon: Icons.x;
+                        clicked => {
+                            Chat.viewer-close(slot);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A pane of a place: one discussion, its header over its list over its composer.
+export component ChatPane inherits Rectangle {
+    /// Which discussion this is.
+    in property <DiscussionSlot> slot: DiscussionSlot.content;
+    property <DiscussionView> view: slot == DiscussionSlot.content ? Chat.content
+        : slot == DiscussionSlot.thread ? Chat.thread : Chat.call-chat;
+    background: Colors.surface-base;
+    VerticalLayout {
+        Header {
+            slot: root.slot;
+            header: view.header;
+            side: view.side;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0;
+            MessageList {
+                width: parent.width;
+                height: parent.height;
+                slot: root.slot;
+                list: view.list;
+                side: view.side;
+            }
+            if view.list.blank: CentreCard {
+                width: parent.width;
+                height: parent.height;
+                view: {
+                    shown: true,
+                    mark: root.slot == DiscussionSlot.call-chat ? CentreMark.conversations : CentreMark.channels,
+                    title: root.view.list.welcome,
+                    body: root.view.list.began,
+                    offers: [],
+                    waiting: "",
+                };
+                face: root.view.list.face;
+                pictured: root.view.list.person;
+            }
+            if view.composer.choosing: Chooser {
+                slot: root.slot;
+                composer: view.composer;
+                x: view.side;
+                y: parent.height - self.height;
+                width: min(Size.chooser-width, parent.width - 2 * view.side);
+                height: min(self.preferred-height, self.max-height, parent.height);
+            }
+        }
+        Bottom {
+            // The list takes what room is left: a row of the composer with no most of its own would take it too.
+            vertical-stretch: 0;
+            slot: root.slot;
+            composer: view.composer;
+            side: view.side;
+        }
+    }
+    // Each on Slint's popup: Escape or a press outside closes it, Tab stays in it, and closing gives the focus back.
+    // The model builds each as it opens it, so each is shown as it is built.
+    if view.picker.open: Rectangle {
+        property <bool> showing: picker.is-open;
+        Later {
+            done => {
+                picker.show();
+            }
+        }
+        changed showing => {
+            if !showing {
+                Chat.picker-close(root.slot);
+            }
+        }
+        // Slint keeps a popup inside the window but does not flip it: one with no room under the press opens over it.
+        picker := PopupWindow {
+            width: min(Size.emoji-picker-width, root.width - 2 * view.side);
+            height: min(Size.emoji-picker-height, root.height - 2 * Size.space-xs);
+            x: view.picker.for-message
+                ? clamp(Menus.anchor.x - root.absolute-position.x, view.side, root.width - self.width - view.side)
+                : root.width - self.width - view.side;
+            y: view.picker.for-message
+                ? (Menus.anchor.y - root.absolute-position.y + self.height + Size.space-xs > root.height
+                    ? max(Size.space-xs, Menus.anchor-top - root.absolute-position.y - self.height - Size.space-xs)
+                    : Menus.anchor.y - root.absolute-position.y + Size.space-xs)
+                : root.height - self.height - Size.composer-room - Size.space-xxl;
+            close-policy: close-on-click-outside;
+            Picker {
+                slot: root.slot;
+                picker: view.picker;
+            }
+        }
+    }
+    if view.pins.open: Rectangle {
+        property <bool> showing: pins.is-open;
+        Later {
+            done => {
+                pins.show();
+            }
+        }
+        changed showing => {
+            if !showing {
+                Chat.pins(root.slot);
+            }
+        }
+        pins := PopupWindow {
+            x: root.width - self.width - view.side;
+            y: Size.pane-header-height;
+            width: min(Size.panel-width, root.width - 2 * view.side);
+            height: min(Size.picker-grid-height, root.height - Size.pane-header-height - Size.space-l);
+            close-policy: close-on-click-outside;
+            // Slint sizes a popup once, as it shows: the panel inside follows its pins, and a press below it is outside.
+            TouchArea {
+                clicked => {
+                    pins.close();
+                }
+            }
+            Pins {
+                most: parent.height;
+                y: 0;
+                slot: root.slot;
+                pins: view.pins;
+            }
+        }
+    }
+    if view.viewer.open: Viewer {
+        slot: root.slot;
+        viewer: view.viewer;
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+    }
+    if view.drop != "": Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: Colors.dialog-scrim;
+        accessible-role: AccessibleRole.text;
+        accessible-label: view.drop-title;
+        // Slint draws no dashed edge: the card's solid accent edge stands for it.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(Size.drop-card-width, parent.width - 2 * Size.space-l);
+            height: card.preferred-height;
+            background: Colors.surface-raised;
+            border-width: Size.drop-edge;
+            border-color: Colors.accent-fill;
+            border-radius: Size.radius-xl;
+            card := VerticalLayout {
+                alignment: center;
+                spacing: Size.space-xs;
+                padding: Size.space-xl;
+                HorizontalLayout {
+                    alignment: center;
+                    padding-bottom: Size.space-xs;
+                    Rectangle {
+                        width: Size.drop-tile;
+                        height: Size.drop-tile;
+                        background: Colors.accent-tint;
+                        border-radius: self.width / 2;
+                        Icon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: Icons.paperclip;
+                            size: Size.icon-l;
+                            tint: Colors.accent-text;
+                        }
+                    }
+                }
+                Label {
+                    text: view.drop-title;
+                    look: Type.title;
+                    horizontal-alignment: center;
+                    accessible-role: none;
+                }
+                Label {
+                    text: view.drop;
+                    look: Type.body;
+                    color: Colors.content-secondary;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@ pub enum Asking {
     /// Removing the server from this device.
     Remove,
     /// Leaving a server, proved by the current password.
-    Leave(Proof),
+    Leave(Leaving),
     /// A server's owner cannot leave until someone else owns it.
     OwnerLeaves,
     /// Inviting people: the terms, then the link.
@@ -156,6 +156,8 @@ pub enum DialogMessage {
     Password(Secret),
     /// The button beside the password that shows or hides it.
     Reveal,
+    /// The box that asks leaving a server to take this account's messages with it, ticked or cleared.
+    AlsoDelete,
     /// Its main button, or Enter.
     Confirm,
     /// Cancel, its ✕, or Escape.
@@ -444,6 +446,7 @@ impl Window {
                 None,
                 DialogMessage::Password(_)
                 | DialogMessage::Reveal
+                | DialogMessage::AlsoDelete
                 | DialogMessage::Invite(_)
                 | DialogMessage::CopyTemporary
                 | DialogMessage::Named(_)
@@ -569,7 +572,7 @@ impl Window {
             }
             Err(refused) => {
                 let answered = |asking: &mut Asking| match asking {
-                    Asking::Leave(proof) => Some(proof.leave_refused(&refused)),
+                    Asking::Leave(leaving) => Some(leaving.proof.leave_refused(&refused)),
                     _ => None,
                 };
                 self.answered(id, answered, at).unwrap_or_default()

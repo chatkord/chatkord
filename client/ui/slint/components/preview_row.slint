@@ -1,0 +1,103 @@
+// A row of the list of conversations or of threads: who, when, and the start of what was said.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Divider } from "divider.slint";
+import { Label } from "label.slint";
+import { ListRow } from "list_row.slint";
+import { CountBadge } from "place/count_badge.slint";
+import { Face, FaceView } from "place/person_face.slint";
+
+/// A conversation's or a thread's row, edge to edge with its rule inside its height: `Size.roll-row-height`, or
+/// `Size.roll-row-noted-height` with a note under the preview. Unread, its name and preview are strong and its count shows.
+export component PreviewRow inherits Rectangle {
+    /// The person's picture.
+    in property <FaceView> face;
+    /// Their name.
+    in property <string> name;
+    /// When it was last written in, said.
+    in property <string> time;
+    /// What it said.
+    in property <string> preview;
+    /// A thread's replies and channel, said; empty for none.
+    in property <string> note;
+    /// How many are unread; empty for none.
+    in property <string> count;
+    /// What a screen reader says of the row.
+    in property <string> said;
+    /// The room before the picture and after the row's end: the content's side, which the frame decides.
+    in property <length> side: Size.message-side;
+    /// Pressed.
+    callback clicked();
+
+    height: note != "" ? Size.roll-row-noted-height : Size.roll-row-height;
+
+    ListRow {
+        y: 0;
+        width: parent.width;
+        height: parent.height - Size.border-width;
+        label: said;
+        inset: side;
+        radius: 0;
+        clicked => {
+            root.clicked();
+        }
+        VerticalLayout {
+            alignment: start;
+            padding-top: Size.space-m;
+            Face {
+                view: root.face;
+                size: AvatarSize.m;
+                ground: Colors.surface-base;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            padding-top: Size.space-m;
+            spacing: Size.space-xxs;
+            HorizontalLayout {
+                spacing: Size.space-s;
+                Label {
+                    text: name;
+                    look: count != "" ? Type.body-strong : Type.body;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Label {
+                    text: time;
+                    look: Type.stamp;
+                    color: Colors.content-secondary;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if count != "": CountBadge {
+                    text: count;
+                }
+            }
+            Label {
+                text: preview;
+                look: Type.body;
+                color: count != "" ? Colors.content-primary : Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if note != "": Label {
+                text: note;
+                look: Type.caption;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+    Divider {
+        y: parent.height - self.height;
+    }
+}

@@ -1,0 +1,12 @@
+// What shows something live stands in a well, so that it reads as a frame before there is anything in it.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// A frame on the raised ground with a ring round it, for anything that shows live output (a level, a picture); what
+/// it shows is laid out inside by its user.
+export component Well inherits Rectangle {
+    background: Colors.surface-raised;
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+}

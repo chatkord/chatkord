@@ -1,0 +1,724 @@
+// The open server's pane: its name, its channels and the people in its voice channels, and the account strip.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, CallControl, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { RoundControl } from "../components/call/call_button.slint";
+import { Divider } from "../components/divider.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { ListRow, RowDensity } from "../components/list_row.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { PersonRow } from "../components/person_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { CountBadge, UnreadDot } from "../components/place/count_badge.slint";
+import { FaceView } from "../components/place/person_face.slint";
+import { Call, CallPanel } from "call.slint";
+import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+
+/// What a row of the channel list is.
+export enum PaneKind {
+    /// A category's heading, which folds.
+    category,
+    /// A text channel.
+    text,
+    /// A voice channel.
+    voice,
+    /// The row that opens the conversations or the threads.
+    talk,
+    /// A rule between the lists of conversations and the channels.
+    rule,
+    /// The button that makes the first category.
+    create-category,
+}
+
+/// The glyph before a row's name.
+export enum PaneGlyph {
+    /// A text channel.
+    hash,
+    /// A private text channel.
+    hash-lock,
+    /// A voice channel.
+    volume,
+    /// A private voice channel.
+    volume-lock,
+    /// The conversations.
+    conversations,
+    /// The threads.
+    threads,
+}
+
+/// Someone in a voice channel, listed under it, as Rust says them.
+export struct SeatView {
+    /// Their name.
+    name: string,
+    /// What a screen reader says of them.
+    label: string,
+    /// Their picture.
+    face: FaceView,
+    /// Their picture's ring: they are heard.
+    ringed: bool,
+    /// They are the account or heard: their name is primary.
+    heard: bool,
+    /// They are on another device.
+    elsewhere: bool,
+    /// The words of the mark for that.
+    elsewhere-label: string,
+    /// Their camera is on.
+    camera: bool,
+    /// They share a screen.
+    sharing: bool,
+    /// Their microphone is off.
+    muted: bool,
+    /// Their headphones are off.
+    deafened: bool,
+    /// Their user id, which their popover hangs beside the seat for; empty for none.
+    who: string,
+}
+
+/// A row of the channel list as Rust says it.
+export struct PaneRowView {
+    /// What the row is.
+    kind: PaneKind,
+    /// Its name.
+    name: string,
+    /// What a screen reader says of it, with what is new in it.
+    label: string,
+    /// What its tooltip says; empty for none.
+    tip: string,
+    /// The glyph before its name.
+    glyph: PaneGlyph,
+    /// The row for what the content shows now.
+    selected: bool,
+    /// Unread messages: strong with a dot.
+    unread: bool,
+    /// A voice channel this account is in now: drawn strong in the ink of a chosen row.
+    joined: bool,
+    /// Muted: faint.
+    faint: bool,
+    /// The count at its end, empty for none.
+    count: string,
+    /// A folded category.
+    folded: bool,
+    /// A category's plus, for whoever manages the channels.
+    can-create: bool,
+    /// The plus's name.
+    create-label: string,
+    /// Whether it has a menu.
+    has-menu: bool,
+    /// Whether it stands in from the edge, under a category.
+    inset: bool,
+    /// Whether a drag may move it.
+    movable: bool,
+    /// Whether a category follows another, which leaves a gap above it.
+    spaced: bool,
+    /// A voice channel's people.
+    seats: [SeatView],
+}
+
+/// The account strip as Rust says it.
+export struct StripView {
+    /// The account's picture and status dot.
+    face: FaceView,
+    /// Their name.
+    name: string,
+    /// Their status in words.
+    status: string,
+    /// Their name and status, one line for a screen reader.
+    label: string,
+    /// Whether the person opens their popover.
+    can-open: bool,
+    /// The microphone is shown off.
+    muted: bool,
+    /// The mute button's name.
+    mute-label: string,
+    /// The headphones are shown off.
+    deafened: bool,
+    /// The deafen button's name.
+    deafen-label: string,
+}
+
+/// What an update says in the pane's foot, as Rust says it.
+export struct UpdateCardView {
+    /// Whether there is one.
+    shown: bool,
+    /// What it says.
+    said: string,
+    /// How far the download is, 0 to 100; negative for none.
+    progress: float,
+    /// The restart button's words; empty while it is not offered.
+    restart: string,
+    /// Whether it says a failure.
+    failed: bool,
+}
+
+/// What the pane shows, as Rust says it.
+export struct PaneView {
+    /// The server's name, which is the header.
+    name: string,
+    /// Whether the server's menu is open from the header.
+    header-open: bool,
+    /// The channel list's rows.
+    rows: [PaneRowView],
+    /// What a screen reader names the list.
+    list-label: string,
+    /// What the pane says in the list's place: connecting, signed out.
+    note: string,
+    /// Why the list is not there, one sentence; empty for none.
+    failure: string,
+    /// The retry button's words, with a failure.
+    retry: string,
+    /// What the pane says when there are no channels yet; empty while there are.
+    empty: string,
+    /// The account strip.
+    strip: StripView,
+    /// A new version of the app.
+    update: UpdateCardView,
+}
+
+/// The pane's view, and what a person does in it.
+export global Pane {
+    /// What it shows now.
+    in property <PaneView> view;
+    /// The header pressed: the server's menu.
+    callback header();
+    /// A row pressed, by its place: a channel opens, a heading folds.
+    callback pressed(index: int);
+    /// A row's menu asked for; `Menus.anchor` is where it hangs.
+    callback menu(index: int);
+    /// Someone under the row at `index` pressed, by their place there: their popover opens, or another device's seat
+    /// is taken back.
+    callback seat-pressed(index: int, seat: int);
+    /// Their menu asked for.
+    callback seat-menu(index: int, seat: int);
+    /// What a drag of the row at `index` carries.
+    pure callback drag-data(index: int) -> data-transfer;
+    /// Whether what `data` carries may be dropped just above the row at `index`, or just below it where `below`.
+    pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
+    /// Dropped there.
+    callback dropped(data: data-transfer, index: int, below: bool);
+    /// Alt and an arrow key on the row at `index`: moved one place up, or down.
+    callback step(index: int, down: bool);
+    /// The plus of a category pressed.
+    callback create-in(index: int);
+    /// The list pressed with the right button where no row is: what is made in the list.
+    callback list-menu();
+    /// Retry the list.
+    callback retry();
+    /// The person in the account strip pressed.
+    callback account();
+    /// The microphone button pressed.
+    callback mute();
+    /// The headphones button pressed.
+    callback deafen();
+    /// The update's restart pressed.
+    callback restart();
+}
+
+/// A row of the channel list.
+component ChannelRow inherits ListRow {
+    /// What it shows.
+    in property <PaneRowView> item;
+    property <bool> mark: item.unread && item.kind != PaneKind.voice;
+    kind: RowKind.quiet;
+    selected: item.selected;
+    label: item.label == "" ? item.name : item.label;
+    accessible-description: item.tip;
+    density: RowDensity.standard;
+    opacity: item.faint ? Size.offline-dim : 1;
+    Icon {
+        source: item.glyph == PaneGlyph.hash ? Icons.hash
+            : item.glyph == PaneGlyph.hash-lock ? Icons.hash-lock
+            : item.glyph == PaneGlyph.volume ? Icons.volume-2
+            : item.glyph == PaneGlyph.volume-lock ? Icons.volume-lock
+            : item.glyph == PaneGlyph.conversations ? Icons.message-square : Icons.messages-square;
+        size: Size.icon-s;
+        tint: Colors.content-secondary;
+    }
+    Label {
+        text: item.name;
+        look: item.unread || item.joined || root.look.strong ? Type.body-strong : Type.body;
+        color: item.joined ? Colors.content-primary : root.look.text;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        accessible-role: none;
+    }
+    if mark && item.count == "": UnreadDot { }
+    if item.count != "": CountBadge {
+        text: item.count;
+    }
+}
+
+/// A heading's mark and its name.
+component HeadingFace inherits HorizontalLayout {
+    in property <PaneRowView> item;
+    spacing: Size.space-xs;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            source: item.kind == PaneKind.create-category ? Icons.plus : item.folded ? Icons.chevron-right : Icons.chevron-down;
+            size: Size.icon-mark;
+            tint: Colors.content-secondary;
+        }
+    }
+    SectionHeading {
+        text: item.name;
+        horizontal-stretch: 1;
+    }
+}
+
+/// The heading row that makes a server's first category: it does, so it is read as a button, not a list's item.
+component HeadingButton inherits ListRow {
+    accessible-role: button;
+    accessible-item-selectable: false;
+}
+
+/// A category's heading: a chevron and its name, which fold it, and a plus that makes a channel in it; or, where there
+/// is no category, the plus and the words that make the first.
+component CategoryHeading inherits Rectangle {
+    /// What it shows.
+    in property <PaneRowView> item;
+    /// The heading pressed.
+    callback pressed();
+    /// The plus pressed.
+    callback create();
+    /// Its menu asked for.
+    callback menu();
+    HorizontalLayout {
+        padding-right: Size.space-xs;
+        spacing: Size.space-xs;
+        if item.kind == PaneKind.create-category: HeadingButton {
+            kind: RowKind.quiet;
+            label: item.label;
+            row-height: Size.small-target;
+            inset: Size.space-m;
+            horizontal-stretch: 1;
+            clicked => {
+                root.pressed();
+            }
+            HeadingFace {
+                item: root.item;
+            }
+        }
+        if item.kind != PaneKind.create-category: ListRow {
+            kind: RowKind.quiet;
+            label: item.label;
+            row-height: Size.small-target;
+            inset: Size.space-m;
+            horizontal-stretch: 1;
+            clicked => {
+                root.pressed();
+            }
+            menu(x, y) => {
+                Menus.anchor-at(x, y);
+                root.menu();
+            }
+            HeadingFace {
+                item: root.item;
+            }
+        }
+        if item.can-create: IconButton {
+            text: item.create-label;
+            icon: Icons.plus;
+            size: ButtonHeight.small;
+            clicked => {
+                root.create();
+            }
+        }
+    }
+}
+
+/// Someone in a voice channel, listed under it.
+component SeatRow inherits PersonRow {
+    /// What it shows.
+    in property <SeatView> item;
+    kind: RowKind.quiet;
+    label: item.label;
+    density: RowDensity.compact;
+    person: item.face;
+    picture: AvatarSize.xs;
+    ringed: item.ringed;
+    name: item.name;
+    name-look: Type.small;
+    name-tone: item.heard ? Colors.content-primary : Colors.content-secondary;
+    indent: Size.person-row-indent;
+    if item.elsewhere: Rectangle {
+        border-radius: self.height / 2;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        HorizontalLayout {
+            padding-left: Size.space-s;
+            padding-right: Size.space-s;
+            Label {
+                text: item.elsewhere-label;
+                look: Type.caption-strong;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+    if item.camera: Icon {
+        source: Icons.video;
+        size: Size.icon-s;
+        tint: Colors.accent-text;
+    }
+    if item.sharing: Icon {
+        source: Icons.monitor;
+        size: Size.icon-s;
+        tint: Colors.accent-text;
+    }
+    if item.muted && !item.elsewhere: Icon {
+        source: Icons.mic-off;
+        size: Size.icon-s;
+        tint: Colors.status-danger-text;
+    }
+    if item.deafened && !item.elsewhere: Icon {
+        source: Icons.headphone-off;
+        size: Size.icon-s;
+        tint: Colors.status-danger-text;
+    }
+}
+
+/// A row of the channel list with the people under it: what a drag of it carries, Alt and an arrow key move one place,
+/// and a drop beside it takes, the line showing where it lands while the model allows it there.
+component Block inherits DropArea {
+    /// What it shows.
+    in property <PaneRowView> item;
+    /// Its place in the list.
+    in property <int> index;
+    // The drop is in its lower half: it lands just below.
+    property <bool> below;
+    can-drop(event) => {
+        below = event.position.y > self.height / 2;
+        Pane.may-drop(event.data, index, below) ? DragAction.move : DragAction.none
+    }
+    dropped(event) => {
+        Pane.dropped(event.data, index, below);
+        DragAction.move
+    }
+    DragArea {
+        enabled: item.movable;
+        allow-move: true;
+        data: Pane.drag-data(index);
+        FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                if event.modifiers.alt && (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                    // Taken at either end too, so it never moves the focus or scrolls instead.
+                    if item.movable {
+                        Pane.step(index, event.text == Key.DownArrow);
+                    }
+                    return accept;
+                }
+                reject
+            }
+            VerticalLayout {
+                padding-left: item.inset && item.kind != PaneKind.category ? Size.space-m : 0;
+                padding-top: item.spaced ? Size.space-m : 0;
+                spacing: Size.space-xxs;
+                if item.kind == PaneKind.rule: Rectangle {
+                    height: 2 * Size.space-s + Size.border-width;
+                    Divider {
+                        y: Size.space-s;
+                    }
+                }
+                if item.kind == PaneKind.category || item.kind == PaneKind.create-category: CategoryHeading {
+                    item: root.item;
+                    pressed => {
+                        Pane.pressed(index);
+                    }
+                    create => {
+                        Pane.create-in(index);
+                    }
+                    menu => {
+                        Pane.menu(index);
+                    }
+                }
+                if item.kind == PaneKind.text || item.kind == PaneKind.voice || item.kind == PaneKind.talk: ChannelRow {
+                    item: root.item;
+                    clicked => {
+                        Pane.pressed(index);
+                    }
+                    menu(x, y) => {
+                        if item.has-menu {
+                            Menus.anchor-at(x, y);
+                            Pane.menu(index);
+                        }
+                    }
+                }
+                for seat[at] in item.seats: VerticalLayout {
+                    // Their popover hangs from the seat's top right, inside the list's clip so it is reached.
+                    Rectangle {
+                        height: 0;
+                        MenuHost {
+                            origin: MenuOrigin.seat;
+                            who: seat.who;
+                            x: parent.width;
+                        }
+                    }
+                    SeatRow {
+                        item: seat;
+                        clicked => {
+                            Pane.seat-pressed(index, at);
+                        }
+                        menu(x, y) => {
+                            Menus.anchor-at(x, y);
+                            Pane.seat-menu(index, at);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.has-drag: Rectangle {
+        y: (below ? parent.height : 0) - self.height / 2;
+        height: Size.drag-line;
+        border-radius: self.height / 2;
+        background: Colors.accent-fill;
+    }
+}
+
+/// The server's name with a chevron, which opens the server's menu.
+component Header inherits Rectangle {
+    /// The server's name.
+    in property <string> name;
+    /// Whether the menu is open.
+    in property <bool> open;
+    /// Pressed.
+    callback clicked();
+    height: Size.pane-header-height;
+    // It opens a menu: a button that says whether it is open, not a row of a list.
+    row := ListRow {
+        y: 0;
+        width: parent.width;
+        height: parent.height - Size.border-width;
+        selected: open;
+        label: name;
+        accessible-role: button;
+        accessible-expandable: true;
+        accessible-expanded: open;
+        clicked => {
+            root.clicked();
+        }
+    }
+    PaneHeader {
+        title: name;
+        title-read: false;
+        accessible-role: none;
+        Icon {
+            source: Icons.chevron-down;
+            size: Size.icon-s;
+            tint: Colors.content-secondary;
+        }
+    }
+}
+
+/// The account's picture, name and status, and the two toggles of the call, under their rule.
+component Strip inherits Rectangle {
+    background: Colors.surface-chrome;
+    height: Size.account-strip-height;
+    // The account's popover stands on the strip, from its row's start.
+    MenuHost {
+        origin: MenuOrigin.account-bar;
+        x: Size.space-m - Size.space-xs;
+        y: 0;
+    }
+    HorizontalLayout {
+        padding-top: Size.border-width;
+        padding-left: Size.space-m - Size.space-xs;
+        padding-right: Size.space-s;
+        spacing: Size.space-s;
+        cross-axis-alignment: center;
+        PersonRow {
+            kind: RowKind.plain;
+            enabled: Pane.view.strip.can-open;
+            label: Pane.view.strip.label;
+            row-height: Size.control-height;
+            horizontal-stretch: 1;
+            person: Pane.view.strip.face;
+            picture: AvatarSize.m;
+            ground: Colors.surface-chrome;
+            name: Pane.view.strip.name;
+            name-look: Type.label;
+            note: Pane.view.strip.status;
+            clicked => {
+                Pane.account();
+            }
+        }
+        RoundControl {
+            label: Pane.view.strip.mute-label;
+            glyph: Pane.view.strip.muted ? Icons.mic-off : Icons.mic;
+            control: Pane.view.strip.muted ? CallControl.off : CallControl.rest-quiet;
+            side: Size.hit-target;
+            glyph-size: Size.icon-s;
+            clicked => {
+                Pane.mute();
+            }
+        }
+        RoundControl {
+            label: Pane.view.strip.deafen-label;
+            glyph: Pane.view.strip.deafened ? Icons.headphone-off : Icons.headphones;
+            control: Pane.view.strip.deafened ? CallControl.off : CallControl.rest-quiet;
+            side: Size.hit-target;
+            glyph-size: Size.icon-s;
+            clicked => {
+                Pane.deafen();
+            }
+        }
+    }
+    Divider {
+        y: 0;
+    }
+}
+
+/// A new version of the app, at the pane's foot.
+component UpdateCard inherits Rectangle {
+    background: Colors.accent-tint;
+    border-radius: Size.radius-m;
+    accessible-role: AccessibleRole.text;
+    accessible-label: Pane.view.update.said;
+    VerticalLayout {
+        padding: Size.space-s + Size.space-xxs;
+        spacing: Size.space-s;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: Size.space-s;
+            Icon {
+                source: Icons.download;
+                size: Size.icon-m;
+                tint: Pane.view.update.failed ? Colors.status-warning-text : Colors.accent-text;
+            }
+            Label {
+                text: Pane.view.update.said;
+                look: Type.small;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            if Pane.view.update.restart != "": Button {
+                text: Pane.view.update.restart;
+                variant: ButtonVariant.primary;
+                size: ButtonHeight.small;
+                clicked => {
+                    Pane.restart();
+                }
+            }
+        }
+        if Pane.view.update.progress >= 0: Rectangle {
+            height: Size.space-xs;
+            border-radius: self.height / 2;
+            background: Colors.surface-inset;
+            Rectangle {
+                x: 0;
+                width: parent.width * Pane.view.update.progress / 100;
+                border-radius: parent.border-radius;
+                background: Colors.accent-fill;
+            }
+        }
+    }
+}
+
+/// The open server's pane: a region of the window, laid out where the frame puts it.
+export component PaneRegion inherits Rectangle {
+    background: Colors.surface-raised;
+    accessible-role: navigation;
+    accessible-label: Pane.view.name;
+    VerticalLayout {
+        Header {
+            name: Pane.view.name;
+            open: Pane.view.header-open;
+            clicked => {
+                Pane.header();
+            }
+        }
+        // Under the header hangs the server's menu, in from its start.
+        Rectangle {
+            height: 0;
+            MenuHost {
+                origin: MenuOrigin.header;
+                x: Size.space-s;
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 0;
+            if Pane.view.note != "": Label {
+                x: Size.space-l;
+                y: Size.space-xl - Size.space-xs;
+                width: parent.width - 2 * Size.space-l;
+                text: Pane.view.note;
+                look: Type.small;
+                color: Colors.content-secondary;
+            }
+            if Pane.view.failure != "": VerticalLayout {
+                padding: Size.space-s;
+                spacing: Size.space-xs;
+                alignment: start;
+                Label {
+                    text: Pane.view.failure;
+                    look: Type.small;
+                    color: Colors.status-danger-text;
+                }
+                Button {
+                    text: Pane.view.retry;
+                    variant: ButtonVariant.secondary;
+                    size: ButtonHeight.small;
+                    clicked => {
+                        Pane.retry();
+                    }
+                }
+            }
+            if Pane.view.note == "" && Pane.view.failure == "": ScrollArea {
+                accessible-role: list;
+                accessible-label: Pane.view.list-label;
+                width: parent.width;
+                height: parent.height;
+                fill-height: false;
+                VerticalLayout {
+                    padding-top: Size.space-m;
+                    padding-bottom: Size.space-m;
+                    padding-left: Size.space-s;
+                    padding-right: Size.space-s;
+                    spacing: Size.space-xxs;
+                    for row[index] in Pane.view.rows: Block {
+                        item: row;
+                        index: index;
+                    }
+                    if Pane.view.empty != "": Label {
+                        text: Pane.view.empty;
+                        look: Type.small;
+                        color: Colors.content-secondary;
+                    }
+                }
+            }
+            TouchArea {
+                // A right press where no row is opens what is made in the list; a row's own press is taken by it.
+                z: -1;
+                pointer-event(event) => {
+                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                        Menus.anchor-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        Pane.list-menu();
+                    }
+                }
+            }
+        }
+        if Pane.view.update.shown: Rectangle {
+            background: Colors.surface-chrome;
+            HorizontalLayout {
+                padding-left: Size.space-s;
+                padding-right: Size.space-s;
+                padding-bottom: Size.space-s;
+                UpdateCard { }
+            }
+        }
+        if Call.panel.shown: CallPanel { }
+        Strip { }
+    }
+}

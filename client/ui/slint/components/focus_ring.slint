@@ -1,0 +1,16 @@
+// The ring round a control that holds the keyboard's focus.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// The accent ring inside a control's edge, shown while it holds the focus. A pointer control takes no focus from a
+/// press, so the ring comes only from the keyboard.
+export component FocusRing inherits Rectangle {
+    /// Whether the ring shows.
+    in property <bool> shown;
+    /// The corners of the control it rings.
+    in property <length> radius;
+    background: transparent;
+    border-radius: radius;
+    border-width: shown ? Size.ring-width : 0;
+    border-color: Colors.accent-ring;
+}

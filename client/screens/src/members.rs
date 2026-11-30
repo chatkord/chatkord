@@ -399,6 +399,7 @@ impl Confirming for Resetting {
             },
             DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
@@ -522,6 +523,7 @@ impl Confirming for Kicking {
             DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)

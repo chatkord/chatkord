@@ -9,7 +9,7 @@ description = "The command line over the link and the call: register, sign in, l
 path = "src/lib.rs"
 
 [[bin]]
-name = "chatkord"
+name = "chatkord-cli"
 path = "src/main.rs"
 
 [dependencies]

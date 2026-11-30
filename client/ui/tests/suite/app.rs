@@ -1,0 +1,4292 @@
+//! The whole window: what each state shows a screen reader and what pressing it says.
+
+use std::time::{Duration, Instant};
+
+use design::Scheme;
+use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole};
+use proto::chatkord_v1::CloseReason;
+use proto::rules::Grants;
+use screens::colour::Message as Picking;
+use screens::harness::{self, ADA, ADMIN_ROLE, Clock, MEMBER_ROLE, flow, server, token};
+use screens::{
+    Ask, ChannelAction, DialogMessage, End, Heard, InviteMessage, MemberAction, MenuFrom, Message, Moment, Page,
+    Person, Pick, PlaceAsk, PlaceId, PlaceMessage, Report, RoomEvent, Server, Standing, Track, UpdateFound,
+    UpdateMessage, Window, WindowMessage,
+};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use terms::{Ended, Secret};
+use ui::headless::{self, Drawn};
+use words::Phrase;
+
+use crate::common::{
+    Found, SIZE, all, chord, click, control, drawn_in, hover, key, labels, named_in, now, press, said, settle, shown,
+    shows, texts, typed,
+};
+use crate::fixtures::{WORDS, call, channel, first, lanes_up, launched, listed, sound, tell, voices};
+
+const BUTTON: AccessibleRole = AccessibleRole::Button;
+const ITEM: AccessibleRole = AccessibleRole::ListItem;
+const TEXT: AccessibleRole = AccessibleRole::Text;
+const DIALOG: AccessibleRole = AccessibleRole::Groupbox;
+const SWITCH: AccessibleRole = AccessibleRole::Switch;
+const RADIO: AccessibleRole = AccessibleRole::RadioButton;
+const FIELD: AccessibleRole = AccessibleRole::TextInput;
+const MENU: AccessibleRole = AccessibleRole::List;
+
+/// The least window, as `design` says it.
+fn least() -> PhysicalSize {
+    PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32)
+}
+
+/// The words of `phrase`.
+fn word(phrase: Phrase) -> String {
+    WORDS.phrase(phrase).to_string()
+}
+
+/// What a screen reader names the ✕ of the settings shown: this device's, or a server's.
+fn closer(drawn: &Drawn) -> String {
+    let server = word(Phrase::CloseServerSettings);
+    if shows(drawn, BUTTON, &server) { server } else { word(Phrase::CloseSettings) }
+}
+
+/// Whether `got` is within half a pixel of `wanted`.
+fn near(got: f32, wanted: f32) -> bool {
+    (got - wanted).abs() < 0.5
+}
+
+/// `message` given to the model and the window shown again.
+fn go(drawn: &mut Drawn, message: WindowMessage) {
+    drop(drawn.window.update(message, now()));
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+}
+
+/// `message` of the server `id` told to the model and the window shown again.
+fn say(drawn: &mut Drawn, id: PlaceId, message: PlaceMessage) {
+    tell(&mut drawn.window, id, message);
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+}
+
+/// What the model asks for given `messages`.
+fn given(drawn: &mut Drawn, messages: Vec<WindowMessage>) -> Vec<Ask> {
+    messages.into_iter().flat_map(|message| drawn.window.update(message, now())).collect()
+}
+
+/// Every element under `root` shown in a window of `size`, with its box in that window.
+fn laid_in(component: &impl ComponentHandle, size: PhysicalSize) -> Vec<Found> {
+    let room = slint::LogicalSize::new(size.width as f32, size.height as f32);
+    headless::laid(component)
+        .into_iter()
+        .filter_map(|(element, corner)| {
+            let (place, extent) = (element.absolute_position(), element.size());
+            let (x, y) = corner.unwrap_or_default();
+            let at = LogicalPosition::new(x + place.x, y + place.y);
+            let inside = extent.width > 0.0 && extent.height > 0.0 && at.x < room.width && at.y < room.height;
+            inside.then(|| Found {
+                element,
+                centre: LogicalPosition::new(at.x + extent.width / 2.0, at.y + extent.height / 2.0),
+                at,
+                size: extent,
+            })
+        })
+        .collect()
+}
+
+/// Every element the window shows at `size`, with its box in the window.
+fn elements(drawn: &Drawn, size: PhysicalSize) -> Vec<Found> {
+    laid_in(drawn.shown.component(), size)
+}
+
+/// Every element a watched screen's own window shows at `size`, the window being drawn once first.
+fn out_elements(drawn: &Drawn, size: PhysicalSize) -> Vec<Found> {
+    drop(drawn.draw_pop_out(size));
+    laid_in(drawn.shown.pop_out(), size)
+}
+
+/// The tallest element named for `who`: their card, not their row in the side pane.
+fn card_of(drawn: &Drawn, who: &str) -> Option<Found> {
+    elements(drawn, SIZE)
+        .into_iter()
+        .filter(|found| found.element.accessible_label().is_some_and(|label| label.starts_with(who)))
+        .max_by(|a, b| a.size.height.total_cmp(&b.size.height))
+}
+
+/// The pointer moved to the middle of `found`, and the window settled.
+fn over(drawn: &mut Drawn, found: &Found) {
+    hover(drawn, found.centre);
+    settle(drawn);
+}
+
+/// What the window said when the pointer pressed the control of `role` named `label`.
+fn pressed(drawn: &Drawn, role: AccessibleRole, label: &str) -> Vec<WindowMessage> {
+    click(drawn, control(drawn, role, label).centre);
+    said(drawn)
+}
+
+/// What the window said when the control of `role` named `label` was acted on as the keyboard does.
+fn acted(drawn: &Drawn, role: AccessibleRole, label: &str) -> Vec<WindowMessage> {
+    control(drawn, role, label).element.invoke_accessible_default_action();
+    said(drawn)
+}
+
+/// The pointer pressed, moved and let go, with no settling.
+fn dragged(drawn: &Drawn, from: LogicalPosition, to: &[LogicalPosition]) {
+    let window = drawn.shown.component().window();
+    let button = PointerEventButton::Left;
+    window.dispatch_event(WindowEvent::PointerMoved { position: from });
+    window.dispatch_event(WindowEvent::PointerPressed { position: from, button });
+    for position in to {
+        window.dispatch_event(WindowEvent::PointerMoved { position: *position });
+    }
+    let end = to.last().copied().unwrap_or(from);
+    window.dispatch_event(WindowEvent::PointerReleased { position: end, button });
+}
+
+/// A right press at `at`, with no settling.
+fn right_press(drawn: &Drawn, at: LogicalPosition) {
+    let window = drawn.shown.component().window();
+    let button = PointerEventButton::Right;
+    window.dispatch_event(WindowEvent::PointerMoved { position: at });
+    window.dispatch_event(WindowEvent::PointerPressed { position: at, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position: at, button });
+}
+
+/// The wheel turned `y` at `at`, with no settling.
+fn wheel(drawn: &Drawn, at: LogicalPosition, y: f32) {
+    let window = drawn.shown.component().window();
+    window.dispatch_event(WindowEvent::PointerMoved { position: at });
+    window.dispatch_event(WindowEvent::PointerScrolled { position: at, delta_x: 0.0, delta_y: y });
+}
+
+/// Whether `messages` ask for exactly `wanted` of the first place's call.
+fn asks(messages: &[WindowMessage], wanted: &screens::CallMessage) -> bool {
+    matches!(messages, [WindowMessage::At(_, PlaceMessage::Call(asked))] if format!("{asked:?}") == format!("{wanted:?}"))
+}
+
+/// The buttons of the bar over the card named `who`, under the pointer, left to right.
+fn bar_of(drawn: &mut Drawn, who: &str) -> Vec<String> {
+    let card = card_of(drawn, who).expect("the card");
+    over(drawn, &card);
+    let mut bar: Vec<_> = elements(drawn, SIZE)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(BUTTON))
+        .filter(|found| {
+            found.centre.x > card.at.x
+                && found.centre.x < card.at.x + card.size.width
+                && found.centre.y > card.at.y
+                && found.centre.y < card.at.y + card.size.height / 4.0
+        })
+        .collect();
+    bar.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+    bar.into_iter().filter_map(|found| found.element.accessible_label().map(|label| label.to_string())).collect()
+}
+
+/// A window of `size` showing `window`, with its drawer opened when `open`.
+fn sized(window: Window, size: PhysicalSize, open: bool) -> Drawn {
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
+    if open {
+        go(&mut drawn, WindowMessage::ToggleChannels);
+    }
+    drawn
+}
+
+/// Every control with a role a person can reach in `drawn` at `size`, with its box.
+fn reachable(drawn: &Drawn, size: PhysicalSize) -> Vec<Found> {
+    elements(drawn, size)
+        .into_iter()
+        .filter(|found| found.element.accessible_role().is_some_and(|role| role != AccessibleRole::None))
+        .collect()
+}
+
+/// The name of `found`.
+fn named(found: &Found) -> String {
+    found.element.accessible_label().map(|label| label.to_string()).unwrap_or_default()
+}
+
+/// Whether the control of `role` named `label` is on or chosen.
+fn checked(drawn: &Drawn, role: AccessibleRole, label: &str) -> Option<bool> {
+    control(drawn, role, label).element.accessible_checked()
+}
+
+/// Every control a person can reach in `drawn` at `size` lies inside the window.
+fn inside(drawn: &Drawn, size: PhysicalSize, at: &str) {
+    for found in reachable(drawn, size) {
+        let (x, y) = (found.at.x, found.at.y);
+        assert!(
+            x >= -0.5
+                && y >= -0.5
+                && x + found.size.width <= size.width as f32 + 0.5
+                && y + found.size.height <= size.height as f32 + 0.5,
+            "{at}: {} at ({x}, {y}) {:?} is outside the window",
+            named(&found),
+            found.size
+        );
+    }
+}
+
+#[test]
+fn the_rail_names_each_server_and_what_its_marks_say_and_a_press_opens_one() {
+    let window = launched(1);
+    let books = window.places()[1].id();
+    let drawn = shown(window);
+    assert!(shows(&drawn, ITEM, "Night Owls"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Book club, connecting"), "{:?}", labels(&drawn));
+    let sent = acted(&drawn, ITEM, "Book club, connecting");
+    assert!(matches!(&sent[..], [WindowMessage::Rail(id)] if *id == books), "{sent:?}");
+}
+
+#[test]
+fn the_pane_has_a_row_per_channel_and_the_keyboard_joins_one() {
+    let mut drawn = shown(listed(voices()));
+    for name in ["Booth", "Lounge"] {
+        assert!(shows(&drawn, ITEM, name), "{name}: {:?}", labels(&drawn));
+    }
+    let sent = acted(&drawn, ITEM, "Lounge");
+    let todo = given(&mut drawn, sent);
+    assert!(
+        matches!(&todo[..], [Ask::At(_, PlaceAsk::Join { channel_id, .. })] if channel_id.as_str() == "b"),
+        "{todo:?}"
+    );
+}
+
+#[test]
+fn a_failed_list_offers_to_try_again() {
+    let mut window = launched(1);
+    let id = first(&window);
+    let failed = screens::LobbyMessage::Channels(Err(terms::LinkError::Connect));
+    tell(&mut window, id, screens::PlaceMessage::Lobby(failed));
+    let drawn = shown(window);
+    assert!(shows(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::TryAgain)));
+}
+
+#[test]
+fn a_call_has_one_tile_per_person_and_its_controls_mute_deafen_and_leave() {
+    let left = |todo: &[Ask]| matches!(todo, [Ask::At(_, PlaceAsk::Leave), Ask::Chime(screens::Chime::Left)]);
+    let muted = |todo: &[Ask]| {
+        matches!(todo, [Ask::At(_, PlaceAsk::Call(screens::Control::Mute(true))), Ask::Chime(screens::Chime::Muted)])
+    };
+    let leave = word(Phrase::LeaveTheCall);
+    let mute = word(Phrase::MuteMic);
+    let deafen = word(Phrase::DeafenSelf);
+    let drawn = shown(call(&["Ada", "Grace"]));
+    assert!(shows(&drawn, ITEM, "Ada") && shows(&drawn, ITEM, "Grace"), "a row per person: {:?}", labels(&drawn));
+    let (leaves, mutes) = (all(&drawn, BUTTON, &leave).len(), all(&drawn, BUTTON, &mute).len());
+    assert!(!all(&drawn, BUTTON, &deafen).is_empty(), "{:?}", labels(&drawn));
+    assert_eq!((leaves, mutes), (2, 2), "the panel and the call bar leave, the account strip and the call bar mute");
+    for nth in 0..leaves {
+        let mut drawn = shown(call(&["Ada", "Grace"]));
+        click(&drawn, all(&drawn, BUTTON, &leave)[nth].centre);
+        let sent = said(&drawn);
+        let todo = given(&mut drawn, sent);
+        assert!(left(&todo), "leave {nth}: {todo:?}");
+    }
+    for nth in 0..mutes {
+        let mut drawn = shown(call(&["Ada", "Grace"]));
+        click(&drawn, all(&drawn, BUTTON, &mute)[nth].centre);
+        let sent = said(&drawn);
+        let todo = given(&mut drawn, sent);
+        assert!(muted(&todo), "mute {nth}: {todo:?}");
+    }
+}
+
+/// A call of Ada, Grace and Bo with Grace's card pinned.
+fn pinned_call() -> Window {
+    let mut window = call(&["Ada", "Grace", "Bo"]);
+    let id = first(&window);
+    let grace = screens::Pinned::Person(harness::member("grace"));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(grace)));
+    window
+}
+
+#[test]
+fn a_hidden_strip_gives_its_height_to_the_stage() {
+    let mut drawn = shown(pinned_call());
+    let before = card_of(&drawn, "Grace").expect("the pinned card");
+    let bo = card_of(&drawn, "Bo").expect("Bo in the strip");
+    assert!(near(bo.size.height, design::STRIP_TILE.1), "Bo is in the strip");
+    let id = first(&drawn.window);
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleStrip(screens::Stage::Tall)));
+    let after = card_of(&drawn, "Grace").expect("the pinned card");
+    let grown = after.size.height - before.size.height;
+    assert!(near(grown, design::STRIP_TILE.1 + design::Space::M.px()), "the strip's and its gap: {grown}");
+    assert!(card_of(&drawn, "Bo").is_some_and(|bo| bo.size.height < design::STRIP_TILE.1), "only Bo's row");
+}
+
+#[test]
+fn the_strip_toggle_shows_while_the_pointer_is_over_the_stage() {
+    let mut drawn = shown(pinned_call());
+    let hide = word(Phrase::HideStrip);
+    assert!(!shows(&drawn, BUTTON, &hide), "a toggle nobody sees is not read out");
+    let stage = card_of(&drawn, "Grace").expect("the pinned card");
+    over(&mut drawn, &stage);
+    let toggle = control(&drawn, BUTTON, &hide);
+    assert!(
+        toggle.centre.y > stage.centre.y && (toggle.centre.x - stage.centre.x).abs() < 1.0,
+        "bottom centre of the stage"
+    );
+    press(&mut drawn, BUTTON, &hide);
+    hover(&drawn, stage.centre);
+    settle(&mut drawn);
+    assert!(shows(&drawn, BUTTON, &word(Phrase::ShowStrip)), "pressed, it hides the strip and offers it back");
+}
+
+/// A call of Ada and Grace, Grace's screen playing.
+fn watching_grace() -> Window {
+    let mut window = call(&["Ada", "Grace"]);
+    let id = first(&window);
+    let started = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenVideo };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(started)));
+    let card = grace_card(screens::ShareState::Live);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
+    window
+}
+
+/// What the share of Grace's screen reports, in `state`.
+fn grace_card(state: screens::ShareState) -> screens::ShareCard {
+    screens::ShareCard {
+        who: harness::member("grace"),
+        width: 1920,
+        height: 1080,
+        frame_rate: Some(60),
+        dropped: 0,
+        codec: "H.264".into(),
+        decoder: screens::Route::Hardware { via: "VA-API".into() },
+        refused: 0,
+        freezes: (0, Duration::ZERO),
+        state,
+    }
+}
+
+/// Grace's screen over the whole display.
+fn grace_full_screen() -> Window {
+    let mut window = watching_grace();
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::FullScreen(harness::member("grace"))));
+    window
+}
+
+/// Grace's screen playing and pinned, with Appearance open over the call: it floats.
+fn grace_floating() -> Window {
+    let mut window = watching_grace();
+    let id = first(&window);
+    let grace = screens::Pinned::Screen(harness::member("grace"));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(grace)));
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+    window
+}
+
+/// Grace's screen in a window of its own.
+fn grace_out() -> Window {
+    let mut window = watching_grace();
+    let id = first(&window);
+    let out = screens::CallMessage::PopOut(harness::member("grace"), proto::video::Video::Screen);
+    tell(&mut window, id, PlaceMessage::Call(out));
+    window
+}
+
+/// Grace's screen playing with sound, paused for this viewer alone.
+fn grace_paused() -> Window {
+    let mut window = watching_grace();
+    let id = first(&window);
+    let sound = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenAudio };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(sound)));
+    let began = screens::Watched::Paused { user_id: harness::member("grace"), video: proto::video::Video::Screen };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Watched(began)));
+    let card = grace_card(screens::ShareState::Paused);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
+    window
+}
+
+/// Grace's screen pinned on the stage, zoom on when `zoomed`.
+fn grace_pinned(zoomed: bool) -> Window {
+    let mut window = watching_grace();
+    let id = first(&window);
+    let grace = screens::Pinned::Screen(harness::member("grace"));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(grace)));
+    if zoomed {
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::ToggleZoom(harness::member("grace"))));
+    }
+    window
+}
+
+const STREAM: &str = "Grace’s stream";
+
+#[test]
+fn a_pinned_screen_floats_over_a_page_by_the_bottom_right_with_its_three_controls() {
+    let mut drawn = shown(grace_floating());
+    let card = card_of(&drawn, STREAM).expect("the floating card");
+    let (width, height) = design::FLOAT_CARD;
+    let inset = design::FLOAT_INSET;
+    assert!(near(card.at.x, SIZE.width as f32 - width - inset) && near(card.at.y, SIZE.height as f32 - height - inset));
+    assert!(near(card.size.width, width) && near(card.size.height, height), "{:?}", card.size);
+    over(&mut drawn, &card);
+    for phrase in [Phrase::GoToCall, Phrase::ResetPosition, Phrase::Close] {
+        assert!(shows(&drawn, BUTTON, &word(phrase)), "{phrase:?}: {:?}", labels(&drawn));
+    }
+    let go = control(&drawn, BUTTON, &word(Phrase::GoToCall));
+    assert!(
+        go.centre.x > card.at.x
+            && go.centre.x < card.at.x + card.size.width
+            && go.centre.y > card.at.y
+            && go.centre.y < card.at.y + card.size.height,
+        "on the card's own bar"
+    );
+    let nudged = LogicalPosition::new(go.centre.x + 3.0, go.centre.y);
+    dragged(&drawn, go.centre, &[nudged]);
+    let sent = said(&drawn);
+    assert!(
+        matches!(&sent[..], [WindowMessage::Float(screens::FloatMessage::GoToCall)]),
+        "a press on the bar is the control's, never a drag: {sent:?}"
+    );
+}
+
+#[test]
+fn a_drag_on_the_floating_card_sends_where_its_top_left_goes() {
+    let drawn = shown(grace_floating());
+    let card = card_of(&drawn, STREAM).expect("the floating card");
+    let from = LogicalPosition::new(card.at.x + 40.0, card.at.y + card.size.height - 60.0);
+    let to = LogicalPosition::new(from.x - 300.0, from.y - 200.0);
+    dragged(&drawn, from, &[to]);
+    let sent = said(&drawn);
+    let dropped: Vec<(f32, f32)> = sent
+        .iter()
+        .filter_map(|message| match message {
+            WindowMessage::Float(screens::FloatMessage::To(x, y)) => Some((*x, *y)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(dropped, [(card.at.x - 300.0, card.at.y - 200.0)], "{sent:?}");
+}
+
+#[test]
+fn a_watched_screens_bar_follows_the_models_order_and_each_press_says_its_own() {
+    let mut drawn = shown(watching_grace());
+    let bar = bar_of(&mut drawn, STREAM);
+    let order =
+        [Phrase::PauseStream, Phrase::PictureInPicture, Phrase::FullScreen, Phrase::PinScreen, Phrase::AboutPicture]
+            .map(word);
+    assert_eq!(bar, order, "what is received, how it is viewed, then Pin and About at the corner");
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::PictureInPicture));
+    let out = screens::CallMessage::PopOut(harness::member("grace"), proto::video::Video::Screen);
+    assert!(asks(&sent, &out), "{sent:?}");
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::FullScreen));
+    assert!(asks(&sent, &screens::CallMessage::FullScreen(harness::member("grace"))), "{sent:?}");
+}
+
+#[test]
+fn a_paused_screens_bar_holds_resume_in_pauses_place_and_its_card_resumes_it() {
+    let mut drawn = shown(grace_paused());
+    let bar = bar_of(&mut drawn, STREAM);
+    let order = [Phrase::Volume, Phrase::ResumeStream, Phrase::PictureInPicture, Phrase::FullScreen, Phrase::PinScreen]
+        .map(word);
+    assert_eq!(bar[..order.len()], order, "Resume in the slot of Pause: {bar:?}");
+    let card = card_of(&drawn, STREAM).expect("its card");
+    let found = elements(&drawn, SIZE);
+    let paused = found.iter().find(|found| named(found) == word(Phrase::Paused));
+    assert!(
+        paused.is_some_and(|at| at.centre.x > card.at.x
+            && at.centre.x < card.at.x + card.size.width
+            && at.centre.y > card.at.y
+            && at.centre.y < card.at.y + card.size.height),
+        "Paused on its card: {:?}",
+        texts(&drawn)
+    );
+    let resume = word(Phrase::ResumeStream);
+    let middle = all(&drawn, BUTTON, &resume)
+        .into_iter()
+        .find(|found| found.centre.y > card.at.y + card.size.height / 4.0)
+        .expect("the centre Resume");
+    click(&drawn, middle.centre);
+    let toggle = screens::CallMessage::TogglePause(screens::Pinned::Screen(harness::member("grace")));
+    assert!(asks(&said(&drawn), &toggle), "the same as the bar's");
+}
+
+#[test]
+fn a_screen_paused_before_it_was_watched_shows_the_veil_and_resume_before_any_picture() {
+    let mut window = call(&["Ada", "Grace"]);
+    let id = first(&window);
+    let started = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenVideo };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(started)));
+    let began = screens::Watched::Paused { user_id: harness::member("grace"), video: proto::video::Video::Screen };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Watched(began)));
+    let drawn = shown(window);
+    let found = texts(&drawn);
+    assert!(found.contains(&word(Phrase::Paused)), "the veil: {found:?}");
+    assert!(!found.contains(&word(Phrase::ShareWaiting)), "no spinner waits for what only Resume starts: {found:?}");
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::ResumeStream));
+    let toggle = screens::CallMessage::TogglePause(screens::Pinned::Screen(harness::member("grace")));
+    assert!(asks(&sent, &toggle), "{sent:?}");
+}
+
+#[test]
+fn a_paused_screens_volume_is_dimmed_and_presses_nothing() {
+    let mut drawn = shown(grace_paused());
+    let card = card_of(&drawn, STREAM).expect("its card");
+    over(&mut drawn, &card);
+    let volume = control(&drawn, BUTTON, &word(Phrase::Volume));
+    click(&drawn, volume.centre);
+    let sent = said(&drawn);
+    assert!(sent.is_empty(), "nothing until Resume: {sent:?}");
+}
+
+#[test]
+fn a_screen_in_its_own_window_says_so_on_its_card_whose_bar_brings_it_back() {
+    let mut drawn = shown(grace_out());
+    let card = card_of(&drawn, STREAM).expect("its card");
+    let sentence =
+        elements(&drawn, SIZE).into_iter().find(|found| named(found) == "Grace’s stream is in its own window");
+    assert!(
+        sentence.is_some_and(|at| at.centre.x > card.at.x
+            && at.centre.x < card.at.x + card.size.width
+            && at.centre.y > card.at.y
+            && at.centre.y < card.at.y + card.size.height),
+        "on its card: {:?}",
+        texts(&drawn)
+    );
+    let bar = bar_of(&mut drawn, STREAM);
+    assert_eq!(
+        bar,
+        [Phrase::ClosePictureInPicture, Phrase::PinScreen, Phrase::AboutPicture].map(word),
+        "no full screen, zoom or volume for a picture that is elsewhere"
+    );
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::ClosePictureInPicture));
+    assert!(asks(&sent, &screens::CallMessage::PopIn), "{sent:?}");
+}
+
+/// The pointer moved over `at` in a watched screen's own window, with no settling.
+fn out_hover(drawn: &Drawn, at: LogicalPosition) {
+    drawn.shown.pop_out().window().dispatch_event(WindowEvent::PointerMoved { position: at });
+}
+
+/// The pointer pressed and let go on `at` in a watched screen's own window, with no settling.
+fn out_click(drawn: &Drawn, at: LogicalPosition) {
+    let window = drawn.shown.pop_out().window();
+    let button = PointerEventButton::Left;
+    window.dispatch_event(WindowEvent::PointerMoved { position: at });
+    window.dispatch_event(WindowEvent::PointerPressed { position: at, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position: at, button });
+}
+
+/// The size of a watched screen's own window.
+fn out_size() -> PhysicalSize {
+    PhysicalSize::new(design::FLOAT_CARD.0 as u32, design::FLOAT_CARD.1 as u32)
+}
+
+/// The names of every control of a watched screen's own window with the pointer in its middle.
+fn out_named(drawn: &Drawn) -> Vec<(AccessibleRole, String)> {
+    let size = out_size();
+    // Shown at its size first, so the pointer lands inside it.
+    drop(drawn.draw_pop_out(size));
+    out_hover(drawn, LogicalPosition::new(size.width as f32 / 2.0, size.height as f32 / 2.0));
+    out_elements(drawn, size)
+        .into_iter()
+        .filter_map(|found| Some((found.element.accessible_role()?, named(&found))))
+        .collect()
+}
+
+#[test]
+fn a_screens_own_window_shows_its_name_and_close_and_volume_while_it_has_sound() {
+    let mut drawn = shown(grace_out());
+    let found = out_named(&drawn);
+    let has =
+        |found: &[(AccessibleRole, String)], role, label: &str| found.iter().any(|(r, l)| *r == role && l == label);
+    assert!(has(&found, DIALOG, STREAM), "{found:?}");
+    assert!(has(&found, BUTTON, &word(Phrase::Close)), "{found:?}");
+    assert!(!has(&found, BUTTON, &word(Phrase::Volume)), "no sound, no volume: {found:?}");
+    let id = first(&drawn.window);
+    let sound = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenAudio };
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::Room(sound)));
+    assert!(has(&out_named(&drawn), BUTTON, &word(Phrase::Volume)), "with sound, Volume");
+
+    let share = screens::CallMessage::ShareSound(harness::member("grace"));
+    say(&mut drawn, id, PlaceMessage::Call(share));
+    let found = out_named(&drawn);
+    assert!(found.iter().any(|(_, label)| label == "Sound from Grace’s stream"), "its popover opens there: {found:?}");
+    assert!(!labels(&drawn).iter().any(|label| label.contains("Sound from Grace’s stream")), "not over the call");
+}
+
+#[test]
+fn close_in_a_screens_own_window_brings_it_back() {
+    let drawn = shown(grace_out());
+    let size = out_size();
+    let middle = LogicalPosition::new(size.width as f32 / 2.0, size.height as f32 / 2.0);
+    // Shown at its size first, so the pointer lands inside it.
+    drop(drawn.draw_pop_out(size));
+    out_hover(&drawn, middle);
+    let close = word(Phrase::Close);
+    let found = out_elements(&drawn, size)
+        .into_iter()
+        .find(|found| found.element.accessible_role() == Some(BUTTON) && named(found) == close)
+        .expect("Close");
+    assert!(
+        found.at.x > size.width as f32 / 2.0 && found.at.y < size.height as f32 / 2.0,
+        "at the top right: {:?}",
+        found.at
+    );
+    out_click(&drawn, found.centre);
+    let sent = said(&drawn);
+    assert!(asks(&sent, &screens::CallMessage::PopIn), "{sent:?}");
+}
+
+/// Full screen draws only the picture, its name and the way out at the top right; Escape leaves it, and once its
+/// controls are hidden they are not read out until the keyboard brings them back and reaches Leave.
+#[test]
+fn full_screen_shows_only_the_picture_and_the_way_out_which_escape_and_the_keyboard_take() {
+    let drawn = shown(grace_full_screen());
+    let leave = word(Phrase::LeaveFullScreen);
+    assert!(shows(&drawn, DIALOG, "Grace’s stream, full screen"), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::LeaveTheCall)), "nothing of the window: {:?}", labels(&drawn));
+    let way_out = control(&drawn, BUTTON, &leave);
+    assert!(way_out.at.x > SIZE.width as f32 / 2.0 && way_out.at.y < SIZE.height as f32 / 4.0, "at the top right");
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(asks(&sent, &screens::CallMessage::LeaveFullScreen), "Escape: {sent:?}");
+
+    let mut window = grace_full_screen();
+    let later = Moment { now: Instant::now() + design::FULL_SCREEN_CALM * 2, ..now() };
+    window.update(WindowMessage::Tick, later);
+    assert!(window.full_screen().is_some_and(|full| !full.controls), "the pointer rested");
+    let mut drawn = shown(window);
+    assert!(!shows(&drawn, BUTTON, &leave), "a control nobody sees is not read out");
+    key(&drawn, Key::Tab);
+    settle(&mut drawn);
+    assert!(shows(&drawn, BUTTON, &leave), "the keyboard brings it back");
+    let way_out = control(&drawn, BUTTON, &leave);
+    for _ in 0..8 {
+        if focus_in(&drawn, &way_out) {
+            break;
+        }
+        key(&drawn, Key::Tab);
+    }
+    key(&drawn, Key::Return);
+    let sent = said(&drawn);
+    assert!(asks(&sent, &screens::CallMessage::LeaveFullScreen), "Tab reaches Leave and Enter leaves: {sent:?}");
+}
+
+#[test]
+fn a_watched_screens_bar_offers_zoom_only_on_the_stage() {
+    let zoom = word(Phrase::ZoomPicture);
+    let mut drawn = shown(watching_grace());
+    let screen = card_of(&drawn, STREAM).expect("Grace's screen card");
+    over(&mut drawn, &screen);
+    assert!(!shows(&drawn, BUTTON, &zoom), "a screen in the grid has no zoom");
+    let mut drawn = shown(grace_pinned(false));
+    let stage = card_of(&drawn, STREAM).expect("the pinned card");
+    over(&mut drawn, &stage);
+    assert!(shows(&drawn, BUTTON, &zoom), "pinned, it has");
+    let mut drawn = shown(grace_pinned(true));
+    over(&mut drawn, &stage);
+    assert!(shows(&drawn, BUTTON, &word(Phrase::StopZooming)), "on, its button says how to stop");
+}
+
+#[test]
+fn while_zoom_is_on_the_wheel_and_a_drag_say_where_the_pointer_is() {
+    let mut drawn = shown(grace_pinned(true));
+    let stage = card_of(&drawn, STREAM).expect("the pinned card");
+    let at = LogicalPosition::new(stage.at.x + 100.0, stage.at.y + 50.0);
+    hover(&drawn, at);
+    settle(&mut drawn);
+    wheel(&drawn, at, 1.0);
+    let wheeled = said(&drawn);
+    let [WindowMessage::At(_, PlaceMessage::Call(screens::CallMessage::ZoomWheel { notches, at: from, area }))] =
+        &wheeled[..]
+    else {
+        panic!("one wheel step: {wheeled:?}");
+    };
+    assert_eq!(*notches, 1, "up zooms in");
+    assert!(
+        (from.0 - 100.0).abs() < 1.0 && (from.1 - 50.0).abs() < 1.0,
+        "from the picture's area: {from:?} against {:?}",
+        stage.at
+    );
+    assert!((area.0 - stage.size.width).abs() < 1.0, "{area:?} against {:?}", stage.size);
+    // Released past the window's edge: the drag still ends.
+    let ways = [LogicalPosition::new(at.x + 30.0, at.y - 10.0), LogicalPosition::new(-5.0, -5.0)];
+    dragged(&drawn, at, &ways);
+    hover(&drawn, at);
+    let dragged = said(&drawn);
+    let pans: Vec<(f32, f32)> = dragged
+        .iter()
+        .filter_map(|message| match message {
+            WindowMessage::At(_, PlaceMessage::Call(screens::CallMessage::Pan { by, .. })) => Some(*by),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pans.len(), 2, "two moves while held, none after: {dragged:?}");
+    assert!((pans[0].0 - 30.0).abs() < 1.0 && (pans[0].1 + 10.0).abs() < 1.0, "{pans:?}");
+}
+
+#[test]
+fn without_zoom_the_wheel_is_left_to_what_holds_the_card() {
+    let mut drawn = shown(grace_pinned(false));
+    let stage = card_of(&drawn, STREAM).expect("the pinned card");
+    over(&mut drawn, &stage);
+    wheel(&drawn, stage.centre, 1.0);
+    let wheeled = said(&drawn);
+    assert!(
+        !wheeled.iter().any(|message| matches!(
+            message,
+            WindowMessage::At(_, PlaceMessage::Call(screens::CallMessage::ZoomWheel { .. }))
+        )),
+        "{wheeled:?}"
+    );
+}
+
+#[test]
+fn the_name_pill_says_the_zoom() {
+    let mut drawn = shown(grace_pinned(true));
+    let id = first(&drawn.window);
+    let shows_text = |drawn: &Drawn, said: &str| texts(drawn).iter().any(|text| text == said);
+    assert!(shows_text(&drawn, "100 %"), "on, even at the whole picture");
+    let wheel = screens::CallMessage::ZoomWheel { notches: 15, at: (0.0, 0.0), area: (800.0, 450.0) };
+    say(&mut drawn, id, PlaceMessage::Call(wheel));
+    assert!(shows_text(&drawn, "250 %"));
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleZoom(harness::member("grace"))));
+    assert!(!shows_text(&drawn, "250 %") && !shows_text(&drawn, "100 %"), "off, nothing");
+}
+
+#[test]
+fn a_strip_cards_bar_fits_its_card() {
+    let mut window = watching_grace();
+    let id = first(&window);
+    let sound = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenAudio };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(sound)));
+    let ada = screens::Pinned::Person(harness::member("ada"));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(ada)));
+    let mut drawn = shown(window);
+    let card = card_of(&drawn, STREAM).expect("Grace's screen in the strip");
+    assert!(near(card.size.height, design::STRIP_TILE.1), "in the strip");
+    over(&mut drawn, &card);
+    let bar: Vec<_> = elements(&drawn, SIZE)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(BUTTON))
+        .filter(|found| found.size.height < card.size.height / 2.0)
+        .filter(|found| {
+            found.centre.x > card.at.x
+                && found.centre.x < card.at.x + card.size.width
+                && found.centre.y > card.at.y
+                && found.centre.y < card.at.y + card.size.height / 2.0
+        })
+        .collect();
+    let names: Vec<String> = bar.iter().map(named).collect();
+    assert!(names.contains(&word(Phrase::FullScreen)), "its Full screen: {names:?}");
+    assert!(names.contains(&word(Phrase::AboutPicture)), "every control, as Sharkord's: {names:?}");
+    assert_eq!(bar.len(), 5, "Volume, Picture in picture, Full screen, Pin, About: {names:?}");
+    for found in &bar {
+        assert!(
+            near(found.size.width, found.size.height)
+                && found.at.x >= card.at.x
+                && found.at.x + found.size.width <= card.at.x + card.size.width + 0.5,
+            "{} at {:?}, squeezed or out of {:?}",
+            named(found),
+            found.at,
+            card.size
+        );
+    }
+}
+
+#[test]
+fn a_call_that_ended_says_why_and_its_card_goes_back() {
+    let mut window = call(&["Ada"]);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(End::Closed(None)))));
+    let card = window.places()[0].call().unwrap().end_card(Grants::NONE).unwrap();
+    assert_eq!(WORDS.say(&card.body), "The voice channel was closed.");
+    let drawn = shown(window);
+    assert!(shows(&drawn, BUTTON, &word(Phrase::BackToChannels)), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::SwitchHere)), "only a move offers the seat: {:?}", labels(&drawn));
+    assert!(texts(&drawn).contains(&"The voice channel was closed.".to_string()), "{:?}", texts(&drawn));
+}
+
+/// The channels after the server stopped answering: kept on screen while the connection is made again.
+fn lost() -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let silent = Ended { silent: true, ..Ended::default() };
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Disconnected(silent)));
+    window
+}
+
+#[test]
+fn a_lost_connection_says_so_and_joins_nothing() {
+    let drawn = shown(lost());
+    assert!(shows(&drawn, TEXT, "Connection to Night Owls lost. Reconnecting…"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Booth"), "the list stays: {:?}", labels(&drawn));
+    let sent = acted(&drawn, ITEM, "Booth");
+    assert!(sent.is_empty(), "no channel can be joined until the connection is back: {sent:?}");
+}
+
+/// A server that did not answer its first try.
+fn down() -> Window {
+    let mut window = launched(0);
+    let id = first(&window);
+    tell(&mut window, id, flow(Report::TokenLoaded(Some(Secret::new("t".into())))));
+    tell(&mut window, id, flow(Report::Unreached(terms::LinkError::Timeout)));
+    window
+}
+
+#[test]
+fn a_server_not_answering_counts_down_and_try_now_tries() {
+    let mut drawn = shown(down());
+    assert!(shows(&drawn, ITEM, "Night Owls, not answering"), "{:?}", labels(&drawn));
+    let found = texts(&drawn);
+    assert!(found.contains(&"Night Owls isn’t answering".to_string()), "{found:?}");
+    assert!(
+        found.contains(&"You’re still signed in. Trying again in 1 second. Your other servers keep working.".into()),
+        "{found:?}"
+    );
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::TryNow));
+    assert!(
+        matches!(&sent[..], [WindowMessage::At(_, PlaceMessage::Session(screens::SessionMessage::TryNow))]),
+        "{sent:?}"
+    );
+    let todo = given(&mut drawn, sent);
+    assert!(!todo.is_empty(), "a try at once");
+}
+
+/// A server whose session an admin ended by resetting the password.
+fn signed_out(reason: CloseReason) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let ended = Ended { reason: Some(reason), ..Ended::default() };
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Disconnected(ended)));
+    window
+}
+
+#[test]
+fn a_signed_out_server_says_why_and_another_account_clears_the_name() {
+    let drawn = shown(signed_out(CloseReason::PasswordReset));
+    let found = texts(&drawn);
+    assert!(found.contains(&"Sign in to Night Owls".to_string()), "{found:?}");
+    assert!(
+        found.contains(&"An admin reset your password. Sign in with the temporary password they gave you.".into()),
+        "{found:?}"
+    );
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::NotYou));
+    assert!(
+        matches!(
+            &sent[..],
+            [WindowMessage::At(_, PlaceMessage::Session(screens::SessionMessage::Door(Message::OtherAccount)))]
+        ),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn a_deleted_account_leaves_only_its_reason() {
+    let drawn = shown(signed_out(CloseReason::AccountDeleted));
+    assert!(texts(&drawn).contains(&"You’re no longer on Night Owls".to_string()), "{:?}", texts(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::SignInAction)), "nothing to sign in to");
+}
+
+#[test]
+fn a_toast_is_said_as_a_status() {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let grants = proto::rules::Grant::ALL.into_iter().collect::<Grants>();
+    let standing = screens::SessionMessage::Standing { place: harness::ADMIN_PLACE, grants };
+    tell(&mut window, id, PlaceMessage::Session(standing));
+    let drawn = shown(window);
+    let toast = control(&drawn, TEXT, "You have a higher role on Night Owls now");
+    assert_eq!(toast.element.accessible_live_region(), Some(AccessibleLiveness::Polite));
+}
+
+/// The pane's header opens the server's menu under it, and an item is the model's to carry out.
+#[test]
+fn the_header_opens_the_servers_menu_and_its_items_say_what_they_do() {
+    let mut drawn = shown(listed(voices()));
+    let id = first(&drawn.window);
+    let header = control(&drawn, BUTTON, "Night Owls");
+    assert_eq!(header.element.accessible_expanded(), Some(false), "the header opens a menu, closed");
+    let opened = pressed(&drawn, BUTTON, "Night Owls");
+    assert!(matches!(&opened[..], [WindowMessage::Menu(at, MenuFrom::Header)] if *at == id), "{opened:?}");
+    for message in opened {
+        go(&mut drawn, message);
+    }
+    assert_eq!(control(&drawn, BUTTON, "Night Owls").element.accessible_expanded(), Some(true));
+    assert!(shows(&drawn, MENU, "Night Owls"), "{:?}", labels(&drawn));
+    for item in [
+        "Notification settings",
+        "Copy server address",
+        "Sign out of Night Owls",
+        "Remove from this device",
+        "Leave Night Owls",
+    ] {
+        assert!(shows(&drawn, ITEM, item), "{item}: {:?}", labels(&drawn));
+    }
+    let picked = pressed(&drawn, ITEM, "Notification settings");
+    assert!(matches!(&picked[..], [WindowMessage::Pick(at, Pick::Notify)] if *at == id), "{picked:?}");
+}
+
+fn asked(pick: Pick) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    window.update(WindowMessage::Pick(id, pick), now());
+    window
+}
+
+#[test]
+fn a_confirmation_is_an_alert_that_escape_cancels_and_a_press_outside_asks_the_model() {
+    let drawn = shown(asked(Pick::SignOut));
+    assert!(shows(&drawn, DIALOG, "Sign out of Night Owls?"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(Phrase::SignOutAction)), "{:?}", labels(&drawn));
+    key(&drawn, Key::Escape);
+    let escaped = said(&drawn);
+    click(&drawn, LogicalPosition::new(10.0, 590.0));
+    let outside = said(&drawn);
+    assert!(matches!(&escaped[..], [WindowMessage::Dialog(DialogMessage::Cancel)]), "{escaped:?}");
+    assert!(matches!(&outside[..], [WindowMessage::Dialog(DialogMessage::Outside)]), "{outside:?}");
+}
+
+/// Voice options and Audio controls hang under their buttons at the bar's end, each panel's right edge on its button's
+/// while no column stands beside the call.
+#[test]
+fn the_calls_panels_hang_with_their_right_edges_on_their_buttons() {
+    let opened =
+        [(screens::CallMessage::ViewMenu, "Voice options"), (screens::CallMessage::AudioControls, "Audio controls")];
+    for (message, name) in opened {
+        // Sized first, as the members column's toggle is about the room the window has.
+        let mut drawn = shown(call(&["Ada", "Grace"]));
+        go(&mut drawn, WindowMessage::ToggleMembers);
+        let id = first(&drawn.window);
+        say(&mut drawn, id, PlaceMessage::Call(message));
+        let button = control(&drawn, BUTTON, name);
+        let panel = control(&drawn, DIALOG, name);
+        let (end, held) = (panel.at.x + panel.size.width, button.at.x + button.size.width);
+        assert!(near(end, held), "{name}: {end} on {held}");
+        assert!(panel.at.y >= button.at.y + button.size.height, "{name} under its button");
+    }
+}
+
+/// A call's Voice options open.
+fn view_menu() -> Window {
+    let mut window = call(&["Ada", "Grace"]);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::ViewMenu));
+    window
+}
+
+#[test]
+fn voice_options_open_from_the_call_header_and_send_each_switch() {
+    let drawn = shown(call(&["Ada", "Grace"]));
+    assert_eq!(control(&drawn, BUTTON, "Voice options").element.accessible_expanded(), Some(false));
+    let sent = pressed(&drawn, BUTTON, "Voice options");
+    assert!(
+        matches!(&sent[..], [WindowMessage::At(_, PlaceMessage::Call(screens::CallMessage::ViewMenu))]),
+        "{sent:?}"
+    );
+
+    let drawn = shown(view_menu());
+    assert!(shows(&drawn, DIALOG, "Voice options"), "{:?}", labels(&drawn));
+    let switches: Vec<_> =
+        elements(&drawn, SIZE).into_iter().filter(|found| found.element.accessible_role() == Some(SWITCH)).collect();
+    let named: Vec<(String, Option<bool>)> =
+        switches.iter().map(|found| (named(found), found.element.accessible_checked())).collect();
+    assert_eq!(
+        named,
+        [
+            ("Hide people with no picture".to_string(), Some(false)),
+            ("Always show voice controls".to_string(), Some(true)),
+            ("Hide my own share".to_string(), Some(false)),
+        ],
+        "Sharkord's order, the bar shown by default"
+    );
+    for found in &switches {
+        click(&drawn, found.centre);
+    }
+    let picked: Vec<_> = said(&drawn)
+        .into_iter()
+        .filter_map(
+            |each| if let WindowMessage::Look(choices::LookPick::View(pick)) = each { Some(pick) } else { None },
+        )
+        .collect();
+    assert_eq!(picked, [choices::ViewPick::People, choices::ViewPick::Controls, choices::ViewPick::OwnShare]);
+}
+
+/// Whether the call bar's Leave, on the stage past the rail and the pane, is offered with the pointer at `at`.
+fn leave_offered(drawn: &mut Drawn, at: LogicalPosition) -> bool {
+    hover(drawn, at);
+    settle(drawn);
+    leave_shown(drawn)
+}
+
+/// Whether the call bar's Leave, on the stage past the rail and the pane, is offered now.
+fn leave_shown(drawn: &Drawn) -> bool {
+    let past_the_pane = design::RAIL_WIDTH + design::PANE_LEAST + 2.0 * design::BORDER_WIDTH;
+    all(drawn, BUTTON, &word(Phrase::LeaveTheCall)).iter().any(|found| found.at.x > past_the_pane)
+}
+
+#[test]
+fn a_call_bar_shown_only_while_wanted_comes_with_the_pointer_over_the_call() {
+    let (width, height) = (SIZE.width as f32, SIZE.height as f32);
+    let on_the_rail = LogicalPosition::new(20.0, height / 2.0);
+    let stage = (design::RAIL_WIDTH + design::PANE_LEAST + width - design::MEMBERS_WIDTH) / 2.0;
+    let on_the_call = LogicalPosition::new(stage, height / 2.0);
+    let mut drawn = shown(call(&["Ada", "Grace"]));
+    assert!(leave_offered(&mut drawn, on_the_rail), "always shown by default");
+    go(&mut drawn, WindowMessage::Look(choices::LookPick::View(choices::ViewPick::Controls)));
+    assert!(!leave_offered(&mut drawn, on_the_rail), "gone with the pointer off the call");
+    assert!(leave_offered(&mut drawn, on_the_call), "back with the pointer over it");
+}
+
+/// The first Tab in a window shows every bar there the pointer otherwise shows, until the pointer next moves; a screen's
+/// own window is a window of its own, whose bar its own first Tab shows.
+#[test]
+fn the_first_tab_in_a_window_shows_its_hidden_bars_until_the_pointer_moves() {
+    let on_the_rail = LogicalPosition::new(20.0, SIZE.height as f32 / 2.0);
+    let mut drawn = shown(grace_out());
+    go(&mut drawn, WindowMessage::Look(choices::LookPick::View(choices::ViewPick::Controls)));
+    assert!(!leave_offered(&mut drawn, on_the_rail), "hidden with the pointer off the call");
+    key(&drawn, Key::Tab);
+    settle(&mut drawn);
+    assert!(leave_shown(&drawn), "the first Tab shows it");
+    let size = out_size();
+    let close = word(Phrase::Close);
+    let out_close = |drawn: &Drawn| {
+        out_elements(drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(BUTTON) && named(found) == close)
+    };
+    assert!(!out_close(&drawn), "the screen's own window walks on its own Tab");
+    let along_the_rail = LogicalPosition::new(on_the_rail.x, on_the_rail.y + 40.0);
+    assert!(!leave_offered(&mut drawn, along_the_rail), "the pointer moved: hidden again");
+    let window = drawn.shown.pop_out().window();
+    window.dispatch_event(WindowEvent::KeyPressed { text: Key::Tab.into() });
+    window.dispatch_event(WindowEvent::KeyReleased { text: Key::Tab.into() });
+    settle(&mut drawn);
+    assert!(out_close(&drawn), "its own first Tab shows its bar");
+    assert!(!leave_shown(&drawn), "and not the main window's");
+}
+
+/// The window's close asked during a call.
+fn asked_quit() -> Window {
+    let mut window = call(&["Ada", "Grace"]);
+    window.update(WindowMessage::CloseAsked, now());
+    window
+}
+
+#[test]
+fn closing_during_a_call_asks_to_quit_naming_the_call() {
+    let window = asked_quit();
+    let channel = window.dialog().and_then(screens::Dialog::call).expect("the call's channel").to_string();
+    let drawn = shown(window);
+    assert!(shows(&drawn, DIALOG, "Quit Chatkord?"), "{:?}", labels(&drawn));
+    let line = format!("Closing Chatkord leaves the call in {channel}.");
+    assert!(texts(&drawn).contains(&line), "{:?}", texts(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Quit");
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Confirm)]), "{sent:?}");
+}
+
+#[test]
+fn leaving_asks_the_password_and_says_a_wrong_one() {
+    let mut window = asked(Pick::Leave);
+    let id = first(&window);
+    window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("not it".into()))), now());
+    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    let wrong = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::Unauthenticated);
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::LeaveAnswered(Err(wrong))));
+    let drawn = shown(window);
+    assert!(shows(&drawn, FIELD, &word(Phrase::YourPassword)), "{:?}", labels(&drawn));
+    let found = texts(&drawn);
+    assert!(found.contains(&word(Phrase::PasswordDoesntMatch)), "{found:?}");
+    let line = "This deletes your account on Night Owls. To come back, you’ll need a new invite.";
+    assert!(found.contains(&line.to_string()), "{found:?}");
+}
+
+#[test]
+fn the_add_dialog_shows_the_welcome_steps_with_cancel_and_escape_closes_it() {
+    let mut window = listed(voices());
+    window.update(WindowMessage::Add, now());
+    assert!(window.add_dialog().is_some(), "the dialog is open");
+    let drawn = shown(window);
+    assert!(shows(&drawn, DIALOG, &word(Phrase::AddTitle)), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(Phrase::Cancel)), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(Phrase::Close)), "{:?}", labels(&drawn));
+    // The first step has no step to go back to: Escape is the dialog's own, which closes it.
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::CloseAdd]), "{sent:?}");
+}
+
+#[test]
+fn copying_writes_the_servers_address_to_the_clipboard() {
+    let mut window = listed(voices());
+    let id = first(&window);
+    window.update(WindowMessage::Pick(id, Pick::Copy), now());
+    assert_eq!(window.copying().map(|text| text.to_string()), Some("chat.example.invalid".to_string()));
+    let drawn = Drawn::new(window, Scheme::Dark, SIZE);
+    drop(drawn.draw());
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::Copied(Ok(()))]), "the window wrote it and said so: {sent:?}");
+}
+
+#[test]
+fn a_deleted_accounts_panel_removes_the_server_and_a_new_password_can_be_signed_out_of() {
+    let window = signed_out(CloseReason::AccountDeleted);
+    let id = first(&window);
+    let drawn = shown(window);
+    let sent = pressed(&drawn, BUTTON, "Remove Night Owls from this device");
+    assert!(matches!(&sent[..], [WindowMessage::Remove(at)] if *at == id), "{sent:?}");
+}
+
+/// The names of every element the window shows at `size`, in the order visited.
+fn names_at(drawn: &Drawn, size: PhysicalSize) -> Vec<String> {
+    elements(drawn, size).iter().map(named).filter(|name| !name.is_empty()).collect()
+}
+
+/// Whether some element the window shows at `size` is named `said`.
+fn says_at(drawn: &Drawn, size: PhysicalSize, said: &str) -> bool {
+    names_at(drawn, size).iter().any(|name| name == said)
+}
+
+/// The first element named `label` the window shows at `size`, of any role.
+fn named_at(drawn: &Drawn, size: PhysicalSize, label: &str) -> Found {
+    elements(drawn, size)
+        .into_iter()
+        .find(|found| named(found) == label)
+        .unwrap_or_else(|| panic!("nothing named {label:?}; shown: {:#?}", names_at(drawn, size)))
+}
+
+/// A window tall enough for all of About Chatkord above its notices.
+pub(crate) fn tall() -> PhysicalSize {
+    PhysicalSize::new(1280, 1400)
+}
+
+/// The server's owner, holding every word, its channels listed and the toast that said so put away.
+fn owner() -> (Window, PlaceId) {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let grants = proto::rules::Grant::ALL.into_iter().collect();
+    tell(
+        &mut window,
+        id,
+        PlaceMessage::Session(screens::SessionMessage::Standing { place: proto::rules::Place::OWNER, grants }),
+    );
+    window.update(WindowMessage::Open(id), now());
+    (window, id)
+}
+
+/// Server settings › Overview at a server that offers its name and colour, as its owner: the picker open, or a name
+/// typed.
+fn overview_page(picking: bool, typed: Option<&str>) -> Window {
+    let (mut window, id) = owner();
+    let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
+    let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
+    tell(&mut window, id, PlaceMessage::Server(greeted));
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    if let Some(typed) = typed {
+        let typed = screens::NameFieldMessage::Typed(typed.into());
+        let name = screens::OverviewMessage::Name(typed);
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Overview(name)));
+    }
+    if picking {
+        let colour = screens::OverviewMessage::Colour(Picking::Toggle);
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Overview(colour)));
+    }
+    window
+}
+
+#[test]
+fn the_colour_picker_sends_the_point_a_drag_is_at_and_names_its_parts() {
+    let drawn = shown(overview_page(true, None));
+    let slider = AccessibleRole::Slider;
+    assert!(shows(&drawn, slider, "Colour and brightness"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, slider, "Hue"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, FIELD, "Hex"), "{:?}", labels(&drawn));
+    let (area, hue) = (control(&drawn, slider, "Colour and brightness"), control(&drawn, slider, "Hue"));
+    let most_colour_and_light = LogicalPosition::new(area.at.x + area.size.width - 1.0, area.at.y + 1.0);
+    dragged(&drawn, most_colour_and_light, &[]);
+    let start = LogicalPosition::new(hue.at.x + 0.5, hue.centre.y);
+    let third = LogicalPosition::new(hue.at.x + hue.size.width / 3.0, hue.centre.y);
+    let past_the_strip = LogicalPosition::new(hue.at.x + hue.size.width * 2.0, hue.centre.y);
+    dragged(&drawn, start, &[third, past_the_strip]);
+    let picked: Vec<Picking> = said(&drawn)
+        .into_iter()
+        .filter_map(|each| match each {
+            WindowMessage::At(
+                _,
+                PlaceMessage::Page(screens::PageMessage::Overview(screens::OverviewMessage::Colour(picking))),
+            ) => Some(picking),
+            _ => None,
+        })
+        .collect();
+    let near = |got: f64, wanted: f64| (got - wanted).abs() < 0.02;
+    assert!(matches!(picked[0], Picking::Area { x, y } if near(x, 1.0) && near(y, 0.0)), "{picked:?}");
+    assert!(matches!(picked[1], Picking::Hue(x) if near(x, 0.0)), "{picked:?}");
+    assert!(matches!(picked[2], Picking::Hue(x) if near(x, 1.0 / 3.0)), "{picked:?}");
+    assert!(matches!(picked[3], Picking::Hue(x) if near(x, 1.0)), "{picked:?}");
+}
+
+fn appearance_page() -> Window {
+    let mut window = listed(voices());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+    window
+}
+
+fn notifications_page() -> Window {
+    let mut window = listed(voices());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Notifications), now());
+    window
+}
+
+/// Settings › Startup and window on a system that offers it, as it comes: not at sign-in, so Start in the system tray
+/// waits.
+fn startup_page() -> Window {
+    let remembered =
+        choices::Remembered { startup: Some(choices::Startup::default()), ..choices::Remembered::default() };
+    let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), now());
+    window
+}
+
+/// A page opens at its top, whatever the page before it was scrolled to: Startup and window after Voice and video
+/// scrolled to its end shows its switches.
+#[test]
+fn a_settings_page_opens_at_its_top_after_a_page_scrolled_down() {
+    let size = PhysicalSize::new(1280, 500);
+    let mut drawn = sized(startup_page(), size, false);
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo));
+    let at = slint::LogicalPosition::new(size.width as f32 * 0.6, size.height as f32 * 0.7);
+    let echo = |drawn: &Drawn| {
+        reachable(drawn, size).into_iter().find(|found| named(found) == "Echo cancellation").map(|found| found.at.y)
+    };
+    let before = echo(&drawn).expect("Echo cancellation shows at first");
+    for _ in 0..40 {
+        drawn.shown.component().window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: at });
+        ui::headless::wheeled(drawn.shown.component(), at, -120.0);
+        ui::headless::wait(std::time::Duration::from_millis(400));
+    }
+    settle(&mut drawn);
+    assert!(echo(&drawn).is_none_or(|y| y < before - 100.0), "Voice and video scrolled down from {before}");
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Startup));
+    let switches: Vec<_> =
+        reachable(&drawn, size).into_iter().filter(|found| found.element.accessible_role() == Some(SWITCH)).collect();
+    assert!(!switches.is_empty(), "Startup and window shows its switches");
+    for found in switches {
+        assert!(
+            found.at.y >= 0.0 && found.at.y + found.size.height <= size.height as f32,
+            "{} at {:?}",
+            named(&found),
+            found.at
+        );
+    }
+}
+
+/// The startup page's switches each send their own toggle, and Start in the system tray waits on the first, holding
+/// the value it had while it waits.
+#[test]
+fn the_startup_page_flips_its_switches_and_start_in_the_tray_waits_on_the_first_with_its_value() {
+    let drawn = shown(startup_page());
+    assert_eq!(checked(&drawn, RADIO, "Startup and window"), Some(true), "{:?}", labels(&drawn));
+    for said in [
+        "Open Chatkord when you sign in to this device",
+        "Start in the system tray",
+        "Closing the window keeps Chatkord running",
+    ] {
+        click(&drawn, control(&drawn, SWITCH, said).centre);
+    }
+    let sent = said(&drawn);
+    assert!(
+        matches!(&sent[..], [WindowMessage::ToggleAtSignIn, WindowMessage::ToggleCloseTo]),
+        "Start in the system tray waits on the first: {sent:?}"
+    );
+
+    let held = choices::Startup { starts_in: choices::StartsIn::Tray, ..choices::Startup::default() };
+    let remembered = choices::Remembered { startup: Some(held), ..choices::Remembered::default() };
+    let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), now());
+    let drawn = shown(window);
+    assert_eq!(checked(&drawn, SWITCH, "Start in the system tray"), Some(true), "{:?}", labels(&drawn));
+    click(&drawn, control(&drawn, SWITCH, "Start in the system tray").centre);
+    assert_eq!(said(&drawn).len(), 0, "it waits on the first switch");
+}
+
+#[test]
+fn the_notifications_page_switches_the_window_s_own_sounds() {
+    let drawn = shown(notifications_page());
+    assert_eq!(checked(&drawn, RADIO, "Notifications"), Some(true), "{:?}", labels(&drawn));
+    let pages: Vec<String> = elements(&drawn, SIZE)
+        .iter()
+        .filter(|found| found.element.accessible_role() == Some(RADIO))
+        .map(named)
+        .collect();
+    let at = |said: &str| pages.iter().position(|page| page == said);
+    assert_eq!(at("Notifications"), at("Voice and video").map(|before| before + 1), "{pages:?}");
+    assert_eq!(checked(&drawn, SWITCH, "Event sounds"), Some(true), "the window's own sounds, on");
+    click(&drawn, control(&drawn, SWITCH, "Event sounds").centre);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::ToggleEventSounds]), "{sent:?}");
+}
+
+#[test]
+fn the_appearance_page_sends_each_pick() {
+    use choices::LookPick;
+    let drawn = shown(appearance_page());
+    assert_eq!(checked(&drawn, RADIO, "Appearance"), Some(true), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, DIALOG, "Theme"), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Match system"), Some(true));
+    assert!(!shows(&drawn, DIALOG, "Colour"), "{:?}", labels(&drawn));
+    for found in [control(&drawn, RADIO, "Dark"), control(&drawn, SWITCH, "More contrast")] {
+        click(&drawn, found.centre);
+    }
+    let picked = said(&drawn);
+    let wanted = [LookPick::Theme(design::Preference::Dark), LookPick::MoreContrast];
+    let got: Vec<LookPick> = picked
+        .iter()
+        .filter_map(|each| if let WindowMessage::Look(pick) = each { Some(*pick) } else { None })
+        .collect();
+    assert_eq!(got, wanted, "{picked:?}");
+}
+
+/// Appearance on a system whose languages ask for English, with the Language field's menu open or not.
+fn language_field(open: bool) -> Window {
+    let mut window = appearance_page();
+    window.update(WindowMessage::SystemLanguages(vec!["en-GB".parse().unwrap()]), now());
+    if open {
+        window.update(WindowMessage::LanguageMenu, now());
+    }
+    window
+}
+
+#[test]
+fn the_language_field_shows_the_choice_and_a_press_asks_for_its_menu() {
+    let drawn = shown(language_field(false));
+    let field = control(&drawn, AccessibleRole::Combobox, "Language");
+    assert_eq!(field.element.accessible_value().as_deref(), Some("Match system (English)"));
+    assert_eq!(field.element.accessible_expanded(), Some(false));
+    assert!(!shows(&drawn, MENU, "Language"), "no menu yet");
+    let sent = pressed(&drawn, AccessibleRole::Combobox, "Language");
+    assert!(matches!(&sent[..], [WindowMessage::LanguageMenu]), "{sent:?}");
+}
+
+#[test]
+fn the_language_menu_lists_the_choices_sends_a_pick_and_escape_closes_it() {
+    let drawn = shown(language_field(true));
+    let field = control(&drawn, AccessibleRole::Combobox, "Language");
+    assert_eq!(field.element.accessible_expanded(), Some(true));
+    let menu = control(&drawn, MENU, "Language");
+    let choices: Vec<Found> = elements(&drawn, SIZE)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(ITEM))
+        .filter(|found| {
+            found.centre.x > menu.at.x
+                && found.centre.x < menu.at.x + menu.size.width
+                && found.centre.y > menu.at.y
+                && found.centre.y < menu.at.y + menu.size.height
+        })
+        .collect();
+    let said: Vec<String> = choices.iter().map(named).collect();
+    let carried: Vec<&str> = words::Language::all().map(|language| language.name()).collect();
+    assert!(said[0].starts_with("Match system"), "{said:?}");
+    assert_eq!(said[1..], carried[..], "{said:?}");
+    let under = choices.iter().all(|found| found.at.y >= field.at.y + field.size.height);
+    let over = choices.iter().all(|found| found.at.y + found.size.height <= field.at.y);
+    assert!(under || over, "beside it: all its choices on one side of the field");
+    for found in &choices {
+        assert!((found.size.width - field.size.width).abs() < field.size.width / 4.0, "as wide as the field");
+    }
+    let english = choices.iter().skip(1).find(|found| named(found) == "English").expect("English");
+    click(&drawn, english.centre);
+    let picked = said_of(&drawn);
+    assert!(
+        matches!(picked[..], [WindowMessage::ChooseLanguage(Some(language))] if language == words::Language::ENGLISH),
+        "{picked:?}"
+    );
+    key(&drawn, Key::Escape);
+    assert!(matches!(said_of(&drawn)[..], [WindowMessage::CloseMenu]), "the menu, not the page");
+}
+
+/// What the window said, for a test that has a local named `said`.
+fn said_of(drawn: &Drawn) -> Vec<WindowMessage> {
+    said(drawn)
+}
+
+fn zoom_picks(messages: &[WindowMessage]) -> Vec<choices::ZoomPick> {
+    let zoom = |each: &WindowMessage| match each {
+        WindowMessage::Look(choices::LookPick::Zoom(step)) => Some(*step),
+        _ => None,
+    };
+    messages.iter().filter_map(zoom).collect()
+}
+
+#[test]
+fn the_zoom_keys_send_the_same_pick_as_the_page() {
+    use choices::ZoomPick::{In, Out, Reset};
+    let drawn = shown(appearance_page());
+    for said in ["Zoom out", "Zoom in"] {
+        click(&drawn, control(&drawn, BUTTON, said).centre);
+    }
+    for keys in ["=", "+", "-", "0"] {
+        chord(&drawn, Key::Control, keys);
+    }
+    let picked = said(&drawn);
+    assert_eq!(zoom_picks(&picked), [Out, In, In, In, Out, Reset], "{picked:?}");
+    assert!(!shows(&drawn, BUTTON, "Reset"), "no Reset at 100 %: {:?}", labels(&drawn));
+}
+
+fn account_named(typed: Option<&str>) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    if let Some(typed) = typed {
+        let typed = screens::NameFieldMessage::Typed(typed.into());
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(typed)));
+    }
+    window
+}
+
+/// Whether `messages` hold the name field's typing.
+fn typed_into_the_name(messages: &[WindowMessage]) -> bool {
+    messages.iter().any(|each| {
+        matches!(
+            each,
+            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Typed(_))))
+        )
+    })
+}
+
+#[test]
+fn the_zoom_keys_work_in_a_field_and_type_nothing() {
+    let drawn = shown(account_named(None));
+    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    drop(said(&drawn));
+    chord(&drawn, Key::Control, "-");
+    let picked = said(&drawn);
+    assert_eq!(zoom_picks(&picked), [choices::ZoomPick::Out], "{picked:?}");
+    assert!(!typed_into_the_name(&picked), "nothing is typed: {picked:?}");
+}
+
+#[test]
+fn ctrl_k_opens_the_search_from_a_page_of_the_server() {
+    let mut window = account_named(None);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(screens::Served::read(&[]))));
+    let drawn = shown(window);
+    chord(&drawn, Key::Control, "k");
+    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    chord(&drawn, Key::Control, "k");
+    let picked = said(&drawn);
+    let opened =
+        |each: &WindowMessage| matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Open)));
+    assert_eq!(picked.iter().filter(|each| opened(each)).count(), 2, "{picked:?}");
+    assert!(!typed_into_the_name(&picked), "nothing is typed: {picked:?}");
+}
+
+#[test]
+fn the_search_ctrl_k_opens_takes_what_is_typed_next() {
+    let mut window = account_named(None);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(screens::Served::read(&[]))));
+    let mut drawn = shown(window);
+    chord(&drawn, Key::Control, "k");
+    settle(&mut drawn);
+    typed(&drawn, "d");
+    let sent = said(&drawn);
+    let searched = sent.iter().any(|each| {
+        matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Type(typed))) if typed == "d")
+    });
+    assert!(searched, "{sent:?}");
+}
+
+/// The search stands over the window as a dialog does: Tab walks only what is in it, and Escape closes it.
+#[test]
+fn the_search_keeps_tab_inside_it_and_escape_closes_it() {
+    let mut window = account_named(None);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(screens::Served::read(&[]))));
+    let mut drawn = shown(window);
+    chord(&drawn, Key::Control, "k");
+    settle(&mut drawn);
+    let search = |each: &WindowMessage| matches!(each, WindowMessage::At(_, PlaceMessage::Search(_)));
+    let mut heard = Vec::new();
+    for _ in 0..24 {
+        key(&drawn, Key::Tab);
+        key(&drawn, Key::Return);
+        heard.extend(said(&drawn));
+    }
+    assert!(heard.iter().all(search), "nothing under it is reached: {heard:?}");
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter()
+            .any(|each| matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Close)))),
+        "{sent:?}"
+    );
+}
+
+#[test]
+fn a_zoomed_window_offers_reset_and_stops_at_the_top() {
+    let mut window = appearance_page();
+    for _ in 0..5 {
+        window.update(WindowMessage::Look(choices::LookPick::Zoom(choices::ZoomPick::In)), now());
+    }
+    assert_eq!(window.look().zoom.percent(), 200);
+    let drawn = shown(window);
+    assert!(shows(&drawn, BUTTON, "Reset"), "{:?}", labels(&drawn));
+    click(&drawn, control(&drawn, BUTTON, "Zoom in").centre);
+    assert_eq!(zoom_picks(&said(&drawn)), [], "+ is off at the top");
+
+    let zoomed = || {
+        let mut window = appearance_page();
+        for _ in 0..3 {
+            window.update(WindowMessage::Look(choices::LookPick::Zoom(choices::ZoomPick::In)), now());
+        }
+        window
+    };
+    assert_eq!(zoomed().look().zoom.percent(), 150);
+    for scheme in Scheme::ALL {
+        looking(zoomed(), scheme).matches(&named_in("app-zoom-150", scheme));
+    }
+}
+
+/// More contrast draws the window and its Appearance page with stronger text and edges, in both schemes.
+#[test]
+fn more_contrast_draws_the_window_stronger() {
+    let stronger = || {
+        let mut window = appearance_page();
+        window.update(WindowMessage::Look(choices::LookPick::MoreContrast), now());
+        window
+    };
+    for scheme in Scheme::ALL {
+        looking(stronger(), scheme).matches(&named_in("app-more-contrast", scheme));
+    }
+}
+
+/// `window` drawn in `scheme` at the reference's size with the zoom and contrast the model picked, as a host sets
+/// them from its look before showing it.
+fn looking(window: Window, scheme: Scheme) -> Drawn {
+    let picked = window.look();
+    let mut drawn = Drawn::new(window, scheme, REFERENCE);
+    drawn.shown.look(ui::theme::Look {
+        scheme,
+        accent: design::Accent::DEFAULT,
+        contrast: picked.contrast,
+        zoom: picked.zoom,
+        motion: design::MotionPreference::Reduced,
+    });
+    drawn.window.set_room(drawn.shown.room());
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    drawn
+}
+
+/// An administrator in a call with Bo, a member, who is listed at his rank.
+fn moderating() -> Window {
+    let mut window = call(&["Ada Lovelace", "Bo"]);
+    let id = first(&window);
+    let grants = proto::rules::Grant::ALL.into_iter().collect();
+    tell(
+        &mut window,
+        id,
+        PlaceMessage::Session(screens::SessionMessage::Standing { place: harness::ADMIN_PLACE, grants }),
+    );
+    for channel in voices() {
+        let standing = screens::ChannelStanding { grants, read: 0, unread: 0, mentions: 0 };
+        let message = screens::LobbyMessage::Standing { channel_id: channel.id, standing };
+        tell(&mut window, id, PlaceMessage::Lobby(message));
+    }
+    window.update(WindowMessage::Open(id), now());
+    let person = |user_id: &str, name: &str, place| screens::Occupant {
+        user_id: harness::member(user_id),
+        colour: None,
+        name: name.into(),
+        state: choices::State::default(),
+        sharing: false,
+        camera: false,
+        held: false,
+        place,
+    };
+    let people = vec![
+        person("ada lovelace", "Ada Lovelace", harness::ADMIN_PLACE),
+        person("bo", "Bo", proto::rules::Place::BOTTOM),
+    ];
+    let occupancy = screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("a"), people };
+    tell(&mut window, id, PlaceMessage::Lobby(occupancy));
+    window
+}
+
+/// Pressing Bo's tile opens what the administrator may do to him.
+fn person_menu_open() -> Window {
+    let mut window = moderating();
+    let id = first(&window);
+    window.update(WindowMessage::Person(id, harness::member("bo"), screens::PersonFrom::Card), now());
+    window
+}
+
+/// Bo is muted for everyone: Bo's tile says it in words, and the stage says why.
+fn held_in_call() -> Window {
+    let mut window = moderating();
+    let id = first(&window);
+    let started = RoomEvent::Started { user_id: harness::member("bo"), track: Track::Microphone };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(started)));
+    let held = RoomEvent::Held { user_id: harness::member("bo"), held: true };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(held)));
+    window
+}
+
+/// An administrator took this account out of the call: it says so and may join again.
+fn taken_out() -> Window {
+    let mut window = call(&["Ada Lovelace", "Bo"]);
+    let id = first(&window);
+    let end = End::Closed(Some(CloseReason::TakenOut));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(end))));
+    window
+}
+
+/// Taken out of the call while the Appearance page was open over it: the page says so.
+fn taken_out_under_a_page() -> Window {
+    let mut window = call(&["Ada Lovelace", "Bo"]);
+    let id = first(&window);
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+    let end = End::Closed(Some(CloseReason::TakenOut));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(end))));
+    window
+}
+
+/// What the toast's Join again and its ✕ send.
+fn toast_pressed(drawn: &Drawn) -> Vec<WindowMessage> {
+    for label in ["Join again", "Dismiss"] {
+        click(drawn, control(drawn, BUTTON, label).centre);
+    }
+    said(drawn).into_iter().filter(|sent| !matches!(sent, WindowMessage::HoldToast(_))).collect()
+}
+
+#[test]
+fn a_call_ended_under_a_settings_page_says_so_there() {
+    let drawn = shown(taken_out_under_a_page());
+    assert!(shows(&drawn, TEXT, "An admin took you out of Booth."), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, TEXT, "Appearance"), "the page stays: {:?}", labels(&drawn));
+    let sent = toast_pressed(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::ToastAct, WindowMessage::DismissToast]), "{sent:?}");
+    for scheme in Scheme::ALL {
+        drawn_in(taken_out_under_a_page(), scheme, REFERENCE).matches(&named_in("app-call-ended-under-a-page", scheme));
+    }
+}
+
+/// Book club open while the call is in Booth on Night Owls, then taken out there when `taken`.
+fn in_call_elsewhere(taken: bool) -> Window {
+    let mut window = call(&["Ada Lovelace", "Bo"]);
+    let id = first(&window);
+    let books = window.places()[1].id();
+    window.update(WindowMessage::Open(books), now());
+    if taken {
+        let end = End::Closed(Some(CloseReason::TakenOut));
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(end))));
+    }
+    window
+}
+
+#[test]
+fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_open_one() {
+    let drawn = shown(in_call_elsewhere(false));
+    assert!(shows(&drawn, ITEM, "Night Owls, you’re in a call here"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Book club"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "Leave the call"), "the pane keeps the call's panel: {:?}", labels(&drawn));
+    let owls = first(&drawn.window);
+    let mutes = all(&drawn, BUTTON, "Mute").len();
+    let mut calls = 0;
+    for nth in 0..mutes {
+        let drawn = shown(in_call_elsewhere(false));
+        click(&drawn, all(&drawn, BUTTON, "Mute")[nth].centre);
+        let sent = said(&drawn);
+        calls += sent
+            .iter()
+            .filter(|each| {
+                matches!(each, WindowMessage::At(a, PlaceMessage::Call(screens::CallMessage::ToggleMute)) if *a == owls)
+            })
+            .count();
+    }
+    assert_eq!(calls, 1, "mute is the call's, not the next call's");
+
+    let drawn = shown(in_call_elsewhere(true));
+    assert!(shows(&drawn, TEXT, "An admin took you out of Booth on Night Owls."), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Night Owls"), "the mark goes with the call: {:?}", labels(&drawn));
+    let sent = toast_pressed(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::ToastAct, WindowMessage::DismissToast]), "{sent:?}");
+    for scheme in Scheme::ALL {
+        drawn_in(in_call_elsewhere(false), scheme, REFERENCE).matches(&named_in("app-call-elsewhere-mark", scheme));
+        drawn_in(in_call_elsewhere(true), scheme, REFERENCE).matches(&named_in("app-call-ended-elsewhere", scheme));
+    }
+}
+
+/// A call whose microphone fell back to another device: the stage says so under its header, and the tiles are what is
+/// left.
+fn stage_notice() -> Window {
+    let mut window = call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"]);
+    let id = first(&window);
+    let said = words::Sentence::SoundGone { was: "Headset".into(), now: Some("Desk".into()) };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Notice(screens::Subject::Microphone, said)));
+    window
+}
+
+/// A call, and a confirmation said at the foot of the content area, above the call bar.
+fn toast_in_call() -> Window {
+    let mut window = call(&["Ada Lovelace", "Grace Hopper"]);
+    let id = first(&window);
+    window.update(WindowMessage::Pick(id, Pick::Copy), now());
+    window.update(WindowMessage::Copied(Ok(())), now());
+    window
+}
+
+/// The members page, where giving the admin role was refused: the page says so above its list.
+fn members_refused() -> Window {
+    let mut window = members_page(true);
+    let id = first(&window);
+    let answer = Err(terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::NotAuthorized));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::RoleSet { name: "Bo".into(), answer }));
+    window
+}
+
+/// Settings › Voice and video, where the engine said the saved headset was not there.
+fn voice_settings_noticed() -> Window {
+    let mut window = voice_settings(false);
+    let said = words::Sentence::SoundGone { was: "Headset".into(), now: Some("Default".into()) };
+    window.update(WindowMessage::Probed(screens::ProbeHeard::Notice(screens::Subject::Microphone, said)), now());
+    window
+}
+
+/// A device a test picked, known by one word for both its id and its name.
+fn picked(name: &str) -> choices::Picked {
+    choices::Picked { id: name.into(), label: name.into() }
+}
+
+/// Settings › Voice and video, as the headset in use (or, with `away`, the default standing in for a saved microphone
+/// that is unplugged), with the microphone loud.
+fn voice_settings(away: bool) -> Window {
+    let remembered = choices::Remembered {
+        startup: None,
+        microphone: Some(picked(if away { "Studio microphone" } else { "Headset" })),
+        speaker: Some(picked("Headset")),
+        next_call: choices::State::default(),
+        share: choices::ShareQuality::default(),
+        look: choices::Look::default(),
+        event_sounds: choices::EventSounds::On,
+        message_sounds: choices::MessageSounds::On,
+        popups: choices::Popups::On,
+        processing: choices::VoiceProcessing::default(),
+        camera: choices::CameraSettings::default(),
+        language: None,
+        auto_update: choices::AutoUpdate::On,
+        emoji: choices::EmojiPicks::default(),
+    };
+    let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), now());
+    let mut heard = sound();
+    if away {
+        heard.microphone = None;
+    }
+    window.update(WindowMessage::Probed(screens::ProbeHeard::Sound(heard)), now());
+    window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), now());
+    let cameras = ["Built-in camera", "USB camera"]
+        .map(|name| screens::ListedCamera {
+            camera: screens::Listed { asked: Some(name.into()), label: name.into() },
+            sixty_at: Vec::new(),
+        })
+        .into();
+    window.update(WindowMessage::Probed(screens::ProbeHeard::Cameras(Ok(cameras))), now());
+    window
+}
+
+/// The profile, its colour picker open when `picking`.
+fn profile_colour(picking: bool) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let greeted = screens::ServerMessage::Greeted {
+        identity: terms::ServerIdentity::default(),
+        limits: terms::FileLimits::default(),
+    };
+    tell(&mut window, id, PlaceMessage::Server(greeted));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    if picking {
+        let toggle = screens::colour::Message::Toggle;
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::ProfileColour(toggle)));
+        let typed = screens::colour::Message::Typed("#5AA9FF".into());
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::ProfileColour(typed)));
+    }
+    window
+}
+
+#[test]
+fn the_profile_offers_a_colour_beside_the_picture_in_it() {
+    let drawn = shown(profile_colour(false));
+    assert!(shows(&drawn, BUTTON, "Your colour"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Your colour");
+    assert!(
+        matches!(
+            &sent[..],
+            [WindowMessage::At(
+                _,
+                PlaceMessage::Page(screens::PageMessage::ProfileColour(screens::colour::Message::Toggle))
+            )]
+        ),
+        "{sent:?}"
+    );
+    for (picking, name) in [(false, "closed"), (true, "picking")] {
+        for scheme in Scheme::ALL {
+            drawn_in(profile_colour(picking), scheme, REFERENCE)
+                .matches(&named_in(&format!("profile-colour-{name}"), scheme));
+        }
+    }
+}
+
+/// The server would not take the name typed.
+fn profile_refused() -> Window {
+    let mut window = account_named(Some("Countess"));
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Save)));
+    let refused = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::InvalidRequest);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::NameSet(Err(refused))));
+    window
+}
+
+/// The account page of a member.
+fn account_page() -> Window {
+    account_named(None)
+}
+
+fn type_into(window: &mut Window, field: screens::Field, said: &str) {
+    let id = first(window);
+    let message = screens::AccountMessage::Typed(field, Secret::new(said.into()));
+    tell(window, id, PlaceMessage::Page(screens::PageMessage::Account(message)));
+}
+
+/// Change password open, empty or filled in ready to save.
+fn password_form(filled: bool) -> Window {
+    let mut window = account_page();
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Account(screens::AccountMessage::Change)));
+    if filled {
+        type_into(&mut window, screens::Field::Current, "evening games with friends");
+        type_into(&mut window, screens::Field::New, "another correct phrase entirely");
+        type_into(&mut window, screens::Field::Again, "another correct phrase entirely");
+    }
+    window
+}
+
+/// The server said the current password is not the account's.
+fn password_wrong() -> Window {
+    let mut window = password_form(true);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Account(screens::AccountMessage::Save)));
+    let wrong = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::Unauthenticated);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::PasswordChanged(Err(wrong))));
+    window
+}
+
+#[test]
+fn the_account_page_types_the_name_others_see_and_saves_it_with_enter() {
+    let drawn = shown(account_named(None));
+    assert_eq!(checked(&drawn, RADIO, "Account"), Some(true), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Voice and video"), Some(false), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &closer(&drawn)), "{:?}", labels(&drawn));
+    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    typed(&drawn, "Countess");
+    key(&drawn, Key::Return);
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|each| matches!(each,
+            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Typed(typed)))) if typed == "Countess")),
+        "{sent:?}"
+    );
+    assert!(
+        sent.iter().any(|each| matches!(
+            each,
+            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Save)))
+        )),
+        "{sent:?}"
+    );
+    assert!(
+        matches!(sent.last(), Some(WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::CloseAccount)))),
+        "{sent:?}"
+    );
+}
+
+/// The window's one gear, if it draws one: a button named Settings.
+fn gear_in(drawn: &Drawn) -> Option<Found> {
+    let mut gears = all(drawn, BUTTON, &word(Phrase::SettingsLabel));
+    assert!(gears.len() <= 1, "one way into the settings");
+    gears.pop()
+}
+
+#[test]
+fn the_gear_opens_this_devices_settings_from_the_rail() {
+    let mut drawn = shown(listed(voices()));
+    let gear = gear_in(&drawn).expect("the rail's gear");
+    assert!(gear.at.x < design::RAIL_WIDTH, "in the rail");
+    assert!(gear.at.y + gear.size.height > SIZE.height as f32 - design::Space::L.px(), "at its foot");
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::SettingsLabel));
+    assert!(matches!(&sent[..], [WindowMessage::OpenSettings]), "{sent:?}");
+    go(&mut drawn, WindowMessage::OpenSettings);
+    assert_eq!(
+        drawn.window.open().map(screens::Place::panel),
+        Some(screens::Panel::Account),
+        "the signed-in server’s own page first"
+    );
+
+    let mut window = launched(1);
+    window.update(WindowMessage::Open(window.places()[1].id()), now());
+    window.update(WindowMessage::OpenSettings, now());
+    assert_eq!(window.device(), Some(screens::DevicePage::Appearance), "Book club is still connecting");
+    let drawn = shown(window);
+    assert!(shows(&drawn, TEXT, "Appearance"), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, RADIO, "Profile"), "no account to show: {:?}", labels(&drawn));
+    assert!(gear_in(&drawn).is_some(), "the gear stays, marked");
+}
+
+#[test]
+fn the_gear_shows_with_the_rail_whatever_the_servers_state_and_opens_this_devices_pages() {
+    let drawn = shown(launched(0));
+    assert!(gear_in(&drawn).is_some_and(|gear| gear.at.x < design::RAIL_WIDTH), "no server signed in: still there");
+    let mut window = launched(0);
+    window.update(WindowMessage::OpenSettings, now());
+    let drawn = shown(window);
+    assert!(shows(&drawn, TEXT, "Appearance"), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Appearance"), Some(true), "{:?}", labels(&drawn));
+    for page in ["Voice and video", "Notifications", "About"] {
+        assert_eq!(checked(&drawn, RADIO, page), Some(false), "{page}: {:?}", labels(&drawn));
+    }
+    for page in ["Profile", "Account"] {
+        assert!(!shows(&drawn, RADIO, page), "no account to show: {:?}", labels(&drawn));
+    }
+    let drawn = shown(listed(voices()));
+    assert!(gear_in(&drawn).is_some_and(|gear| gear.at.x < design::RAIL_WIDTH), "none in the account strip either");
+}
+
+#[test]
+fn the_account_page_names_its_actions_and_its_password_form_saves_only_when_ready() {
+    let drawn = shown(account_page());
+    assert_eq!(checked(&drawn, RADIO, "Account"), Some(true), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Voice and video"), Some(false), "{:?}", labels(&drawn));
+    let close = closer(&drawn);
+    for said in ["Change password", "Sign out", "Leave", close.as_str()] {
+        assert!(shows(&drawn, BUTTON, said), "{said}: {:?}", labels(&drawn));
+    }
+    key(&drawn, Key::Escape);
+    let closed = said(&drawn);
+    assert!(
+        matches!(&closed[..], [WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::CloseAccount))]),
+        "{closed:?}"
+    );
+
+    let drawn = shown(password_form(false));
+    let save = word(Phrase::SavePasswordAction);
+    let sent = pressed(&drawn, BUTTON, &save);
+    assert!(sent.is_empty(), "nothing typed: Save asks nothing: {sent:?}");
+    let drawn = shown(password_form(true));
+    let saved = pressed(&drawn, BUTTON, &save);
+    assert!(
+        matches!(
+            &saved[..],
+            [WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Account(screens::AccountMessage::Save)))]
+        ),
+        "{saved:?}"
+    );
+}
+
+#[test]
+fn the_password_dialog_says_why_and_closes_on_escape() {
+    let drawn = shown(password_wrong());
+    assert!(shows(&drawn, DIALOG, "Change password"), "{:?}", labels(&drawn));
+    let found = names_at(&drawn, SIZE);
+    for line in [
+        word(Phrase::ChangePasswordLine),
+        "That password doesn’t match.".to_string(),
+        word(Phrase::LongEnough),
+        word(Phrase::Matches),
+    ] {
+        assert!(found.contains(&line), "{line}: {found:?}");
+    }
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|each| matches!(
+            each,
+            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Account(screens::AccountMessage::Cancel)))
+        )),
+        "{sent:?}"
+    );
+}
+
+/// Who is in a voice room, by their names: the count a page shows is theirs.
+fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
+    names
+        .iter()
+        .map(|name| screens::Occupant {
+            user_id: harness::member(&name.to_lowercase()),
+            colour: None,
+            name: (*name).into(),
+            state: choices::State::default(),
+            sharing: false,
+            camera: false,
+            held: false,
+            place: proto::rules::Place::BOTTOM,
+        })
+        .collect()
+}
+
+/// Server settings › Channels, the first page an owner opens, with two people in the Lounge's call.
+fn channels_page() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Channels)));
+    let people = occupants(&["Bo", "Cy"]);
+    let occupancy = screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("b"), people };
+    tell(&mut window, id, PlaceMessage::Lobby(occupancy));
+    window
+}
+
+/// A server with no category: its channel list is empty.
+fn no_category() -> PlaceMessage {
+    PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(screens::ChannelList::default())))
+}
+
+#[test]
+fn a_server_with_no_category_offers_to_make_one_to_whoever_manages_the_channels() {
+    let (mut window, id) = owner();
+    tell(&mut window, id, no_category());
+    let drawn = shown(window);
+    assert!(shows(&drawn, BUTTON, "Create category"), "the pane's empty state: {:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Create category");
+    assert!(matches!(&sent[..], [WindowMessage::CreateCategory(at)] if *at == id), "{sent:?}");
+
+    let mut window = launched(2);
+    let id = first(&window);
+    tell(&mut window, id, no_category());
+    let drawn = shown(window);
+    assert!(!shows(&drawn, BUTTON, "Create category"), "not offered to a member: {:?}", labels(&drawn));
+
+    let mut window = channels_page();
+    let id = first(&window);
+    tell(&mut window, id, no_category());
+    let drawn = shown(window);
+    assert!(shows(&drawn, BUTTON, "Create category"), "the page's header: {:?}", labels(&drawn));
+    assert!(!shows(&drawn, MENU, "Channels, in the server’s order"), "nothing to order: {:?}", labels(&drawn));
+}
+
+#[test]
+fn a_member_of_a_server_with_no_category_reads_that_there_is_no_channel_yet() {
+    let mut window = launched(2);
+    let id = first(&window);
+    tell(&mut window, id, no_category());
+    let drawn = shown(window);
+    assert!(names_at(&drawn, SIZE).contains(&word(Phrase::NoChannelsYet)), "the pane's line");
+    assert!(!shows(&drawn, BUTTON, "Create category"), "no button for a member: {:?}", labels(&drawn));
+}
+
+/// Create channel with a name typed (`None`), or a button on the Lounge's row.
+fn channel_asked(action: Option<ChannelAction>) -> Window {
+    let mut window = channels_page();
+    let id = first(&window);
+    match action {
+        Some(action) => window.update(WindowMessage::Channel(id, action, harness::channel_id("b")), now()),
+        None => {
+            window.update(WindowMessage::CreateChannel(id), now());
+            window.update(WindowMessage::Dialog(DialogMessage::Named("Movie night".into())), now())
+        }
+    };
+    window
+}
+
+#[test]
+fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels() {
+    let drawn = shown(channels_page());
+    assert_eq!(checked(&drawn, RADIO, "Channels"), Some(true), "{:?}", labels(&drawn));
+    for (role, said) in [
+        (BUTTON, "Create category"),
+        (BUTTON, "Create channel"),
+        (MENU, "Channels, in the server’s order"),
+        (ITEM, "Lounge"),
+        (BUTTON, closer(&drawn).as_str()),
+    ] {
+        assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
+    }
+    let mut window = channels_page();
+    let id = first(&window);
+    let lounge = screens::channel_settings::Message::Choose(harness::channel_id("b"));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Channels(lounge)));
+    let drawn = shown(window);
+    for (role, said) in [(MENU, "Channels, in the server’s order"), (FIELD, "Channel name"), (BUTTON, "Delete channel")]
+    {
+        assert!(shows(&drawn, role, said), "the chosen channel's editor beside the list: {role:?} {said}");
+    }
+    // A row shows no button of its own for its menu, to its owner either: a right press opens it, as everywhere.
+    let (window, _) = owner();
+    let mut drawn = shown(window);
+    let row = control(&drawn, ITEM, "Booth").centre;
+    hover(&drawn, row);
+    settle(&mut drawn);
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::EditChannel)), "no gear under the pointer");
+    right_press(&drawn, row);
+    let sent = said(&drawn);
+    assert!(sent.iter().any(|said| matches!(said, WindowMessage::ListMenu(..))), "{sent:?}");
+    assert!(!sent.iter().any(|said| matches!(said, WindowMessage::Menu(_, MenuFrom::Pane))), "the row's alone");
+    // Where no row is, the right press is the list's own: what is made there.
+    let empty = LogicalPosition::new(design::RAIL_WIDTH + design::PANE_LEAST / 2.0, SIZE.height as f32 - 160.0);
+    right_press(&drawn, empty);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::Menu(_, MenuFrom::Pane)]), "{sent:?}");
+    let drawn = shown(channel_asked(Some(ChannelAction::Delete)));
+    assert!(shows(&drawn, DIALOG, "Delete Lounge?"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "Delete Lounge"), "{:?}", labels(&drawn));
+}
+
+fn owner_menu() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+    window
+}
+
+fn inviting() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Invite), now());
+    window.update(WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Note("for Grace".into()))), now());
+    window
+}
+
+/// The owner inviting at a server whose roles are read, so the dialog offers the role to give.
+fn inviting_with_roles() -> Window {
+    let (mut window, id) = owner();
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(harness::server_roles()))));
+    window.update(WindowMessage::Pick(id, Pick::Invite), now());
+    window
+}
+
+fn invite_said(window: &mut Window, said: InviteMessage) {
+    window.update(WindowMessage::Dialog(DialogMessage::Invite(said)), now());
+}
+
+/// Custom picked among the people an invite admits, `typed` in its field.
+fn invite_custom(typed: &str) -> Window {
+    let mut window = inviting_with_roles();
+    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Custom));
+    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Typed(typed.into())));
+    window
+}
+
+/// The Role field open, the default role taken.
+fn invite_role_menu() -> Window {
+    let mut window = inviting_with_roles();
+    invite_said(&mut window, InviteMessage::RoleMenu);
+    window
+}
+
+fn invite_made() -> Window {
+    let mut window = inviting();
+    let id = first(&window);
+    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    let invited = terms::Invited { code: Secret::new("Kx7fQ2".repeat(7) + "a"), expires_at: 1_793_491_200 };
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
+    window
+}
+
+fn invites_page() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
+    let row = |id: &str, uses, max_uses, note: Option<&str>| proto::chatkord_v1::InviteSummary {
+        invite_id: id.into(),
+        uses,
+        max_uses,
+        expires_at: 1_793_491_200,
+        note: note.map(str::to_string),
+        ..Default::default()
+    };
+    let rows = vec![row("1", 2, 5, Some("for Grace")), row("2", 0, 1, None)];
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
+    window
+}
+
+fn delete_asked() -> Window {
+    let mut window = invites_page();
+    let id = first(&window);
+    window.update(WindowMessage::DeleteInvite(id, harness::invite_id("1")), now());
+    window
+}
+
+#[test]
+fn the_invite_dialog_says_its_choices_and_its_link_is_copied_from_it() {
+    let drawn = shown(inviting());
+    assert!(shows(&drawn, DIALOG, "Can be used by"), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "5 people"), Some(true), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "7 days"), Some(true), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "Create invite link"), "{:?}", labels(&drawn));
+    key(&drawn, Key::Return);
+    let mut sent = said(&drawn);
+    sent.retain(|message| matches!(message, WindowMessage::Dialog(DialogMessage::Confirm)));
+    assert!(!sent.is_empty(), "Enter creates the link");
+    let drawn = shown(invite_made());
+    assert!(shows(&drawn, BUTTON, "Copy") && shows(&drawn, BUTTON, "Manage invites"), "{:?}", labels(&drawn));
+}
+
+#[test]
+fn the_invite_dialog_offers_a_role_and_a_custom_count_as_the_account_may() {
+    let role_field = |drawn: &Drawn| {
+        elements(drawn, SIZE).iter().any(|found| {
+            found.element.accessible_role() == Some(AccessibleRole::Combobox) && named(found).starts_with("Role")
+        })
+    };
+    let drawn = shown(inviting_with_roles());
+    assert!(role_field(&drawn), "the Role field: {:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Custom"), Some(false), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, AccessibleRole::Slider, "People who can use it"), "no slider before Custom");
+    let drawn = shown(inviting());
+    assert!(!role_field(&drawn), "no roles read, none offered: {:?}", labels(&drawn));
+    let drawn = shown(invite_custom("12"));
+    let slider = control(&drawn, AccessibleRole::Slider, "People who can use it");
+    assert_eq!(slider.element.accessible_value().as_deref(), Some("12"), "the slider stands at the count typed");
+    assert_eq!(checked(&drawn, RADIO, "Custom"), Some(true), "{:?}", labels(&drawn));
+    let drawn = shown(invite_custom("101"));
+    let found = names_at(&drawn, SIZE);
+    assert!(
+        found.contains(&"Pick a number from 1 to 100.".to_string()),
+        "a number past the most is refused: {found:?}"
+    );
+}
+
+#[test]
+fn the_invites_page_lists_each_with_delete_and_closes() {
+    let drawn = shown(invites_page());
+    assert_eq!(checked(&drawn, RADIO, "Invites"), Some(true), "{:?}", labels(&drawn));
+    let close = closer(&drawn);
+    for (role, said) in [(AccessibleRole::Table, "Invites"), (BUTTON, "New invite"), (BUTTON, close.as_str())] {
+        assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
+    }
+    assert!(!shows(&drawn, ITEM, "Booth"), "the pane is not drawn");
+    let delete = elements(&drawn, SIZE)
+        .into_iter()
+        .find(|found| found.element.accessible_role() == Some(BUTTON) && named(found).starts_with("Delete"))
+        .expect("a Delete");
+    click(&drawn, delete.centre);
+    click(&drawn, control(&drawn, BUTTON, &closer(&drawn)).centre);
+    let pressed = said(&drawn);
+    assert!(
+        pressed.iter().any(|m| matches!(m, WindowMessage::DeleteInvite(_, invite) if invite.as_str() == "1")),
+        "{pressed:?}"
+    );
+    assert!(
+        pressed
+            .iter()
+            .any(|m| matches!(m, WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::CloseSettings)))),
+        "{pressed:?}"
+    );
+}
+
+#[test]
+fn a_settings_page_scrolled_to_its_end_keeps_close_in_place() {
+    let size = PhysicalSize::new(1280, 400);
+    let mut drawn = Drawn::new(voice_settings(true), Scheme::Dark, size);
+    settle(&mut drawn);
+    let name = word(Phrase::CloseSettings);
+    let rest = control_at(&drawn, size, &name);
+    let before = elements(&drawn, size).into_iter().find(|found| named(found) == "Play a test sound").map(|f| f.at.y);
+    let middle = LogicalPosition::new(size.width as f32 / 2.0, size.height as f32 / 2.0);
+    for _ in 0..40 {
+        wheel(&drawn, middle, -2000.0);
+    }
+    settle(&mut drawn);
+    let after = elements(&drawn, size).into_iter().find(|found| named(found) == "Play a test sound").map(|f| f.at.y);
+    assert!(before.unwrap_or_default() - after.unwrap_or(-1000.0) > 100.0, "the page scrolled: {before:?} {after:?}");
+    let close = control_at(&drawn, size, &name);
+    assert!(near(close.at.x, rest.at.x) && near(close.at.y, rest.at.y), "Close stays: {:?} {:?}", rest.at, close.at);
+    click(&drawn, close.centre);
+    let pressed = said(&drawn);
+    assert!(pressed.iter().any(|m| matches!(m, WindowMessage::CloseDevice)), "{pressed:?}");
+}
+
+/// The one button named `label` the window shows at `size`.
+fn control_at(drawn: &Drawn, size: PhysicalSize, label: &str) -> Found {
+    let mut found: Vec<Found> = elements(drawn, size)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(BUTTON) && named(found) == label)
+        .collect();
+    assert_eq!(found.len(), 1, "one button named {label:?}: {:?}", names_at(drawn, size));
+    found.remove(0)
+}
+
+fn menu_open() -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+    window
+}
+
+fn left_wrong() -> Window {
+    let mut window = asked(Pick::Leave);
+    let id = first(&window);
+    window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("not it".into()))), now());
+    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    let wrong = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::Unauthenticated);
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::LeaveAnswered(Err(wrong))));
+    window
+}
+
+fn owner_leaving() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Leave), now());
+    window
+}
+
+fn member(id: &str, name: &str, owner: bool, admin: bool) -> proto::chatkord_v1::MemberEntry {
+    let roles = if admin { vec![ADMIN_ROLE.to_string(), MEMBER_ROLE.into()] } else { vec![MEMBER_ROLE.into()] };
+    let grants =
+        if admin || owner { proto::rules::Grants::from_iter(proto::rules::Grant::ALL).words() } else { Vec::new() };
+    proto::chatkord_v1::MemberEntry {
+        user_id: id.into(),
+        handle: name.into(),
+        display_name: name.into(),
+        role_ids: roles,
+        place: if owner {
+            proto::rules::Place::OWNER
+        } else if admin {
+            harness::ADMIN_PLACE
+        } else {
+            proto::rules::Place::BOTTOM
+        }
+        .wire(),
+        grants,
+        colour: None,
+        banned: false,
+    }
+}
+
+#[test]
+fn in_a_narrow_window_a_members_buttons_go_under_the_name() {
+    let below = |size: PhysicalSize| {
+        let mut drawn = Drawn::new(members_page(true), Scheme::Dark, size);
+        settle(&mut drawn);
+        let found = elements(&drawn, size);
+        let bo = found
+            .iter()
+            .find(|found| found.element.accessible_role() == Some(AccessibleRole::Image) && named(found) == "Bo")
+            .expect("Bo's picture");
+        let more = found.iter().find(|found| named(found) == "More for Bo").expect("Bo's More");
+        more.at.y >= bo.at.y + bo.size.height
+    };
+    assert!(!below(PhysicalSize::new(960, 600)), "beside the name at the usual width");
+    let narrow = PhysicalSize::new(design::WINDOW_LEAST.0 as u32, 600);
+    assert!(below(narrow), "under the name when narrow");
+    drawn_in(members_page(true), Scheme::Dark, narrow).matches("app-members-narrow");
+}
+
+/// The members page, as the server's owner Ada, or as Ada an admin while mira owns it.
+pub(crate) fn members_page(owner: bool) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let grants = proto::rules::Grant::ALL.into_iter().collect();
+    let place = if owner { proto::rules::Place::OWNER } else { harness::ADMIN_PLACE };
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Standing { place, grants }));
+    window.update(WindowMessage::Open(id), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Members)));
+    let members = vec![
+        member("ada", ADA, owner, !owner),
+        member("2", "grace", false, true),
+        member("3", "Bo", false, false),
+        member("4", "mira", !owner, false),
+    ];
+    harness::roles_listed(&mut window, &Clock(Instant::now()), id);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(members))));
+    window
+}
+
+/// The roles page, as the server's owner Ada with the admin role chosen, or as Ada an admin, whose own role is locked.
+pub(crate) fn roles_page(owner: bool) -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    let grants = proto::rules::Grant::ALL.into_iter().collect();
+    let place = if owner { proto::rules::Place::OWNER } else { harness::ADMIN_PLACE };
+    tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Standing { place, grants }));
+    window.update(WindowMessage::Open(id), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Roles)));
+    harness::roles_listed(&mut window, &Clock(Instant::now()), id);
+    let admin = screens::RolesMessage::Choose(harness::role_id(ADMIN_ROLE));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Roles(admin)));
+    window
+}
+
+/// The roles page on its list, the role chosen put back: where the list and the role do not fit side by side, the list.
+fn roles_list_page() -> Window {
+    let mut window = roles_page(true);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Roles(screens::RolesMessage::Back)));
+    window
+}
+
+/// The members page with a menu open on Bo's row.
+fn member_menu_open(menu: screens::MemberMenu) -> Window {
+    let mut window = members_page(true);
+    let id = first(&window);
+    let open = screens::MembersMessage::Menu(harness::member("3"), menu);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Members(open)));
+    window
+}
+
+fn reset_asked() -> Window {
+    let mut window = members_page(true);
+    let id = first(&window);
+    window.update(WindowMessage::Member(id, MemberAction::ResetPassword, harness::member("2")), now());
+    window
+}
+
+fn reset_done() -> Window {
+    let mut window = reset_asked();
+    let id = first(&window);
+    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    let reset = screens::PageMessage::PasswordReset(Ok(Secret::new("river-copper-lamp-42".into())));
+    tell(&mut window, id, PlaceMessage::Page(reset));
+    window
+}
+
+fn transfer_asked() -> Window {
+    let mut window = members_page(true);
+    let id = first(&window);
+    window.update(WindowMessage::Member(id, MemberAction::MakeOwner, harness::member("2")), now());
+    window
+}
+
+#[test]
+fn the_members_page_offers_each_row_its_menus_and_their_entries_reach_the_model() {
+    use screens::{MemberMenu, MembersMessage};
+    let drawn = shown(members_page(true));
+    assert_eq!(checked(&drawn, RADIO, "Members (4)"), Some(true), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Banned"), Some(false), "{:?}", labels(&drawn));
+    for (role, said) in [
+        (FIELD, "Search members"),
+        (AccessibleRole::Table, "Members"),
+        (BUTTON, "Roles"),
+        (BUTTON, "More for Bo"),
+        (BUTTON, "More for grace"),
+    ] {
+        assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
+    }
+    let opened = |menu: MemberMenu, who: &str| {
+        let mut window = members_page(true);
+        let id = first(&window);
+        let message = MembersMessage::Menu(harness::member(who), menu);
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Members(message)));
+        window
+    };
+    let drawn = shown(opened(MemberMenu::Roles, "3"));
+    assert!(shows(&drawn, ITEM, "Admin"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, ITEM, "Admin");
+    let admin = || (harness::role_id(ADMIN_ROLE), "Admin".to_string());
+    assert!(
+        sent.iter().any(|m| matches!(m, WindowMessage::Member(_, MemberAction::GiveRole(role, name), user)
+            if (role.clone(), name.clone()) == admin() && user.as_str() == "3")),
+        "a press ticks the role: {sent:?}"
+    );
+    let drawn = shown(opened(MemberMenu::More, "2"));
+    for said in ["Reset password", "Make owner", "Kick grace", "Ban grace"] {
+        assert!(shows(&drawn, ITEM, said), "{said}: {:?}", labels(&drawn));
+    }
+    let drawn = shown(members_page(false));
+    let rows: Vec<String> = elements(&drawn, SIZE)
+        .iter()
+        .filter(|found| found.element.accessible_role() == Some(BUTTON))
+        .map(named)
+        .filter(|name| name.starts_with("More for") || name == "Roles")
+        .collect();
+    assert_eq!(rows, ["More for Bo"], "an admin acts only on Bo, below them, and gives no role at their own place");
+}
+
+#[test]
+fn the_roles_page_lists_the_order_and_the_chosen_role_s_editor_reaches_the_model() {
+    // Tall enough for the whole editor: what a page scrolls out of sight is not read until it is scrolled to.
+    let mut drawn = Drawn::new(roles_page(true), Scheme::Dark, PhysicalSize::new(SIZE.width, 2600));
+    settle(&mut drawn);
+    for (role, said) in [
+        (MENU, "Roles, highest first"),
+        (ITEM, "Owner Server owner"),
+        (ITEM, "Admin"),
+        (ITEM, "Member Everyone"),
+        (BUTTON, "Create role"),
+        (FIELD, "Role name"),
+        (BUTTON, "Delete role"),
+    ] {
+        assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
+    }
+    assert_eq!(checked(&drawn, SWITCH, "Manage roles"), Some(true), "{:?}", labels(&drawn));
+    for found in [
+        control(&drawn, ITEM, "Member Everyone"),
+        control(&drawn, SWITCH, "Manage roles"),
+        control(&drawn, BUTTON, "Create role"),
+        control(&drawn, BUTTON, "Delete role"),
+    ] {
+        click(&drawn, found.centre);
+    }
+    let sent = said(&drawn);
+    let role = |message: &WindowMessage, wanted: fn(&screens::RolesMessage) -> bool| matches!(message, WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Roles(said))) if wanted(said));
+    assert!(sent.iter().any(|m| role(m, |said| matches!(said, screens::RolesMessage::Choose(_)))), "{sent:?}");
+    assert!(sent.iter().any(|m| role(m, |said| matches!(said, screens::RolesMessage::Word(_, false)))), "{sent:?}");
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::CreateRole(_))), "{sent:?}");
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::DeleteRole(_))), "{sent:?}");
+
+    let drawn = shown(roles_page(false));
+    assert!(!shows(&drawn, FIELD, "Role name"), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, "Delete role"), "{:?}", labels(&drawn));
+    let mut window = roles_page(true);
+    let id = first(&window);
+    let member = screens::RolesMessage::Choose(harness::role_id(MEMBER_ROLE));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Roles(member)));
+    let drawn = shown(window);
+    assert!(shows(&drawn, FIELD, "Role name"), "the default role is renamed: {:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, "Delete role"), "and never deleted: {:?}", labels(&drawn));
+    let size = PhysicalSize::new(960, 600);
+    let mut narrow = Drawn::new(roles_page(true), Scheme::Dark, size);
+    settle(&mut narrow);
+    let found = names_at(&narrow, size);
+    assert!(found.contains(&"Roles".to_string()), "a role opened alone goes back to the list: {found:?}");
+    assert!(!found.contains(&"Roles, highest first".to_string()), "{found:?}");
+}
+
+#[test]
+fn a_reset_shows_the_temporary_password_once_with_copy_and_done() {
+    let drawn = shown(reset_done());
+    assert!(shows(&drawn, BUTTON, "Copy") && shows(&drawn, BUTTON, "Done"), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, "Cancel"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Copy");
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::Dialog(DialogMessage::CopyTemporary))), "{sent:?}");
+    let sent = pressed(&drawn, BUTTON, "Done");
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::Dialog(DialogMessage::Confirm))), "{sent:?}");
+}
+
+#[test]
+fn an_owner_leaving_is_offered_to_choose_a_new_owner() {
+    let drawn = shown(owner_leaving());
+    assert!(shows(&drawn, BUTTON, "Choose a new owner"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Choose a new owner");
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::Dialog(DialogMessage::Confirm))), "{sent:?}");
+}
+
+/// The add dialog, with `typed` looked for (a server in the list, so it is found there).
+fn adding(typed: Option<&str>) -> Window {
+    let mut window = listed(voices());
+    window.update(WindowMessage::Add, now());
+    if let Some(typed) = typed {
+        let id = window.add_dialog().unwrap().id();
+        let door = |message| PlaceMessage::Session(screens::SessionMessage::Door(message));
+        tell(&mut window, id, door(Message::Where(typed.into())));
+        tell(&mut window, id, door(Message::Submit));
+    }
+    window
+}
+
+#[test]
+fn a_name_that_does_not_fit_stays_inside_the_pane() {
+    let past_the_pane = design::RAIL_WIDTH + design::PANE_LEAST + 2.0 * design::BORDER_WIDTH;
+    for name in ["x".repeat(300), "Α".repeat(120), "e\u{301}".repeat(100)] {
+        let drawn = shown(listed(vec![channel("a", &name)]));
+        for found in elements(&drawn, SIZE).iter().filter(|found| named(found) == name) {
+            let end = found.at.x + found.size.width;
+            assert!(end <= past_the_pane + 0.5, "{name:?} runs to {end}, past the pane at {past_the_pane}");
+        }
+    }
+}
+
+#[test]
+fn the_voice_settings_say_their_devices_and_send_what_is_done() {
+    let size = tall();
+    let mut drawn = Drawn::new(voice_settings(true), Scheme::Dark, size);
+    settle(&mut drawn);
+    let radio = |drawn: &Drawn, label: &str| {
+        elements(drawn, size)
+            .into_iter()
+            .find(|found| found.element.accessible_role() == Some(RADIO) && named(found) == label)
+            .unwrap_or_else(|| panic!("no radio {label}: {:?}", names_at(drawn, size)))
+    };
+    assert_eq!(checked_at(&drawn, size, "Voice and video"), Some(true));
+    assert_eq!(checked_at(&drawn, size, "Account"), Some(false));
+    assert!(says_at(&drawn, size, "Play a test sound"), "{:?}", names_at(&drawn, size));
+    assert_eq!(radio(&drawn, "Default, Laptop").element.accessible_checked(), Some(true));
+    assert_eq!(radio(&drawn, "Studio microphone, Not connected").element.accessible_checked(), Some(false));
+    // Headset is a microphone and a speaker both: the speaker, under the microphones, is the one taken.
+    let speaker = elements(&drawn, size)
+        .into_iter()
+        .rfind(|found| found.element.accessible_role() == Some(RADIO) && named(found) == "Headset")
+        .expect("the Headset speaker");
+    assert_eq!(speaker.element.accessible_checked(), Some(true));
+    let away = radio(&drawn, "Studio microphone, Not connected");
+    click(&drawn, away.centre);
+    assert!(said(&drawn).is_empty(), "a microphone that is not connected is not picked");
+    // The control of that name, not a title that names it.
+    let press = |drawn: &Drawn, label: &str| {
+        let control = elements(drawn, size)
+            .into_iter()
+            .find(|found| {
+                found.element.accessible_role().is_some_and(|role| role != AccessibleRole::None)
+                    && named(found) == label
+            })
+            .unwrap_or_else(|| panic!("no control {label}: {:?}", names_at(drawn, size)));
+        click(drawn, control.centre);
+        said(drawn)
+    };
+    let sent = press(&drawn, "Play a test sound");
+    assert!(sent.iter().any(|each| matches!(each, WindowMessage::PlayTestSound)), "{sent:?}");
+    let sent = press(&drawn, "Test");
+    assert!(sent.iter().any(|each| matches!(each, WindowMessage::TestMicrophone)), "{sent:?}");
+    let sent = press(&drawn, "Automatic gain");
+    let off = choices::VoiceProcessing { automatic_gain: choices::AutomaticGain::Off, ..Default::default() };
+    assert!(sent.iter().any(|each| matches!(each, WindowMessage::SetProcessing(asked) if *asked == off)), "{sent:?}");
+    let sent = press(&drawn, "Standard");
+    // On top of what was done before it: gain off, then Standard.
+    let standard = choices::VoiceProcessing { suppression: choices::Suppression::Standard, ..off };
+    assert!(
+        sent.iter().any(|each| matches!(each, WindowMessage::SetProcessing(asked) if *asked == standard)),
+        "{sent:?}"
+    );
+    assert!(!names_at(&drawn, size).iter().any(|name| name.contains("Join calls muted")), "no Join calls muted switch");
+
+    let mut drawn = Drawn::new(voice_settings(false), Scheme::Dark, size);
+    settle(&mut drawn);
+    let rows: Vec<Found> = elements(&drawn, size)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(RADIO) && named(found) == "Headset")
+        .collect();
+    assert_eq!(rows.len(), 2, "one in the microphones and one in the speakers");
+    click(&drawn, rows[0].centre);
+    click(&drawn, rows[1].centre);
+    let picked = said(&drawn);
+    assert!(
+        matches!(&picked[..], [WindowMessage::PickMicrophone(Some(mic)), WindowMessage::PickSpeaker(Some(speaker))]
+            if mic.id == "Headset" && speaker.id == "Headset"),
+        "{picked:?}"
+    );
+    click(&drawn, radio(&drawn, "Account").centre);
+    key(&drawn, Key::Escape);
+    let nav = said(&drawn);
+    assert!(matches!(&nav[0], WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::OpenAccount))), "{nav:?}");
+    assert!(matches!(nav.last(), Some(WindowMessage::CloseDevice)), "{nav:?}");
+}
+
+/// Whether the radio named `label` at `size` is chosen.
+fn checked_at(drawn: &Drawn, size: PhysicalSize, label: &str) -> Option<bool> {
+    elements(drawn, size)
+        .into_iter()
+        .find(|found| found.element.accessible_role() == Some(RADIO) && named(found) == label)
+        .and_then(|found| found.element.accessible_checked())
+}
+
+#[test]
+fn the_voice_settings_without_a_probe_offer_no_test_sound_and_say_why() {
+    let mut window = listed(voices());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), now());
+    let mut drawn = shown(window);
+    let offered = all(&drawn, BUTTON, "Play a test sound");
+    if let Some(found) = offered.first() {
+        click(&drawn, found.centre);
+        assert!(said(&drawn).is_empty(), "nothing to play a sound on yet");
+    }
+    go(&mut drawn, WindowMessage::Probed(screens::ProbeHeard::Failed(words::Failure::VoiceEngine)));
+    let found = names_at(&drawn, SIZE);
+    assert!(found.contains(&"Your voice could not be set up on this device.".to_string()), "{found:?}");
+}
+
+#[test]
+fn an_opened_channel_takes_what_is_typed_next_in_its_composer() {
+    let clock = Clock(Instant::now());
+    let (window, _) = harness::chatting(&clock);
+    let drawn = shown(window);
+    typed(&drawn, "h");
+    let sent = said(&drawn);
+    let drafted = sent.iter().any(|each| {
+        matches!(each, WindowMessage::At(_, PlaceMessage::Discussion(screens::DiscussionMessage::Draft(text))) if text == "h")
+    });
+    assert!(drafted, "{sent:?}");
+}
+
+/// Ada in Lounge on a server that serves the search, #general not yet shown over it.
+fn in_lounge_with_search() -> (Window, PlaceId) {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::every_switch_on(&mut window, &clock, id);
+    harness::in_call(&mut window, &clock, id);
+    (window, id)
+}
+
+/// The buttons that fill the top bar's height, or a folded header's, as `(name, box)` left to right.
+fn along_the_top(drawn: &Drawn, size: PhysicalSize) -> Vec<Found> {
+    let rail = if size.width as f32 >= screens::frame::RAIL_FROM { design::RAIL_WIDTH } else { 0.0 };
+    let mut found: Vec<Found> = elements(drawn, size)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(BUTTON))
+        .filter(|found| found.at.y + found.size.height <= design::SERVER_BAR_HEIGHT && found.at.x >= rail)
+        .collect();
+    found.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+    found
+}
+
+/// What fills the top bar's height, by name.
+fn named_along_the_top(drawn: &Drawn, size: PhysicalSize) -> Vec<String> {
+    along_the_top(drawn, size).iter().map(named).collect()
+}
+
+#[test]
+fn the_top_bar_ends_with_the_calls_controls_while_the_shown_call_is_ones_own_and_the_members_toggle_always() {
+    let (chat, hide) = (word(Phrase::ShowCallChat), word(Phrase::HideMembers));
+    let calls = ["Voice options", "Audio controls", chat.as_str(), hide.as_str()];
+    let drawn = shown(call(&["Ada", "Grace"]));
+    assert_eq!(named_along_the_top(&drawn, SIZE), calls, "no search served: no field");
+    let last = along_the_top(&drawn, SIZE).pop().expect("the members toggle");
+    let end = SIZE.width as f32 - (last.at.x + last.size.width);
+    assert!(near(end, design::Space::L.px() - design::Space::Xxs.px()), "the bar's end: {end}");
+
+    let (window, id) = in_lounge_with_search();
+    let mut drawn = shown(window);
+    let found = named_along_the_top(&drawn, SIZE);
+    assert!(found.first().is_some_and(|said| said.starts_with("Search")), "the field first, in the middle: {found:?}");
+    assert_eq!(found[1..], calls);
+    let general = harness::channel_id(harness::GENERAL);
+    say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
+    let found = named_along_the_top(&drawn, SIZE);
+    assert_eq!(found[1..], [hide.as_str()], "a text channel shown while the call goes on: the members toggle alone");
+}
+
+#[test]
+fn a_folded_header_ends_with_the_bars_controls_in_the_order_the_canvas_has() {
+    let folded = PhysicalSize::new(360, 326);
+    let (chat, show) = (word(Phrase::ShowCallChat), word(Phrase::ShowMembers));
+    let (channels, pins) = (word(Phrase::ShowChannelsButton), word(Phrase::PinnedMessages));
+    let (window, id) = in_lounge_with_search();
+    let mut drawn = sized(window, folded, false);
+    let searching = |found: &[String], at: usize| found.get(at).is_some_and(|said| said.starts_with("Search"));
+    let found = named_along_the_top(&drawn, folded);
+    assert!(searching(&found, 1), "{found:?}");
+    assert_eq!(
+        [&found[..1], &found[2..]].concat(),
+        [channels.as_str(), "Voice options", "Audio controls", chat.as_str(), show.as_str()],
+        "the call: Channels, the name, then the bar's controls"
+    );
+    let at_the_edges = |drawn: &Drawn, what: &str| {
+        let edge = design::Space::L.px() - design::Space::Xxs.px();
+        let along = along_the_top(drawn, folded);
+        let (first, last) = (along.first().expect("Channels"), along.last().expect("the members toggle"));
+        let right = folded.width as f32 - (last.at.x + last.size.width);
+        assert!(near(first.at.x, edge) && near(right, edge), "{what}: its buttons at the edges");
+    };
+    at_the_edges(&drawn, "the call");
+    let general = harness::channel_id(harness::GENERAL);
+    say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
+    let found = named_along_the_top(&drawn, folded);
+    assert!(searching(&found, 2), "{found:?}");
+    assert_eq!(
+        [&found[..2], &found[3..]].concat(),
+        [channels.as_str(), pins.as_str(), show.as_str()],
+        "a text channel: Channels, #name, pins, magnifier, members, and no call controls while the call goes on"
+    );
+    at_the_edges(&drawn, "a text channel");
+    for roll in [screens::Roll::Threads, screens::Roll::Conversations] {
+        say(&mut drawn, id, PlaceMessage::Talk(screens::TalkMessage::Show(roll)));
+        let found = named_along_the_top(&drawn, folded);
+        assert!(searching(&found, 1), "{found:?}");
+        assert_eq!([&found[..1], &found[2..]].concat(), [channels.as_str(), show.as_str()], "{roll:?}");
+        at_the_edges(&drawn, "a list");
+    }
+}
+
+#[test]
+fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
+    let folded = PhysicalSize::new(360, 326);
+    let header = design::PANE_HEADER_HEIGHT;
+    let (window, id) = in_lounge_with_search();
+    let mut drawn = sized(window, folded, false);
+    let general = harness::channel_id(harness::GENERAL);
+    say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
+    let toggle = along_the_top(&drawn, folded).pop().expect("the members toggle");
+    go(&mut drawn, WindowMessage::ToggleMembers);
+    let room = drawn.shown.room();
+    assert!(
+        matches!(drawn.window.frame(room).members, Some(screens::frame::MembersColumn::Over(_))),
+        "over the content"
+    );
+    let members = word(Phrase::Members);
+    let column =
+        elements(&drawn, folded).into_iter().find(|found| named(found) == members).expect("the members column");
+    assert!(
+        near(column.at.y, header) && near(column.at.y + column.size.height, folded.height as f32),
+        "under the header: {:?} {:?}",
+        column.at,
+        column.size
+    );
+    let sent_at = |drawn: &Drawn, at: LogicalPosition| -> Vec<WindowMessage> {
+        click(drawn, at);
+        // The channel's own reports as it is first drawn are not the press's.
+        said(drawn)
+            .into_iter()
+            .filter(|said| !matches!(said, WindowMessage::At(_, PlaceMessage::Discussion(_))))
+            .collect()
+    };
+    drop(said(&drawn));
+    let pressed = sent_at(&drawn, toggle.centre);
+    assert!(matches!(&pressed[..], [WindowMessage::ToggleMembers]), "the toggle, live: {pressed:?}");
+    let pressed = sent_at(&drawn, LogicalPosition::new(folded.width as f32 / 3.0, header / 2.0));
+    assert!(pressed.is_empty(), "the header's name: nothing, the column stays: {pressed:?}");
+    let pressed = sent_at(&drawn, LogicalPosition::new(2.0, 120.0));
+    assert!(matches!(&pressed[..], [WindowMessage::CloseMembers]), "the scrim: {pressed:?}");
+}
+
+#[test]
+fn the_frame_folds_by_room_and_keeps_every_control_inside_the_window() {
+    use screens::frame::{DOCKS_FROM, RAIL_FROM};
+    let has = |drawn: &Drawn, size: PhysicalSize, said: &str| names_at(drawn, size).iter().any(|name| name == said);
+    let splitter = word(Phrase::PaneWidth);
+    let channels_button = word(Phrase::ShowChannelsButton);
+    let sizes = [
+        PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32),
+        PhysicalSize::new(RAIL_FROM as u32 - 1, 400),
+        PhysicalSize::new(RAIL_FROM as u32, 400),
+        PhysicalSize::new(DOCKS_FROM as u32 - 1, 600),
+        PhysicalSize::new(DOCKS_FROM as u32, 600),
+        PhysicalSize::new(1280, 800),
+        PhysicalSize::new(2560, 1440),
+    ];
+    for size in sizes {
+        let docked = size.width as f32 >= DOCKS_FROM;
+        for (kind, make) in [("listed", (|| listed(voices())) as fn() -> Window), ("call", || call(&["Ada", "Grace"]))]
+        {
+            for open in [false, true] {
+                let drawn = sized(make(), size, open);
+                let at = format!("{kind} at {size:?}, drawer asked {open}");
+                inside(&drawn, size, &at);
+                for found in reachable(&drawn, size) {
+                    if found.element.accessible_role() == Some(BUTTON) {
+                        assert!(
+                            found.size.width.min(found.size.height) >= design::SMALL_TARGET,
+                            "{at}: {} at {:?} is under a target",
+                            named(&found),
+                            found.size
+                        );
+                    }
+                }
+                assert_eq!(has(&drawn, size, &splitter), docked, "{at}: the splitter only while docked");
+                let pane_shown = docked || open;
+                // The pane's row, not the folded call header, which names the call's channel too.
+                let booth = reachable(&drawn, size)
+                    .iter()
+                    .any(|found| found.element.accessible_role() == Some(ITEM) && named(found) == "Booth");
+                assert_eq!(booth, pane_shown, "{at}: the channels");
+                let rail_shown = size.width as f32 >= RAIL_FROM || open;
+                assert_eq!(has(&drawn, size, "Add a server"), rail_shown, "{at}: the rail");
+                // Under the open drawer the header's button is still drawn, and Slint reads all it draws.
+                assert_eq!(has(&drawn, size, &channels_button), !docked, "{at}: what opens the channels");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_voice_channels_row_says_its_chat_is_unread_and_how_many_call_this_account() {
+    let said_of = |unread: u32, mentions: u32| {
+        let mut window = listed(voices());
+        let id = first(&window);
+        let standing = screens::ChannelStanding { grants: Grants::default(), read: 0, unread, mentions };
+        let lounge = harness::channel_id("b");
+        tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Standing { channel_id: lounge, standing }));
+        names_at(&shown(window), SIZE)
+    };
+    let has = |found: &[String], said: &str| found.iter().any(|each| each == said);
+    let unread = WORDS.say(&words::Sentence::ChannelUnread("Lounge".into()));
+    let called = WORDS.say(&words::Sentence::ChannelMentions("Lounge".into(), 2));
+    assert!(!has(&said_of(0, 0), &unread), "nothing unread, nothing said");
+    assert!(has(&said_of(3, 0), &unread), "{:?}", said_of(3, 0));
+    assert!(has(&said_of(3, 2), &called), "{:?}", said_of(3, 2));
+}
+
+#[test]
+fn a_text_channel_in_a_folded_window_keeps_the_way_to_the_channels() {
+    use screens::frame::DOCKS_FROM;
+    let button = word(Phrase::ShowChannelsButton);
+    for (size, folded) in [(PhysicalSize::new(DOCKS_FROM as u32 - 1, 600), true), (PhysicalSize::new(1280, 800), false)]
+    {
+        let (window, _) = harness::chatting(&Clock(Instant::now()));
+        let drawn = sized(window, size, false);
+        assert_eq!(says_at(&drawn, size, &button), folded, "at {size:?}");
+    }
+}
+
+#[test]
+fn the_splitter_drags_steps_and_resets_the_pane() {
+    use screens::frame::PanePick;
+    let mut drawn = shown(listed(voices()));
+    let splitter = word(Phrase::PaneWidth);
+    let slider = AccessibleRole::Slider;
+    let grip = control(&drawn, slider, &splitter);
+    let from = grip.centre;
+    let wanted = design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_LEAST + design::BORDER_WIDTH / 2.0;
+    assert!(near(from.x, wanted), "the grip stands on the pane's edge: {} against {wanted}", from.x);
+    let to = LogicalPosition::new(from.x + 60.0, from.y);
+    dragged(&drawn, from, &[to]);
+    let dragged = said(&drawn);
+    assert!(
+        matches!(
+            &dragged[..],
+            [WindowMessage::Pane(PanePick::To(width)), WindowMessage::Pane(PanePick::Let)]
+                if near(*width, design::PANE_LEAST + 60.0)
+        ),
+        "{dragged:?}"
+    );
+    settle(&mut drawn);
+    let grip = control(&drawn, slider, &splitter);
+    click(&drawn, grip.centre);
+    click(&drawn, grip.centre);
+    let twice = said(&drawn);
+    assert!(twice.iter().any(|each| matches!(each, WindowMessage::Pane(PanePick::Reset))), "{twice:?}");
+    let grip = control(&drawn, slider, &splitter);
+    grip.element.invoke_accessible_increment_action();
+    grip.element.invoke_accessible_decrement_action();
+    let keyed = said(&drawn);
+    assert!(
+        matches!(&keyed[..], [WindowMessage::Pane(PanePick::Wider), WindowMessage::Pane(PanePick::Narrower)]),
+        "the splitter steps: {keyed:?}"
+    );
+}
+
+#[test]
+fn escape_and_the_scrim_put_the_drawer_away() {
+    let size = PhysicalSize::new(480, 360);
+    let make = || sized(listed(voices()), size, true);
+    let drawn = make();
+    key(&drawn, Key::Escape);
+    let escaped = said(&drawn);
+    assert!(matches!(&escaped[..], [WindowMessage::CloseChannels]), "{escaped:?}");
+    let drawn = make();
+    click(&drawn, LogicalPosition::new(size.width as f32 - 4.0, size.height as f32 / 2.0));
+    let pressed = said(&drawn);
+    assert!(matches!(&pressed[..], [WindowMessage::CloseChannels]), "{pressed:?}");
+    let drawn = make();
+    click(&drawn, named_at(&drawn, size, "Booth").centre);
+    let joined = said(&drawn);
+    assert!(
+        joined
+            .iter()
+            .any(|each| matches!(each, WindowMessage::At(_, PlaceMessage::Lobby(screens::LobbyMessage::Join(_))))),
+        "{joined:?}"
+    );
+}
+
+#[test]
+fn ones_own_camera_card_opens_its_popover_from_its_info_button() {
+    let mut window = call(&["Ada", "Grace"]);
+    let id = first(&window);
+    let mut say = |message| tell(&mut window, id, PlaceMessage::Call(message));
+    let started = screens::CameraSent::Started { width: 1280, height: 720, encoder: screens::Route::Software };
+    say(screens::CallMessage::Camera(started));
+    let on = RoomEvent::Started { user_id: harness::member("ada"), track: Track::Camera };
+    say(screens::CallMessage::Room(on));
+    let looked = screens::Outgoing {
+        codec: "H.264".into(),
+        encoder: screens::Route::Software,
+        width: 1280,
+        height: 720,
+        scaled_from: None,
+        frame_rate: Some(30),
+        bits_per_second: 1_500_000,
+        frames: 300,
+        key_frames_made: 1,
+        key_frames_asked: 0,
+        resent_bytes: 0,
+        restarts: 0,
+        limited: false,
+        reduced: None,
+    };
+    say(screens::CallMessage::Camera(screens::CameraSent::Looked(looked)));
+    let mut drawn = shown(window);
+    let title = word(Phrase::StatsYourCamera);
+    assert!(!texts(&drawn).contains(&title), "shut, no popover");
+    let card = card_of(&drawn, "Ada").expect("one's own card");
+    over(&mut drawn, &card);
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::AboutPicture));
+    assert!(asks(&sent, &screens::CallMessage::ToggleOwnCameraInfo), "{sent:?}");
+    say_to(&mut drawn, id, screens::CallMessage::ToggleOwnCameraInfo);
+    assert!(names_at(&drawn, SIZE).contains(&title), "the popover names the camera: {:?}", names_at(&drawn, SIZE));
+}
+
+/// `message` of the call at `id` told to the model and the window shown again.
+fn say_to(drawn: &mut Drawn, id: PlaceId, message: screens::CallMessage) {
+    say(drawn, id, PlaceMessage::Call(message));
+}
+
+#[test]
+fn a_call_has_no_header_docked_and_a_folded_one_names_the_channel_without_a_count() {
+    use screens::frame::DOCKS_FROM;
+    let header = |size: PhysicalSize| {
+        let mut window = listed(voices());
+        let id = first(&window);
+        let join = screens::LobbyMessage::Join(harness::channel_id("c"));
+        tell(&mut window, id, PlaceMessage::Lobby(join));
+        let joined = RoomEvent::Joined {
+            members: vec![Person::new(harness::member("ada"), "Ada"), Person::new(harness::member("bo"), "Bo")],
+            streams: vec![(harness::member("ada"), Track::Microphone), (harness::member("bo"), Track::Microphone)],
+        };
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(joined)));
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(lanes_up())));
+        let drawn = sized(window, size, false);
+        // Read while the window lives: an element outlives its window only as an empty handle.
+        elements(&drawn, size).iter().map(|found| (named(found), found.at.x)).collect::<Vec<_>>()
+    };
+    let docked = PhysicalSize::new(DOCKS_FROM as u32, 600);
+    let found = header(docked);
+    let past_the_pane = design::RAIL_WIDTH + design::PANE_LEAST + 2.0 * design::BORDER_WIDTH;
+    assert!(!found.iter().any(|(name, _)| name == "2 people"), "no count");
+    assert!(!found.iter().any(|(name, x)| name.starts_with("ΩΩΩ") && *x >= past_the_pane), "no name over the stage");
+    let folded = header(PhysicalSize::new(480, 360));
+    assert!(!folded.iter().any(|(name, _)| name == "2 people"), "folded, no count");
+    assert!(folded.iter().any(|(name, _)| name.starts_with("ΩΩΩ")), "folded, the name");
+}
+
+#[test]
+fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it() {
+    use screens::frame::{RAIL_FROM, SETTINGS_BESIDE_FROM};
+    let rail = design::RAIL_WIDTH + design::BORDER_WIDTH;
+    let back = word(Phrase::SettingsBack);
+    let pages: [Made; 8] = [
+        ("account", account_page),
+        ("appearance", appearance_page),
+        ("voice", || voice_settings(true)),
+        ("overview", || overview_page(false, None)),
+        ("channels", channels_page),
+        ("invites", invites_page),
+        ("members", || members_page(true)),
+        ("roles", roles_list_page),
+    ];
+    let sizes = [
+        least(),
+        // A phone's width, tall enough that every row of a long page is laid out in view.
+        PhysicalSize::new(least().width, 2400),
+        PhysicalSize::new(RAIL_FROM as u32 - 1, 400),
+        PhysicalSize::new((rail + SETTINGS_BESIDE_FROM) as u32 - 1, 500),
+        PhysicalSize::new((rail + SETTINGS_BESIDE_FROM) as u32, 500),
+        PhysicalSize::new(1280, 800),
+    ];
+    for (name, make) in pages {
+        for size in sizes {
+            for list in [false, true] {
+                let mut drawn = sized(make(), size, false);
+                if list {
+                    go(&mut drawn, WindowMessage::SettingsList);
+                }
+                let at_size = format!("{name} at {size:?}, list asked {list}");
+                for found in reachable(&drawn, size) {
+                    assert!(
+                        found.at.x >= -0.5 && found.at.x + found.size.width <= size.width as f32 + 0.5,
+                        "{at_size}: {:?} {} at {:?} {:?} is outside the window",
+                        found.element.accessible_role(),
+                        named(&found),
+                        found.at,
+                        found.size
+                    );
+                    if found.element.accessible_role() == Some(BUTTON) {
+                        assert!(
+                            found.size.width.min(found.size.height) >= design::SMALL_TARGET,
+                            "{at_size}: {} at {:?} is under a target",
+                            named(&found),
+                            found.size
+                        );
+                    }
+                }
+                let frame = drawn.window.frame(drawn.shown.room());
+                let beside = drawn.window.settings_shown(&frame) == screens::frame::SettingsShown::Beside;
+                assert_eq!(
+                    says_at(&drawn, size, &back),
+                    !beside && !list,
+                    "{at_size}: Back only on a page shown alone"
+                );
+                let has_list = reachable(&drawn, size)
+                    .iter()
+                    .any(|found| found.element.accessible_role() == Some(DIALOG) && named(found) == "Night Owls");
+                assert_eq!(has_list, beside || list, "{at_size}: the list");
+            }
+        }
+    }
+    let drawn = sized(account_page(), least(), false);
+    click(&drawn, named_at(&drawn, least(), &back).centre);
+    let pressed = said(&drawn);
+    assert!(matches!(&pressed[..], [WindowMessage::SettingsList]), "{pressed:?}");
+}
+
+/// A call with its audio controls open.
+fn audio_open() -> Window {
+    let mut window = call(&["Ada", "Grace", "Bo"]);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::AudioControls));
+    window
+}
+
+/// The call with the menu of microphones and speakers open over the call bar.
+fn devices_open() -> Window {
+    let mut window = call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"]);
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Sound(sound())));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Devices));
+    window
+}
+
+/// The call with the popover of how its connection is open over the call panel, as it looks mid-call on a fair link.
+fn connection_open() -> Window {
+    let mut window = call(&["Ada Lovelace", "Grace Hopper"]);
+    let id = first(&window);
+    let flow = |bits_per_second, packets| screens::Flow { bits_per_second, packets };
+    let health = screens::Health {
+        round_trip: Some(screens::RoundTrip { took: Duration::from_millis(172), on: screens::MeasuredOn::Route }),
+        quality: Some(screens::Quality::Fair),
+        sending: flow(48_000, 12_408),
+        receiving: flow(96_000, 24_117),
+        lost: 9,
+        up_bytes: 12_400_000,
+        down_bytes: 48_100_000,
+    };
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Health(health)));
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Stats));
+    window
+}
+
+/// A server's owner just arrived at it from an owner's invite: the set-up dialog asks for a name and a colour, with
+/// the colour's picker open when `picking`.
+fn setting_up(picking: bool) -> Window {
+    let (mut window, _) = Window::launch(Vec::new(), None, Instant::now());
+    let adding = window.welcome_door().unwrap().id();
+    let code = "Ow9kP2".to_string() + &"a".repeat(proto::rules::TOKEN_LEN - 6);
+    let door = |message| PlaceMessage::Session(screens::SessionMessage::Door(message));
+    tell(&mut window, adding, door(Message::Where(format!("https://chat.example.invalid/join#{code}"))));
+    tell(&mut window, adding, door(Message::Submit));
+    let server = Server { ..server("chat.example.invalid", "Night Owls") };
+    let found = screens::Found { server, invite: Some(screens::Invite::Works { until: 0, owner: true }) };
+    tell(&mut window, adding, door(Message::Reported(Heard::Found(Ok(found)))));
+    tell(&mut window, adding, door(Message::Submit));
+    tell(&mut window, adding, door(Message::Username(ADA.into())));
+    let password = || Secret::new("evening games with friends".into());
+    tell(&mut window, adding, door(Message::Password(password())));
+    tell(&mut window, adding, door(Message::Again(password())));
+    tell(&mut window, adding, door(Message::Submit));
+    let standing = Standing {
+        place: proto::rules::Place::OWNER,
+        grants: proto::rules::Grant::ALL.into_iter().collect(),
+        ..harness::standing_as("ada")
+    };
+    let admitted = screens::Admitted { token: None, named: None, standing };
+    tell(&mut window, adding, door(Message::Reported(Heard::Registered(Ok(admitted)))));
+    if picking {
+        let toggle = screens::SetUpMessage::Colour(Picking::Toggle);
+        window.update(WindowMessage::Dialog(DialogMessage::SetUp(toggle)), now());
+    }
+    window
+}
+
+/// A window of a fixture, for each state the person meets, each built the way it is reached: by messages.
+fn states() -> Vec<Window> {
+    let mut joining = listed(voices());
+    let id = first(&joining);
+    tell(&mut joining, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(harness::channel_id("a"))));
+    vec![
+        launched(0),
+        listed(voices()),
+        listed(Vec::new()),
+        joining,
+        call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"]),
+        lost(),
+        down(),
+        signed_out(CloseReason::PasswordReset),
+        signed_out(CloseReason::AccountDeleted),
+        menu_open(),
+        asked(Pick::SignOut),
+        asked(Pick::Remove),
+        left_wrong(),
+        owner_leaving(),
+        adding(None),
+        adding(Some("chat.example.invalid")),
+        owner_menu(),
+        inviting(),
+        invite_made(),
+        invites_page(),
+        delete_asked(),
+        members_page(true),
+        members_page(false),
+        reset_asked(),
+        reset_done(),
+        transfer_asked(),
+        owner().0,
+        channels_page(),
+        channel_asked(None),
+        channel_asked(Some(ChannelAction::Rename)),
+        channel_asked(Some(ChannelAction::Delete)),
+        account_page(),
+        password_form(false),
+        password_form(true),
+        password_wrong(),
+        devices_open(),
+        connection_open(),
+        voice_settings(false),
+        voice_settings(true),
+        stage_notice(),
+        toast_in_call(),
+        members_refused(),
+        voice_settings_noticed(),
+        person_menu_open(),
+        held_in_call(),
+        taken_out(),
+        account_named(None),
+        account_named(Some("Countess Ada of the long evenings")),
+        profile_refused(),
+        appearance_page(),
+        overview_page(false, None),
+        overview_page(true, None),
+        overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up")),
+        in_call_elsewhere(false),
+        in_call_elsewhere(true),
+        overview_picture(&Stage::Held),
+        overview_picture(&Stage::Uploading),
+        overview_picture(&Stage::Refused),
+        notifications_page(),
+        asked_quit(),
+        view_menu(),
+        startup_page(),
+        roles_page(true),
+        roles_page(false),
+        member_menu_open(screens::MemberMenu::Roles),
+        member_menu_open(screens::MemberMenu::More),
+        invite_custom("12"),
+        invite_custom("101"),
+        invite_role_menu(),
+        held_own(true),
+        held_own(false),
+    ]
+}
+
+/// An administrator muted this account for everyone, its own mute `muted`: the microphone on the danger ground, its
+/// icon the own mute, and the stage saying what the microphone is once the hold is lifted.
+fn held_own(muted: bool) -> Window {
+    let mut window = call(&["Ada Lovelace", "Bo"]);
+    let id = first(&window);
+    let ada = harness::member("ada lovelace");
+    let state = choices::State { mic_muted: muted, deafened: false };
+    tell(
+        &mut window,
+        id,
+        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::State { user_id: ada.clone(), state })),
+    );
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Held { user_id: ada, held: true })));
+    window
+}
+
+/// How far a picture on Overview has gone.
+enum Stage {
+    Held,
+    Uploading,
+    Refused,
+}
+
+/// Overview at a server whose picture the host has ready (the rail shows it too): held, a new one going up, or one
+/// refused as too big.
+fn overview_picture(stage: &Stage) -> Window {
+    use screens::picture_row::{Message as Row, Picked};
+    let owl = proto::files::FileId::from_bytes([7; proto::files::FileId::LEN]);
+    let (mut window, id) = owner();
+    let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: Some(owl) };
+    let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
+    tell(&mut window, id, PlaceMessage::Server(greeted));
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::PictureReady(owl)));
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    if matches!(stage, Stage::Held) {
+        return window;
+    }
+    let page = |row| PlaceMessage::Page(screens::PageMessage::Picture(row));
+    tell(&mut window, id, page(Row::Choose));
+    tell(&mut window, id, page(Row::Picked(Picked::File(vec![0; 16]))));
+    if matches!(stage, Stage::Refused) {
+        let refusal = proto::files::FileRefusal::TooLarge;
+        let big = terms::FileError::Refused { kind: proto::files::FileKind::ServerPicture, refusal };
+        tell(&mut window, id, page(Row::Uploaded(Err(big))));
+    }
+    window
+}
+
+/// The window iced's references were drawn at.
+const REFERENCE: PhysicalSize = PhysicalSize::new(960, 600);
+
+#[test]
+fn each_screen_is_the_reference_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        for (at, window) in states().into_iter().enumerate() {
+            drawn_in(window, scheme, REFERENCE).matches(&format!("app-{scheme:?}-{at}").to_lowercase());
+        }
+    }
+}
+
+#[test]
+fn every_screen_fits_the_least_window_and_keeps_its_targets() {
+    use std::collections::BTreeMap;
+    let side = |drawn: &Drawn, size: PhysicalSize| -> BTreeMap<String, f32> {
+        let mut sides = BTreeMap::new();
+        for found in reachable(drawn, size) {
+            if found.element.accessible_role() == Some(BUTTON) {
+                let least_side: &mut f32 = sides.entry(named(&found)).or_insert(f32::MAX);
+                *least_side = least_side.min(found.size.width.min(found.size.height));
+            }
+        }
+        sides
+    };
+    let wide = PhysicalSize::new(1280, 1600);
+    let at_wide: Vec<_> = states().into_iter().map(|window| side(&sized(window, wide, false), wide)).collect();
+    for size in [least(), PhysicalSize::new(480, 360), PhysicalSize::new(640, 400)] {
+        let tall = PhysicalSize::new(size.width, 1600);
+        for (at, (window, whole)) in states().into_iter().zip(states()).enumerate() {
+            let drawn = sized(window, size, false);
+            for found in reachable(&drawn, size) {
+                assert!(
+                    found.at.x >= -0.5 && found.at.x + found.size.width <= size.width as f32 + 0.5,
+                    "state {at} at {size:?}: {} at {:?} is past the window's side",
+                    named(&found),
+                    found.at
+                );
+            }
+            for (said, narrow) in side(&sized(whole, tall, false), tall) {
+                let roomy = at_wide[at].get(&said).copied().unwrap_or(design::SMALL_TARGET);
+                assert!(
+                    narrow >= design::SMALL_TARGET.min(roomy) - 0.5,
+                    "state {at} at {size:?}: {said} is {narrow} px across, {roomy} in a wide window"
+                );
+            }
+        }
+    }
+}
+
+/// A window named for what it shows, and what makes it.
+type Made = (&'static str, fn() -> Window);
+
+#[test]
+fn what_opens_over_the_window_stays_inside_it() {
+    let opened: [Made; 6] = [
+        ("audio controls", audio_open),
+        ("device menu", devices_open),
+        ("connection", connection_open),
+        ("person menu", person_menu_open),
+        ("invite dialog", inviting),
+        ("add dialog", || adding(None)),
+    ];
+    for size in [least(), PhysicalSize::new(480, 360)] {
+        for (name, make) in opened {
+            let drawn = sized(make(), size, false);
+            let found = reachable(&drawn, size);
+            for each in &found {
+                assert!(
+                    each.at.x >= -0.5 && each.at.x + each.size.width <= size.width as f32 + 0.5,
+                    "{name} at {size:?}: {} at {:?} runs past the window",
+                    named(each),
+                    each.at
+                );
+            }
+            // A control in a dialog keeps inside the dialog's box. Cards are boxes too, under what opens over them: a
+            // control is in the last box laid before it that its middle is in, the one drawn over the rest.
+            let boxed = |each: &Found| each.element.accessible_role() == Some(DIALOG);
+            for (at, each) in found.iter().enumerate().filter(|(_, each)| !boxed(each)) {
+                let inside = |dialog: &&Found| {
+                    each.centre.x > dialog.at.x
+                        && each.centre.x < dialog.at.x + dialog.size.width
+                        && each.centre.y > dialog.at.y
+                        && each.centre.y < dialog.at.y + dialog.size.height
+                };
+                if let Some(dialog) = found[..at].iter().rev().filter(|dialog| boxed(dialog)).find(inside) {
+                    assert!(
+                        each.at.x >= dialog.at.x - 0.5
+                            && each.at.x + each.size.width <= dialog.at.x + dialog.size.width + 0.5,
+                        "{name} at {size:?}: {} at {:?} runs past {}",
+                        named(each),
+                        each.at,
+                        named(dialog)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_set_up_dialog_takes_what_is_typed_first_as_the_server_s_name() {
+    let drawn = shown(setting_up(false));
+    typed(&drawn, "N");
+    let sent = said(&drawn);
+    let named = sent.iter().any(|each| {
+        matches!(each, WindowMessage::Dialog(DialogMessage::SetUp(screens::SetUpMessage::Name(typed))) if typed.ends_with('N'))
+    });
+    assert!(named, "{sent:?}");
+}
+
+#[test]
+fn the_set_up_dialog_with_its_picker_open_scrolls_in_a_short_window() {
+    for size in [PhysicalSize::new(742, 691), least()] {
+        let mut drawn = sized(setting_up(true), size, false);
+        // What is scrolled out of view is not listed, so the picker at the dialog's end is scrolled to.
+        wheel(&drawn, LogicalPosition::new(size.width as f32 / 2.0, size.height as f32 / 2.0), -2000.0);
+        settle(&mut drawn);
+        // The dialog's popup takes every press and keeps Tab, so what its scrim covers is out of reach.
+        let found: Vec<Found> = headless::laid(drawn.shown.component())
+            .into_iter()
+            .filter_map(|(element, corner)| {
+                let (x, y) = corner?;
+                let (place, extent) = (element.absolute_position(), element.size());
+                let at = LogicalPosition::new(x + place.x, y + place.y);
+                let role = element.accessible_role().filter(|role| *role != AccessibleRole::None);
+                (role.is_some() && extent.width > 0.0 && extent.height > 0.0).then(|| Found {
+                    element,
+                    centre: LogicalPosition::new(at.x + extent.width / 2.0, at.y + extent.height / 2.0),
+                    at,
+                    size: extent,
+                })
+            })
+            .collect();
+        let dialog =
+            found.iter().find(|each| each.element.accessible_role() == Some(DIALOG)).expect("the set-up dialog");
+        assert!(
+            dialog.at.y >= 0.0 && dialog.at.y + dialog.size.height <= size.height as f32 + 0.5,
+            "{size:?}: {:?} {:?}",
+            dialog.at,
+            dialog.size
+        );
+        let hex = found
+            .iter()
+            .find(|each| each.element.accessible_role() == Some(FIELD) && named(each) == "Hex")
+            .unwrap_or_else(|| panic!("{size:?}: the Hex field in {:?}", found.iter().map(named).collect::<Vec<_>>()));
+        assert!(near(hex.size.height, design::CONTROL_HEIGHT), "{size:?}: Hex is whole at {:?}", hex.size);
+        for each in found.iter().filter(|each| each.element.accessible_role() != Some(DIALOG)) {
+            assert!(
+                each.at.x >= dialog.at.x - 0.5 && each.at.x + each.size.width <= dialog.at.x + dialog.size.width + 0.5,
+                "{size:?}: {:?} {} at {:?} {:?} runs past the dialog",
+                each.element.accessible_role(),
+                named(each),
+                each.at,
+                each.size
+            );
+        }
+    }
+}
+
+/// Book club, opened, presented another key than the one this device trusts for it as it signed in again by itself.
+fn key_changed() -> Window {
+    let mut window = launched(1);
+    let id = window.places()[1].id();
+    tell(&mut window, id, flow(token()));
+    let key = |kept: &str| proto::pin::KeyPin::parse(kept).unwrap();
+    let changed = terms::LinkError::KeyChanged {
+        trusted: key("b41c9e0733af5d208c6ef1a904732b5ed9c26f18a07b4e9513f6c8d47a20e3b1"),
+        presented: key("7e05d2a891c43b6f0a9d5e21c7f084b32f6c9b17e4d806a5c3e9718b5d0fa264"),
+    };
+    tell(&mut window, id, flow(Report::Unreached(changed)));
+    window.update(WindowMessage::Open(id), now());
+    window
+}
+
+#[test]
+fn a_changed_key_shows_both_fingerprints_and_offers_remove_or_trust() {
+    let window = key_changed();
+    let books = window.places()[1].id();
+    let drawn = shown(window);
+    let found = names_at(&drawn, SIZE);
+    for said in [
+        "The identity of Book club has changed",
+        "Previous fingerprint",
+        "B41C 9E07 33AF 5D20",
+        "New fingerprint",
+        "7E05 D2A8 91C4 3B6F",
+        "Not connected.",
+        "Not connected",
+    ] {
+        assert!(found.iter().any(|name| name.contains(said)), "{said}: {found:?}");
+    }
+    assert!(shows(&drawn, ITEM, "Book club, identity changed"), "{:?}", labels(&drawn));
+    click(&drawn, control(&drawn, BUTTON, "Remove from this device").centre);
+    click(&drawn, control(&drawn, BUTTON, "Trust the new certificate").centre);
+    let sent = said(&drawn);
+    assert!(
+        matches!(&sent[..], [
+            WindowMessage::Remove(removed),
+            WindowMessage::At(trusted, PlaceMessage::Session(screens::SessionMessage::TrustNewKey)),
+        ] if *removed == books && *trusted == books),
+        "{sent:?}"
+    );
+}
+
+/// How far an update gets in a test.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reached {
+    Unchecked,
+    Checking,
+    UpToDate,
+    Downloading,
+    Ready,
+    CheckFailed,
+    DownloadFailed,
+}
+
+/// The wall clock a test's updates are told.
+fn wall() -> std::time::SystemTime {
+    std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000)
+}
+
+/// `window` told its build offers updates, then as far as `reached` by the messages the host and a person send.
+fn update_reached(window: &mut Window, reached: Reached) {
+    let mut tell = |message| drop(window.update(WindowMessage::Update(message), now()));
+    tell(UpdateMessage::Offered(wall()));
+    if reached == Reached::Unchecked {
+        return;
+    }
+    tell(UpdateMessage::Check);
+    let found = match reached {
+        Reached::Checking => return,
+        Reached::UpToDate => UpdateFound::Nothing,
+        Reached::CheckFailed => UpdateFound::Failed,
+        Reached::Unchecked | Reached::Downloading | Reached::Ready | Reached::DownloadFailed => {
+            UpdateFound::Newer("0.9.1".into())
+        }
+    };
+    tell(UpdateMessage::Checked { at: wall(), found });
+    match reached {
+        Reached::Downloading => tell(UpdateMessage::Progress(screens::Percent::new(64))),
+        Reached::Ready => tell(UpdateMessage::Placed),
+        Reached::DownloadFailed => tell(UpdateMessage::NotPlaced),
+        Reached::Unchecked | Reached::Checking | Reached::UpToDate | Reached::CheckFailed => {}
+    }
+}
+
+/// Settings › About Chatkord with the design's notices read, or none in a build without a package; `open` is the
+/// group folded open, if one is. A package offers updates and was found up to date; a build without one offers none.
+pub(crate) fn about_chatkord(packaged: bool, open: Option<usize>) -> Window {
+    let mut window = listed(voices()).built_as(harness::BUILD);
+    if packaged {
+        update_reached(&mut window, Reached::UpToDate);
+    }
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::NoticesRead(packaged.then(harness::notices)), now());
+    if let Some(group) = open {
+        window.update(WindowMessage::ToggleNotice(group), now());
+    }
+    window
+}
+
+/// About Chatkord with the notices read and the update as far as `reached`, in a call or not.
+pub(crate) fn about_updates(reached: Reached, in_voice: bool) -> Window {
+    let mut window = if in_voice { call(&["Ada", "Bo"]) } else { listed(voices()) }.built_as(harness::BUILD);
+    update_reached(&mut window, reached);
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::NoticesRead(Some(harness::notices())), now());
+    window
+}
+
+/// Each of the window's servers told to have greeted with its release.
+fn greeted_with(drawn: &mut Drawn, builds: &[&str]) {
+    let places: Vec<PlaceId> = drawn.window.places().iter().map(screens::Place::id).collect();
+    for (id, build) in places.into_iter().zip(builds) {
+        let build = terms::ServerBuild::read(build).ok().flatten();
+        tell(&mut drawn.window, id, PlaceMessage::Server(screens::ServerMessage::Built(build)));
+    }
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+}
+
+#[test]
+fn about_chatkord_lists_each_servers_release_beside_the_clients_own() {
+    let size = tall();
+    let mut drawn = Drawn::new(about_chatkord(true, None), Scheme::Dark, size);
+    settle(&mut drawn);
+    assert!(shows_text_at(&drawn, size, "Client"), "{:?}", names_at(&drawn, size));
+    assert!(!shows_text_at(&drawn, size, "Servers"), "no server named a release: {:?}", names_at(&drawn, size));
+    greeted_with(&mut drawn, &["0.9.0", "0.8.2"]);
+    assert!(shows_text_at(&drawn, size, "Servers"), "{:?}", names_at(&drawn, size));
+    for shown in ["Night Owls", "0.9.0", "Book club", "0.8.2"] {
+        assert!(says_at(&drawn, size, shown), "{shown}");
+    }
+}
+
+/// Whether a heading or line of text named `said` shows at `size`.
+fn shows_text_at(drawn: &Drawn, size: PhysicalSize, said: &str) -> bool {
+    elements(drawn, size).iter().any(|found| found.element.accessible_role() == Some(TEXT) && named(found) == said)
+}
+
+#[test]
+fn about_shows_the_servers_release_and_protocol_in_the_card_the_clients_about_draws() {
+    let size = tall();
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
+    assert!(!says_at(&drawn, size, "Version"), "Overview holds no release");
+    say(&mut drawn, id, PlaceMessage::Page(screens::PageMessage::Settings(screens::Page::About)));
+    assert!(!says_at(&drawn, size, "Version"), "no release greeted, no row");
+    assert!(!says_at(&drawn, size, "Protocol"), "no protocol greeted, no row");
+    let build = terms::ServerBuild::read("0.9.0").ok().flatten();
+    say(&mut drawn, id, PlaceMessage::Server(screens::ServerMessage::Built(build)));
+    let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
+    say(&mut drawn, id, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
+    for shown in ["Version", "0.9.0", "Protocol", "1.0"] {
+        assert!(says_at(&drawn, size, shown), "{shown}: {:?}", names_at(&drawn, size));
+    }
+    assert!(says_at(&drawn, size, "About"), "the server's card: {:?}", names_at(&drawn, size));
+
+    let mut clients = Drawn::new(about_chatkord(true, None), Scheme::Dark, size);
+    settle(&mut clients);
+    for shown in ["Version", "Protocol", "Licence", "Source"] {
+        assert!(says_at(&clients, size, shown), "the client's {shown}");
+    }
+    let this = screens::protocol_said(proto::envelope::PROTO);
+    assert!(says_at(&clients, size, this.as_str()), "the client's own protocol {this}");
+}
+
+/// How far the debug report has got in a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reported {
+    /// The dialog lists the report.
+    Shown,
+    /// The file was saved: the dialog is gone and the page says so.
+    Saved,
+}
+
+/// The file name the canvas says the report was saved as.
+const SAVED_AS: &str = "chatkord-client-report-1794912120.txt";
+
+/// `window` on About Chatkord with the client's debug report asked for, as far as `reached`.
+fn reported(mut window: Window, reached: Reported) -> Window {
+    window.update(WindowMessage::Machine(harness::machine()), now());
+    window.update(WindowMessage::Report(screens::ReportMessage::Open), now());
+    window.update(WindowMessage::Report(screens::ReportMessage::Read(screens::ReportLogs::default())), now());
+    if reached == Reported::Saved {
+        window.update(WindowMessage::Report(screens::ReportMessage::Download), now());
+        let saved = screens::Saved::Written(SAVED_AS.into());
+        window.update(WindowMessage::Report(screens::ReportMessage::Saved(saved)), now());
+    }
+    window
+}
+
+#[test]
+fn the_debug_report_row_opens_a_dialog_whose_download_saves_and_whose_page_then_names_the_file() {
+    let size = tall();
+    let make = |window: Window| {
+        let mut drawn = Drawn::new(window, Scheme::Dark, size);
+        settle(&mut drawn);
+        drawn
+    };
+    let drawn = make(about_chatkord(true, None));
+    assert!(shows_text_at(&drawn, size, "Debug report"), "{:?}", names_at(&drawn, size));
+    assert!(shows_text_at(&drawn, size, "Contains no names, addresses or messages."), "{:?}", names_at(&drawn, size));
+    click(&drawn, control_at(&drawn, size, "Download").centre);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::Report(screens::ReportMessage::Open)]), "{sent:?}");
+
+    let window = reported(about_chatkord(true, None), Reported::Shown);
+    let text = window.report_shown().map(|report| report.text().to_string()).unwrap_or_default();
+    let drawn = make(window);
+    assert!(
+        elements(&drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(DIALOG) && named(found) == "Client debug report"),
+        "{:?}",
+        names_at(&drawn, size)
+    );
+    assert!(
+        says_at(
+            &drawn,
+            size,
+            "The file contains only what is listed below; a long log is listed by its newest lines. It is not sent anywhere."
+        ),
+        "{:?}",
+        names_at(&drawn, size)
+    );
+    assert!(text.contains("Chatkord debug report: client"), "the report lists what it holds");
+    assert!(elements(&drawn, size).iter().any(|found| named(found) == "Cancel"), "{:?}", names_at(&drawn, size));
+
+    let drawn = make(reported(about_chatkord(true, None), Reported::Saved));
+    assert!(
+        !elements(&drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(DIALOG) && named(found) == "Client debug report"),
+        "saved, the dialog is gone"
+    );
+    assert!(shows_text_at(&drawn, size, &format!("Downloaded as {SAVED_AS}.")), "{:?}", names_at(&drawn, size));
+}
+
+/// How far the server's debug report has got on About.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ServerReached {
+    /// The server offers it: the card and its Download.
+    Offered,
+    /// Download was pressed and the server has not answered.
+    Busy,
+    /// The server answered: the dialog lists the report.
+    Shown,
+    /// The file was saved: the dialog is gone and the card names it.
+    Saved,
+    /// The server refused for pace: the card says so as an alert.
+    Refused,
+}
+
+/// The file name the canvas says the server's report was saved as.
+const SERVER_SAVED_AS: &str = "chatkord-server-report-1794912180.txt";
+
+/// Server settings at a server of release 0.9.0 speaking protocol 1.0 that offers its report, as its owner, on
+/// Overview.
+fn server_settings() -> (Window, PlaceId) {
+    let (mut window, id) = owner();
+    let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
+    let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
+    tell(&mut window, id, PlaceMessage::Server(greeted));
+    let build = terms::ServerBuild::read("0.9.0").ok().flatten();
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Built(build)));
+    let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
+    harness::every_switch_on(&mut window, &Clock(Instant::now()), id);
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    (window, id)
+}
+
+/// Server settings › About, the report asked for as far as `reached`.
+fn server_about(reached: ServerReached) -> Window {
+    let (mut window, id) = server_settings();
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(screens::Page::About)));
+    let report = |window: &mut Window, message| {
+        let message = screens::ServerAboutMessage::Report(message);
+        tell(window, id, PlaceMessage::Page(screens::PageMessage::About(message)))
+    };
+    if reached == ServerReached::Offered {
+        return window;
+    }
+    report(&mut window, screens::ReportMessage::Open);
+    let answer = match reached {
+        ServerReached::Busy => None,
+        ServerReached::Refused => {
+            Some(Err(terms::ReportError::Reach(terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::RateLimited))))
+        }
+        ServerReached::Shown | ServerReached::Saved | ServerReached::Offered => {
+            Some(terms::ArrivedReport::read(harness::SERVER_REPORT, screens::LISTED_LOG_LINES))
+        }
+    };
+    if let Some(answer) = answer {
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::ServerReported(answer)));
+    }
+    if reached == ServerReached::Saved {
+        report(&mut window, screens::ReportMessage::Download);
+        report(&mut window, screens::ReportMessage::Saved(screens::Saved::Written(SERVER_SAVED_AS.into())));
+    }
+    window
+}
+
+#[test]
+fn about_offers_the_servers_report_asks_for_it_and_lists_what_it_answers_in_the_one_dialog() {
+    let size = tall();
+    let make = |reached| {
+        let mut drawn = Drawn::new(server_about(reached), Scheme::Dark, size);
+        settle(&mut drawn);
+        drawn
+    };
+    let has_button = |drawn: &Drawn, label: &str| {
+        elements(drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(BUTTON) && named(found) == label)
+    };
+    let drawn = make(ServerReached::Offered);
+    assert!(
+        shows_text_at(&drawn, size, "Contains no member data, messages, addresses or keys."),
+        "{:?}",
+        names_at(&drawn, size)
+    );
+    click(&drawn, control_at(&drawn, size, "Download").centre);
+    let sent = said(&drawn);
+    let asked = |message: &WindowMessage| {
+        matches!(
+            message,
+            WindowMessage::At(
+                _,
+                PlaceMessage::Page(screens::PageMessage::About(screens::ServerAboutMessage::Report(
+                    screens::ReportMessage::Open
+                )))
+            )
+        )
+    };
+    assert!(matches!(&sent[..], [message] if asked(message)), "{sent:?}");
+
+    let drawn = make(ServerReached::Busy);
+    assert!(shows_text_at(&drawn, size, "Preparing…"), "{:?}", names_at(&drawn, size));
+    let busy = elements(&drawn, size)
+        .into_iter()
+        .find(|found| found.element.accessible_role() == Some(BUTTON) && named(found) == "Download");
+    assert_eq!(
+        busy.and_then(|found| found.element.accessible_enabled()),
+        Some(false),
+        "the button takes no press while preparing"
+    );
+
+    let drawn = make(ServerReached::Shown);
+    let dialog = drawn.window.report_dialog().expect("the answer opens the dialog");
+    assert_eq!((dialog.side, &*dialog.shown.text()), (screens::ReportSide::Server, harness::SERVER_REPORT));
+    assert!(
+        elements(&drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(DIALOG) && named(found) == "Server debug report"),
+        "{:?}",
+        names_at(&drawn, size)
+    );
+    assert!(has_button(&drawn, "Cancel"), "{:?}", names_at(&drawn, size));
+
+    let drawn = make(ServerReached::Saved);
+    assert!(drawn.window.report_dialog().is_none(), "saved, the dialog is gone");
+    assert!(shows_text_at(&drawn, size, &format!("Downloaded as {SERVER_SAVED_AS}.")), "{:?}", names_at(&drawn, size));
+
+    let drawn = make(ServerReached::Refused);
+    assert!(shows_text_at(&drawn, size, "Too many requests. Try again shortly."), "{:?}", names_at(&drawn, size));
+    assert!(has_button(&drawn, "Download"), "the button is back");
+}
+
+#[test]
+fn about_chatkord_says_where_the_update_stands_and_offers_its_one_button() {
+    let size = tall();
+    let check = word(Phrase::CheckForUpdates);
+    let restart = word(Phrase::UpdateRestart);
+    let automatic = word(Phrase::AutoUpdate);
+    for (reached, in_voice, line, button) in [
+        (Reached::Unchecked, false, "Chatkord has not checked for updates yet.", Some(&check)),
+        (Reached::Checking, false, "Checking for updates…", None),
+        (Reached::UpToDate, false, "Chatkord is up to date.", Some(&check)),
+        (Reached::Downloading, false, "Downloading the new version.", None),
+        (Reached::Ready, false, "Version 0.9.1 is ready. Restart to use it.", Some(&restart)),
+        (Reached::Ready, true, "Version 0.9.1 is ready. It waits until you leave the call.", None),
+        (Reached::CheckFailed, false, "Couldn't check for updates. Try again later.", Some(&check)),
+        (Reached::DownloadFailed, false, "Couldn't check for updates. Try again later.", Some(&check)),
+    ] {
+        let mut drawn = Drawn::new(about_updates(reached, in_voice), Scheme::Dark, size);
+        settle(&mut drawn);
+        assert!(shows_text_at(&drawn, size, "Updates"), "{:?}", names_at(&drawn, size));
+        assert!(shows_text_at(&drawn, size, line), "{reached:?}: {:?}", names_at(&drawn, size));
+        let buttons: Vec<String> = elements(&drawn, size)
+            .iter()
+            .filter(|found| found.element.accessible_role() == Some(BUTTON))
+            .map(named)
+            .collect();
+        for offered in [&check, &restart] {
+            assert_eq!(
+                buttons.contains(offered),
+                button == Some(offered),
+                "{reached:?} in_voice={in_voice}: {offered}"
+            );
+        }
+        if let Some(button) = button {
+            click(&drawn, control_at(&drawn, size, button).centre);
+            let sent = if *button == check { UpdateMessage::Check } else { UpdateMessage::Restart };
+            assert!(
+                said(&drawn).into_iter().any(|message| matches!(message, WindowMessage::Update(said) if said == sent))
+            );
+        }
+        let switch = elements(&drawn, size)
+            .into_iter()
+            .find(|found| found.element.accessible_role() == Some(SWITCH) && named(found) == automatic)
+            .expect("the automatic switch");
+        assert_eq!(switch.element.accessible_checked(), Some(true), "{reached:?}");
+        click(&drawn, switch.centre);
+        let sent = said(&drawn);
+        assert!(matches!(&sent[..], [WindowMessage::Update(UpdateMessage::ToggleAutomatic)]), "{reached:?}: {sent:?}");
+    }
+    let mut drawn = Drawn::new(about_chatkord(false, None), Scheme::Dark, size);
+    settle(&mut drawn);
+    assert!(shows_text_at(&drawn, size, "Updates come with the installed package."), "{:?}", names_at(&drawn, size));
+    assert!(!says_at(&drawn, size, &check), "nothing to check");
+    let switch = elements(&drawn, size)
+        .into_iter()
+        .find(|found| found.element.accessible_role() == Some(SWITCH) && named(found) == automatic)
+        .expect("the automatic switch");
+    assert_eq!(switch.element.accessible_checked(), Some(false), "off where nothing updates");
+    click(&drawn, switch.centre);
+    assert_eq!(said(&drawn).len(), 0, "and it cannot be used");
+}
+
+#[test]
+fn the_side_pane_notices_a_new_version_and_its_restart_is_never_offered_in_a_call() {
+    let notice = |reached, in_voice| {
+        let mut window = if in_voice { call(&["Ada", "Bo"]) } else { listed(voices()) };
+        update_reached(&mut window, reached);
+        window
+    };
+    let restart = word(Phrase::UpdateRestart);
+    let every = [Phrase::UpdateDownloading, Phrase::UpdateReady, Phrase::UpdateWaitsForCall, Phrase::UpdateFailed];
+    for (reached, in_voice, said) in [
+        (Reached::Unchecked, false, None),
+        (Reached::UpToDate, false, None),
+        (Reached::CheckFailed, false, None),
+        (Reached::Downloading, false, Some(Phrase::UpdateDownloading)),
+        (Reached::Ready, false, Some(Phrase::UpdateReady)),
+        (Reached::Ready, true, Some(Phrase::UpdateWaitsForCall)),
+        (Reached::DownloadFailed, false, Some(Phrase::UpdateFailed)),
+    ] {
+        let mut drawn = shown(notice(reached, in_voice));
+        let found = names_at(&drawn, SIZE);
+        let says: Vec<Phrase> = every.into_iter().filter(|phrase| found.contains(&word(*phrase))).collect();
+        assert_eq!(says, said.into_iter().collect::<Vec<_>>(), "{reached:?} in_voice={in_voice}");
+        let offered = reached == Reached::Ready && !in_voice;
+        assert_eq!(shows(&drawn, BUTTON, &restart), offered, "{reached:?} in_voice={in_voice}");
+        if offered {
+            let sent = pressed(&drawn, BUTTON, &restart);
+            assert!(matches!(&sent[..], [WindowMessage::Update(UpdateMessage::Restart)]), "{sent:?}");
+            let todo = given(&mut drawn, sent);
+            assert!(matches!(&todo[..], [Ask::Update(screens::UpdateAsk::Restart)]), "{todo:?}");
+        }
+    }
+}
+
+#[test]
+fn about_chatkord_says_this_build_and_folds_a_group_open_on_a_press() {
+    let size = tall();
+    let mut window = listed(voices());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::NoticesRead(Some(harness::notices())), now());
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
+    assert_eq!(checked_at(&drawn, size, "About"), Some(true), "{:?}", names_at(&drawn, size));
+    assert!(shows_text_at(&drawn, size, "Built with"), "{:?}", names_at(&drawn, size));
+    assert!(
+        says_at(&drawn, size, "FFmpeg, Decodes and encodes video, GPL-2.0-or-later"),
+        "{:?}",
+        names_at(&drawn, size)
+    );
+    let this = screens::Build::THIS;
+    assert_eq!(this.version, terms::BUILD);
+    assert_eq!(this.licence, "GPL-3.0-or-later", "the client's manifest names its licence");
+    for said in ["0.9.0", this.licence, "tag v0.9.0"] {
+        assert!(says_at(&drawn, size, said), "the package's {said} is shown");
+    }
+    let group = elements(&drawn, size).into_iter().find(|found| named(found).starts_with("x264")).expect("the group");
+    click(&drawn, group.centre);
+    let pressed = said(&drawn);
+    assert!(pressed.iter().any(|m| matches!(m, WindowMessage::ToggleNotice(1))), "{pressed:?}");
+    let mut drawn = Drawn::new(about_chatkord(false, None), Scheme::Dark, size);
+    settle(&mut drawn);
+    assert!(says_at(&drawn, size, "The notices come with the installed package."));
+    assert!(says_at(&drawn, size, "a local build"), "a build with no package names no tag");
+}
+
+/// The device menu's arrow and the connection bars each say whether what they open is open, and the device menu is
+/// read over the call.
+#[test]
+fn a_call_control_that_opens_something_says_whether_it_is_open() {
+    let devices = word(Phrase::DeviceMenu);
+    let connection = word(Phrase::StatsTitle);
+    let drawn = shown(call(&["Ada Lovelace", "Grace Hopper"]));
+    for name in [&devices, &connection] {
+        assert_eq!(control(&drawn, BUTTON, name).element.accessible_expanded(), Some(false), "{name} closed");
+    }
+    let drawn = shown(devices_open());
+    assert_eq!(control(&drawn, BUTTON, &devices).element.accessible_expanded(), Some(true));
+    assert!(shows(&drawn, MENU, &devices), "the menu is read over the call: {:?}", labels(&drawn));
+    let drawn = shown(connection_open());
+    assert_eq!(control(&drawn, BUTTON, &connection).element.accessible_expanded(), Some(true));
+}
+
+/// The popover about Grace's picture, as a screen reader finds it: the group named for her stream that is not
+/// `card`, which is named the same.
+fn about_popover(drawn: &Drawn, card: &Found) -> Found {
+    let mut named: Vec<Found> = all(drawn, DIALOG, STREAM).into_iter().filter(|found| found.at != card.at).collect();
+    assert_eq!(named.len(), 1, "the popover beside her card");
+    named.remove(0)
+}
+
+/// The popover about a picture hangs in from its card's end, whole inside the window; on a strip card shorter than
+/// itself it rises clear of the bar, and Escape or a press outside it closes it.
+#[test]
+fn the_popover_about_a_picture_hangs_from_its_card_whole_and_closes_from_outside() {
+    let mut drawn = shown(watching_grace());
+    let id = first(&drawn.window);
+    let grace = harness::member("grace");
+    let card = card_of(&drawn, STREAM).expect("its card");
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleInfo(grace.clone())));
+    let popover = about_popover(&drawn, &card);
+    let room = crate::common::stage(&drawn);
+    assert!(near(popover.size.width, design::INFO_PANEL_WIDTH), "{:?}", popover.size);
+    let end = popover.at.x + popover.size.width;
+    let held = popover.at.x - room.at.x;
+    assert!(
+        near(end, card.at.x + card.size.width - design::ABOUT_END_INSET) || near(held, design::Space::L.px()),
+        "its end in from the card's, or held at the stage's edge: {:?} {:?} on {:?}",
+        popover.at,
+        popover.size,
+        card.at
+    );
+    inside(&drawn, SIZE, "the popover about a picture");
+    key(&drawn, Key::Escape);
+    assert!(asks(&said(&drawn), &screens::CallMessage::CloseOver), "Escape closes it");
+    let outside = LogicalPosition::new(popover.at.x - 10.0, popover.centre.y);
+    click(&drawn, outside);
+    let sent = said(&drawn);
+    assert!(asks(&sent, &screens::CallMessage::CloseOver), "a press outside closes it: {sent:?}");
+
+    let ada = screens::Pinned::Person(harness::member("ada"));
+    go(&mut drawn, WindowMessage::At(id, PlaceMessage::Call(screens::CallMessage::CloseOver)));
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::Pin(ada)));
+    let card = card_of(&drawn, STREAM).expect("its card in the strip");
+    assert!(near(card.size.height, design::STRIP_TILE.1), "in the strip: {:?}", card.size);
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleInfo(grace)));
+    let popover = about_popover(&drawn, &card);
+    assert!(popover.size.height > card.size.height, "not cut to its card: {:?} over {:?}", popover.size, card.size);
+    inside(&drawn, SIZE, "the popover about a strip card's picture");
+}
+
+/// Whether the element that has the keyboard lies in `found`'s box, both in the main window.
+fn focus_in(drawn: &Drawn, found: &Found) -> bool {
+    headless::focused(drawn.shown.component()).is_some_and(|element| {
+        let at = element.absolute_position();
+        at.x >= found.at.x - 0.5
+            && at.y >= found.at.y - 0.5
+            && at.x < found.at.x + found.size.width
+            && at.y < found.at.y + found.size.height
+    })
+}
+
+/// A right click on a server in the rail asks for its menu; opened while another server had the keyboard it takes
+/// the keys, and gives the focus back to that server once it is closed.
+#[test]
+fn a_rail_menu_takes_the_focus_and_gives_it_back_to_the_server_that_had_it() {
+    let asking = shown(listed(voices()));
+    right_press(&asking, control(&asking, ITEM, "Night Owls").centre);
+    let sent = said(&asking);
+    assert!(
+        matches!(&sent[..], [WindowMessage::Menu(at, MenuFrom::Rail)] if *at == first(&asking.window)),
+        "a right click asks for it: {sent:?}"
+    );
+    let mut drawn = shown(listed(voices()));
+    let (owls, books) = (first(&drawn.window), drawn.window.places()[1].id());
+    let tile = control(&drawn, ITEM, "Book club");
+    for _ in 0..12 {
+        if focus_in(&drawn, &tile) {
+            break;
+        }
+        key(&drawn, Key::Tab);
+    }
+    assert!(focus_in(&drawn, &tile), "Tab reaches Book club in the rail");
+    drop(said(&drawn));
+    go(&mut drawn, WindowMessage::Menu(owls, MenuFrom::Rail));
+    assert!(shows(&drawn, MENU, "Night Owls"), "{:?}", labels(&drawn));
+    key(&drawn, Key::Return);
+    assert!(said(&drawn).is_empty(), "opened by no key of its own, no item is highlighted");
+    key(&drawn, Key::DownArrow);
+    key(&drawn, Key::Return);
+    let picked = said(&drawn);
+    assert!(
+        matches!(&picked[..], [WindowMessage::Pick(at, Pick::Notify)] if *at == owls),
+        "the menu holds the keys: {picked:?}"
+    );
+    key(&drawn, Key::Escape);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
+    assert!(!shows(&drawn, MENU, "Night Owls"), "closed: {:?}", labels(&drawn));
+    assert!(focus_in(&drawn, &control(&drawn, ITEM, "Book club")), "back on the server that had it");
+    key(&drawn, Key::Return);
+    let opened = said(&drawn);
+    assert!(opened.iter().any(|message| matches!(message, WindowMessage::Rail(at) if *at == books)), "{opened:?}");
+}
+
+/// Twenty servers remembered, none signed in.
+fn crowded() -> Window {
+    let rows = (0..20)
+        .map(|n| {
+            screens::Opening::Account(server(&format!("s{n}.example.invalid"), &format!("Server {n}")), ADA.into())
+        })
+        .collect();
+    Window::launch(rows, None, Instant::now()).0
+}
+
+/// A rail of more servers than fit scrolls under the wheel, and a server's menu then opens beside its picture where
+/// the scroll has put it.
+#[test]
+fn a_rail_menu_follows_the_rail_s_scroll() {
+    let menu_beside = |scroll: bool| {
+        let mut drawn = shown(crowded());
+        let before = control(&drawn, ITEM, "Server 5, connecting").at.y;
+        if scroll {
+            wheel(&drawn, control(&drawn, ITEM, "Server 0, connecting").centre, -120.0);
+            settle(&mut drawn);
+        }
+        let tile = control(&drawn, ITEM, "Server 5, connecting");
+        let sixth = drawn.window.places()[5].id();
+        go(&mut drawn, WindowMessage::Menu(sixth, MenuFrom::Rail));
+        let menu = control(&drawn, MENU, "Server 5");
+        (before - tile.at.y, menu.at.y - tile.at.y, menu.at.x >= tile.at.x + tile.size.width)
+    };
+    let (unmoved, beside, right) = menu_beside(false);
+    assert!(near(unmoved, 0.0) && right, "{unmoved} {right}");
+    let (scrolled, after, right) = menu_beside(true);
+    assert!(scrolled > 0.0, "the wheel scrolled the rail: {scrolled}");
+    assert!(near(after, beside) && right, "beside its picture where the scroll put it: {after} for {beside}");
+}
+
+/// On a stage too short to keep a pinned card its least over the strip, the strip is put away by itself; asked for
+/// there, it is shown at that height only, and the tall stage keeps its own choice.
+#[test]
+fn a_short_stage_puts_the_strip_away_and_keeps_each_heights_choice() {
+    let tall =
+        PhysicalSize::new(1280, (screens::Stage::STRIP_FROM + design::SERVER_BAR_HEIGHT + design::BORDER_WIDTH) as u32);
+    let short = PhysicalSize::new(1280, tall.height - 1);
+    let in_strip = |drawn: &Drawn, size: PhysicalSize| {
+        reachable(drawn, size)
+            .iter()
+            .any(|found| named(found).starts_with("Bo") && near(found.size.height, design::STRIP_TILE.1))
+    };
+    assert!(in_strip(&sized(pinned_call(), tall, false), tall), "the strip under the pinned card");
+    assert!(!in_strip(&sized(pinned_call(), short, false), short), "put away by itself");
+    let toggled = || {
+        let mut window = pinned_call();
+        let id = first(&window);
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::ToggleStrip(screens::Stage::Short)));
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::ToggleStrip(screens::Stage::Tall)));
+        window
+    };
+    assert!(in_strip(&sized(toggled(), short, false), short), "shown while short");
+    assert!(!in_strip(&sized(toggled(), tall, false), tall), "put away while tall");
+}
+
+/// A seat's popover stands beside the seat pressed, level with it, though a card was pressed before.
+#[test]
+fn a_seats_popover_stands_beside_the_seat_though_a_card_was_pressed_before() {
+    let mut drawn = shown(call(&["Ada", "Grace"]));
+    let card = card_of(&drawn, "Grace").expect("Grace's card");
+    click(&drawn, card.centre);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
+    let place = drawn.window.open().expect("a server open");
+    let grace = place.seats(&channel("a", "Booth")).into_iter().find(|seat| seat.name == "Grace");
+    let label = grace.expect("Grace's seat").said(drawn.window.words());
+    let seat = crate::common::control_in(&drawn, &crate::common::pane(&drawn), ITEM, &label);
+    click(&drawn, seat.centre);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
+    assert!(
+        drawn.window.person().is_some_and(|card| card.open.from == screens::PersonFrom::Seat),
+        "the seat opened it"
+    );
+    // The popover names her as the server lists her, which is not how the call does.
+    let popover: Vec<Found> = elements(&drawn, SIZE)
+        .into_iter()
+        .filter(|found| found.element.accessible_role() == Some(DIALOG) && found.at != card.at)
+        .filter(|found| named(found).to_lowercase().starts_with("grace"))
+        .collect();
+    let [popover] = &popover[..] else { panic!("one popover: {:?}", labels(&drawn)) };
+    assert!(popover.at.x >= seat.at.x + seat.size.width, "to the right of the seat {:?}: {:?}", seat.at, popover.at);
+    assert!((popover.at.y - seat.at.y).abs() < seat.size.height, "level with the seat {:?}: {:?}", seat.at, popover.at);
+}
+
+/// The voice page's camera card with its test refused, at a height that shows it whole, and a call's side pane with
+/// Grace's camera on, its mark before her other marks.
+#[test]
+fn the_camera_card_and_the_list_s_camera_mark_are_the_reference_in_both_schemes() {
+    let refused = || {
+        let mut settings = voice_settings(false);
+        settings.update(WindowMessage::TestCamera, now());
+        let refused = screens::ProbeHeard::CameraTest(Err(words::Failure::CameraGone));
+        settings.update(WindowMessage::Probed(refused), now());
+        settings
+    };
+    let marked = || {
+        let mut window = call(&["Ada", "Grace"]);
+        let id = first(&window);
+        let started = RoomEvent::Started { user_id: harness::member("grace"), track: Track::Camera };
+        tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(started)));
+        window
+    };
+    for scheme in Scheme::ALL {
+        drawn_in(refused(), scheme, PhysicalSize::new(1280, 1700)).matches(&named_in("camera-card", scheme));
+        drawn_in(marked(), scheme, REFERENCE).matches(&named_in("camera-mark", scheme));
+    }
+}
+
+/// The folded frame at the least window, with its drawer shut and open.
+#[test]
+fn the_folded_frame_is_the_reference_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        for open in [false, true] {
+            let kinds: [NamedState; 2] = [("listed", || listed(voices())), ("call", || call(&["Ada", "Grace"]))];
+            for (kind, make) in kinds {
+                let mut drawn = Drawn::new(make(), scheme, least());
+                settle(&mut drawn);
+                if open {
+                    go(&mut drawn, WindowMessage::ToggleChannels);
+                }
+                let shut = if open { "drawer" } else { "folded" };
+                drawn.matches(&named_in(&format!("frame-{kind}-{shut}"), scheme));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_changed_key_is_the_reference_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        drawn_in(key_changed(), scheme, REFERENCE).matches(&named_in("app-keychanged", scheme));
+    }
+}
+
+/// A state named for its reference, and how to make it.
+type NamedState = (&'static str, fn() -> Window);
+
+#[test]
+fn about_chatkord_is_the_reference_closed_open_ready_and_without_a_package_in_both_schemes() {
+    let states: [NamedState; 4] = [
+        ("closed", || about_chatkord(true, None)),
+        ("open", || about_chatkord(true, Some(0))),
+        ("update-ready", || about_updates(Reached::Ready, false)),
+        ("absent", || about_chatkord(false, None)),
+    ];
+    for scheme in Scheme::ALL {
+        for (name, make) in states {
+            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-about-{name}"), scheme));
+        }
+    }
+}
+
+/// Book club signed out, its door open, and the gear pressed there: About Chatkord, over Night Owls' call meanwhile.
+fn door_about() -> Window {
+    let mut window = launched(1);
+    let id = window.places()[1].id();
+    tell(&mut window, id, flow(token()));
+    tell(&mut window, id, flow(Report::Expired(None)));
+    window.update(WindowMessage::Open(id), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::NoticesRead(None), now());
+    window
+}
+
+#[test]
+fn the_client_debug_report_is_the_reference_shown_and_saved_and_from_the_door_in_both_schemes() {
+    let states: [NamedState; 3] = [
+        ("shown", || reported(about_chatkord(true, None), Reported::Shown)),
+        ("saved", || reported(about_chatkord(true, None), Reported::Saved)),
+        ("door", || reported(door_about(), Reported::Shown)),
+    ];
+    for scheme in Scheme::ALL {
+        for (name, make) in states {
+            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-about-report-{name}"), scheme));
+        }
+    }
+}
+
+#[test]
+fn the_servers_debug_report_is_the_reference_offered_busy_shown_saved_and_refused_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        for (name, reached) in [
+            ("about", ServerReached::Offered),
+            ("about-report-busy", ServerReached::Busy),
+            ("about-report", ServerReached::Shown),
+            ("about-report-saved", ServerReached::Saved),
+            ("about-report-refused", ServerReached::Refused),
+        ] {
+            drawn_in(server_about(reached), scheme, REFERENCE)
+                .matches(&named_in(&format!("app-server-{name}"), scheme));
+        }
+        drawn_in(server_settings().0, scheme, REFERENCE).matches(&named_in("app-server-overview", scheme));
+    }
+}
+
+#[test]
+fn the_side_panes_update_notice_is_the_reference_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        let mut window = listed(voices());
+        update_reached(&mut window, Reached::Ready);
+        drawn_in(window, scheme, REFERENCE).matches(&named_in("app-update", scheme));
+    }
+}

@@ -1,0 +1,173 @@
+// The toast at the window's foot.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Tone, Tones } from "../components/callout.slint";
+import { Label } from "../components/label.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { Call } from "call_model.slint";
+import { Frame, ContentShows, Column } from "frame.slint";
+import { Place, PlaceShows } from "place.slint";
+
+/// What the toast shows, as Rust says it.
+export struct ToastView {
+    /// Whether there is a toast.
+    shown: bool,
+    /// What kind of news it is; plain has no dot.
+    tone: Tone,
+    /// What it says.
+    said: string,
+    /// Whether a screen reader reads it out at once, over what it is reading: a failure; else in its turn.
+    urgent: bool,
+    /// The words of its one action; empty for none.
+    action: string,
+    /// Whether it has a ✕.
+    closable: bool,
+    /// The ✕'s name.
+    dismiss: string,
+}
+
+/// The toast's view, and what a person does in it.
+export global Toast {
+    /// What it shows now.
+    in property <ToastView> view;
+    /// Its action pressed.
+    callback act();
+    /// Its ✕ pressed.
+    callback dismissed();
+    /// The pointer came onto it (`true`) or left it, which keeps it while it is on it.
+    callback held(on: bool);
+}
+
+/// The toast's ✕, in the ink of the window's colour so it reads on the reversed ground.
+component ToastDismiss inherits Rectangle {
+    /// Its name, for a screen reader.
+    in property <string> text;
+    /// Pressed.
+    callback clicked();
+
+    width: Size.small-target;
+    height: Size.small-target;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+
+    Icon {
+        source: Icons.x;
+        size: Size.icon-s;
+        tint: Colors.surface-base;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.height / 2;
+    }
+}
+
+/// The toast: reversed colours at the foot of the content column, above the call bar or the composer, a dot before the
+/// sentence unless the news is plain, at most one action as a pill, and a ✕ whenever it has a dot or an action.
+export component ToastLayer inherits Rectangle {
+    property <bool> settings: Frame.view.content == ContentShows.settings;
+    // The column between the rail and pane at the left and the docked columns at the right.
+    property <length> left-room: (Frame.view.rail ? Size.rail-width + Size.border-width : 0)
+        + (Frame.view.pane && !settings ? Frame.view.pane-width + Size.border-width : 0);
+    property <length> right-room: (Frame.view.members == Column.docked ? Frame.view.members-width + Size.border-width : 0)
+        + (Frame.view.call-chat == Column.docked ? Frame.view.call-chat-width + Size.border-width : 0);
+    property <length> line-room: Frame.view.content == ContentShows.call && Call.view.line.shown ? Size.state-line-height : 0;
+    // Above the call bar or the composer, whichever the content ends in.
+    property <length> foot: Frame.view.content == ContentShows.call ? Call.view.bar-room + Size.space-xs + line-room
+        : Frame.view.content == ContentShows.place && Place.view.shows == PlaceShows.discussion ? Size.composer-room
+        : Size.space-l + Size.space-s + line-room;
+
+    background: transparent;
+    accessible-role: none;
+
+    if Toast.view.shown: Rectangle {
+        x: left-room;
+        width: root.width - left-room - right-room;
+
+        pill := Rectangle {
+            width: min(row.preferred-width, min(Size.toast-most, parent.width - 2 * Size.space-xs));
+            height: row.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: root.height - root.foot - self.height;
+            background: Colors.content-primary;
+            border-radius: Size.radius-m;
+            accessible-role: AccessibleRole.text;
+            accessible-label: Toast.view.said;
+            accessible-live-region: Toast.view.urgent ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+
+            TouchArea {
+                changed has-hover => {
+                    Toast.held(self.has-hover);
+                }
+            }
+
+            row := HorizontalLayout {
+                padding-left: Size.space-m;
+                padding-right: Size.space-m;
+                padding-top: Size.space-s;
+                padding-bottom: Size.space-s;
+                spacing: Size.space-m;
+                if Toast.view.tone != Tone.plain: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: Size.status-dot;
+                        height: Size.status-dot;
+                        border-radius: self.width / 2;
+                        background: Tones.fill(Toast.view.tone);
+                    }
+                }
+                Label {
+                    text: Toast.view.said;
+                    look: Type.small;
+                    color: Colors.surface-base;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+                if Toast.view.action != "": VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: Toast.view.action;
+                        variant: ButtonVariant.on-reversed;
+                        size: ButtonHeight.small;
+                        clicked => {
+                            Toast.act();
+                        }
+                    }
+                }
+                if Toast.view.closable: VerticalLayout {
+                    alignment: center;
+                    ToastDismiss {
+                        text: Toast.view.dismiss;
+                        clicked => {
+                            Toast.dismissed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

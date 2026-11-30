@@ -1,0 +1,170 @@
+// The call bar: its controls in a pill that floats over the call, and the call's panel in the side pane.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { Label } from "../components/label.slint";
+import { RowKind } from "@tokens/looks.slint";
+import { ListRow } from "../components/list_row.slint";
+import { CallButton, CallSize } from "../components/call/call_button.slint";
+import { Call, CallDid } from "call_model.slint";
+import { Tabbing } from "../components/tabbing.slint";
+
+/// A hairline between groups of controls in the call bar.
+component BarDivider inherits Rectangle {
+    width: Size.border-width + 2 * Size.space-xxs;
+    accessible-role: none;
+    Rectangle {
+        width: Size.border-width;
+        height: Size.call-bar-divider-height;
+        background: Colors.border-subtle;
+    }
+}
+
+/// The bar of the call: what is heard, what is shown, and leaving, each set apart. It shows while `kept` or `pointed`
+/// and while Tab walks the window; hidden, it is neither drawn nor read out.
+export component CallBar inherits Rectangle {
+    /// It shows whatever the pointer does: always, or while a menu hangs from it.
+    in property <bool> kept;
+    /// The pointer is over the call.
+    in property <bool> pointed;
+    width: pill.preferred-width;
+    height: pill.preferred-height;
+    accessible-role: groupbox;
+
+    pill := Surface {
+        visible: kept || pointed || Tabbing.on;
+        elevation: Elevation.overlay;
+        radius: self.height / 2;
+        edged: true;
+        preferred-width: row.preferred-width;
+        preferred-height: row.preferred-height;
+        width: parent.width;
+        height: parent.height;
+        // A press on the bar is not a press on the call under it.
+        TouchArea { }
+        row := HorizontalLayout {
+            padding: Size.stage-bar-pad;
+            spacing: Size.stage-bar-pad;
+            alignment: center;
+            CallButton {
+                view: Call.view.bar.mute;
+                clicked => {
+                    Call.did(CallDid.mute);
+                }
+                arrow-clicked => {
+                    Call.did(CallDid.mute-arrow);
+                }
+            }
+            CallButton {
+                view: Call.view.bar.deafen;
+                clicked => {
+                    Call.did(CallDid.deafen);
+                }
+            }
+            BarDivider { }
+            CallButton {
+                view: Call.view.bar.camera;
+                clicked => {
+                    Call.did(CallDid.camera);
+                }
+            }
+            CallButton {
+                view: Call.view.bar.share;
+                clicked => {
+                    Call.did(CallDid.share);
+                }
+            }
+            BarDivider { }
+            CallButton {
+                view: Call.view.bar.leave;
+                wide: true;
+                clicked => {
+                    Call.did(CallDid.leave);
+                }
+            }
+        }
+    }
+}
+
+/// The call in the side pane: the connection's bars, where the call is and on which server, Share and Leave. The pane
+/// places it at its foot while a call is live.
+export component CallPanel inherits Rectangle {
+    height: Call.panel.shown ? Size.call-panel-height + Size.space-s : 0;
+    visible: Call.panel.shown;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: Call.panel.place;
+
+    if Call.panel.shown: Rectangle {
+        x: Size.space-s;
+        width: parent.width - 2 * Size.space-s;
+        height: Size.call-panel-height;
+        y: 0;
+        background: Colors.surface-base;
+        border-radius: Size.radius-l;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        HorizontalLayout {
+            padding-left: Size.space-s + Size.space-xxs;
+            padding-right: Size.space-s;
+            spacing: Size.space-xs;
+            alignment: stretch;
+            cross-axis-alignment: center;
+            CallButton {
+                view: Call.panel.bars;
+                size: CallSize.pane;
+                clicked => {
+                    Call.did(CallDid.stats);
+                }
+            }
+            ListRow {
+                kind: RowKind.inline;
+                label: Call.panel.open;
+                accessible-role: button;
+                horizontal-stretch: 1;
+                clicked => {
+                    Call.did(CallDid.open-call);
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Label {
+                        text: Call.panel.place;
+                        look: Type.small-strong;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    Label {
+                        text: Call.panel.server;
+                        look: Type.caption;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Size.space-xs;
+                horizontal-stretch: 0;
+                alignment: start;
+                cross-axis-alignment: center;
+                CallButton {
+                    view: Call.panel.share;
+                    size: CallSize.pane;
+                    clicked => {
+                        Call.did(CallDid.panel-share);
+                    }
+                }
+                CallButton {
+                    view: Call.panel.leave;
+                    size: CallSize.pane;
+                    clicked => {
+                        Call.did(CallDid.panel-leave);
+                    }
+                }
+            }
+        }
+    }
+}

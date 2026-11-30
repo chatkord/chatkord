@@ -1,0 +1,49 @@
+// A line of text a person copies: shown in mono on the inset surface with Copy beside it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Label } from "../label.slint";
+
+/// What is to be copied, and Copy's words (Copied once it is).
+export component CopyField inherits Rectangle {
+    /// What is shown.
+    in property <string> text;
+    /// Copy's words, or Copied's.
+    in property <string> copy;
+    /// What a screen reader names the field.
+    in property <string> label;
+    /// Copy pressed.
+    callback copied();
+    min-height: Size.control-height;
+    background: Colors.surface-inset;
+    border-radius: Size.input-radius;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    accessible-role: text-input;
+    accessible-label: label;
+    accessible-value: text;
+    accessible-read-only: true;
+    HorizontalLayout {
+        padding-left: Size.space-m;
+        padding-right: Size.space-xs;
+        spacing: Size.space-s;
+        cross-axis-alignment: center;
+        Label {
+            text: root.text;
+            look: Type.mono;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Button {
+            text: root.copy;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.inline;
+            clicked => {
+                root.copied();
+            }
+        }
+    }
+}

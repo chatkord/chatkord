@@ -1,0 +1,62 @@
+// Settings › Startup and window: whether Chatkord opens at sign-in, where, and what closing the window does.
+
+import { Section } from "../components/forms/section.slint";
+import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+
+/// Settings › Startup and window, as Rust says it.
+export struct StartupView {
+    /// The opens-at-sign-in switch.
+    at-sign-in-label: string,
+    at-sign-in: bool,
+    /// The starts-in-the-tray switch, usable while it opens at sign-in.
+    starts-label: string,
+    starts-in-tray: bool,
+    starts-offered: bool,
+    /// The closes-to-the-tray switch, with its note.
+    close-label: string,
+    close-note: string,
+    close-to-tray: bool,
+    /// The line on a system with no tray.
+    no-tray: string,
+}
+
+/// What a person does on the page.
+export enum StartupDid {
+    at-sign-in,
+    starts-in,
+    close-to,
+}
+
+/// The page.
+export component StartupPage inherits Section {
+    in property <StartupView> view;
+    callback did(what: StartupDid);
+    note: view.no-tray;
+    SettingCard {
+        SwitchRow {
+            title: view.at-sign-in-label;
+            on: view.at-sign-in;
+            toggled => {
+                root.did(StartupDid.at-sign-in);
+            }
+        }
+        RowRule { }
+        SwitchRow {
+            title: view.starts-label;
+            on: view.starts-in-tray;
+            enabled: view.starts-offered;
+            toggled => {
+                root.did(StartupDid.starts-in);
+            }
+        }
+        RowRule { }
+        SwitchRow {
+            title: view.close-label;
+            note: view.close-note;
+            on: view.close-to-tray;
+            toggled => {
+                root.did(StartupDid.close-to);
+            }
+        }
+    }
+}

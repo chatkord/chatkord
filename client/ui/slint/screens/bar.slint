@@ -1,0 +1,660 @@
+// The top bar across the pane and the content: the server's search and its controls; and the search layer it opens.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Divider } from "../components/divider.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { CentreCard, CentreMark, CentreView } from "../components/place/centre_card.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+
+/// What the body of the search layer says.
+export enum SearchBody {
+    /// Nothing typed yet.
+    start,
+    /// What was found.
+    found,
+    /// Nothing matched.
+    nothing,
+    /// The search did not answer.
+    failed,
+    /// The search is under way.
+    waiting,
+}
+
+/// A message found, as a card.
+export struct FoundCardView {
+    /// Where it was written: a channel, a thread, a person.
+    place: string,
+    /// Its author.
+    name: string,
+    /// Their picture.
+    face: FaceView,
+    /// When it was written, said.
+    at: string,
+    /// Its words.
+    text: string,
+    /// Its author, when it was written and its words, for a screen reader.
+    said: string,
+}
+
+/// A file found.
+export struct FoundFileView {
+    /// Its name.
+    name: string,
+    /// Where and when, said.
+    note: string,
+    /// Whether it is a picture.
+    picture: bool,
+    /// Its jump button's name, which says the file.
+    jump: string,
+}
+
+/// The search as Rust says it.
+export struct SearchView {
+    /// Whether the server offers a search: the pill shows.
+    offered: bool,
+    /// Whether the layer is open.
+    open: bool,
+    /// The pill's name and the layer's title.
+    name: string,
+    /// The shortcut the pill shows.
+    hint: string,
+    /// What the field shows while empty.
+    placeholder: string,
+    /// What is typed.
+    typed: string,
+    /// The clear button's name.
+    clear: string,
+    /// The close button's name.
+    close: string,
+    /// What the body says.
+    body: SearchBody,
+    /// What the start, empty, failed and waiting states say.
+    state: CentreView,
+    /// The Messages heading, with its count.
+    messages-heading: string,
+    /// The Files heading, with its count.
+    files-heading: string,
+    /// What it says where no message matched.
+    no-messages: string,
+    /// What it says where no file matched.
+    no-files: string,
+    /// The messages found.
+    messages: [FoundCardView],
+    /// The files found.
+    files: [FoundFileView],
+    /// The words that read more; empty while there is no more.
+    more: string,
+    /// A found card's jump button's words.
+    jump: string,
+}
+
+/// The controls at the bar's end as Rust says them.
+export struct ControlsView {
+    /// The members column's toggle's name.
+    members: string,
+    /// Whether the members column shows.
+    members-open: bool,
+    /// Whether this account's own call is shown: the call's controls.
+    call: bool,
+    /// The voice options button's name.
+    voice: string,
+    /// Whether its popover is open.
+    voice-open: bool,
+    /// The audio controls button's name.
+    audio: string,
+    /// Whether its popover is open.
+    audio-open: bool,
+    /// The call chat toggle's name.
+    chat: string,
+    /// Whether the chat shows.
+    chat-open: bool,
+    /// Whether the chat has something new.
+    chat-dot: bool,
+}
+
+/// What the top bar shows, as Rust says it.
+export struct BarView {
+    /// The search.
+    search: SearchView,
+    /// The controls.
+    controls: ControlsView,
+}
+
+/// The top bar's view, and what a person does in it.
+export global Bar {
+    /// What it shows now.
+    in property <BarView> view;
+    /// The search opened: the pill, or Ctrl+K.
+    callback search-open();
+    /// The search closed.
+    callback search-close();
+    /// The field's text after an edit.
+    callback search-typed(text: string);
+    /// The field cleared.
+    callback search-clear();
+    /// The search asked again.
+    callback search-retry();
+    /// More results read.
+    callback search-more();
+    /// A found message opened, by its place among them.
+    callback jump(index: int);
+    /// A found file's message opened, by its place among the files.
+    callback jump-file(index: int);
+    /// The members column toggled.
+    callback members();
+    /// The call's voice options.
+    callback voice();
+    /// The call's audio controls.
+    callback audio();
+    /// The call's chat toggled.
+    callback chat();
+}
+
+/// The search field-shaped button that opens the layer.
+component SearchPill inherits Rectangle {
+    forward-focus: scope;
+    height: Size.hit-target;
+    background: touch.has-hover ? Colors.surface-hover : Colors.surface-inset;
+    border-radius: Size.search-radius;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    accessible-role: button;
+    accessible-label: Bar.view.search.name;
+    accessible-expandable: true;
+    accessible-expanded: Bar.view.search.open;
+    accessible-action-default => {
+        Bar.search-open();
+    }
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Size.space-s + Size.space-xxs;
+        padding-right: Size.space-xs;
+        spacing: Size.space-s;
+        alignment: stretch;
+        Icon {
+            source: Icons.search;
+            size: Size.icon-s;
+            tint: Colors.content-secondary;
+        }
+        Label {
+            text: Bar.view.search.name;
+            look: Type.small;
+            color: Colors.content-secondary;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: key.preferred-width + 2 * (Size.space-s - Size.space-xxs);
+                height: Size.small-target - Size.space-xs;
+                border-radius: self.height / 2;
+                background: Colors.surface-raised;
+                key := Label {
+                    text: Bar.view.search.hint;
+                    look: Type.mono-caption;
+                    color: Colors.content-secondary;
+                    wrap: no-wrap;
+                    x: Size.space-s - Size.space-xxs;
+                    y: (parent.height - self.height) / 2;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Bar.search-open();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                Bar.search-open();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}
+
+/// A control of the bar's end: a glyph, with a dot where something is new.
+component Control inherits Rectangle {
+    /// Its name.
+    in property <string> name;
+    /// The glyph.
+    in property <image> glyph;
+    /// Whether what it opens is open.
+    in property <bool> open;
+    /// Whether something is new behind it.
+    in property <bool> dot;
+    /// Pressed.
+    callback pressed();
+    width: button.width;
+    height: button.height;
+    button := IconButton {
+        text: root.name;
+        icon: root.glyph;
+        glyph-size: Size.icon-bar;
+        accessible-expanded: root.open;
+        clicked => {
+            root.pressed();
+        }
+    }
+    if dot: Rectangle {
+        x: parent.width - self.width - Size.space-xxs;
+        y: Size.space-xxs;
+        width: Size.call-chat-dot + 2 * Size.call-chat-dot-ring;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Colors.surface-base;
+        Rectangle {
+            width: Size.call-chat-dot;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: Colors.content-primary;
+        }
+    }
+}
+
+/// Where the controls that end the bar stand: the room at the bar's end, between them, and each one's width.
+export global BarEnd {
+    /// The room between the last control and the bar's end.
+    out property <length> edge: Size.space-l - Size.space-xxs;
+    /// The room between two controls.
+    out property <length> gap: Size.space-xs;
+    /// How far the right edge of Voice options stands from the bar's end, as `BarControls` orders them.
+    out property <length> voice-from-end: from-end(3);
+    /// And Audio controls'.
+    out property <length> audio-from-end: from-end(2);
+
+    /// The room from the bar's end to the right edge of the control with `after` controls after it.
+    pure function from-end(after: int) -> length {
+        edge + after * (Size.hit-target + gap)
+    }
+}
+
+/// The controls that end the top bar, or a folded view's header: the call's Voice options, Audio controls and Chat
+/// while the call shown is this account's own, then the members column's toggle.
+export component BarControls inherits HorizontalLayout {
+    spacing: BarEnd.gap;
+    if Bar.view.controls.call: Control {
+        name: Bar.view.controls.voice;
+        glyph: Icons.settings;
+        open: Bar.view.controls.voice-open;
+        pressed => {
+            Bar.voice();
+        }
+    }
+    if Bar.view.controls.call: Control {
+        name: Bar.view.controls.audio;
+        glyph: Icons.volume-2;
+        open: Bar.view.controls.audio-open;
+        pressed => {
+            Bar.audio();
+        }
+    }
+    if Bar.view.controls.call: Control {
+        name: Bar.view.controls.chat;
+        glyph: Icons.message-square;
+        open: Bar.view.controls.chat-open;
+        dot: Bar.view.controls.chat-dot;
+        pressed => {
+            Bar.chat();
+        }
+    }
+    Control {
+        name: Bar.view.controls.members;
+        glyph: Icons.users;
+        open: Bar.view.controls.members-open;
+        pressed => {
+            Bar.members();
+        }
+    }
+}
+
+/// What ends a folded view's header, where the top bar is away with the pane: the search's magnifier where the server
+/// offers one, then what ends the bar.
+export component FoldedEnd inherits HorizontalLayout {
+    spacing: BarEnd.gap;
+    if Bar.view.search.offered: VerticalLayout {
+        alignment: center;
+        IconButton {
+            text: Bar.view.search.name;
+            icon: Icons.search;
+            glyph-size: Size.icon-bar;
+            variant: Bar.view.search.open ? ButtonVariant.secondary : ButtonVariant.ghost;
+            clicked => {
+                Bar.search-open();
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        BarControls { }
+    }
+}
+
+/// The top bar: a region of the window, laid out where the frame puts it.
+export component BarRegion inherits Rectangle {
+    background: Colors.surface-chrome;
+    accessible-role: banner;
+    HorizontalLayout {
+        padding-left: BarEnd.edge;
+        padding-right: BarEnd.edge;
+        Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0;
+        }
+        // At most the search field's width, and less where the bar is short of room: a width from the bar's own
+        // would loop through its layout. The cells either side share the rest equally, so it stays centred.
+        if Bar.view.search.offered: VerticalLayout {
+            alignment: center;
+            min-width: 0;
+            preferred-width: Size.search-field-width;
+            max-width: Size.search-field-width;
+            SearchPill { }
+        }
+        // No minimum, so both cells hold exactly their stretch share and the pill stays at the bar's centre.
+        VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0;
+            min-width: 0;
+            alignment: center;
+            HorizontalLayout {
+                alignment: end;
+                BarControls { }
+            }
+        }
+    }
+}
+
+/// A message found, as a card with a jump to it.
+component FoundCard inherits Rectangle {
+    /// What it shows.
+    in property <FoundCardView> card;
+    /// Jump pressed.
+    callback jump();
+    background: Colors.surface-raised;
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    accessible-role: list-item;
+    accessible-label: card.said;
+    VerticalLayout {
+        padding: Size.space-m;
+        spacing: Size.space-xs;
+        if card.place != "": Label {
+            text: card.place;
+            look: Type.caption-strong;
+            color: Colors.content-secondary;
+            accessible-role: none;
+        }
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: Size.space-m;
+            Face {
+                view: card.face;
+                size: AvatarSize.m;
+                ground: Colors.surface-raised;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Size.space-xxs;
+                HorizontalLayout {
+                    spacing: Size.space-s;
+                    Label {
+                        text: card.name;
+                        look: Type.author;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    Label {
+                        text: card.at;
+                        look: Type.stamp;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    Button {
+                        text: Bar.view.search.jump;
+                        variant: ButtonVariant.secondary;
+                        size: ButtonHeight.small;
+                        clicked => {
+                            root.jump();
+                        }
+                    }
+                }
+                Label {
+                    text: card.text;
+                    look: Type.message;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+/// A heading and its count.
+component Heading inherits Label {
+    look: Type.body-strong;
+}
+
+/// The messages found, under their heading, with the button that reads more.
+component FoundMessages inherits VerticalLayout {
+    spacing: Size.space-s;
+    Heading {
+        text: Bar.view.search.messages-heading;
+    }
+    if Bar.view.search.messages.length == 0: Label {
+        text: Bar.view.search.no-messages;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    for card[index] in Bar.view.search.messages: FoundCard {
+        card: card;
+        jump => {
+            Bar.jump(index);
+        }
+    }
+    if Bar.view.search.more != "": HorizontalLayout {
+        alignment: center;
+        Button {
+            text: Bar.view.search.more;
+            variant: ButtonVariant.secondary;
+            size: ButtonHeight.small;
+            clicked => {
+                Bar.search-more();
+            }
+        }
+    }
+}
+
+/// The files found, under their heading.
+component FoundFiles inherits VerticalLayout {
+    spacing: Size.space-s;
+    Heading {
+        text: Bar.view.search.files-heading;
+    }
+    if Bar.view.search.files.length == 0: Label {
+        text: Bar.view.search.no-files;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    for file[index] in Bar.view.search.files: Rectangle {
+        background: Colors.surface-raised;
+        border-radius: Size.radius-m;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        accessible-role: list-item;
+        accessible-label: file.name;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            padding: Size.space-m;
+            spacing: Size.space-m;
+            Icon {
+                source: file.picture ? Icons.image : Icons.file;
+                size: Size.icon-l;
+                tint: Colors.accent-text;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label {
+                    text: file.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Label {
+                    text: file.note;
+                    look: Type.stamp;
+                    color: Colors.content-secondary;
+                    accessible-role: none;
+                }
+            }
+            Button {
+                text: Bar.view.search.jump;
+                name: file.jump;
+                variant: ButtonVariant.secondary;
+                size: ButtonHeight.small;
+                clicked => {
+                    Bar.jump-file(index);
+                }
+            }
+        }
+    }
+}
+
+/// The search layer: one large panel over the window with the server's name, the field and what was found.
+export component SearchLayer inherits Rectangle {
+    background: Colors.dialog-scrim;
+    // Messages and files stand side by side where each has room, else the files go under the messages.
+    property <bool> wide: root.width >= Size.picker-width + 2 * Size.space-l;
+    // On Slint's popup: Escape or a press on the scrim closes it, Tab stays in it, and closing gives the focus back.
+    // The model builds it as it opens it, so it is shown as it is built.
+    property <bool> showing: layer.is-open;
+    init => {
+        layer.show();
+    }
+    changed showing => {
+        if !showing {
+            Bar.search-close();
+        }
+    }
+    layer := PopupWindow {
+        x: Size.space-l;
+        y: Size.space-l;
+        width: root.width - 2 * Size.space-l;
+        height: root.height - 2 * Size.space-l;
+        close-policy: close-on-click-outside;
+        Surface {
+            elevation: Elevation.overlay;
+            radius: Size.dialog-radius;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: Bar.view.search.name;
+            VerticalLayout {
+                VerticalLayout {
+                    padding: Size.space-xl;
+                    padding-bottom: Size.space-l;
+                    spacing: Size.space-s;
+                    HorizontalLayout {
+                        Label {
+                            text: Bar.view.search.name;
+                            look: Type.title;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        IconButton {
+                            text: Bar.view.search.close;
+                            icon: Icons.x;
+                            clicked => {
+                                Bar.search-close();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: Size.control-height;
+                        field := TextField {
+                            width: parent.width;
+                            height: parent.height;
+                            text: Bar.view.search.typed;
+                            label: Bar.view.search.name;
+                            placeholder: Bar.view.search.placeholder;
+                            leading: Icons.search;
+                            trailing-room: Bar.view.search.typed != "" ? Size.control-height : 0;
+                            edited(text) => {
+                                Bar.search-typed(text);
+                            }
+                            takes-focus: true;
+                        }
+                        if Bar.view.search.typed != "": IconButton {
+                            x: parent.width - self.width;
+                            y: (parent.height - self.height) / 2;
+                            text: Bar.view.search.clear;
+                            icon: Icons.x;
+                            size: ButtonHeight.small;
+                            clicked => {
+                                Bar.search-clear();
+                                field.focus();
+                            }
+                        }
+                    }
+                }
+                Divider { }
+                ScrollArea {
+                    fill-height: true;
+                    VerticalLayout {
+                        padding: Size.space-xl;
+                        spacing: Size.space-s;
+                        if Bar.view.search.body != SearchBody.found: CentreCard {
+                            view: Bar.view.search.state;
+                            offered(index) => {
+                                Bar.search-retry();
+                            }
+                        }
+                        if Bar.view.search.body == SearchBody.found && root.wide: HorizontalLayout {
+                            spacing: Size.space-xl;
+                            FoundMessages {
+                                horizontal-stretch: 1;
+                                alignment: start;
+                            }
+                            FoundFiles {
+                                horizontal-stretch: 1;
+                                alignment: start;
+                            }
+                        }
+                        if Bar.view.search.body == SearchBody.found && !root.wide: VerticalLayout {
+                            spacing: Size.space-xl;
+                            FoundMessages { }
+                            FoundFiles { }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

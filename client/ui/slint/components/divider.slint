@@ -1,0 +1,17 @@
+// A hairline between two parts.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// A hairline in the subtle border colour across its parent, between rows.
+export component Divider inherits Rectangle {
+    background: Colors.border-subtle;
+    height: Size.border-width;
+    accessible-role: none;
+}
+
+/// A hairline in the subtle border colour down its parent, between columns.
+export component VerticalDivider inherits Rectangle {
+    background: Colors.border-subtle;
+    width: Size.border-width;
+    accessible-role: none;
+}

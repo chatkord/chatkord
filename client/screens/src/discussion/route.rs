@@ -155,6 +155,24 @@ impl Place {
                 Vec::new()
             }
             DiscussionMessage::Send => self.send(pane, &compose, grants, at),
+            DiscussionMessage::Pressed { row, spot } => {
+                if let Some((open, pictured)) = self.pane_pictured(pane) {
+                    open.pressed(row, spot, at.now, &pictured);
+                }
+                Vec::new()
+            }
+            DiscussionMessage::Dragged(spot) => {
+                if let Some((open, pictured)) = self.pane_pictured(pane) {
+                    open.dragged(spot, &pictured);
+                }
+                Vec::new()
+            }
+            DiscussionMessage::Released => {
+                if let Some(open) = self.pane_mut(pane) {
+                    open.released();
+                }
+                Vec::new()
+            }
             other => self.on_open(pane, other, me.as_ref(), grants),
         }
     }
@@ -191,27 +209,26 @@ impl Place {
         let markable =
             if matches!(message, DiscussionMessage::SaveEdit) { self.markable_channels() } else { Vec::new() };
         let Some(open) = self.pane_mut(pane) else { return ControlFlow::Break(Vec::new()) };
-        // A choice made in the menu, or anything else done in the channel, puts it away.
-        if !matches!(
+        // A choice made in the menu, or anything else done in the channel but the list saying where it is, puts it
+        // away: the person moving the list does.
+        let kept = matches!(
             message,
             DiscussionMessage::Menu(_)
-                | DiscussionMessage::Measured { .. }
-                | DiscussionMessage::HeadMeasured { .. }
+                | DiscussionMessage::Scrolled { .. }
                 | DiscussionMessage::Told { .. }
                 | DiscussionMessage::Withdrawn { .. }
-                | DiscussionMessage::Selected(_)
                 | DiscussionMessage::Quoted { .. }
                 | DiscussionMessage::ReactionsOfYours { .. }
-        ) {
+        );
+        if !kept {
             open.menu = None;
         }
         let todo = match message {
             // The window opens a channel and copies text: it holds the time zone and the clipboard.
-            DiscussionMessage::Open(_) | DiscussionMessage::Copy(_) | DiscussionMessage::CloseMenu => Vec::new(),
-            DiscussionMessage::Selected(rows) => {
-                open.selected = rows;
-                Vec::new()
-            }
+            DiscussionMessage::Open(_)
+            | DiscussionMessage::Copy(_)
+            | DiscussionMessage::CopySelection
+            | DiscussionMessage::CloseMenu => Vec::new(),
             DiscussionMessage::Menu(id) => {
                 if open.timeline().and_then(|timeline| timeline.get(&id)).is_some_and(|message| !message.deleted()) {
                     open.menu = Some(id);
@@ -229,12 +246,8 @@ impl Place {
             DiscussionMessage::CaughtUp { timeline, changes } if open.shows(&timeline) => {
                 caught_up(open, timeline, changes)?
             }
-            DiscussionMessage::Scrolled { from_end, viewport } => scrolled(open, from_end, viewport),
-            DiscussionMessage::HeadMeasured { height } => {
-                open.head = height;
-                Vec::new()
-            }
-            DiscussionMessage::Measured { row, height } => row_measured(open, row, height),
+            DiscussionMessage::Scrolled { above, below, row } => scrolled(open, above, below, row),
+            DiscussionMessage::Flicked => Vec::new(),
             DiscussionMessage::JumpToPresent | DiscussionMessage::Retry => reload(open)?,
             DiscussionMessage::Jump(place) => jump_to(open, place),
             DiscussionMessage::Reply(id) => {
@@ -318,6 +331,9 @@ impl Place {
             | DiscussionMessage::RemovePreview
             | DiscussionMessage::Previewed { .. }
             | DiscussionMessage::Picker(_)
+            | DiscussionMessage::Pressed { .. }
+            | DiscussionMessage::Dragged(_)
+            | DiscussionMessage::Released
             | DiscussionMessage::Send => Vec::new(),
         };
         ControlFlow::Continue(todo)

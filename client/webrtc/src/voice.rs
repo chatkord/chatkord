@@ -6,7 +6,7 @@ use crate::devices::{Devices, DevicesRefused, Playout};
 use crate::engine::Engine;
 use crate::located::Located;
 use crate::reach::Reach;
-use crate::receive::{Encoded, Gauge, KeyFrames, Picture, Receiving, Start, WatchStats, Watching};
+use crate::receive::{Encoded, Gauge, KeyFrames, Receiving, Start, WatchStats, Watching};
 use crate::sending::Sending;
 use crate::sharing::{Feeder, SentVideo, Sharing};
 use crate::speaking::Speaking;
@@ -263,21 +263,8 @@ impl Hearing {
         self.receiving.take(link, user_id, kind).await
     }
 
-    /// Takes `user_id`'s picture of `video`, lending each decoded picture to `sink` before the next is taken: a slow
-    /// sink makes the engine drop pictures, never queue them.
-    pub async fn watch(
-        &mut self,
-        link: &Link,
-        user_id: &str,
-        video: Video,
-        sink: impl FnMut(Picture<'_>) + Send + 'static,
-    ) -> Result<(), VoiceRefused> {
-        self.receiving.watch(link, user_id, video, sink).await
-    }
-
-    /// Takes `user_id`'s picture of `video` undecoded, each frame lent to `sink` on an engine thread (copy and return).
-    /// From then on the process's engine decodes no H.264 or AV1, so a picture [`Hearing::watch`] takes after this
-    /// shows nothing.
+    /// Takes `user_id`'s picture of `video` undecoded, each frame lent to `sink` on an engine thread (copy and return):
+    /// the engine decodes no picture of its own.
     pub async fn watch_encoded(
         &mut self,
         link: &Link,

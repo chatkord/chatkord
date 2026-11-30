@@ -9,7 +9,8 @@ use crate::words::{
     PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues, PopupBodyThreadValues, PopupTitleValues,
     ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues, ReducedCeilingValues, ReportLogCutValues,
     ShareRateOutOfRangeValues, SoundGoneValues, TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues,
-    UnbanBodyValues, UntilValues, UploadProgressValues, UsedValues, VoiceUnreachedValues, WebhookPostedInValues, Words,
+    UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, VoiceUnreachedValues,
+    WebhookPostedInValues, Words,
 };
 use proto::chatkord_v1::CloseReason;
 use proto::rules::{HostingField, HostingRefused, Switch, TextRefused};
@@ -145,18 +146,22 @@ pub enum Sentence {
     MessageSizeNote(u16),
     /// Under Appearance's space between message groups: the default space, in pixels.
     RunGapNote(u16),
+    /// A size or a space in pixels, as a screen reader names a choice of Appearance's text size and spacing.
+    Pixels(u32),
     /// A spoiler shown in a message, for a screen reader: its words.
     SpoilerShown(String),
-    /// A reaction under a message, for a screen reader: its emoji (a `:name:` for a server's own), how many reacted,
+    /// A reaction under a message, for a screen reader: its emoji's name (a `:name:` for a server's own), how many reacted,
     /// and whether this account is one of them.
     Reaction {
-        /// The emoji, or a server emoji's `:name:`.
+        /// The emoji's name, or a server emoji's `:name:`.
         emoji: String,
         /// How many reacted with it.
         count: u32,
         /// This account reacted with it too.
         yours: bool,
     },
+    /// An emoji in the picker, for a screen reader: its name, as a reaction's is said.
+    EmojiName(String),
     /// Beside @everyone in the composer's chooser: the channel the message goes to.
     EveryoneNote(String),
     /// The heading of the composer's emoji chooser: what follows the colon.
@@ -174,8 +179,6 @@ pub enum Sentence {
     },
     /// Server settings › Emoji, under its heading: the server's name, else its address.
     EmojiNote(String),
-    /// Under a server emoji's name: who added it.
-    AddedBy(String),
     /// A server emoji's rename, for a screen reader: its name.
     RenameEmoji(String),
     /// A server emoji's delete, for a screen reader: its name.
@@ -435,6 +438,10 @@ pub enum Sentence {
     UnmuteServer(String),
     /// A channel's row with unread messages, for a reader of the screen: its name.
     ChannelUnread(String),
+    /// The way back from an open conversation or thread to the list it came from: the list's name.
+    BackTo(String),
+    /// A row of a list with unread messages, for a reader of the screen: its line (a name, a preview) and how many.
+    UnreadCount(String, u32),
     /// A channel's row with mentions: its name and their count.
     ChannelMentions(String, u32),
     /// A muted channel's row with mentions: its name and their count.
@@ -565,6 +572,10 @@ pub enum Sentence {
     WebhookUrlFor(String),
     /// Under that title: the channel it posts in, without its `#`.
     WebhookPostsIn(String),
+    /// A webhook row's button that regenerates its URL, for a screen reader: its name.
+    RegenerateWebhookName(String),
+    /// A webhook row's button that deletes it, for a screen reader: its name.
+    DeleteWebhookName(String),
     /// The title of regenerating a webhook's URL: its name.
     RegenerateWebhookTitle(String),
     /// The title of deleting a webhook: its name.
@@ -826,6 +837,8 @@ impl Words {
             Sentence::WebhookPostsIn(channel) => self.webhook_posts_in(channel),
             Sentence::RegenerateWebhookTitle(name) => self.regenerate_webhook_title(name),
             Sentence::DeleteWebhookTitle(name) => self.delete_webhook_title(name),
+            Sentence::RegenerateWebhookName(name) => self.regenerate_webhook_name(name),
+            Sentence::DeleteWebhookName(name) => self.delete_webhook_name(name),
             Sentence::HostingMost(field) => self.hosting_most(self.count(field.ceiling().into())),
             Sentence::HostingLeast(field) => self.hosting_least(self.count(field.minimum().into())),
             Sentence::HostingWithin(most) => self.hosting_within(self.count((*most).into())),
@@ -933,14 +946,17 @@ impl Words {
             Sentence::MatchingSystem(language) => self.language_system_named(language),
             Sentence::MessageSizeNote(default) => self.message_size_note(*default),
             Sentence::RunGapNote(default) => self.run_gap_note(*default),
+            Sentence::Pixels(count) => self.pixels(*count),
             Sentence::SpoilerShown(text) => self.spoiler_shown(text),
             Sentence::Reaction { emoji, count, yours: false } => {
-                self.reaction_chip(ReactionChipValues { emoji: emoji.into(), count: (*count).into() })
+                self.reaction_chip(ReactionChipValues { emoji: capitalised(emoji).into(), count: (*count).into() })
             }
-            Sentence::Reaction { emoji, count, yours: true } => {
-                self.reaction_chip_yours(ReactionChipYoursValues { emoji: emoji.into(), count: (*count).into() })
-            }
+            Sentence::Reaction { emoji, count, yours: true } => self.reaction_chip_yours(ReactionChipYoursValues {
+                emoji: capitalised(emoji).into(),
+                count: (*count).into(),
+            }),
             Sentence::EveryoneNote(channel) => self.everyone_note(channel),
+            Sentence::EmojiName(name) => capitalised(name),
             Sentence::EmojiMatching(query) => self.emoji_matching(query),
             Sentence::RemoveFile(name) => self.remove_file(name),
             Sentence::SaveFile(name) => self.save_file(name),
@@ -948,7 +964,6 @@ impl Words {
                 self.drop_note(DropNoteValues { channel: channel.into(), most: self.limit(*most).into() })
             }
             Sentence::EmojiNote(server) => self.emoji_note(server),
-            Sentence::AddedBy(name) => self.added_by(name),
             Sentence::RenameEmoji(name) => self.rename_emoji(name),
             Sentence::DeleteEmoji(name) => self.delete_emoji(name),
             Sentence::EmojiFull(server) => self
@@ -1107,6 +1122,10 @@ impl Words {
                 self.two_typing(TwoTypingValues { first: first.as_str().into(), second: second.as_str().into() })
             }
             Sentence::ChannelUnread(channel) => self.channel_unread(channel.as_str()),
+            Sentence::BackTo(place) => self.back_to(place.as_str()),
+            Sentence::UnreadCount(line, count) => {
+                self.unread_count(UnreadCountValues { line: line.as_str().into(), count: (*count).into() })
+            }
             Sentence::ChannelMentions(channel, count) => self
                 .channel_mentions(ChannelMentionsValues { channel: channel.as_str().into(), count: (*count).into() }),
             Sentence::ChannelMutedMentions(channel, count) => self.channel_muted_mentions(ChannelMutedMentionsValues {
@@ -1159,6 +1178,13 @@ impl Words {
 fn kind_of(name: &str) -> Option<String> {
     let extension = std::path::Path::new(name).extension()?.to_str()?;
     (!extension.is_empty()).then(|| extension.to_uppercase())
+}
+
+/// `name` with its first letter in capitals: an emoji's name, which the CLDR writes in lower case, starts a sentence
+/// of a reader's screen.
+fn capitalised(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 #[cfg(test)]
@@ -1261,6 +1287,15 @@ mod tests {
         );
         assert_eq!(words.phrase(Phrase::YouColon), "You:");
         assert_eq!(words.phrase(Phrase::ShowPopupsNote), "When a message would alert you and Chatkord isn’t in front.");
+    }
+
+    #[test]
+    fn a_reaction_is_named_by_its_emoji_from_a_capital() {
+        let words = Words::english();
+        let chip = |emoji: &str, yours| Sentence::Reaction { emoji: emoji.into(), count: 2, yours };
+        assert_eq!(words.said(&chip("thumbs up", false)), "Thumbs up, 2");
+        assert_eq!(words.said(&chip(":owl:", true)), ":owl:, 2, with you");
+        assert_eq!(words.said(&Sentence::EmojiName("thumbs up".into())), "Thumbs up");
     }
 
     #[test]

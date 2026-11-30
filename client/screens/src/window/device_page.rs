@@ -18,6 +18,18 @@ pub enum DevicePage {
     AboutChatkord,
 }
 
+impl DevicePage {
+    /// How wide this page stands: Appearance is wide to hold its preview beside its boxes.
+    pub const fn measure(self) -> crate::settings::Measure {
+        match self {
+            DevicePage::Appearance => crate::settings::Measure::Wide,
+            DevicePage::VoiceAndVideo | DevicePage::Notifications | DevicePage::Startup | DevicePage::AboutChatkord => {
+                crate::settings::Measure::Column
+            }
+        }
+    }
+}
+
 /// The rail's gear, the one way into the person's settings, while it is offered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gear {

@@ -73,18 +73,36 @@ impl Window {
         Vec::new()
     }
 
-    /// Copy on a message's menu: its text goes on the clipboard and the menu closes.
-    pub(super) fn copy_message(&mut self, id: PlaceId, message: &chat::MessageId, at: Moment) -> Vec<Ask> {
+    /// Copy on the selected text of the discussion in `pane`: it goes on the clipboard, and nothing selected copies
+    /// nothing.
+    pub(super) fn copy_selection(&mut self, id: PlaceId, pane: place::Pane) -> Vec<Ask> {
+        let text = self.place(id).and_then(|place| {
+            place.in_pane(pane)?.selected_text(&|emoji: &chat::EmojiId| place.emoji_picture(emoji).is_some())
+        });
+        if let Some(text) = text {
+            self.desk.copying = Some(Copying { place: id, text: Secret::new(text), what: Copied::Message });
+        }
+        Vec::new()
+    }
+
+    /// Copy on the menu of a message in `pane`: its text goes on the clipboard and the menu closes.
+    pub(super) fn copy_message(
+        &mut self,
+        id: PlaceId,
+        pane: place::Pane,
+        message: &chat::MessageId,
+        at: Moment,
+    ) -> Vec<Ask> {
         self.desk.menu = None;
         let text = self
             .place(id)
-            .and_then(Place::discussion)
+            .and_then(|place| place.in_pane(pane))
             .and_then(place::Discussion::timeline)
             .and_then(|timeline| timeline.get(message))
             .and_then(|message| message.body.as_ref().map(|body| body.text().to_owned()));
         if let Some(text) = text {
             self.desk.copying = Some(Copying { place: id, text: Secret::new(text), what: Copied::Message });
         }
-        self.at(id, place::Message::Discussion(place::DiscussionMessage::CloseMenu), at)
+        self.at(id, pane.carrying(place::DiscussionMessage::CloseMenu), at)
     }
 }

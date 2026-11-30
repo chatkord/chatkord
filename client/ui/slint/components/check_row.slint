@@ -1,0 +1,104 @@
+// A choice of which any are taken: a box, its words and a note under them.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+
+/// The box beside a choice of which any are taken: the strong edge on the surface, filled with the accent and its check
+/// when ticked.
+export component CheckBox inherits Rectangle {
+    /// Whether it is ticked.
+    in property <bool> on;
+    width: Size.check-box;
+    height: Size.check-box;
+    border-radius: Size.check-box-radius;
+    border-width: Size.check-box-edge;
+    border-color: on ? Colors.accent-fill : Colors.border-strong;
+    background: on ? Colors.accent-fill : Colors.surface-base;
+    accessible-role: none;
+    if on: Icon {
+        source: Icons.check;
+        size: Size.icon-mark;
+        tint: Colors.accent-on-fill;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+/// A box with its words and, under them, what ticking it means; pressing any of it is `toggled`.
+export component CheckRow {
+    /// What it offers, and its name for a screen reader.
+    in property <string> text;
+    /// What ticking it means, under its words; empty for none.
+    in property <string> note;
+    /// Whether it is ticked.
+    in property <bool> on;
+    /// Whether it can be changed now.
+    in property <bool> enabled: true;
+    /// Pressed.
+    callback toggled();
+
+
+    forward-focus: scope;
+    accessible-role: checkbox;
+    accessible-label: note == "" ? text : text + " " + note;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if enabled {
+            toggled();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Size.space-s + Size.space-xxs;
+        alignment: start;
+        VerticalLayout {
+            padding-top: Size.space-xxs;
+            alignment: start;
+            CheckBox {
+                on: root.on;
+            }
+        }
+        VerticalLayout {
+            spacing: Size.space-xxs;
+            Label {
+                text: root.text;
+                look: Type.body-strong;
+                color: root.enabled ? Colors.content-primary : Colors.content-disabled;
+                accessible-role: none;
+            }
+            if root.note != "": Label {
+                text: root.note;
+                look: Type.small;
+                color: Colors.content-secondary;
+                accessible-role: none;
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.toggled();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " {
+                root.toggled();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.check-box-radius;
+    }
+}

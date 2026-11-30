@@ -1,0 +1,222 @@
+// The open server's content: its channels' panel, a discussion and its composer, the lists of threads and conversations.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Callout, CalloutView, Tone, Tones } from "../components/callout.slint";
+import { Divider, VerticalDivider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { PreviewRow } from "../components/preview_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { CentreCard, CentreView } from "../components/place/centre_card.slint";
+import { CountBadge } from "../components/place/count_badge.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { Chat, ChatPane, DiscussionSlot } from "place_chat.slint";
+import { BarEnd, FoldedEnd } from "bar.slint";
+
+/// What the content area shows.
+export enum PlaceShows {
+    /// Nothing.
+    nothing,
+    /// A panel: connecting, a server that does not answer, the channels with none open.
+    centre,
+    /// A text channel, a conversation or a thread, and the thread beside it.
+    discussion,
+    /// The list of the threads followed or of the conversations.
+    roll,
+}
+
+/// A row of the list of conversations or of threads.
+export struct RollRowView {
+    /// The person's picture.
+    face: FaceView,
+    /// Their name.
+    name: string,
+    /// When it was last written in, said.
+    time: string,
+    /// What it said.
+    preview: string,
+    /// A thread's replies and channel, said; empty for none.
+    note: string,
+    /// How many are unread; empty for none.
+    count: string,
+    /// What a screen reader says of the row: name, what it said and whether it is unread.
+    said: string,
+}
+
+/// The list of conversations or of threads as Rust says it.
+export struct RollView {
+    /// Whether it lists threads rather than conversations.
+    threads: bool,
+    /// Its title.
+    title: string,
+    /// The button that opens the folded pane; empty for none.
+    channels: string,
+    /// The rows.
+    rows: [RollRowView],
+    /// What it says in the rows' place: none yet, failed, waiting.
+    state: CentreView,
+}
+
+/// What the server's content shows, as Rust says it.
+export struct PlaceView {
+    /// What it shows.
+    shows: PlaceShows,
+    /// The centre panel.
+    centre: CentreView,
+    /// The button that opens the folded pane over the centre panel; empty for none.
+    channels: string,
+    /// The note of arrival over the panel.
+    arrival: CalloutView,
+    /// The state line across the foot: what holds; empty for none.
+    line: string,
+    /// Its tone.
+    line-tone: Tone,
+    /// The list of conversations or threads.
+    roll: RollView,
+    /// Whether a thread is open beside the channel.
+    thread: bool,
+    /// How wide the thread's column is.
+    thread-width: length,
+    /// The thread covers the channel rather than standing beside it.
+    thread-covers: bool,
+    /// The room either side of the content's messages and of its headers' start, as the frame decides it.
+    side: length,
+}
+
+/// The content's view, and what a person does in it.
+export global Place {
+    /// What it shows now.
+    in property <PlaceView> view;
+    /// An offer of the centre panel or of a list's state pressed, by its place.
+    callback offered(index: int);
+    /// The folded pane's button.
+    callback channels();
+    /// The arrival note's action.
+    callback arrival-act();
+    /// The arrival note's ✕.
+    callback arrival-dismiss();
+    /// A row of the list pressed, by its place.
+    callback roll-open(index: int);
+}
+
+/// The list of conversations or threads: its header and a row each, newest and unread first.
+component Roll inherits VerticalLayout {
+    PaneHeader {
+        title: Place.view.roll.title;
+        glyph: Place.view.roll.threads ? Icons.messages-square : Icons.message-square;
+        side: Place.view.side;
+        channels-name: Place.view.roll.channels;
+        channels => {
+            Place.channels();
+        }
+        // Folded, the top bar is away with the pane: the header ends with what ends it.
+        if Place.view.roll.channels != "": FoldedEnd { }
+    }
+    if Place.view.roll.state.shown: CentreCard {
+        view: Place.view.roll.state;
+        offered(index) => {
+            Place.offered(index);
+        }
+    }
+    if !Place.view.roll.state.shown: ScrollArea {
+        fill-height: false;
+        VerticalLayout {
+            for row[index] in Place.view.roll.rows: PreviewRow {
+                face: row.face;
+                name: row.name;
+                time: row.time;
+                preview: row.preview;
+                note: row.note;
+                count: row.count;
+                said: row.said;
+                side: Place.view.side;
+                clicked => {
+                    Place.roll-open(index);
+                }
+            }
+        }
+    }
+}
+
+/// The server's content: a region of the window, laid out where the frame puts it.
+export component PlaceContent inherits Rectangle {
+    background: Colors.surface-base;
+    accessible-role: main;
+    if Place.view.shows == PlaceShows.discussion: HorizontalLayout {
+        if !(Place.view.thread && Place.view.thread-covers): ChatPane {
+            slot: DiscussionSlot.content;
+            horizontal-stretch: 1;
+        }
+        if Place.view.thread && !Place.view.thread-covers: VerticalDivider { }
+        if Place.view.thread: ChatPane {
+            slot: DiscussionSlot.thread;
+            width: Place.view.thread-covers ? root.width : Place.view.thread-width;
+            horizontal-stretch: Place.view.thread-covers ? 1 : 0;
+        }
+    }
+    if Place.view.shows == PlaceShows.roll: Roll { }
+    if Place.view.shows == PlaceShows.centre: VerticalLayout {
+        if Place.view.channels != "": PaneHeader {
+            channels-name: Place.view.channels;
+            channels => {
+                Place.channels();
+            }
+            // Folded, the top bar is away with the pane: the header ends with what ends it.
+            FoldedEnd { }
+        }
+        if Place.view.arrival.shown: VerticalLayout {
+            padding: Size.space-m;
+            padding-left: Size.space-l + Size.space-xxs;
+            padding-right: Size.space-l + Size.space-xxs;
+            Callout {
+                view: Place.view.arrival;
+                act => {
+                    Place.arrival-act();
+                }
+                dismissed => {
+                    Place.arrival-dismiss();
+                }
+            }
+        }
+        CentreCard {
+            view: Place.view.centre;
+            vertical-stretch: 1;
+            offered(index) => {
+                Place.offered(index);
+            }
+        }
+        if Place.view.line != "": VerticalLayout {
+            Divider { }
+            Rectangle {
+                background: Colors.surface-chrome;
+                height: Size.state-line-height;
+                accessible-role: AccessibleRole.text;
+                accessible-label: Place.view.line;
+                HorizontalLayout {
+                    padding-left: Size.space-l;
+                    spacing: Size.space-s;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: Size.status-dot;
+                            height: Size.status-dot;
+                            border-radius: self.width / 2;
+                            background: Tones.fill(Place.view.line-tone);
+                        }
+                    }
+                    Label {
+                        text: Place.view.line;
+                        look: Type.small;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}

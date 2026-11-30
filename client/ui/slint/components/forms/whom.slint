@@ -1,0 +1,276 @@
+// A role or a member as a channel's lists show them.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, PillKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../avatar.slint";
+import { ColourDot } from "../colour_dot.slint";
+import { Label } from "../label.slint";
+import { ListRow } from "../list_row.slint";
+import { PopupMenu } from "../menu.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Pill } from "../pill.slint";
+import { ScrollArea } from "../scroll_area.slint";
+import { SearchField } from "search_field.slint";
+import { Later } from "../later.slint";
+
+/// A role or a member, as Rust says it.
+export struct WhomView {
+    /// What it is called: You, or the name.
+    name: string,
+    /// A role, by its colour's dot; else a member, by their picture.
+    role: bool,
+    /// Whether the role has a colour, and which.
+    coloured: bool,
+    colour: color,
+    /// The member's picture.
+    avatar: AvatarView,
+}
+
+/// The mark before a name: a role's dot in a picture's room, or a member's picture.
+export component WhomMark inherits Rectangle {
+    /// Whom it marks.
+    in property <WhomView> whom;
+    width: Size.avatar-xs;
+    height: Size.avatar-xs;
+    accessible-role: none;
+    if whom.role: ColourDot {
+        colour: whom.colour;
+        coloured: whom.coloured;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if !whom.role: Avatar {
+        view: whom.avatar;
+        size: AvatarSize.xs;
+    }
+}
+
+/// The menu that adds a role or a member: the roles it offers, then a search of the members and the ones it finds, or
+/// why none is offered.
+export struct AddMenuView {
+    /// The button's words.
+    button: string,
+    /// What a screen reader names the menu.
+    title: string,
+    /// The roles and the members offered.
+    roles: [WhomView],
+    members: [WhomView],
+    /// The Roles and Members headings.
+    roles-heading: string,
+    members-heading: string,
+    /// The search: its name, what is typed and the ✕'s name.
+    find: string,
+    query: string,
+    clear: string,
+    /// Why no member is offered; empty while some are.
+    none: string,
+}
+
+/// A button, and under it the menu it opens. Whether the menu is open is the model's: the button is `toggle`, a press
+/// outside it or Escape is `dismissed`, and a pick is `picked` with whether it is a role and its place in its list.
+export component AddWhom inherits Rectangle {
+    /// What it shows.
+    in property <AddMenuView> menu;
+    /// Whether the model has it open.
+    in property <bool> open;
+    callback toggle();
+    callback dismissed();
+    callback searched(text: string);
+    callback picked(role: bool, index: int);
+    property <bool> showing: popup.is-open;
+    // Built open, as a page the model opened it on is, it shows once the layout it hangs in is laid.
+    Later {
+        done => {
+            if open {
+                popup.show();
+            }
+        }
+    }
+    changed open => {
+        if open {
+            popup.show();
+        } else {
+            popup.close();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            root.dismissed();
+        }
+    }
+    width: face.preferred-width;
+    height: face.preferred-height;
+    // Slint draws no dashed edge, so the add button's is solid.
+    Rectangle {
+        border-radius: parent.height / 2;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+    }
+    face := Button {
+        width: parent.width;
+        height: parent.height;
+        text: menu.button;
+        variant: ButtonVariant.quiet;
+        size: ButtonHeight.target;
+        icon: Icons.plus;
+        clicked => {
+            root.toggle();
+        }
+    }
+    popup := PopupMenu {
+        title: menu.title;
+        y: root.height + Size.space-xs;
+        // The roles, then the members found.
+        count: menu.roles.length + menu.members.length;
+        activated(index) => {
+            if index < menu.roles.length {
+                root.picked(true, index);
+            } else {
+                root.picked(false, index - menu.roles.length);
+            }
+        }
+        VerticalLayout {
+            if menu.roles.length > 0: Label {
+                text: menu.roles-heading;
+                look: Type.caption-strong;
+                color: Colors.content-secondary;
+            }
+            for role[index] in menu.roles: ListRow {
+                label: role.name;
+                in-menu: true;
+                row-height: Size.menu-item-height;
+                highlighted: popup.current == index;
+                place: index;
+                changed hovered => {
+                    popup.hovered(index, self.hovered);
+                }
+                clicked => {
+                    root.picked(true, index);
+                }
+                WhomMark {
+                    whom: role;
+                }
+                Label {
+                    text: role.name;
+                    look: Type.body;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+            }
+            Label {
+                text: menu.members-heading;
+                look: Type.caption-strong;
+                color: Colors.content-secondary;
+            }
+            SearchField {
+                text: menu.query;
+                label: menu.find;
+                placeholder: menu.find;
+                clear: menu.clear;
+                edited(text) => {
+                    root.searched(text);
+                }
+                cleared => {
+                    root.searched("");
+                }
+            }
+            Rectangle {
+                max-height: Size.picker-grid-height;
+                ScrollArea {
+                    fill-height: false;
+                    VerticalLayout {
+                        for member[index] in menu.members: ListRow {
+                            label: member.name;
+                            in-menu: true;
+                            row-height: Size.menu-item-height;
+                            highlighted: popup.current == menu.roles.length + index;
+                            place: menu.roles.length + index;
+                            changed hovered => {
+                                popup.hovered(menu.roles.length + index, self.hovered);
+                            }
+                            clicked => {
+                                root.picked(false, index);
+                            }
+                            WhomMark {
+                                whom: member;
+                            }
+                            Label {
+                                text: member.name;
+                                look: Type.body;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                accessible-role: none;
+                            }
+                        }
+                        if menu.none != "": Label {
+                            text: menu.none;
+                            look: Type.small;
+                            color: Colors.content-secondary;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One of a word's three verdicts.
+export enum Verdict { deny, inherit, allow }
+
+/// A word's three verdicts: Deny, Inherit and Allow, the one chosen standing out; one that may not be taken is off.
+export struct VerdictsView {
+    /// The words of the three, in that order.
+    deny: string,
+    inherit: string,
+    allow: string,
+    /// Which is chosen.
+    chosen: Verdict,
+    /// Whether each can be taken.
+    deny-on: bool,
+    inherit-on: bool,
+    allow-on: bool,
+}
+
+/// The three verdicts in a row of pills; `picked` carries 0 for Deny, 1 for Inherit, 2 for Allow.
+export component VerdictTrack inherits HorizontalLayout {
+    /// What it shows.
+    in property <VerdictsView> view;
+    /// What a screen reader names the group.
+    in property <string> label;
+    callback picked(index: int);
+    spacing: Size.space-xxs;
+    alignment: end;
+    accessible-role: groupbox;
+    accessible-label: label;
+    Pill {
+        text: view.deny;
+        kind: PillKind.denied;
+        chosen: view.chosen == Verdict.deny;
+        enabled: view.deny-on;
+        clicked => {
+            root.picked(0);
+        }
+    }
+    Pill {
+        text: view.inherit;
+        kind: PillKind.kept;
+        chosen: view.chosen == Verdict.inherit;
+        enabled: view.inherit-on;
+        clicked => {
+            root.picked(1);
+        }
+    }
+    Pill {
+        text: view.allow;
+        kind: PillKind.allowed;
+        chosen: view.chosen == Verdict.allow;
+        enabled: view.allow-on;
+        clicked => {
+            root.picked(2);
+        }
+    }
+}

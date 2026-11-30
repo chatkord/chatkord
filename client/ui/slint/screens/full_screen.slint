@@ -1,0 +1,139 @@
+// A watched screen over the whole display: its picture letterboxed on the picture's ground, whose screen it is at the
+// bottom left, how to leave at the top centre and the way out at the top right. All but the picture go, with the
+// pointer, while the pointer rests; the keyboard brings the way out back.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Label } from "../components/label.slint";
+import { NamePill, ToolPill, ToolView } from "../components/call/scrim.slint";
+import { ZoomSurface } from "../components/call/zoom_surface.slint";
+
+/// The watched screen over the whole display, as Rust says it.
+export struct FullView {
+    /// Whose screen it is, as its pill says.
+    name: string,
+    /// What a screen reader says of it.
+    said: string,
+    /// How to leave: "Press Esc to leave".
+    hint: string,
+    /// How much it is zoomed, as a figure; empty while zoom is off.
+    zoom: string,
+    /// Zoom is on.
+    zoomed: bool,
+    /// Whether its controls and the pointer show now.
+    controls: bool,
+    /// The picture's slot of `Pictures`.
+    picture: int,
+    /// The controls at the top right: zoom, then leave.
+    tools: [ToolView],
+}
+
+/// The screen over the whole display, and what a person does to it.
+export global FullScreen {
+    /// What it shows now.
+    in property <FullView> view;
+    /// Escape, Leave full screen, or a double-click.
+    callback leave();
+    /// The pointer moved or a key was pressed: its controls show again for a while.
+    callback stirred();
+    /// The tool at this place pressed: zoom, or leave.
+    callback tool(index: int);
+    /// The wheel over the zoomed screen, in the pixels of its area.
+    callback wheel(notches: int, x: length, y: length, width: length, height: length);
+    /// A drag over the zoomed screen.
+    callback panned(dx: length, dy: length, width: length, height: length);
+}
+
+/// The window's whole display shows the watched screen.
+export component FullScreenContent inherits Rectangle {
+    background: Colors.picture-ground;
+    accessible-role: groupbox;
+    accessible-label: FullScreen.view.said;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        init => {
+            self.focus();
+        }
+        // Escape leaves; any other key brings the hidden controls back, as the pointer does.
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                FullScreen.leave();
+                return accept;
+            }
+            if !FullScreen.view.controls {
+                FullScreen.stirred();
+                // The controls come with the model's next view: a Tab now shows them, and the next one reaches them.
+                if event.text == Key.Tab || event.text == Key.Backtab {
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        ZoomSurface {
+            width: parent.width;
+            height: parent.height;
+            zoomed: FullScreen.view.zoomed;
+            fills: true;
+            cursor-hidden: !FullScreen.view.controls;
+            wheel(notches, x, y) => {
+                FullScreen.wheel(notches, x, y, self.width, self.height);
+            }
+            panned(dx, dy) => {
+                FullScreen.panned(dx, dy, self.width, self.height);
+            }
+            activated => {
+                FullScreen.leave();
+            }
+            stirred => {
+                FullScreen.stirred();
+            }
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: Pictures.slots[FullScreen.view.picture];
+                image-fit: contain;
+                accessible-role: none;
+            }
+        }
+
+        if FullScreen.view.controls: Rectangle {
+            width: parent.width;
+            height: parent.height;
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: Size.space-s;
+                width: hint.preferred-width + 2 * Size.space-m;
+                height: hint.preferred-height + 2 * Size.space-xs;
+                border-radius: self.height / 2;
+                background: Colors.scrim;
+                hint := Label {
+                    x: Size.space-m;
+                    y: Size.space-xs;
+                    text: FullScreen.view.hint;
+                    look: Type.small;
+                    color: Colors.on-scrim;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+            NamePill {
+                x: Size.pill-inset;
+                y: parent.height - self.height - Size.pill-inset;
+                text: FullScreen.view.name;
+                icon: Icons.monitor;
+                zoom: FullScreen.view.zoom;
+            }
+            ToolPill {
+                x: parent.width - self.width - Size.space-s;
+                y: Size.space-s;
+                tools: FullScreen.view.tools;
+                pressed(index) => {
+                    FullScreen.tool(index);
+                }
+            }
+        }
+    }
+}

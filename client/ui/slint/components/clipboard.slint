@@ -1,0 +1,39 @@
+// The clipboard, reached through Slint's own text input, and the text the model asks to be put on it.
+
+/// Reads and writes the system clipboard through a hidden `TextInput`, which is how Slint reaches it; the text passes
+/// through it and is dropped at once. Place one wherever a screen needs it; it draws nothing and takes no focus.
+export component Clipboard {
+    width: 0;
+    height: 0;
+    visible: false;
+    accessible-role: none;
+
+    /// The clipboard's text, empty when it holds none.
+    public function read() -> string {
+        well.text = "";
+        well.paste();
+        let text = well.text;
+        well.text = "";
+        return text;
+    }
+
+    /// Puts `text` on the clipboard.
+    public function write(text: string) {
+        well.text = text;
+        well.select-all();
+        well.copy();
+        well.text = "";
+    }
+
+    well := TextInput {
+        single-line: false;
+        accessible-role: none;
+    }
+}
+
+/// The text the model asks to be put on the clipboard; empty while it asks for none. The window writes it once it
+/// changes and says so by `copied`, after which the model empties it.
+export global Copying {
+    in property <string> text;
+    callback copied();
+}

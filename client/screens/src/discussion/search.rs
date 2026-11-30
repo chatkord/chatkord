@@ -194,12 +194,6 @@ impl Place {
         self.served.on(proto::rules::Switch::Search).then_some(&self.search)
     }
 
-    /// The files the search found by their names, where the server searches the names of files: the layer's Files.
-    pub fn found_files(&self) -> Option<Vec<FoundFile<'_>>> {
-        let search = self.search().filter(|_| self.served.on(proto::rules::Switch::Search))?;
-        Some(search.files().collect())
-    }
-
     /// Where `found` was written.
     pub fn found_in(&self, found: &Found) -> FoundIn {
         match &found.home {
@@ -315,7 +309,7 @@ impl Place {
         }
         // The timeline is read around the message as it opens: where it was left is where it is read from.
         self.held.entry(Compose::Timeline(found.timeline.clone())).or_default().scroll =
-            Scroll::At { row: RowKey::Message(place), offset: 0.0 };
+            Scroll::At(RowKey::Message(place));
         let zone = self.zone.clone();
         todo.extend(match found.home {
             Home::Timeline => self.open_timeline(&found.timeline, zone),
@@ -628,7 +622,6 @@ mod tests {
             [(2, map, true), (1, notes, false)],
             "a name that matched lists its file, whatever the body did; one the message does not carry is passed over"
         );
-        assert_eq!(window.places()[0].found_files().map(|found| found.len()), Some(2));
     }
 
     #[test]

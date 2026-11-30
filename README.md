@@ -1,6 +1,6 @@
 # Chatkord
 
-A voice and screen-share chat for people who run their own server: a **native Rust client** (an iced window over a
+A voice and screen-share chat for people who run their own server: a **native Rust client** (a Slint window over a
 pinned libwebrtc) for Linux and Windows, with Android, iOS and macOS later, speaking to an **API-only Rust server** with
 no hosted interface. It aims to be lighter than the web clients it replaces by removing the layer they are built on,
 not rewriting it cheaper. This repository is the client; the protocol both ends speak is its own repository,
@@ -14,7 +14,7 @@ screen share (Linux) with hardware encode and decode, and a command line.
 | | |
 |---|---|
 | `protocol/` | The submodule of `chatkord-protocol`: the protocol's schema (the only place an op exists), the Rust types generated from it, and the checks every repository gates with |
-| `client/` | The client's workspace; `client/shell` is the window |
+| `client/` | The client's workspace; `client/desktop` is the window |
 | `scripts/` | The gate, CI's builder and the native dependencies' builds (`scripts/deps`) |
 
 ## Building
@@ -38,14 +38,15 @@ Clone with `git clone --recurse-submodules` (the protocol is `protocol/`; `git s
 clone), and `git config --global submodule.recurse true` so a pull or a branch switch moves it to its pin too; the
 gate stops when it is not. Before the first build, `scripts/deps/ffmpeg.sh` (with `scripts/deps/libs.sh` under it), `scripts/deps/glslang.sh` and
 `scripts/deps/dxc.sh` build or fetch the pinned FFmpeg and the shader compilers, and `scripts/deps/webrtc.sh` unpacks
-the pinned engine crates with our patches and renames the engine's FFmpeg symbols once (`nm` and `objcopy`, from
-binutils); a full run of the gate does all three. The gate also needs [mise](https://mise.jdx.dev),
+the pinned engine crates with our patches and renames the engine's FFmpeg and dav1d symbols once (`nm` from
+binutils, `rust-objcopy` from the Rust toolchain); a full run of the gate does all three. The gate also needs [mise](https://mise.jdx.dev),
 `systemd-run` and a container runtime.
 
 On Windows (x64) the client builds from Git Bash with Visual Studio's C++ build tools (found through `vswhere`), MSYS2
 with `make`, `nasm`, `pkgconf` and `diffutils` (`pacman -S make nasm pkgconf diffutils`), LLVM (`libclang`, and
 `llvm-nm`, `llvm-objcopy`, `llvm-ar` and `llvm-readobj`, on `PATH` or in LLVM's default install directory),
-`pkg-config`, `git` and Python 3.11 or later. `scripts/deps/ffmpeg-windows.sh` builds the pinned FFmpeg as DLLs into
+`pkg-config`, `git`, Python 3.11 or later, and Developer Mode on (Skia is built from source there, and its source
+holds symlinks). `scripts/deps/ffmpeg-windows.sh` builds the pinned FFmpeg as DLLs into
 `build/deps/bin`, which a program needs on its `PATH` to start. The gate runs there what Windows can and names what
 it leaves to Linux.
 
@@ -56,7 +57,7 @@ the server's test image (`scripts/test-image.sh`).
 
 ## Trying the client
 
-In the window (`cd client && cargo run --release -p shell`): paste the invite link you were sent
+In the window (`cd client && cargo run --release -p desktop`): paste the invite link you were sent
 (`https://example.invalid/join#…`, or the one a new server logs for its first account; the link works with or
 without its `https://`, and with `/join/` for `/join#`), check it is the right server, then choose a username and a
 password; or type the address of a server you have an account on. The next start

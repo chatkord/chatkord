@@ -1,9 +1,9 @@
-//! What a timeline of a thousand messages costs the window each time one is told: its rows built again, the heights
-//! kept to them, the row in view followed and the rows to build picked. Its own binary, timed alone.
+//! What a timeline of a thousand messages costs the window each time one is told: its rows built again. Its own
+//! binary, timed alone.
 #![allow(clippy::expect_used, clippy::panic, reason = "tests: a failed step is the test failing")]
 
 mod timing {
-    use chat::{Author, Body, Heights, Message, MessageId, Page, Row, RowKey, Scroll, TimeZone, Timeline};
+    use chat::{Author, Body, Message, MessageId, Page, Row, RowKey, TimeZone, Timeline};
     use std::time::{Duration, Instant};
     use terms::MemberId;
 
@@ -32,29 +32,19 @@ mod timing {
     }
 
     #[test]
-    fn a_thousand_messages_are_rowed_and_windowed_in_budget() {
+    fn a_thousand_messages_are_rowed_in_budget() {
         let (ada, bo) = (MemberId::parse("ada").expect("an id"), MemberId::parse("bo").expect("an id"));
         let author = |place: u64| if place.is_multiple_of(3) { &bo } else { &ada };
         let messages = (1..=1_000).map(|place| message(place, author(place))).collect();
         let mut timeline = Timeline::from_page(Page { messages, older: true, newer: false, revision: 1_000 });
         let zone = TimeZone::UTC;
-        let mut heights = Heights::new(44.0);
-        let keys: Vec<RowKey> = chat::rows(&timeline, &zone).iter().map(Row::key).collect();
-        for (at, row) in keys.iter().enumerate() {
-            heights.measured(row.clone(), if at.is_multiple_of(7) { 88.0 } else { 44.0 });
-        }
-        let scroll = heights.scroll(&keys, 5_000.0);
-        assert!(matches!(scroll, Scroll::At { .. }), "{scroll:?}");
         let mut took = Vec::new();
         for place in 1_001..1_201 {
             let started = Instant::now();
             timeline.told(message(place, author(place)));
             let keys: Vec<RowKey> = chat::rows(&timeline, &zone).iter().map(Row::key).collect();
-            heights.retain(&keys);
-            let from_end = heights.distance(&keys, &scroll).expect("the row in view is held");
-            let built = heights.window_keeping(&keys, from_end, 900.0, 600.0, &[]);
             took.push(started.elapsed());
-            assert!(built.end > built.first, "rows are built");
+            assert!(keys.len() >= 1_000, "every message held has its row");
         }
         took.sort_unstable();
         let median = took[took.len() / 2];

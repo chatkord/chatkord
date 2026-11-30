@@ -6,9 +6,10 @@
 
 use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidth};
 use design::{
-    BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE, MESSAGE_SIDE_NARROW,
-    MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, RAIL_WIDTH, ROLE_LIST_WIDTH,
-    SERVER_BAR_HEIGHT, SETTINGS_NAV_WIDTH, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
+    BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
+    MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PREVIEW_COLUMN_LEAST,
+    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_NAV_WIDTH, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST,
+    THREAD_WIDTH, TILE_LEAST,
 };
 
 /// The room the window gives its frame, in logical pixels after the zoom.
@@ -140,8 +141,10 @@ pub const DOCKS_FROM: f32 = RAIL + PANE_LEAST + BORDER_WIDTH + CONTENT_LEAST;
 /// The narrowest room the rail stays beside the content in.
 pub const RAIL_FROM: f32 = RAIL + CONTENT_LEAST;
 
-/// The narrowest room settings keep their list of pages beside the open page in.
-pub const SETTINGS_BESIDE_FROM: f32 = SETTINGS_NAV_WIDTH + BORDER_WIDTH + CONTENT_LEAST;
+/// The narrowest room settings keep their list of pages beside the open page in: where a page has its whole column
+/// between its gutters. Narrower, the list and a page take turns, as a phone's settings do, so no box is squeezed.
+pub const SETTINGS_BESIDE_FROM: f32 =
+    SETTINGS_NAV_WIDTH + BORDER_WIDTH + 2.0 * SettingsShown::Beside.gutter() + DEVICE_COLUMN_WIDTH;
 
 /// What settings show, decided by their room and, folded, by where the person is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +181,18 @@ pub enum RolesShown {
     Role,
 }
 
+/// The narrowest settings page Appearance keeps its preview beside its choices in.
+pub const PREVIEW_BESIDE_FROM: f32 = DEVICE_COLUMN_WIDTH + Space::Xl.px() + PREVIEW_COLUMN_LEAST;
+
+/// Where Settings › Appearance shows the preview of what its choices change, decided by the page's room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewShown {
+    /// Beside the choices.
+    Beside,
+    /// Under them.
+    Under,
+}
+
 /// The narrowest window the first run's door keeps its side beside the form in.
 pub const SIDE_BY_SIDE_FROM: f32 = BRAND_PANE_WIDTH + BORDER_WIDTH + FORM_WIDTH + 2.0 * Space::L.px();
 
@@ -189,16 +204,17 @@ pub fn door_side_by_side(width: f32) -> bool {
 /// The room either side of a text channel's messages and composer in `pane` drawn `width` wide.
 pub fn message_side(pane: crate::Pane, width: f32) -> f32 {
     match pane {
-        crate::Pane::Thread => Space::L.px(),
-        crate::Pane::Content | crate::Pane::CallChat if width < MESSAGE_SIDE_NARROW_BELOW => MESSAGE_SIDE_NARROW,
-        crate::Pane::Content | crate::Pane::CallChat => MESSAGE_SIDE,
+        crate::Pane::Thread | crate::Pane::CallChat => Space::L.px(),
+        crate::Pane::Content if width < MESSAGE_SIDE_NARROW_BELOW => MESSAGE_SIDE_NARROW,
+        crate::Pane::Content => MESSAGE_SIDE,
     }
 }
 
-/// The room the stage keeps under it for the call bar; a bar shown only while wanted floats over the stage instead.
+/// The room the stage keeps under its grid: the gutter, and the call bar's room under it; a bar shown only while
+/// wanted floats over the stage instead.
 pub fn bar_room(controls: Controls) -> f32 {
     match controls {
-        Controls::Always => STAGE_BAR_ROOM,
+        Controls::Always => Space::L.px() + STAGE_BAR_ROOM,
         Controls::WhileHovered => Space::L.px(),
     }
 }
@@ -223,7 +239,7 @@ pub const PANE_STEP: f32 = Space::S.px();
 /// content less its insets, under the top bar (folded, the call's header, as tall) and over its call bar.
 fn call_fits(cards: usize, width: f32, height: f32) -> bool {
     let stage_width = width - 2.0 * Space::L.px();
-    let stage_height = height - PANE_HEADER_HEIGHT - BORDER_WIDTH - Space::L.px() - STAGE_BAR_ROOM;
+    let stage_height = height - PANE_HEADER_HEIGHT - Space::L.px() - bar_room(Controls::Always);
     crate::call::voice::grid(cards, stage_width, stage_height, Space::M.px(), TILE_LEAST).is_some_and(|grid| grid.fits)
 }
 
@@ -394,7 +410,7 @@ impl Frame {
     /// The room at the window's top that the bar takes, or folded, the header each view has in its place: where a
     /// call's stage and the members column over the content start.
     pub fn top_room(&self) -> f32 {
-        if self.folded() { PANE_HEADER_HEIGHT + BORDER_WIDTH } else { self.top }
+        if self.folded() { PANE_HEADER_HEIGHT } else { self.top }
     }
 
     /// The thread's column beside a channel in this frame's content, where a thread is open in a discussion: beside
@@ -487,17 +503,16 @@ mod tests {
     }
 
     #[test]
-    fn settings_keep_their_list_beside_the_page_while_it_and_the_contents_least_fit() {
-        assert_eq!(SETTINGS_BESIDE_FROM, 220.0 + 1.0 + 360.0);
-        for width in [WINDOW_LEAST.0, RAIL_FROM - 1.0, RAIL_FROM, 641.0, 642.0, DOCKS_FROM - 1.0, DOCKS_FROM, 1280.0] {
+    fn settings_keep_their_list_beside_the_page_while_a_whole_column_fits_beside_it() {
+        assert_eq!(SETTINGS_BESIDE_FROM, 220.0 + 1.0 + 2.0 * 36.0 + 440.0);
+        let beside = RAIL + SETTINGS_BESIDE_FROM;
+        for width in
+            [WINDOW_LEAST.0, RAIL_FROM - 1.0, RAIL_FROM, DOCKS_FROM - 1.0, DOCKS_FROM, beside - 1.0, beside, 1280.0]
+        {
             let frame = Frame::of(room(width), Some(PaneWidth::MOST), Drawer::Shut, None);
             let rail = if frame.shape == Shape::Drawer { 0.0 } else { RAIL };
             assert_eq!(frame.settings_room(), width - rail, "{width}: the room beside the rail");
         }
-        assert!(
-            Frame::of(room(DOCKS_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).settings_room()
-                >= SETTINGS_BESIDE_FROM
-        );
         assert!(
             Frame::of(room(RAIL + SETTINGS_BESIDE_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).settings_room()
                 >= SETTINGS_BESIDE_FROM
@@ -639,7 +654,7 @@ mod tests {
         let docked = Frame::of(room(DOCKS_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
         assert_eq!(docked.top_room(), SERVER_BAR_HEIGHT + BORDER_WIDTH);
         let folded = Frame::of(room(DOCKS_FROM - 1.0), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
-        assert_eq!(folded.top_room(), PANE_HEADER_HEIGHT + BORDER_WIDTH);
+        assert_eq!(folded.top_room(), PANE_HEADER_HEIGHT);
     }
 
     #[test]
@@ -657,19 +672,19 @@ mod tests {
     }
 
     #[test]
-    fn messages_keep_a_narrower_side_below_the_narrow_width_but_a_thread_never_does() {
+    fn messages_keep_a_narrower_side_below_the_narrow_width_but_a_thread_and_a_call_chat_never_do() {
         use crate::Pane;
-        for pane in [Pane::Content, Pane::CallChat] {
-            assert_eq!(message_side(pane, MESSAGE_SIDE_NARROW_BELOW - 1.0), MESSAGE_SIDE_NARROW);
-            assert_eq!(message_side(pane, MESSAGE_SIDE_NARROW_BELOW), MESSAGE_SIDE);
-            assert_eq!(message_side(pane, MESSAGE_SIDE_NARROW_BELOW + 1.0), MESSAGE_SIDE);
+        assert_eq!(message_side(Pane::Content, MESSAGE_SIDE_NARROW_BELOW - 1.0), MESSAGE_SIDE_NARROW);
+        assert_eq!(message_side(Pane::Content, MESSAGE_SIDE_NARROW_BELOW), MESSAGE_SIDE);
+        assert_eq!(message_side(Pane::Content, MESSAGE_SIDE_NARROW_BELOW + 1.0), MESSAGE_SIDE);
+        for pane in [Pane::Thread, Pane::CallChat] {
+            assert_eq!(message_side(pane, 100.0), Space::L.px());
         }
-        assert_eq!(message_side(Pane::Thread, 100.0), Space::L.px());
     }
 
     #[test]
     fn the_call_bar_keeps_its_room_only_while_always_shown() {
-        assert_eq!(bar_room(Controls::Always), STAGE_BAR_ROOM);
+        assert_eq!(bar_room(Controls::Always), Space::L.px() + STAGE_BAR_ROOM);
         assert_eq!(bar_room(Controls::WhileHovered), Space::L.px());
     }
 

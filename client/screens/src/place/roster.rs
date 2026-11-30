@@ -1,8 +1,9 @@
-//! The members column as it is built: the lines in and around its viewport, between two spaces standing for the rest,
-//! so a server of thousands builds a screenful. Every line's height is a token's, so where each stands is arithmetic.
+//! The members column: every member's line, those online first, each with their picture only in and around the
+//! column's view, so a server of thousands fetches and holds a screenful of pictures. Every line's height is a token's,
+//! so where each stands is arithmetic.
 
 use super::*;
-use design::{PRESENCE_PICTURE, Space, TypeStyle};
+use design::{RowDensity, Space, TypeStyle};
 use proto::status::Shown;
 
 /// The room above the column's first line.
@@ -17,13 +18,16 @@ pub const ROSTER_SPACING: f32 = Space::Xxs.px();
 pub const ROSTER_HEADING_ABOVE: f32 = Space::M.px() + Space::Xxs.px();
 /// The room below them.
 pub const ROSTER_HEADING_BELOW: f32 = Space::Xs.px();
-/// A group's heading, as tall as its words in [`TypeStyle::CaptionStrong`] and the room round them.
-pub const ROSTER_HEADING: f32 = ROSTER_HEADING_ABOVE + TypeStyle::CaptionStrong.line_height() + ROSTER_HEADING_BELOW;
-/// A member's row: their picture with its status and a list row's room above and below it.
-pub const ROSTER_ROW: f32 = PRESENCE_PICTURE.px() + 2.0 * (Space::S.px() - Space::Xxs.px());
+/// A group's heading, as tall as its words in [`TypeStyle::Section`] and the room round them.
+pub const ROSTER_HEADING: f32 = ROSTER_HEADING_ABOVE + TypeStyle::Section.line_height() + ROSTER_HEADING_BELOW;
+/// A member's row: a roomy one, which holds their picture with its status and a list row's room above and below it.
+pub const ROSTER_ROW: f32 = RowDensity::Roomy.px();
 
 /// The viewport's height until the column says it: tall, so the first screen is whole on any monitor.
 const FIRST_VIEWPORT: f32 = 2400.0;
+
+/// Pixels above and below the view whose members' pictures are shown, so a scroll finds them there.
+const PICTURED_AROUND: f32 = 600.0;
 
 /// What a heading takes of the column, with the room under it.
 const HEADING_PITCH: f32 = ROSTER_HEADING + ROSTER_SPACING;
@@ -51,7 +55,7 @@ pub struct RosterRow<'a> {
     /// How they are shown, as the server last told it.
     pub presence: Shown,
     /// The picture they chose, which the view asks the host for, their initials until it holds it; none for one who
-    /// chose none.
+    /// chose none, or whose line is far from the view.
     pub picture: Option<proto::files::FileId>,
 }
 
@@ -64,18 +68,12 @@ pub enum RosterLine<'a> {
     Member(RosterRow<'a>),
 }
 
-/// The lines of the members column built for where it is scrolled: who is online, then who is not, each by name, a
-/// heading over each group that has anyone.
+/// The lines of the members column: who is online, then who is not, each by name, a heading over each group that
+/// has anyone.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Roster<'a> {
-    /// The height of the space standing for the lines above those built, [`ROSTER_SPACING`] from the first; none
-    /// when none is above.
-    pub before: Option<f32>,
-    /// The lines built, in order.
+    /// Every line, in order.
     pub lines: Vec<RosterLine<'a>>,
-    /// The height of the space standing for the lines below, [`ROSTER_SPACING`] from the last built; none when none is
-    /// below.
-    pub after: Option<f32>,
 }
 
 /// Where the members column is scrolled, as it last said.
@@ -126,21 +124,6 @@ impl<'a> Lines<'a> {
         self.shown().map(|(_, members)| 1 + members.len()).sum()
     }
 
-    /// Where line `line` starts, from the top of the first; past the last, the height of them all and the room under.
-    fn top(&self, line: usize) -> f32 {
-        let (mut top, mut left) = (0.0, line);
-        for (_, members) in self.shown() {
-            if left == 0 {
-                return top;
-            }
-            left -= 1;
-            let rows = left.min(members.len());
-            top += HEADING_PITCH + rows as f32 * ROW_PITCH;
-            left -= rows;
-        }
-        top
-    }
-
     /// The line at `y` from the top of the first, with the room under it; past the last, the count.
     fn at(&self, y: f32) -> usize {
         let (mut top, mut line) = (0.0, 0);
@@ -182,13 +165,13 @@ impl<'a> Lines<'a> {
         None
     }
 
-    /// The lines `first..end` to build for `scroll`, overscan included.
-    fn window(&self, scroll: RosterScroll) -> (usize, usize) {
+    /// The lines `first..end` in and around the view at `scroll`, whose pictures show.
+    fn pictured(&self, scroll: RosterScroll) -> std::ops::Range<usize> {
         let count = self.count();
         let top = scroll.offset - ROSTER_TOP;
-        let first = self.at(top - OVERSCAN).min(count);
-        let end = (self.at(top + scroll.viewport + OVERSCAN) + 1).clamp(first, count);
-        (first, end)
+        let first = self.at(top - PICTURED_AROUND).min(count);
+        let end = (self.at(top + scroll.viewport + PICTURED_AROUND) + 1).clamp(first, count);
+        first..end
     }
 }
 
@@ -199,23 +182,25 @@ impl Place {
         Lines { groups: [(RosterGroup::Online, online), (RosterGroup::Offline, offline)] }
     }
 
-    /// The members column as built where it is scrolled: every member known, shown online (online, away or not to be
-    /// disturbed) then offline, each in the order the directory keeps them by name. The status is the server's fact:
-    /// someone in a voice room shows in that room, and an invisible one stays offline here.
+    /// The members column: every member known, shown online (online, away or not to be disturbed) then offline, each
+    /// in the order the directory keeps them by name, with their picture while their line is in or near the view.
+    /// The status is the server's fact: someone in a voice room shows in that room, and an invisible one stays offline
+    /// here.
     pub fn roster(&self) -> Roster<'_> {
         let lines = self.lines();
-        let (first, end) = lines.window(self.roster_scroll);
-        let built = (first..end).filter_map(|line| match lines.line(line)? {
+        let pictured = lines.pictured(self.roster_scroll);
+        let built = (0..lines.count()).filter_map(|line| match lines.line(line)? {
             Line::Heading(group, members) => Some(RosterLine::Heading(group, members)),
-            Line::Member(user_id) => self.roster_row(user_id).map(RosterLine::Member),
+            Line::Member(user_id) => {
+                let row = self.roster_row(user_id)?;
+                Some(RosterLine::Member(if pictured.contains(&line) {
+                    row
+                } else {
+                    RosterRow { picture: None, ..row }
+                }))
+            }
         });
-        let lines_built = built.collect();
-        let total = lines.top(lines.count());
-        Roster {
-            before: (first > 0).then(|| lines.top(first) - ROSTER_SPACING),
-            lines: lines_built,
-            after: (end < lines.count()).then(|| total - lines.top(end) - ROSTER_SPACING),
-        }
+        Roster { lines: built.collect() }
     }
 
     /// `user_id`'s row of the column, while the directory knows them.
@@ -228,20 +213,6 @@ impl Place {
             presence: self.directory.presence(user_id),
             picture: self.picture_of(user_id),
         })
-    }
-
-    /// Where `user_id`'s row stands in the column's viewport: pixels from its top to the row's, scrolled; none for one
-    /// it does not list.
-    pub fn roster_top(&self, user_id: &MemberId) -> Option<f32> {
-        let lines = self.lines();
-        let mut before = 0;
-        for (_, members) in lines.shown() {
-            if let Some(at) = members.iter().position(|member| member == user_id) {
-                return Some(ROSTER_TOP + lines.top(before + 1 + at) - self.roster_scroll.offset);
-            }
-            before += 1 + members.len();
-        }
-        None
     }
 
     /// What the members column says of itself.
@@ -298,53 +269,53 @@ mod tests {
         place::Message::Roster(RosterMessage::Scrolled { offset, viewport: 800.0 })
     }
 
+    fn pictured(roster: &Roster<'_>) -> Vec<String> {
+        roster
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                RosterLine::Member(row) if row.picture.is_some() => Some(row.name.to_owned()),
+                RosterLine::Member(_) | RosterLine::Heading(..) => None,
+            })
+            .collect()
+    }
+
     #[test]
-    fn a_roster_of_thousands_builds_the_rows_in_view_and_spaces_as_tall_as_the_rest() {
+    fn a_roster_of_thousands_lists_everyone_and_pictures_only_those_round_the_view() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(crowd()))));
-        let whole = 2.0 * ROSTER_HEADING + MEMBERS as f32 * ROSTER_ROW + (MEMBERS + 1) as f32 * ROSTER_SPACING;
-        for offset in [0.0, 30_000.0, 88_000.0, 1.0e9] {
+        let roster = window.open().unwrap().roster();
+        assert_eq!(members(&roster).len(), MEMBERS, "every member has a line");
+        let end = ROSTER_TOP + 2.0 * HEADING_PITCH + MEMBERS as f32 * ROW_PITCH + ROSTER_BOTTOM - 800.0;
+        for offset in [0.0, 30_000.0, 88_000.0, end] {
             tell(&mut window, &clock, owls, scrolled(offset));
             let roster = window.open().unwrap().roster();
-            let built: f32 = roster
-                .lines
-                .iter()
-                .map(|line| match line {
-                    RosterLine::Heading(..) => ROSTER_HEADING,
-                    RosterLine::Member(_) => ROSTER_ROW,
-                })
-                .sum();
-            let spaces = [roster.before, roster.after].into_iter().flatten();
-            let children = roster.lines.len() + spaces.clone().count();
-            let height = spaces.sum::<f32>() + built + (children - 1) as f32 * ROSTER_SPACING;
-            assert!((height - whole).abs() < 0.5, "at {offset}: {height} of {whole}");
-            let rows = (800.0 + 2.0 * OVERSCAN) / ROW_PITCH;
-            assert!((members(&roster).len() as f32) < rows + 3.0, "at {offset}: {} rows built", roster.lines.len());
+            let rows = (800.0 + 2.0 * PICTURED_AROUND) / ROW_PITCH;
+            let shown = pictured(&roster).len() as f32;
+            assert!(shown > 0.0 && shown < rows + 3.0, "at {offset}: {shown} pictures");
         }
     }
 
     #[test]
-    fn the_rows_built_are_those_at_the_offset_under_their_heading() {
+    fn the_pictures_are_those_at_the_offset_under_their_heading() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(crowd()))));
         let top = ROSTER_TOP + HEADING_PITCH + 1_000.0 * ROW_PITCH;
         tell(&mut window, &clock, owls, scrolled(top));
-        let place = window.open().unwrap();
-        let roster = place.roster();
-        let names = members(&roster);
+        let roster = window.open().unwrap().roster();
+        let names = pictured(&roster);
         assert!(names.contains(&"m1000".to_owned()) && names.contains(&"m1010".to_owned()), "{names:?}");
         assert!(!names.contains(&"m0900".to_owned()) && !names.contains(&"m1100".to_owned()), "{names:?}");
-        assert_eq!(place.roster_top(&member("m1000")), Some(0.0), "the row at the offset is at the viewport's top");
         let offline = ROSTER_TOP + 2.0 * HEADING_PITCH + ONLINE as f32 * ROW_PITCH;
-        tell(&mut window, &clock, owls, scrolled(offline - 200.0));
-        let roster = window.open().unwrap().roster();
-        assert!(
-            roster.lines.contains(&RosterLine::Heading(RosterGroup::Offline, MEMBERS - ONLINE)),
-            "{:?}",
-            roster.lines
+        assert_eq!(
+            roster.lines.get(ONLINE + 1),
+            Some(&RosterLine::Heading(RosterGroup::Offline, MEMBERS - ONLINE)),
+            "the offline heading after the online group"
         );
-        assert!(!roster.lines.iter().any(|line| matches!(line, RosterLine::Heading(RosterGroup::Online, _))));
+        tell(&mut window, &clock, owls, scrolled(offline - 200.0));
+        let names = pictured(&window.open().unwrap().roster());
+        assert!(names.contains(&format!("m{ONLINE:04}")), "the first offline member near the view: {names:?}");
     }
 }

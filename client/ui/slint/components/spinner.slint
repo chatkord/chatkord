@@ -1,0 +1,27 @@
+// A wait whose end is not known.
+
+import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+
+/// The loader circle, turning once each `Time.spin-turn` while it is shown, and still where the system asks for less
+/// motion. Its first frame is unturned.
+export component Spinner inherits Rectangle {
+    /// Its colour.
+    in property <color> tint: Colors.content-secondary;
+    /// What a screen reader says it waits for.
+    in property <string> label;
+    width: Size.spinner-size;
+    height: Size.spinner-size;
+    accessible-role: progress-indicator;
+    accessible-label: label;
+    // A transform turns an element inside its parent, never the root of a component.
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.loader-circle;
+        colorize: root.tint;
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-rotation: Motion.reduced ? 0deg : 360deg * mod(animation-tick(), Time.spin-turn) / Time.spin-turn;
+        accessible-role: none;
+    }
+}

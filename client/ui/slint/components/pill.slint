@@ -1,0 +1,81 @@
+// One of a few choices on a track, or a page of a list of pages.
+
+import { Size, Type } from "@tokens/tokens.slint";
+import { Interaction, PillKind, PillLook, PillLooks } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Label } from "label.slint";
+
+/// A pill saying `text`, drawn from `design`'s pill look of `kind`; the chosen one among its pills stands out.
+export component Pill {
+    /// What it says, and its name.
+    in property <string> text;
+    /// A fuller name for a screen reader than its words; empty, its words are its name.
+    in property <string> name;
+    /// On a track, in a page list, or a permission's state.
+    in property <PillKind> kind: PillKind.choice;
+    /// The one chosen among its pills.
+    in property <bool> chosen;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// Whether it may be narrower than its words, which are then cut with an ellipsis: a pill sharing a track's room.
+    in property <bool> squeezes;
+    /// Pressed.
+    callback clicked();
+
+    property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
+    property <PillLook> look: PillLooks.pill(kind, chosen, interaction);
+
+    forward-focus: scope;
+    min-height: Size.hit-target;
+    accessible-role: radio-button;
+    accessible-label: name == "" ? text : name;
+    accessible-checkable: true;
+    accessible-checked: chosen;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+
+    face := Rectangle {
+        background: look.fill;
+        border-radius: self.height / 2;
+    }
+    HorizontalLayout {
+        padding-left: kind == PillKind.choice ? Size.choice-inset : Size.pill-inset;
+        padding-right: kind == PillKind.choice ? Size.choice-inset : Size.pill-inset;
+        Label {
+            text: root.text;
+            look: look.strong ? Type.small-strong : Type.small;
+            color: look.text;
+            wrap: no-wrap;
+            overflow: root.squeezes ? TextOverflow.elide : TextOverflow.clip;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+}

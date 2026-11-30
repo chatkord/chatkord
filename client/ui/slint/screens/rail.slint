@@ -1,0 +1,333 @@
+// The rail: every server's picture, the add button and the settings gear.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons, Shapes } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { TooltipBubble } from "../components/tooltip.slint";
+import { CountBadge } from "../components/place/count_badge.slint";
+import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+
+/// What marks a server's picture besides the bar that says it is open.
+export enum RailMark {
+    /// Nothing.
+    none,
+    /// A dot that asks for a look: the server does not answer or presented another key.
+    warning,
+    /// A quiet dot: signed out.
+    quiet,
+    /// A count of what would alert.
+    count,
+    /// A dot: unread messages that do not alert.
+    unread,
+    /// The call this window is in is here.
+    in-call,
+}
+
+/// One server of the rail, as Rust says it.
+export struct RailItemView {
+    /// The server's picture.
+    avatar: AvatarView,
+    /// Its name and how it stands, for the tooltip.
+    label: string,
+    /// Its name, how it stands and what is new in it, for a screen reader.
+    said: string,
+    /// Whether it is the open one.
+    open: bool,
+    /// Whether the connection is being made: a ring round the picture.
+    connecting: bool,
+    /// What marks the picture.
+    mark: RailMark,
+    /// The count, with `RailMark.count`.
+    count: string,
+    /// The count or dot was kept from before the connection was lost.
+    stale: bool,
+}
+
+/// What the rail shows, as Rust says it.
+export struct RailView {
+    /// The servers in the rail's order.
+    items: [RailItemView],
+    /// The add button's name.
+    add: string,
+    /// Whether the gear is offered.
+    has-gear: bool,
+    /// The gear's name.
+    gear: string,
+    /// Whether the settings it opens are shown now.
+    gear-current: bool,
+}
+
+/// The rail's view, and what a person does in it.
+export global Rail {
+    /// What it shows now.
+    in property <RailView> view;
+    /// A server pressed, by its place.
+    callback open(index: int);
+    /// A server's menu asked for, by its place; it hangs beside its tile.
+    callback menu(index: int);
+    /// The add button pressed.
+    callback add();
+    /// The gear pressed.
+    callback settings();
+}
+
+/// The room a server's tile takes: its picture and the ring round it.
+component RailGap inherits Rectangle {
+    height: Size.avatar-rail + 4 * Size.ring-width;
+    width: Size.rail-width;
+}
+
+/// A mark on the lower right of a picture, ringed in the rail's colour.
+component Ringed inherits Rectangle {
+    /// The width its content asks for, ring included: what a count that grows with its digits is given.
+    out property <length> fit: inner.preferred-width;
+    background: Colors.surface-chrome;
+    border-radius: self.height / 2;
+    inner := HorizontalLayout {
+        padding: Size.ring-width;
+        @children
+    }
+}
+
+/// A server's tile: its picture, the bar at the rail's edge, its mark.
+component RailTile inherits RailGap {
+    /// What it shows.
+    in property <RailItemView> item;
+    /// Its place in the rail, which its menu is opened for.
+    in property <int> at;
+    /// Pressed.
+    callback pressed();
+    /// Its menu asked for.
+    callback menu();
+    // A dot stands on the picture's corner; a count and the call's mark stand further out, past its edge.
+    property <bool> dotted: item.mark == RailMark.warning || item.mark == RailMark.quiet || item.mark == RailMark.unread;
+
+    forward-focus: scope;
+    accessible-role: list-item;
+    accessible-label: item.said;
+    accessible-item-selectable: true;
+    accessible-item-selected: item.open;
+    accessible-action-default => {
+        root.pressed();
+    }
+
+    function hang() {
+        root.menu();
+    }
+
+    // The server's menu hangs from the tile's top right; the host stays on the rail's clip so the menu is reached.
+    MenuHost {
+        origin: MenuOrigin.rail;
+        index: root.at;
+        x: root.width;
+        y: 0;
+    }
+
+    if item.open || touch.has-hover || scope.has-focus: bar := Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: Size.space-xs;
+        height: item.open ? Size.space-xl : Size.rail-bar-hover;
+        border-radius: self.width / 2;
+        background: Colors.content-primary;
+    }
+    ring := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Size.avatar-rail + 4 * Size.ring-width;
+        height: self.width;
+        border-radius: Size.radius-xl;
+        border-width: item.connecting ? Size.ring-width : 0;
+        border-color: Colors.accent-ring;
+        picture := Avatar {
+            view: item.avatar;
+            size: AvatarSize.rail;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    if item.mark != RailMark.none: Ringed {
+        x: item.mark == RailMark.count ? root.width - Size.space-s + Size.ring-width - self.width
+            : ring.x + picture.x + picture.width + Size.ring-width + (dotted ? 0 : Size.space-xs) - self.width;
+        y: ring.y + picture.y + picture.height + Size.ring-width + (dotted ? -Size.space-xxs : Size.space-xxs) - self.height;
+        width: item.mark == RailMark.count ? self.fit : (item.mark == RailMark.in-call ? Size.rail-call-mark : Size.rail-dot) + 2 * Size.ring-width;
+        height: (item.mark == RailMark.count ? Size.mention-badge : item.mark == RailMark.in-call ? Size.rail-call-mark : Size.rail-dot) + 2 * Size.ring-width;
+        if dotted: Rectangle {
+            border-radius: self.width / 2;
+            background: item.mark == RailMark.warning ? Colors.status-warning-fill
+                : item.mark == RailMark.quiet || item.stale ? Colors.content-secondary : Colors.content-primary;
+        }
+        if item.mark == RailMark.count: CountBadge {
+            text: item.count;
+            stale: item.stale;
+        }
+        if item.mark == RailMark.in-call: Rectangle {
+            border-radius: self.width / 2;
+            background: Colors.surface-inset;
+            Icon {
+                source: Icons.headphones;
+                size: Size.icon-mark;
+                tint: Colors.content-primary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.hang();
+            }
+        }
+    }
+    Tooltip {
+        TooltipBubble {
+            text: item.label;
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.pressed();
+                return accept;
+            }
+            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                root.hang();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.rail-radius;
+        x: ring.x + 2 * Size.ring-width;
+        y: ring.y + 2 * Size.ring-width;
+        width: Size.avatar-rail;
+        height: Size.avatar-rail;
+    }
+}
+
+/// A button as a tile of the rail's width: the add button and the gear.
+component RailButton inherits RailGap {
+    /// Its name.
+    in property <string> label;
+    /// The glyph.
+    in property <image> glyph;
+    /// Whether it is the dashed add tile.
+    in property <bool> dashed;
+    /// The one chosen: the gear while settings are shown.
+    in property <bool> current;
+    /// Pressed.
+    callback pressed();
+
+    forward-focus: scope;
+
+    face := Rectangle {
+        accessible-role: button;
+        accessible-label: label;
+        accessible-action-default => {
+            root.pressed();
+        }
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Size.avatar-rail;
+        height: Size.avatar-rail;
+        border-radius: Size.rail-radius;
+        background: current || touch.has-hover ? Colors.surface-hover : transparent;
+        if dashed: Image {
+            source: Shapes.dashed-tile;
+            colorize: Colors.border-strong;
+            width: 100%;
+            height: 100%;
+            accessible-role: none;
+        }
+        Icon {
+            source: glyph;
+            size: dashed ? Size.icon-s : Size.icon-m;
+            tint: current ? Colors.content-primary : Colors.content-secondary;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+    Tooltip {
+        TooltipBubble {
+            text: label;
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.pressed();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.rail-radius;
+        x: face.x;
+        y: face.y;
+        width: face.width;
+        height: face.height;
+    }
+}
+
+/// The rail: a region of the window, laid out where the frame puts it.
+export component RailRegion inherits Rectangle {
+    background: Colors.surface-chrome;
+    accessible-role: navigation;
+    VerticalLayout {
+        padding-bottom: Size.space-xxs;
+        ScrollArea {
+            fill-height: false;
+            VerticalLayout {
+                padding-top: Size.space-s;
+                spacing: Size.space-xxs;
+                for item[index] in Rail.view.items: RailTile {
+                    item: item;
+                    at: index;
+                    pressed => {
+                        Rail.open(index);
+                    }
+                    menu => {
+                        Rail.menu(index);
+                    }
+                }
+                RailButton {
+                    label: Rail.view.add;
+                    glyph: Icons.plus;
+                    dashed: true;
+                    pressed => {
+                        Rail.add();
+                    }
+                }
+            }
+        }
+        if Rail.view.has-gear: RailButton {
+            label: Rail.view.gear;
+            glyph: Icons.settings;
+            current: Rail.view.gear-current;
+            pressed => {
+                Rail.settings();
+            }
+        }
+    }
+}

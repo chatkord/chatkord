@@ -108,10 +108,10 @@ pub use place::{
     Access, Answer as PlaceAnswer, Ask as PlaceAsk, Asked as PlaceAsked, Call, CallMessage, CallReturn, CardTool,
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, Composing, Control, Directory, Discussion,
     DiscussionMessage, Early, EditStage, Editing, EndCard, Fold, FullScreen, History, ListEntry, ListKey, ListMove,
-    Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named, OVERSCAN, Occupant, Offers, Out,
-    OutSound, Over, PageMessage, PaneRow, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId,
-    Placement, RailState, Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage, RosterRow, Row,
-    Sending, ServerMessage, SessionMessage, Sight, SignedIn, Status, Strip, TextChannel, Unsent, WayBack, Whom, listed,
+    Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named, Occupant, Offers, Out, OutSound,
+    Over, PageMessage, PaneRow, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId, Placement,
+    RailState, Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage, RosterRow, Row, Sending,
+    ServerMessage, SessionMessage, Sight, SignedIn, Spot, Status, Strip, TextChannel, Unsent, WayBack, Whom, listed,
     person_of, read_message, wire_colour,
 };
 pub use place::{
@@ -133,7 +133,7 @@ pub use place::{
     ROSTER_BOTTOM, ROSTER_HEADING, ROSTER_HEADING_ABOVE, ROSTER_HEADING_BELOW, ROSTER_ROW, ROSTER_SIDE, ROSTER_SPACING,
     ROSTER_TOP,
 };
-pub use proof::{Proof, Refused};
+pub use proof::{Leaving, Proof, Refused};
 pub use proto::rules::Place as RolePlace;
 pub use report::Side as ReportSide;
 pub use roles::{
@@ -142,7 +142,7 @@ pub use roles::{
 };
 pub use server_about::{Message as ServerAboutMessage, ServerAbout};
 pub use server_report::{ReportLine, ServerReport};
-pub use settings::{Page, ServerSettings};
+pub use settings::{Measure, Page, ServerSettings};
 pub use setup::{Message as SetUpMessage, SetUp};
 pub use sign_in::{Effect, Input, Refusal, Report, SignIn, Standing, Target};
 pub use startup::{TrayItem, TrayMenu, TrayPick};

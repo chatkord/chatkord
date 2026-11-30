@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $env:NEXTEST_BINARY_ID) { & $Binary @Rest; exit $LASTEXITCODE }
 $dir = Join-Path $PSScriptRoot '..\..\build\test-run'
 New-Item -ItemType Directory -Force $dir | Out-Null
-$fixed = Join-Path $dir (($env:NEXTEST_BINARY_ID -replace '::|/', '.') + '.exe') # `cli::bin/chatkord` too
+$fixed = Join-Path $dir (($env:NEXTEST_BINARY_ID -replace '::|/', '.') + '.exe') # `cli::bin/chatkord-cli` too
 $built = Get-Item $Binary
 $have = Get-Item $fixed -ErrorAction SilentlyContinue
 # nextest starts several processes per binary at once (its two listings, then one per test). The fixed file is only

@@ -1,0 +1,121 @@
+// A row of a list: the whole row is its target.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Interaction, RowKind, RowLook, RowLooks } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+
+/// How tall a row of a list is, by what it lists: the heights are `design`'s.
+export enum RowDensity {
+    /// A person or a channel in the pane's lists.
+    compact,
+    /// A member of a list read as a table.
+    standard,
+    /// A row that carries a picture and two lines.
+    roomy,
+}
+
+/// A pressable row drawn from `design`'s row looks, what it holds laid out by `@children` in a row; `look` is what its
+/// children draw their words in.
+export component ListRow {
+    /// Which look it takes: plain, quiet (the side pane's), danger, the chosen choice of a menu, or inline (quiet, its
+    /// words inset only as far as a button's: a row inside a panel).
+    in property <RowKind> kind: RowKind.plain;
+    /// The row chosen now.
+    in property <bool> selected;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// A row of a menu: the menu holds the focus and its arrows say which row is `highlighted`, which draws as the
+    /// pointer's hover does; the row is no stop of Tab's.
+    in property <bool> in-menu;
+    /// The row a menu's arrows or the pointer reached.
+    in property <bool> highlighted;
+    /// Its place among a menu's rows, which the menu's `accessible-delegate-focus` names to a screen reader; -1 for
+    /// none.
+    in property <int> place: -1;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// How tall it is by what it lists.
+    in property <RowDensity> density: RowDensity.standard;
+    /// The row's height: its density's unless a row of another kind (a menu's item) says its own.
+    in property <length> row-height: density == RowDensity.compact ? Size.row-compact
+        : density == RowDensity.roomy ? Size.row-roomy : Size.row-standard;
+    /// The room between the row's edge and what it holds, each side.
+    in property <length> inset: kind == RowKind.inline ? Size.space-xxs : Size.space-s;
+    /// The row's corners: none where it runs edge to edge.
+    in property <length> radius: Size.row-radius;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+    /// A right press, or the menu key or Shift+F10: its menu, where it has one, hung at `x` and `y` in the window: where the pointer
+    /// pressed, or under the row's start from the keyboard.
+    callback menu(x: length, y: length);
+
+    out property <RowLook> look: RowLooks.row(kind, selected, interaction);
+    out property <bool> has-focus: scope.has-focus;
+    /// The pointer is over it.
+    out property <bool> hovered: touch.has-hover;
+    property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, in-menu ? highlighted : touch.has-hover);
+
+    forward-focus: scope;
+
+    min-height: row-height;
+    accessible-role: list-item;
+    accessible-label: label;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-item-index: place;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+
+    face := Rectangle {
+        background: look.fill;
+        border-radius: root.radius;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    // Laid out at their own height, centred: a box layout puts a child shorter than its row at the row's top.
+    HorizontalLayout {
+        padding-left: inset;
+        padding-right: inset;
+        spacing: Size.space-s;
+        cross-axis-alignment: center;
+        @children
+    }
+
+    scope := FocusScope {
+        enabled: root.enabled && !root.in-menu;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                root.menu(root.absolute-position.x + Size.space-xl, root.absolute-position.y + root.height);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+}

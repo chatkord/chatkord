@@ -1,0 +1,215 @@
+// The round controls of a call: mute, deafen, camera, share and leave, in the bar and the pane.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { CallControl, CallLook, CallLooks, FixedLooks, Interaction } from "@tokens/looks.slint";
+import { Interact } from "../interaction.slint";
+import { FocusRing } from "../focus_ring.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { TooltipBubble } from "../tooltip.slint";
+import { Glyph, Glyphs } from "glyph.slint";
+
+/// Where a call control stands: in the call bar, large, or in the side pane, a hit target.
+export enum CallSize {
+    bar,
+    pane,
+}
+
+/// A round control of a call as Rust says it: its icon says how things are (crossed out is off), its label what a
+/// press does, and a failed use is marked with its reason.
+export struct CallButtonView {
+    /// Its icon.
+    glyph: Glyph,
+    /// Its ground and icon colours.
+    control: CallControl,
+    /// What a press does: its name, its tooltip and what a screen reader says.
+    label: string,
+    /// Why its last use failed; empty while it did not. It is the tooltip beside the badge the control wears.
+    fault: string,
+    /// Whether it does something now.
+    enabled: bool,
+    /// The name of the arrow beside it that opens what it chooses between; empty for none.
+    arrow: string,
+    /// Whether what the arrow opens is open.
+    arrow-open: bool,
+    /// Whether a press opens a layer over the call, and it is open.
+    open: bool,
+}
+
+/// One round control, `side` tall and `across` wide, named by its label in its tooltip and to a screen reader.
+export component RoundControl {
+    /// Its icon.
+    in property <image> glyph;
+    /// Its ground and icon colours.
+    in property <CallControl> control;
+    /// Its name.
+    in property <string> label;
+    /// What its tooltip says: its label, or why its last use failed.
+    in property <string> tip: label;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// Its height.
+    in property <length> side: Size.call-button;
+    /// Its width.
+    in property <length> across: side;
+    /// The icon's side.
+    in property <length> glyph-size: Size.icon-bar;
+    /// Whether a press opens a layer, which `expanded` says is open.
+    in property <bool> expandable;
+    /// Whether that layer is open.
+    in property <bool> expanded;
+    /// Its last use failed: the badge shows.
+    in property <bool> faulty;
+    /// It shares a ground drawn behind it with a neighbour: it fills only while the pointer is on it.
+    in property <bool> joined;
+    /// The icon sits at its start edge rather than its middle.
+    in property <bool> glyph-start;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    out property <bool> has-hover: touch.has-hover;
+    property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
+    property <CallLook> look: CallLooks.call(control, interaction);
+    // The pointer changes the fill, never the icon: its colour is the look's at rest, or disabled.
+    property <CallLook> rest: CallLooks.call(control, enabled ? Interaction.idle : Interaction.disabled);
+
+    forward-focus: scope;
+    width: across;
+    height: side;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-expandable: expandable;
+    accessible-expanded: expanded;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+
+    face := Rectangle {
+        background: joined && interaction != Interaction.hover && interaction != Interaction.pressed ? transparent : look.fill;
+        border-radius: self.height / 2;
+    }
+    Icon {
+        source: glyph;
+        size: glyph-size;
+        tint: rest.icon;
+        x: glyph-start ? 0px : (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if faulty: Rectangle {
+        x: parent.width - self.width;
+        y: 0;
+        width: Size.fault-badge;
+        height: Size.fault-badge;
+        border-radius: self.width / 2;
+        background: FixedLooks.fault-fill;
+        accessible-role: none;
+        Label {
+            text: "!";
+            look: Type.caption-strong;
+            color: FixedLooks.fault-icon;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    Tooltip {
+        TooltipBubble {
+            text: root.tip;
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+}
+
+/// A control of a call as `view` says it, with its arrow beside it when it chooses between things; `wide` is Leave's
+/// longer shape.
+export component CallButton {
+    /// What it shows.
+    in property <CallButtonView> view;
+    /// Where it stands.
+    in property <CallSize> size: CallSize.bar;
+    /// Leave is wider than it is tall, in the call bar.
+    in property <bool> wide;
+    /// The control pressed.
+    callback clicked();
+    /// The arrow pressed.
+    callback arrow-clicked();
+
+    /// Whether the pointer is over it or its arrow.
+    out property <bool> has-hover: main.has-hover || arrow-hover;
+    property <bool> arrow-hover;
+    property <length> side: size == CallSize.bar ? Size.call-button : Size.hit-target;
+    property <length> glyph-size: size == CallSize.bar ? Size.icon-bar : Size.icon-s;
+    property <bool> paired: view.arrow != "";
+    property <CallLook> ground: CallLooks.call(view.control, view.enabled ? Interaction.idle : Interaction.disabled);
+
+    min-height: side;
+    min-width: wide ? Size.leave-width : side;
+    // One ground behind a control and its arrow.
+    if paired: Rectangle {
+        background: ground.fill;
+        border-radius: self.height / 2;
+    }
+    HorizontalLayout {
+        spacing: 0;
+        main := RoundControl {
+            glyph: Glyphs.image(view.glyph);
+            control: view.control;
+            label: view.label;
+            tip: view.fault != "" ? view.fault : view.label;
+            enabled: view.enabled;
+            side: root.side;
+            across: wide ? Size.leave-width : root.side;
+            glyph-size: root.glyph-size;
+            expandable: view.open;
+            expanded: view.open;
+            faulty: view.fault != "";
+            joined: paired;
+            clicked => {
+                root.clicked();
+            }
+        }
+        if view.arrow != "": RoundControl {
+            glyph: Glyphs.image(Glyph.chevron-down);
+            control: view.control;
+            label: view.arrow;
+            enabled: view.enabled;
+            side: root.side;
+            across: Size.call-arrow-width;
+            glyph-size: Size.icon-s;
+            expandable: true;
+            expanded: view.arrow-open;
+            joined: true;
+            glyph-start: true;
+            changed has-hover => {
+                root.arrow-hover = self.has-hover;
+            }
+            clicked => {
+                root.arrow-clicked();
+            }
+        }
+    }
+}

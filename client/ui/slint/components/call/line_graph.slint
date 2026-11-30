@@ -1,0 +1,115 @@
+// A line over time on faint gridlines, its scale at the right and its minutes under it: the connection's round trip.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+
+/// A mark across the graph for a minute: where it falls and the word under it.
+export struct MinuteMark {
+    /// Across the plot, from 0 to 1.
+    x: float,
+    /// What it says: "now", or the minutes ago.
+    word: string,
+    /// The latest look's: its word ends at the plot's edge, and no line marks it.
+    latest: bool,
+}
+
+/// The graph as Rust says it, every length already zoomed and every point placed.
+export struct GraphView {
+    /// The lines as path commands in a box `box-width` across and `box-height` high, the scale's top at 0.
+    commands: string,
+    box-width: float,
+    box-height: float,
+    /// The scale's top.
+    top: string,
+    /// Its middle.
+    middle: string,
+    /// Its bottom.
+    zero: string,
+    /// The minute marks, oldest first.
+    minutes: [MinuteMark],
+    /// The plot's height.
+    plot: length,
+    /// The line's width.
+    stroke: length,
+    /// The scale's column at the plot's right.
+    scale: length,
+    /// The row of minutes under the plot.
+    marks: length,
+}
+
+/// `view`'s line in `tone`, over three gridlines and a mark at each minute.
+export component LineGraph {
+    /// What it draws.
+    in property <GraphView> view;
+    /// The line's colour.
+    in property <color> tone: Colors.status-success-text;
+
+    property <length> wide: self.width - view.scale;
+    height: view.plot + view.marks;
+    accessible-role: none;
+
+    for _line[at] in [0, 1, 2]: Rectangle {
+        x: 0;
+        y: at == 2 ? view.plot - Size.border-width : at * (view.plot - Size.border-width) / 2;
+        width: wide;
+        height: Size.border-width;
+        background: Colors.border-subtle;
+    }
+    for minute in view.minutes: Rectangle {
+        visible: !minute.latest;
+        x: view.stroke / 2 + minute.x * (wide - view.stroke) - Size.border-width / 2;
+        y: 0;
+        width: Size.border-width;
+        height: view.plot;
+        background: Colors.border-subtle;
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: wide;
+        height: view.plot;
+        viewbox-width: view.box-width;
+        viewbox-height: view.box-height;
+        // Stretched to the plot, which is far wider than the box is for its height; the Path keeps a stroke's half
+        // inside its edges, so a round trip of nothing is drawn whole.
+        fit: fill;
+        commands: view.commands;
+        stroke: tone;
+        stroke-width: view.stroke;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+    Label {
+        x: wide + Size.space-s - Size.space-xxs;
+        y: 0;
+        text: view.top;
+        look: Type.mono;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+    }
+    Label {
+        x: wide + Size.space-s - Size.space-xxs;
+        y: view.plot / 2 - self.height / 2;
+        text: view.middle;
+        look: Type.mono;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+    }
+    Label {
+        x: wide + Size.space-s - Size.space-xxs;
+        y: view.plot - self.height;
+        text: view.zero;
+        look: Type.mono;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+    }
+    for minute in view.minutes: Label {
+        text: minute.word;
+        look: Type.caption;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+        y: view.plot + (view.marks - self.height) / 2;
+        x: minute.latest ? wide - self.width : max(0px, min(wide - self.width, view.stroke / 2 + minute.x * (wide - view.stroke) - self.width / 2));
+    }
+}

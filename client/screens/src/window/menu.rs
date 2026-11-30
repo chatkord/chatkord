@@ -358,7 +358,7 @@ impl Window {
             Pick::SignOut => Asking::SignOut,
             Pick::Remove => Asking::Remove,
             Pick::Leave if owner => Asking::OwnerLeaves,
-            Pick::Leave => Asking::Leave(Proof::default()),
+            Pick::Leave => Asking::Leave(Leaving::default()),
             Pick::CreateCategory => {
                 todo.extend(self.create_category(id));
                 return todo;

@@ -1,0 +1,38 @@
+// How a control stands under the pointer and the keyboard, as `design`'s looks take it.
+
+import { Interaction, InputState } from "@tokens/looks.slint";
+
+/// The one place a control's state is read from its pointer, its keys and whether it can be used.
+export global Interact {
+    /// A pressable control: disabled while it cannot be used, loading while its work is under way, else pressed,
+    /// under the pointer, or at rest.
+    public pure function of(enabled: bool, loading: bool, pressed: bool, hover: bool) -> Interaction {
+        if loading {
+            return Interaction.loading;
+        }
+        if !enabled {
+            return Interaction.disabled;
+        }
+        if pressed {
+            return Interaction.pressed;
+        }
+        if hover {
+            return Interaction.hover;
+        }
+        return Interaction.idle;
+    }
+
+    /// A field: disabled, focused, under the pointer, or at rest.
+    public pure function input(enabled: bool, focused: bool, hover: bool) -> InputState {
+        if !enabled {
+            return InputState.disabled;
+        }
+        if focused {
+            return InputState.focused;
+        }
+        if hover {
+            return InputState.hover;
+        }
+        return InputState.idle;
+    }
+}

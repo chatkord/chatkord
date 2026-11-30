@@ -1,0 +1,582 @@
+//! What opens over the window beside what opened it: a server's menu, a channel's or category's, a message's, a
+//! person's popover and an app's About. The model holds which is open; where it hangs is the opener's.
+
+use super::Held;
+use super::place_held::{Colouring, author_name, face, palette, person_avatar, phrase, said};
+use crate::{
+    AppAboutView, AppWindow, HeldRoleView, MenuOrigin, MenuSpot, Menus, PersonView, RoleMemberView, RoleView, Send,
+    SheetItemView, SheetSubView, SheetView, StatusMark, StatusRowView,
+};
+use proto::status::Choice;
+use screens::{
+    CallMessage, DiscussionMessage, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane, PersonFrom, Pick, PickFor,
+    PickerMessage, PlaceId, PlaceMessage, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
+};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
+use words::Phrase;
+
+/// What an item of the open menu does.
+#[derive(Clone, Debug)]
+enum Does {
+    /// A server's item.
+    Server(PlaceId, Pick),
+    /// A channel's or category's item.
+    List(PlaceId, ListKey, ListPick),
+    /// A message's item, in a pane.
+    Message(PlaceId, Pane, DiscussionMessage),
+    /// A message's item that is the place's, not the discussion's.
+    Talk(PlaceId, TalkMessage),
+}
+
+/// What closes what is open.
+#[derive(Clone, Copy, Debug)]
+enum Closes {
+    /// The window's menu, popover or About.
+    Window,
+    /// The window's role card.
+    Role,
+    /// A message's menu in a pane.
+    Message(PlaceId, Pane),
+    /// Nothing is open.
+    Nothing,
+}
+
+/// What the menus hold that Slint may not.
+pub(super) struct Kept {
+    /// What each item of the sheet does.
+    items: Vec<Does>,
+    /// What closes what is open.
+    closes: Closes,
+    /// The sheet's items.
+    sheet: Rc<VecModel<SheetItemView>>,
+    /// The items of the sheet's open submenu.
+    sub: Rc<VecModel<SheetSubView>>,
+    /// The popover's person and what the administrator may do with them.
+    person: Option<(PlaceId, terms::MemberId)>,
+    /// The role card's server and who it lists, in its order.
+    role: Option<(PlaceId, Vec<terms::MemberId>)>,
+    /// The people the role card lists.
+    role_members: Rc<VecModel<RoleMemberView>>,
+    /// The administrator's mute and take out.
+    admin: Option<screens::AdminPart>,
+    /// The status rows' choices.
+    choices: Vec<Choice>,
+    /// The durations of the status being chosen.
+    durations: Vec<StatusFor>,
+    /// The roles the popover lists.
+    roles: Rc<VecModel<HeldRoleView>>,
+    /// The status rows the popover lists.
+    status: Rc<VecModel<StatusRowView>>,
+    /// The durations the popover lists.
+    duration_rows: Rc<VecModel<SharedString>>,
+}
+
+impl Kept {
+    /// Nothing open.
+    pub(super) fn new() -> Kept {
+        Kept {
+            items: Vec::new(),
+            closes: Closes::Nothing,
+            sheet: Rc::new(VecModel::default()),
+            sub: Rc::new(VecModel::default()),
+            person: None,
+            role: None,
+            role_members: Rc::new(VecModel::default()),
+            admin: None,
+            choices: Vec::new(),
+            durations: Vec::new(),
+            roles: Rc::new(VecModel::default()),
+            status: Rc::new(VecModel::default()),
+            duration_rows: Rc::new(VecModel::default()),
+        }
+    }
+}
+
+/// An item of a sheet with nothing but its words.
+fn item(label: SharedString) -> SheetItemView {
+    SheetItemView {
+        label,
+        note: SharedString::default(),
+        chosen: false,
+        danger: false,
+        rule_before: false,
+        place: 0,
+        sub: ModelRc::default(),
+    }
+}
+
+/// `items` numbered by their order, where each item is one place.
+fn numbered(items: Vec<SheetItemView>) -> Vec<SheetItemView> {
+    items
+        .into_iter()
+        .enumerate()
+        .map(|(at, item)| SheetItemView { place: i32::try_from(at).unwrap_or(i32::MAX), ..item })
+        .collect()
+}
+
+/// The sheet of actions open now.
+struct Sheet {
+    /// Whether one is open.
+    open: bool,
+    /// Its name.
+    title: SharedString,
+    /// Its items.
+    items: Vec<SheetItemView>,
+    /// The items of its open submenu, and the item it hangs from.
+    sub: Vec<SheetSubView>,
+    sub_from: Option<usize>,
+    /// What each does.
+    does: Vec<Does>,
+    /// What closes it.
+    closes: Closes,
+}
+
+impl Sheet {
+    /// No sheet.
+    fn none() -> Sheet {
+        Sheet {
+            open: false,
+            title: SharedString::default(),
+            items: Vec::new(),
+            sub: Vec::new(),
+            sub_from: None,
+            does: Vec::new(),
+            closes: Closes::Nothing,
+        }
+    }
+}
+
+/// The sheet of actions open now.
+fn sheet(window: &Window) -> Sheet {
+    let words = window.words();
+    if let Some((menu, entries)) = window.menu() {
+        let title = window
+            .places()
+            .iter()
+            .find(|place| place.id() == menu.place)
+            .map(|place| said(place.server().shown()))
+            .unwrap_or_default();
+        let (items, does): (Vec<_>, Vec<_>) = entries
+            .iter()
+            .map(|entry| {
+                let shown = SheetItemView {
+                    danger: entry.danger,
+                    rule_before: entry.rule_before,
+                    ..item(said(words.say(&entry.said)))
+                };
+                (shown, Does::Server(menu.place, entry.pick))
+            })
+            .unzip();
+        return Sheet {
+            open: true,
+            title,
+            items: numbered(items),
+            sub: Vec::new(),
+            sub_from: None,
+            does,
+            closes: Closes::Window,
+        };
+    }
+    if let Some(open) = window.list_menu() {
+        let (place, key) = (open.menu.place, open.menu.key.clone());
+        let (mut items, mut sub, mut sub_from, mut does) = (Vec::new(), Vec::new(), None, Vec::new());
+        for (at, listed) in open.items.iter().enumerate() {
+            items.push(SheetItemView {
+                danger: listed.danger,
+                rule_before: listed.rule_before,
+                note: if listed.opens { said("›") } else { SharedString::default() },
+                place: i32::try_from(does.len()).unwrap_or(i32::MAX),
+                ..item(phrase(words, listed.said))
+            });
+            does.push(Does::List(place, key.clone(), listed.pick));
+            if let Some(open_sub) = open.sub.as_ref().filter(|sub| sub.from == at) {
+                sub_from = Some(at);
+                for under in &open_sub.items {
+                    sub.push(SheetSubView {
+                        label: phrase(words, under.said),
+                        note: under.note.map(|note| phrase(words, note)).unwrap_or_default(),
+                        chosen: under.chosen.unwrap_or(false),
+                        place: i32::try_from(does.len()).unwrap_or(i32::MAX),
+                    });
+                    does.push(Does::List(place, key.clone(), under.pick));
+                }
+            }
+        }
+        return Sheet { open: true, title: said(&open.title), items, sub, sub_from, does, closes: Closes::Window };
+    }
+    let Some(place) = window.open() else { return Sheet::none() };
+    for pane in [Pane::Content, Pane::CallChat, Pane::Thread] {
+        let Some(open) = place.in_pane(pane) else { continue };
+        let Some(message) = open.menu.as_ref().and_then(|id| open.timeline()?.get(id)) else { continue };
+        let id = &message.id;
+        let (mut items, mut does) = (Vec::new(), Vec::new());
+        let mut add = |shown: SheetItemView, what: Does| {
+            items.push(shown);
+            does.push(what);
+        };
+        let at = |message: DiscussionMessage| Does::Message(place.id(), pane, message);
+        if place.may_send(pane) {
+            add(item(phrase(words, Phrase::Reply)), at(DiscussionMessage::Reply(id.clone())));
+        }
+        if place.offers_threads()
+            && pane == Pane::Content
+            && place.may_send(pane)
+            && matches!(open.owner, Owner::Channel(_))
+            && !message.deleted()
+        {
+            add(
+                item(phrase(words, Phrase::ReplyInThread)),
+                Does::Talk(place.id(), TalkMessage::StartThread(id.clone())),
+            );
+        }
+        if place.may_react(pane) {
+            let picker = DiscussionMessage::Picker(PickerMessage::Open(PickFor::Message(id.clone())));
+            add(item(phrase(words, Phrase::React)), at(picker));
+        }
+        add(item(phrase(words, Phrase::CopyText)), at(DiscussionMessage::Copy(id.clone())));
+        if place.may_edit(pane, message) {
+            let shown = SheetItemView { rule_before: true, ..item(phrase(words, Phrase::Edit)) };
+            add(shown, at(DiscussionMessage::Edit(id.clone())));
+        }
+        if place.may_pin(pane, message) {
+            let (said_as, what) = match message.pinned_at {
+                Some(_) => (Phrase::UnpinMessage, DiscussionMessage::Unpin(id.clone())),
+                None => (Phrase::PinMessage, DiscussionMessage::Pin(id.clone())),
+            };
+            add(SheetItemView { rule_before: true, ..item(phrase(words, said_as)) }, at(what));
+        }
+        if place.may_delete(pane, message) {
+            let shown = SheetItemView { rule_before: true, danger: true, ..item(phrase(words, Phrase::Delete)) };
+            add(shown, at(DiscussionMessage::Delete(id.clone())));
+        }
+        let title = said(author_name(place, &message.author, words));
+        return Sheet {
+            open: true,
+            title,
+            items: numbered(items),
+            sub: Vec::new(),
+            sub_from: None,
+            does,
+            closes: Closes::Message(place.id(), pane),
+        };
+    }
+    Sheet::none()
+}
+
+/// The popover of the person open now.
+fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
+    let words = window.words();
+    let Some(card) = window.person() else {
+        kept.person = None;
+        kept.admin = None;
+        kept.choices.clear();
+        kept.durations.clear();
+        super::rows(&kept.roles, std::iter::empty());
+        super::rows(&kept.status, std::iter::empty());
+        super::rows(&kept.duration_rows, std::iter::empty());
+        return PersonView::default();
+    };
+    let place = window.places().iter().find(|place| place.id() == card.open.place);
+    let user_id = card.open.user_id.clone();
+    if let (Some(_), Some(place)) = (card.volume, place) {
+        kept.person = Some((card.open.place, user_id.clone()));
+        kept.admin = None;
+        kept.choices.clear();
+        kept.durations.clear();
+        super::rows(&kept.roles, std::iter::empty());
+        super::rows(&kept.status, std::iter::empty());
+        super::rows(&kept.duration_rows, std::iter::empty());
+        let volume = super::call_panels::volume(
+            place,
+            words,
+            &user_id,
+            choices::Audio::Voice,
+            words.phrase(Phrase::Volume).into_owned(),
+        );
+        return PersonView {
+            open: true,
+            name: said(&card.name),
+            heard: true,
+            volume_label: phrase(words, Phrase::Volume),
+            volume,
+            ..PersonView::default()
+        };
+    }
+    let avatar = person_avatar(
+        &card.name,
+        Colouring::Called(card.colour),
+        place.and_then(|place| place.picture_of(&user_id)),
+        false,
+        &palette(held),
+        &mut held.pictures.borrow_mut(),
+    );
+    super::rows(
+        &kept.roles,
+        card.roles.iter().map(|role| HeldRoleView {
+            name: said(&role.name),
+            colour: role.colour.map(|colour| super::place_held::rgb(screens::colour::rgb(colour))).unwrap_or_default(),
+            coloured: role.colour.is_some(),
+        }),
+    );
+    let (mut choices, mut durations) = (Vec::new(), Vec::new());
+    let mut has_status = false;
+    let mut rows = Vec::new();
+    let mut length = Vec::new();
+    let mut picking = 0;
+    if let Some(menu) = card.status.as_ref() {
+        has_status = true;
+        for (place, row) in menu.rows.iter().enumerate() {
+            choices.push(row.choice);
+            rows.push(StatusRowView {
+                label: phrase(words, row.word.phrase()),
+                dot: row.word.dot().is_some(),
+                mark: row.word.dot().map_or(StatusMark::Online, super::place_held::mark),
+                chosen: row.chosen,
+                until: row.until.as_ref().map(|until| said(words.say(until))).unwrap_or_default(),
+                picking: row.picking,
+            });
+            if row.picking {
+                picking = i32::try_from(place).unwrap_or(i32::MAX);
+                for duration in &menu.durations {
+                    durations.push(*duration);
+                    length.push(phrase(words, duration.phrase()));
+                }
+            }
+        }
+    }
+    super::rows(&kept.status, rows);
+    super::rows(&kept.duration_rows, length);
+    kept.person = Some((card.open.place, user_id));
+    kept.admin = card.admin;
+    kept.choices = choices;
+    kept.durations = durations;
+    PersonView {
+        open: true,
+        name: said(&card.name),
+        has_face: true,
+        face: face(avatar, Some(card.presence)),
+        presence: phrase(words, card.presence.phrase()),
+        roles: ModelRc::from(kept.roles.clone()),
+        roles_label: phrase(words, Phrase::Roles),
+        has_status,
+        status: ModelRc::from(kept.status.clone()),
+        durations: ModelRc::from(kept.duration_rows.clone()),
+        picking,
+        message: if card.may_message { phrase(words, Phrase::Message) } else { SharedString::default() },
+        admin_mute: card
+            .admin
+            .map(|admin| match admin.mute {
+                Moderation::Mute(false) => phrase(words, Phrase::UndoMuteForEveryone),
+                Moderation::Mute(true) | Moderation::TakeOut => phrase(words, Phrase::MuteForEveryone),
+            })
+            .unwrap_or_default(),
+        admin_take: card.admin.map(|_| phrase(words, Phrase::TakeOutOfVoice)).unwrap_or_default(),
+        as_admin: card.admin.map(|_| phrase(words, Phrase::AsAnAdmin)).unwrap_or_default(),
+        ..PersonView::default()
+    }
+}
+
+/// The card of the role open now.
+fn role(window: &Window, held: &Held, kept: &mut Kept) -> RoleView {
+    let Some(shown) = window.role_shown() else {
+        kept.role = None;
+        super::rows(&kept.role_members, std::iter::empty());
+        return RoleView::default();
+    };
+    let place = window.places().iter().find(|place| place.id() == shown.place);
+    let palette = palette(held);
+    let faces: Vec<RoleMemberView> = shown
+        .members
+        .iter()
+        .map(|(user_id, name)| {
+            let colour = screens::colour_of(user_id, place.and_then(|place| place.directory().person(user_id)?.colour));
+            let avatar = person_avatar(
+                name,
+                Colouring::Called(colour),
+                place.and_then(|place| place.picture_of(user_id)),
+                false,
+                &palette,
+                &mut held.pictures.borrow_mut(),
+            );
+            RoleMemberView { name: said(name), face: face(avatar, None) }
+        })
+        .collect();
+    super::rows(&kept.role_members, faces);
+    kept.role = Some((shown.place, shown.members.into_iter().map(|(user_id, _)| user_id).collect()));
+    RoleView {
+        open: true,
+        name: said(&shown.role.name),
+        coloured: shown.role.colour.is_some(),
+        colour: shown
+            .role
+            .colour
+            .map(|colour| super::place_held::rgb(screens::colour::rgb(colour)))
+            .unwrap_or_default(),
+        members: ModelRc::from(kept.role_members.clone()),
+    }
+}
+
+/// The About of the app open now.
+fn app(window: &Window) -> AppAboutView {
+    let words = window.words();
+    let Some(about) = window.app_about() else { return AppAboutView::default() };
+    let line = match about.channel {
+        Some(channel) => words.say(&words::Sentence::WebhookIn { webhook: about.webhook_name, channel }),
+        None => words.say(&words::Sentence::Webhook(about.webhook_name)),
+    };
+    AppAboutView { open: true, name: said(&about.name), badge: phrase(words, Phrase::AppBadge), about: said(line) }
+}
+
+/// What the open menu was opened from: the place of the layout it hangs from, else the pointer's press.
+fn spot(window: &Window) -> MenuSpot {
+    let at = |origin| MenuSpot { origin, index: 0, who: SharedString::default() };
+    if let Some((menu, _)) = window.menu() {
+        let place = window.places().iter().position(|place| place.id() == menu.place);
+        return match menu.from {
+            MenuFrom::Header => at(MenuOrigin::Header),
+            MenuFrom::Rail => MenuSpot {
+                index: place.and_then(|place| i32::try_from(place).ok()).unwrap_or_default(),
+                ..at(MenuOrigin::Rail)
+            },
+            MenuFrom::Pane => at(MenuOrigin::Pointer),
+        };
+    }
+    // A row's menu hangs where the row anchored it: at the press, or under the row from the keyboard.
+    if window.list_menu().is_some() {
+        return at(MenuOrigin::Pointer);
+    }
+    let Some(card) = window.person() else { return at(MenuOrigin::Pointer) };
+    let who = said(card.open.user_id.as_str());
+    match card.open.from {
+        PersonFrom::Members => MenuSpot { who, ..at(MenuOrigin::Members) },
+        PersonFrom::Seat => MenuSpot { who, ..at(MenuOrigin::Seat) },
+        PersonFrom::Card => at(MenuOrigin::Card),
+        PersonFrom::AccountBar => at(MenuOrigin::AccountBar),
+        PersonFrom::Author => at(MenuOrigin::Pointer),
+    }
+}
+
+/// Sets what is open over the window.
+pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
+    let mut kept = held.placed.menus.borrow_mut();
+    let shown = sheet(window);
+    let person = person(window, held, &mut kept);
+    let app = app(window);
+    let role = role(window, held, &mut kept);
+    kept.closes = if person.open || app.open {
+        Closes::Window
+    } else if role.open {
+        Closes::Role
+    } else {
+        shown.closes
+    };
+    kept.items = shown.does;
+    let places = i32::try_from(shown.items.len() + shown.sub.len()).unwrap_or(i32::MAX);
+    let items: Vec<_> = shown
+        .items
+        .into_iter()
+        .enumerate()
+        .map(|(at, item)| match shown.sub_from {
+            Some(parent) if parent == at => SheetItemView { sub: ModelRc::from(kept.sub.clone()), ..item },
+            _ => item,
+        })
+        .collect();
+    super::rows(&kept.sub, shown.sub);
+    super::rows(&kept.sheet, items);
+    let view = SheetView { open: shown.open, title: shown.title, items: ModelRc::from(kept.sheet.clone()), places };
+    let global = ui.global::<Menus<'_>>();
+    super::update(&global.get_sheet(), view, |now| global.set_sheet(now));
+    super::update(&global.get_person(), person, |now| global.set_person(now));
+    super::update(&global.get_role(), role, |now| global.set_role(now));
+    super::update(&global.get_app(), app, |now| global.set_app(now));
+    super::update(&global.get_spot(), spot(window), |now| global.set_spot(now));
+}
+
+/// The menus' own callbacks.
+pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
+    let global = ui.global::<Menus<'_>>();
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_picked(move |index| {
+        let menus = kept.placed.menus.borrow();
+        let Some(does) = usize::try_from(index).ok().and_then(|at| menus.items.get(at)).cloned() else { return };
+        drop(menus);
+        sent(match does {
+            Does::Server(place, pick) => WindowMessage::Pick(place, pick),
+            Does::List(place, key, pick) => WindowMessage::ListPick(place, key, pick),
+            Does::Message(place, pane, message) => WindowMessage::At(place, pane.carrying(message)),
+            Does::Talk(place, message) => WindowMessage::At(place, PlaceMessage::Talk(message)),
+        });
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_dismissed(move || {
+        let closes = kept.placed.menus.borrow().closes;
+        match closes {
+            Closes::Window => sent(WindowMessage::CloseMenu),
+            Closes::Role => sent(WindowMessage::CloseRole),
+            Closes::Message(place, pane) => sent(WindowMessage::At(place, pane.carrying(DiscussionMessage::CloseMenu))),
+            Closes::Nothing => {}
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_person_message(move || {
+        if let Some((place, user_id)) = kept.placed.menus.borrow().person.clone() {
+            sent(WindowMessage::At(place, PlaceMessage::Talk(TalkMessage::Message(user_id))));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_role_member(move |index| {
+        let role = kept.placed.menus.borrow().role.clone();
+        let member =
+            role.and_then(|(place, members)| Some((place, members.get(usize::try_from(index).ok()?)?.clone())));
+        if let Some((place, user_id)) = member {
+            sent(WindowMessage::Person(place, user_id, PersonFrom::Author));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_person_mute(move || {
+        if let Some(admin) = kept.placed.menus.borrow().admin {
+            sent(WindowMessage::Moderate(admin.mute));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_person_take(move || {
+        if let Some(admin) = kept.placed.menus.borrow().admin {
+            sent(WindowMessage::Moderate(admin.take_out));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_volume_moved(move |percent| {
+        let person = kept.placed.menus.borrow().person.clone();
+        if let Some((id, user)) = person {
+            let percent = u16::try_from(percent.max(0)).unwrap_or(100);
+            super::call::moved(&kept, &sent, id, user, choices::Audio::Voice, percent);
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_volume_released(move || {
+        if let Some(message) = super::call::rested(&kept) {
+            sent(message);
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_volume_mute(move || {
+        if let Some((id, user)) = kept.placed.menus.borrow().person.clone() {
+            sent(WindowMessage::At(id, PlaceMessage::Call(CallMessage::MuteForMe(user, choices::Audio::Voice))));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_status_picked(move |index| {
+        let choice = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().choices.get(at).copied());
+        if let Some(choice) = choice {
+            sent(WindowMessage::Status(StatusMessage::Pick(choice)));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_status_for(move |index| {
+        let length = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().durations.get(at).copied());
+        if let Some(length) = length {
+            sent(WindowMessage::Status(StatusMessage::For(length)));
+        }
+    });
+}

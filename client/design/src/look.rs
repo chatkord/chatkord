@@ -2,7 +2,7 @@
 //! picks a colour, so the contrast contract covers every state of every component drawn from here.
 
 use crate::listed;
-use crate::role::{AccentRole, Border, Content, DestructiveRole, Role, Status, StatusRole, Surface};
+use crate::role::{AccentRole, Border, Content, DestructiveRole, ReversedRole, Role, Status, StatusRole, Surface};
 use crate::scale::{BORDER_WIDTH, RING_WIDTH, Radius};
 
 listed! {
@@ -25,6 +25,8 @@ listed! {
         OnScrim,
         /// An action with an edge on a picture's black ground, light in both schemes: a card's Stop sharing.
         OnPicture,
+        /// The accent's fill of the other scheme, for an action on the reversed ground of a toast.
+        OnReversed,
     }
 }
 
@@ -155,6 +157,24 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
         (ButtonVariant::OnPicture, Interaction::Pressed) => {
             ButtonLook { fill: Some(Role::ScrimPressed), text: Role::OnScrim, border: Some(Role::PictureEdge) }
         }
+        (ButtonVariant::OnReversed, Interaction::Disabled) => {
+            ButtonLook { fill: Some(Role::DisabledFill), text: disabled, border: None }
+        }
+        (ButtonVariant::OnReversed, Interaction::Idle | Interaction::Loading) => ButtonLook {
+            fill: Some(Role::Reversed(ReversedRole::Fill)),
+            text: Role::Reversed(ReversedRole::OnFill),
+            border: None,
+        },
+        (ButtonVariant::OnReversed, Interaction::Hover) => ButtonLook {
+            fill: Some(Role::Reversed(ReversedRole::FillHover)),
+            text: Role::Reversed(ReversedRole::OnFill),
+            border: None,
+        },
+        (ButtonVariant::OnReversed, Interaction::Pressed) => ButtonLook {
+            fill: Some(Role::Reversed(ReversedRole::FillPressed)),
+            text: Role::Reversed(ReversedRole::OnFill),
+            border: None,
+        },
         (ButtonVariant::Link, Interaction::Idle | Interaction::Loading) => {
             ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None }
         }
@@ -606,6 +626,8 @@ pub const fn plain_avatar() -> AvatarLook {
 pub enum CallControl {
     /// A control as it is: a microphone that is on.
     Rest,
+    /// The same in the account strip, among its words: on the strip's own ground, its icon quiet.
+    RestQuiet,
     /// A control whose last use failed: as at rest, with a badge in the danger colour ([`fault_badge`]) until it is
     /// pressed or works again.
     Failed,
@@ -629,8 +651,9 @@ pub enum CallControl {
 
 impl CallControl {
     /// Every control, each signal with each verdict it can show (none, success, warning, danger), closed and open.
-    pub const ALL: [CallControl; 14] = [
+    pub const ALL: [CallControl; 15] = [
         CallControl::Rest,
+        CallControl::RestQuiet,
         CallControl::Failed,
         CallControl::Off,
         CallControl::Live,
@@ -669,6 +692,12 @@ pub const fn call_button(control: CallControl, interaction: Interaction) -> Call
         }
         (CallControl::Rest | CallControl::Failed, true) => {
             CallLook { fill: Role::Surface(Surface::Pressed), icon: Role::Content(Content::Primary) }
+        }
+        (CallControl::RestQuiet, false) => {
+            CallLook { fill: Role::Surface(Surface::Chrome), icon: Role::Content(Content::Secondary) }
+        }
+        (CallControl::RestQuiet, true) => {
+            CallLook { fill: Role::Surface(Surface::Hover), icon: Role::Content(Content::Primary) }
         }
         (CallControl::Off | CallControl::LeaveQuiet, false) => CallLook {
             fill: Role::Status(Status::Danger, StatusRole::Tint),

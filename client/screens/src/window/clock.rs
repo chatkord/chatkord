@@ -24,6 +24,8 @@ pub(super) struct Times {
     pub(super) waking: Option<Instant>,
     /// Where what the window draws stands.
     pub(super) revision: Revision,
+    /// Where what the rows of its lists show stands: a list saying where it is moves it not.
+    pub(super) rows: Revision,
     /// The time zone messages' days and times are said in; UTC until the host says.
     pub(super) zone: chat::TimeZone,
     /// The day it is there; none until the host says, when every day line says its date.
@@ -33,7 +35,15 @@ pub(super) struct Times {
 impl Times {
     /// The times of a window launched at `now`.
     pub(super) fn new(now: Instant) -> Times {
-        Times { now, wall: None, waking: None, revision: Revision::default(), zone: chat::TimeZone::UTC, today: None }
+        Times {
+            now,
+            wall: None,
+            waking: None,
+            revision: Revision::default(),
+            rows: Revision::default(),
+            zone: chat::TimeZone::UTC,
+            today: None,
+        }
     }
 }
 
@@ -62,6 +72,12 @@ impl Window {
     /// Where what the window draws stands: a host lays the window out again only once this moved.
     pub fn revision(&self) -> Revision {
         self.times.revision
+    }
+
+    /// Where what the rows of its lists show stands: a front end builds a list's rows again only once this moved, and
+    /// otherwise follows only where the list is.
+    pub fn rows_revision(&self) -> Revision {
+        self.times.rows
     }
 
     /// Whether what the window draws moved since `seen` (none: never seen), which is brought up to now: a host

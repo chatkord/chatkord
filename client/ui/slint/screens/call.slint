@@ -1,0 +1,259 @@
+// The call the open server shows: its cards, its bar of controls and what hangs over them.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button } from "../components/button.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Call, CallDid, CallShows, OverShows } from "call_model.slint";
+import { CallBar, CallPanel } from "call_bar.slint";
+import { CallStage } from "call_stage.slint";
+import { AudioPanel, DevicesPanel, InfoPanel, OptionsPanel, SharePanel, SoundPanel } from "call_panels.slint";
+import { CallLayer, Tones } from "call_layers.slint";
+import { Column, Frame, FrameShape } from "frame.slint";
+import { BarEnd, FoldedEnd } from "bar.slint";
+import { MenuHost, MenuOrigin } from "menus.slint";
+import { Later } from "../components/later.slint";
+
+export { Call, CallPanel, CallLayer }
+
+/// A call that is over, said in the middle of its place: what happened, and the ways on, of which the way back to the
+/// channels is always one.
+component EndCard inherits Rectangle {
+    VerticalLayout {
+        alignment: center;
+        padding: Size.space-xl;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                width: min(Size.centre-width, root.width - 2 * Size.space-xl);
+                spacing: Size.space-m;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: Size.centre-mark;
+                        height: Size.centre-mark;
+                        border-radius: self.width / 2;
+                        background: Colors.accent-tint;
+                        Icon {
+                            source: Icons.phone-off;
+                            size: Size.icon-l;
+                            tint: Colors.accent-text;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+                Label {
+                    text: Call.view.end.title;
+                    look: Type.title;
+                    horizontal-alignment: center;
+                }
+                Label {
+                    text: Call.view.end.body;
+                    look: Type.body;
+                    color: Colors.content-secondary;
+                    horizontal-alignment: center;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: Size.space-s;
+                    if Call.view.end.again != "": Button {
+                        text: Call.view.end.again;
+                        variant: ButtonVariant.primary;
+                        clicked => {
+                            Call.did(CallDid.end-again);
+                        }
+                    }
+                    Button {
+                        text: Call.view.end.back;
+                        variant: ButtonVariant.secondary;
+                        loading: Call.view.end.leaving;
+                        clicked => {
+                            Call.did(CallDid.end-back);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The call: a region of the window, laid out where the frame puts it. Its bar floats at the bottom, and what hangs
+/// from its controls and cards lies over it.
+export component CallContent inherits Rectangle {
+    // Folded, the top bar is away with the pane, and the call's own header holds the way to the channels, the
+    // channel's name and the controls that end the bar.
+    property <bool> folded: Frame.view.shape != FrameShape.docked;
+    property <length> head: folded ? Size.pane-header-height : 0;
+    property <length> bar-height: Size.call-button + 2 * Size.stage-bar-pad;
+    property <length> bar-top: self.height - (Size.space-xl - Size.space-xs) - bar-height;
+    property <OverShows> over: Call.view.over;
+    // Audio controls and Voice options hang under their buttons at the end of the bar or the folded header, their
+    // right edges on the buttons', kept inside the call: docked, a column beside the call stands between.
+    property <length> docked: folded ? 0
+        : Frame.view.members == Column.docked ? Frame.view.members-width + Size.border-width
+        : Frame.view.call-chat == Column.docked ? Frame.view.call-chat-width + Size.border-width : 0;
+    property <length> panel-width: min(Size.panel-width, self.width - 2 * Size.space-l);
+    property <length> opener-from-end: (over == OverShows.view ? BarEnd.voice-from-end : BarEnd.audio-from-end) - docked;
+    property <length> panel-x: self.width - panel-width
+        - max(Size.space-l, min(opener-from-end, self.width - panel-width - Size.space-l));
+
+    background: Colors.surface-base;
+    accessible-role: main;
+
+    // A card's popover stands in the stage's top right, clear of the info panel.
+    MenuHost {
+        origin: MenuOrigin.card;
+        x: root.width - Size.info-panel-width - Size.space-l - Size.space-s;
+        y: head + Size.space-l;
+    }
+
+    if folded: PaneHeader {
+        y: 0;
+        title: Call.view.channel;
+        glyph: Icons.volume-2;
+        channels-name: Call.view.channels;
+        channels => {
+            Call.did(CallDid.channels);
+        }
+        FoldedEnd { }
+    }
+
+    // The bar shows while the pointer is anywhere over the call under its header, not only over the bar.
+    pointer := TouchArea {
+        y: head;
+        height: parent.height - head;
+        stage := CallStage {
+            visible: Call.view.shows == CallShows.stage;
+            y: 0;
+            height: parent.height;
+        }
+        if Call.view.shows == CallShows.joining: Label {
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            text: Call.view.joining;
+            look: Type.body;
+            color: Colors.content-secondary;
+            horizontal-alignment: center;
+        }
+        if Call.view.shows == CallShows.ended: EndCard {
+            y: 0;
+            height: parent.height;
+        }
+
+        // What holds of the call that a person should read, over the room the bar keeps.
+        if Call.view.line.shown: Rectangle {
+            y: parent.height - Call.view.bar-room - Size.state-line-height;
+            height: Size.state-line-height;
+            accessible-role: AccessibleRole.text;
+            accessible-label: Call.view.line.said;
+            Divider {
+                y: 0;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: Size.space-s;
+                Rectangle {
+                    width: Size.status-dot;
+                    height: Size.status-dot;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: self.width / 2;
+                    background: Tones.text(Call.view.line.tone);
+                }
+                Label {
+                    text: Call.view.line.said;
+                    look: Type.small;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+
+        CallBar {
+            visible: Call.view.bar.shown;
+            x: (parent.width - self.width) / 2;
+            y: bar-top - head;
+            kept: Call.view.bar-always || Call.view.bar-held;
+            pointed: pointer.has-hover;
+        }
+    }
+
+    // What is open over the page: a press outside it, or Escape, closes it. On Slint's popup, so closing gives the
+    // focus back to what had it.
+    property <bool> over-open: over != OverShows.none;
+    Later {
+        done => {
+            if over-open {
+                layer.show();
+            }
+        }
+    }
+    changed over-open => {
+        if over-open {
+            layer.show();
+        } else {
+            layer.close();
+        }
+    }
+    Rectangle {
+        layer := PopupWindow {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            // The model closes it: Escape and a press outside are its to hear.
+            close-policy: no-auto-close;
+            forward-focus: keys;
+            keys := FocusScope {
+                width: root.width;
+                height: root.height;
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        Call.did(CallDid.close-over);
+                        return accept;
+                    }
+                    reject
+                }
+                TouchArea {
+                    clicked => {
+                        Call.did(CallDid.close-over);
+                    }
+                }
+                if over == OverShows.devices: DevicesPanel {
+                    room-width: parent.width - 2 * Size.space-l;
+                    room-height: bar-top - Size.space-s - Size.space-l;
+                    x: max(Size.space-l, (parent.width - self.width) / 2);
+                    y: bar-top - Size.space-s - self.height;
+                }
+                if over == OverShows.share: SharePanel {
+                    x: max(Size.space-l, (parent.width - self.width) / 2);
+                    y: bar-top - Size.space-s - self.height;
+                }
+                if over == OverShows.audio: AudioPanel {
+                    width: panel-width;
+                    x: panel-x;
+                    y: head + Size.space-s;
+                }
+                if over == OverShows.view: OptionsPanel {
+                    width: panel-width;
+                    x: panel-x;
+                    y: head + Size.space-s;
+                }
+                if over == OverShows.picture || over == OverShows.own-picture || over == OverShows.own-camera: InfoPanel {
+                    x: max(Size.space-l, stage.about-right - Size.about-end-inset - self.width);
+                    y: min(bar-top - Size.about-bar-gap - self.height,
+                        head + stage.about-top + Size.about-hang);
+                }
+                if over == OverShows.share-sound: SoundPanel {
+                    x: max(Size.space-l, parent.width - self.width - Size.space-l - Size.space-s);
+                    y: head + Size.space-l;
+                }
+            }
+        }
+    }
+}

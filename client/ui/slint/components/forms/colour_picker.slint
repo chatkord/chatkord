@@ -1,0 +1,281 @@
+// A colour picked freely: its swatch, and under it the area, the hue strip and the Hex field.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { FieldNote, NoteTone } from "../field_note.slint";
+import { FocusRing } from "../focus_ring.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { TextField } from "../text_field.slint";
+import { Elevation, Surface } from "../panel.slint";
+import { FormRow } from "form_row.slint";
+
+/// A colour picker as Rust says it: the colour as it stands and the point it is picked at.
+export struct ColourPickerView {
+    /// What the colour is for, above the swatch.
+    name: string,
+    /// A line of help under the swatch; empty for none.
+    help: string,
+    /// The colour as it stands.
+    swatch: color,
+    /// The colour written as `#RRGGBB`, beside the swatch.
+    written: string,
+    /// Whether the area, the strip and the Hex field show.
+    open: bool,
+    /// Where the picked colour stands: the hue as a fraction of the strip, the saturation and the brightness.
+    hue: float,
+    saturation: float,
+    value: float,
+    /// What the Hex field holds, and whether it is not a colour.
+    hex: string,
+    hex-invalid: bool,
+    /// How a colour is written, said under the field while it is not one.
+    hex-hint: string,
+    /// The names of the area, the strip and the Hex field, and of Reset and Done.
+    area-label: string,
+    hue-label: string,
+    hex-label: string,
+    reset: string,
+    done: string,
+}
+
+/// What a person does with a picker, which `acted` says with the point or the text it comes with.
+export enum ColourAct {
+    /// The swatch pressed.
+    toggle,
+    /// A point of the saturation and brightness area: `x` across and `y` down, each a fraction of its side.
+    area,
+    /// A point of the hue strip: `x` along it as a fraction.
+    hue,
+    /// The Hex field's text.
+    typed,
+    /// Back to the colour of one that picked none.
+    reset,
+    /// Done, Enter in Hex, or Escape.
+    done,
+}
+
+/// A surface the pointer picks a point of: `picked` carries where, each as a fraction of its side, while it is pressed
+/// and dragged; a key moves it by `step`.
+component PointField inherits Rectangle {
+    /// Whether the point moves across and down, or across only.
+    in property <bool> both: true;
+    /// Where the handle stands, each as a fraction of the side.
+    in property <float> across;
+    in property <float> down;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// A point asked for.
+    callback picked(x: float, y: float);
+    clip: true;
+    accessible-role: slider;
+    accessible-label: label;
+    @children
+    Rectangle {
+        width: Size.colour-picker-handle;
+        height: Size.colour-picker-handle;
+        x: clamp(root.width * across - self.width / 2, 0, root.width - self.width);
+        y: both ? clamp(root.height * down - self.height / 2, 0, root.height - self.height) : (root.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: Size.colour-picker-handle-ring;
+        border-color: Colors.on-scrim;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        function at() {
+            root.picked(clamp(self.mouse-x / max(1px, root.width), 0, 1), clamp(self.mouse-y / max(1px, root.height), 0, 1));
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                at();
+            }
+        }
+        moved => {
+            if self.pressed {
+                at();
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {
+                root.picked(clamp(across - 0.02, 0, 1), down);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.picked(clamp(across + 0.02, 0, 1), down);
+                return accept;
+            }
+            if both && event.text == Key.UpArrow {
+                root.picked(across, clamp(down - 0.02, 0, 1));
+                return accept;
+            }
+            if both && event.text == Key.DownArrow {
+                root.picked(across, clamp(down + 0.02, 0, 1));
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.input-radius;
+    }
+}
+
+/// The picker: pressing the swatch is `toggle`; everything else shows while it is open.
+export component ColourPicker inherits VerticalLayout {
+    /// What it shows.
+    in property <ColourPickerView> view;
+    /// Something done, with the point (`x`, `y`) or the `text` it comes with; the rest are zero or empty.
+    callback acted(act: ColourAct, x: float, y: float, text: string);
+    spacing: Size.space-xs;
+
+    Label {
+        text: view.name;
+        look: Type.label;
+        accessible-role: none;
+    }
+    HorizontalLayout {
+        spacing: Size.space-m;
+        alignment: start;
+        swatch := Rectangle {
+            width: Size.swatch-width;
+            height: Size.control-height;
+            border-radius: Size.input-radius;
+            background: view.swatch;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            accessible-role: button;
+            accessible-label: view.name;
+            accessible-action-default => {
+                root.acted(ColourAct.toggle, 0, 0, "");
+            }
+            if touch.has-hover: Rectangle {
+                background: Colors.scrim-hover;
+                border-radius: parent.border-radius;
+                Icon {
+                    source: Icons.pencil;
+                    size: Size.icon-s;
+                    tint: Colors.on-scrim;
+                }
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.acted(ColourAct.toggle, 0, 0, "");
+                }
+            }
+        }
+        Label {
+            text: view.written;
+            look: Type.mono;
+            wrap: no-wrap;
+        }
+    }
+    if view.help != "": Label {
+        text: view.help;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    if view.open: HorizontalLayout {
+        alignment: start;
+        Surface {
+            elevation: Elevation.overlay;
+            edged: true;
+            width: Size.colour-picker-width;
+            VerticalLayout {
+                padding: Size.space-m;
+                FocusScope {
+                    key-pressed(event) => {
+                        if event.text == Key.Escape {
+                            root.acted(ColourAct.done, 0, 0, "");
+                            return accept;
+                        }
+                        reject
+                    }
+                    VerticalLayout {
+                        spacing: Size.space-m;
+                    PointField {
+                            label: view.area-label;
+                            height: Size.colour-picker-width / 2;
+                            across: view.saturation;
+                            down: 1 - view.value;
+                            border-radius: Size.input-radius;
+                            background: @linear-gradient(90deg, #ffffff 0%, hsv(view.hue * 360, 1, 1) 100%);
+                            Rectangle {
+                                background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+                            }
+                            picked(x, y) => {
+                                root.acted(ColourAct.area, x, y, "");
+                            }
+                        }
+                        PointField {
+                            label: view.hue-label;
+                            both: false;
+                            height: Size.colour-picker-hue-height;
+                            across: view.hue;
+                            border-radius: Size.input-radius;
+                            background: @linear-gradient(90deg, hsv(0, 1, 1) 0%, hsv(60, 1, 1) 16.6%, hsv(120, 1, 1) 33.3%, hsv(180, 1, 1) 50%, hsv(240, 1, 1) 66.6%, hsv(300, 1, 1) 83.3%, hsv(360, 1, 1) 100%);
+                            picked(x, y) => {
+                                root.acted(ColourAct.hue, x, 0, "");
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Size.space-s;
+                            FormRow {
+                                name: view.hex-label;
+                                horizontal-stretch: 1;
+                                TextField {
+                                    text: view.hex;
+                                    label: view.hex-label;
+                                    invalid: view.hex-invalid;
+                                    edited(text) => {
+                                        root.acted(ColourAct.typed, 0, 0, text);
+                                    }
+                                    accepted => {
+                                        root.acted(ColourAct.done, 0, 0, "");
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: end;
+                                Button {
+                                    text: view.reset;
+                                    clicked => {
+                                        root.acted(ColourAct.reset, 0, 0, "");
+                                    }
+                                }
+                            }
+                        }
+                        if view.hex-invalid: FieldNote {
+                            note: { tone: NoteTone.refusal, said: view.hex-hint };
+                        }
+                        HorizontalLayout {
+                            alignment: end;
+                            Button {
+                                text: view.done;
+                                variant: ButtonVariant.primary;
+                                size: ButtonHeight.target;
+                                clicked => {
+                                    root.acted(ColourAct.done, 0, 0, "");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The picker as a row of a box, in the box's row inset.
+export component ColourRow inherits ColourPicker {
+    padding-left: Size.row-inset;
+    padding-right: Size.row-inset;
+    padding-top: Size.space-m;
+    padding-bottom: Size.space-m;
+}

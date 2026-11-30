@@ -19,6 +19,7 @@
 mod beside_a_game;
 #[cfg(target_os = "linux")]
 mod captured;
+mod choice;
 mod common;
 #[cfg(target_os = "linux")]
 #[path = "../../../media/tests/suite/common/dmabuf.rs"]

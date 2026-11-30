@@ -23,17 +23,17 @@ mod unity;
 #[cfg(target_os = "linux")]
 pub(crate) const DESKTOP_ENTRY: &str = channel::THIS.id;
 
-/// The app icon at each size the desktop asks for, the window's own (`client/shell/assets/icon`).
+/// The app icon at each size the desktop asks for, the window's own (`client/desktop/assets/icon`).
 #[cfg(target_os = "linux")]
 const ICONS: [(u32, &[u8]); 8] = [
-    (16, include_bytes!("../../shell/assets/icon/chatkord-16.png")),
-    (24, include_bytes!("../../shell/assets/icon/chatkord-24.png")),
-    (32, include_bytes!("../../shell/assets/icon/chatkord-32.png")),
-    (48, include_bytes!("../../shell/assets/icon/chatkord-48.png")),
-    (64, include_bytes!("../../shell/assets/icon/chatkord-64.png")),
-    (128, include_bytes!("../../shell/assets/icon/chatkord-128.png")),
-    (256, include_bytes!("../../shell/assets/icon/chatkord-256.png")),
-    (512, include_bytes!("../../shell/assets/icon/chatkord-512.png")),
+    (16, include_bytes!("../../desktop/assets/icon/chatkord-16.png")),
+    (24, include_bytes!("../../desktop/assets/icon/chatkord-24.png")),
+    (32, include_bytes!("../../desktop/assets/icon/chatkord-32.png")),
+    (48, include_bytes!("../../desktop/assets/icon/chatkord-48.png")),
+    (64, include_bytes!("../../desktop/assets/icon/chatkord-64.png")),
+    (128, include_bytes!("../../desktop/assets/icon/chatkord-128.png")),
+    (256, include_bytes!("../../desktop/assets/icon/chatkord-256.png")),
+    (512, include_bytes!("../../desktop/assets/icon/chatkord-512.png")),
 ];
 
 /// The launcher's entry kept for the AppImage this window runs from, if it runs from one, and on Windows the process
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn every_icon_the_window_has_is_kept() {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../shell/assets/icon");
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../desktop/assets/icon");
         let mut sides: Vec<u32> = std::fs::read_dir(folder)
             .unwrap()
             .filter_map(|file| {

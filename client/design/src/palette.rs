@@ -72,6 +72,7 @@ pub struct Palette {
     destructive: [Rgb; DestructiveRole::ALL.len()],
     speaking: Rgb,
     strong: Rgb,
+    reversed: [Rgb; AccentRole::ALL.len()],
 }
 
 impl Palette {
@@ -82,6 +83,17 @@ impl Palette {
 
     /// The palette of `contrast`'s contract.
     pub fn with_contrast(scheme: Scheme, accent: Accent, contrast: Contrast) -> Palette {
+        let mut palette = Palette::derived(scheme, accent, contrast);
+        let other = match scheme {
+            Scheme::Dark => Scheme::Light,
+            Scheme::Light => Scheme::Dark,
+        };
+        palette.reversed = Palette::derived(other, accent, contrast).accent;
+        palette
+    }
+
+    /// Every role but the reversed ones, which are the other scheme's.
+    fn derived(scheme: Scheme, accent: Accent, contrast: Contrast) -> Palette {
         let mut palette = Palette {
             scheme,
             contrast,
@@ -93,6 +105,7 @@ impl Palette {
             destructive: [extreme(scheme); DestructiveRole::ALL.len()],
             speaking: extreme(scheme),
             strong: extreme(scheme),
+            reversed: [extreme(scheme); AccentRole::ALL.len()],
         };
         let pairs = contract_at(contrast);
         if contrast == Contrast::More {
@@ -197,6 +210,7 @@ impl Palette {
             Role::PictureGround => Rgb::BLACK,
             Role::PictureEdge => PICTURE_EDGE,
             Role::Speaking => self.speaking,
+            Role::Reversed(part) => self.reversed[part.accent() as usize],
         }
     }
 
@@ -274,7 +288,8 @@ impl Palette {
             | Role::ScrimPressed
             | Role::DisabledFill
             | Role::PictureGround
-            | Role::PictureEdge => {}
+            | Role::PictureEdge
+            | Role::Reversed(_) => {}
         }
     }
 }

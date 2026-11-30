@@ -6,10 +6,11 @@
 
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use sound::share::{Capture, Hears, RATE};
+use sound::share::{CHUNK, Capture, Hears, RATE};
 use sound::voice::{FRAME, Health, Microphone, Speaker, Stereo, VoiceError, Voiced};
 use tier::skipped;
 use tracing_subscriber::layer::SubscriberExt as _;
@@ -91,13 +92,36 @@ fn losses(player: std::process::Child) -> (u64, u64) {
 /// The longest a player process may take to be heard, far above what it takes on a loaded machine.
 const PLAYER_STARTS: Duration = Duration::from_secs(20);
 
+/// The loopback of a process tree, its chunks handed over a channel from the capture's own thread.
+struct Loopback {
+    _capture: Capture,
+    chunks: mpsc::Receiver<[i16; CHUNK]>,
+}
+
+impl Loopback {
+    /// Hears the process `root` and every process it starts.
+    fn of(root: u32) -> Self {
+        let (sink, chunks) = mpsc::channel();
+        let capture = Capture::open(Hears::Tree { roots: vec![root], app_id: String::new() }, move |chunk| {
+            let _ = sink.send(*chunk);
+        })
+        .expect("the loopback opens");
+        Self { _capture: capture, chunks }
+    }
+
+    /// Every chunk heard since it was last asked.
+    fn take(&self) -> impl Iterator<Item = [i16; CHUNK]> + '_ {
+        self.chunks.try_iter()
+    }
+}
+
 /// How long `sound` waited for its player, and the samples it hears for `span` from the first, passing over the first
-/// `settle` of them: what a test measures starts at the player's first sound, however long it took to start.
-fn heard_from_first(sound: &mut Capture, settle: Duration, span: Duration) -> (Duration, Vec<i16>) {
+/// `settle` of them: what a test measures starts at the player's first sound, however long it took to start. The
+/// zeros the capture sends while nothing plays are not a sound.
+fn heard_from_first(sound: &Loopback, settle: Duration, span: Duration) -> (Duration, Vec<i16>) {
     let waited = Instant::now();
     let first = loop {
-        sound.keep(Instant::now());
-        if let Some(chunk) = sound.chunks().next() {
+        if let Some(chunk) = sound.take().find(|chunk| chunk.iter().any(|sample| *sample != 0)) {
             break chunk;
         }
         assert!(waited.elapsed() < PLAYER_STARTS, "the player was heard within {PLAYER_STARTS:?}");
@@ -108,8 +132,7 @@ fn heard_from_first(sound: &mut Capture, settle: Duration, span: Duration) -> (D
         heard.extend_from_slice(&first);
     }
     while started.elapsed() < span {
-        sound.keep(Instant::now());
-        for chunk in sound.chunks().by_ref() {
+        for chunk in sound.take() {
             if started.elapsed() > settle {
                 heard.extend_from_slice(&chunk);
             }
@@ -296,9 +319,8 @@ mod lab {
         }
         let file = tone_file();
         let application = Application::play(&file);
-        let mut sound = Capture::open(Hears::Tree { roots: vec![application.0.id()], app_id: String::new() })
-            .expect("the application's loopback opens");
-        let alone = strength(&heard_from_first(&mut sound, Duration::from_millis(500), Duration::from_millis(1_500)).1);
+        let sound = Loopback::of(application.0.id());
+        let alone = strength(&heard_from_first(&sound, Duration::from_millis(500), Duration::from_millis(1_500)).1);
         let microphone = Microphone::open(None, None).expect("the call's microphone opens on the default");
         let (mut speaker, mut voiced) =
             Speaker::open(None, Instant::now()).expect("the call's speaker opens on the default");
@@ -307,8 +329,7 @@ mod lab {
         while started.elapsed() < Duration::from_secs(2) {
             voiced.play(&[0; 2 * FRAME]);
             speaker.keep(Instant::now());
-            sound.keep(Instant::now());
-            for chunk in sound.chunks().by_ref() {
+            for chunk in sound.take() {
                 if started.elapsed() > Duration::from_secs(1) {
                     beside.extend_from_slice(&chunk);
                 }
@@ -358,10 +379,9 @@ mod lab {
             Err(why) => return skipped(why),
         };
         let child = player("voice_windows::lab::the_sound_the_sound_test_starts", &id, 2);
-        let mut sound = Capture::open(Hears::Tree { roots: vec![child.id()], app_id: String::new() })
-            .expect("the player's loopback opens");
+        let sound = Loopback::of(child.id());
         // The player plays its sound a second in, then a second of silence after it.
-        let (waited, heard) = heard_from_first(&mut sound, Duration::ZERO, Duration::from_secs(3));
+        let (waited, heard) = heard_from_first(&sound, Duration::ZERO, Duration::from_secs(3));
         drop(sound);
         let _ = losses(child);
         // In frames of the left channel: from the first loud sample to the last.
@@ -386,11 +406,9 @@ mod lab {
                 Err(why) => return skipped(why),
             };
             let child = player("voice_windows::lab::the_player_the_speaker_tests_start", &id, 4);
-            let mut sound = Capture::open(Hears::Tree { roots: vec![child.id()], app_id: String::new() })
-                .expect("the player's loopback opens");
+            let sound = Loopback::of(child.id());
             // The first half second is the player's speaker filling; the player plays four.
-            let (waited, heard) =
-                heard_from_first(&mut sound, Duration::from_millis(500), Duration::from_millis(3_750));
+            let (waited, heard) = heard_from_first(&sound, Duration::from_millis(500), Duration::from_millis(3_750));
             drop(sound);
             let (dropped, underruns) = losses(child);
             // A quarter second at a time: the speaker follows the sender's clock, a fraction of a percent off the
@@ -418,12 +436,10 @@ mod lab {
             return skipped(why);
         }
         let child = player("voice_windows::lab::the_player_the_speaker_tests_start", "", 60);
-        let mut sound = Capture::open(Hears::Tree { roots: vec![child.id()], app_id: String::new() })
-            .expect("the player's loopback opens");
+        let sound = Loopback::of(child.id());
         let (started, mut second, mut heard) = (Instant::now(), 0, Vec::new());
         while started.elapsed() < Duration::from_secs(62) {
-            sound.keep(Instant::now());
-            for chunk in sound.chunks().by_ref() {
+            for chunk in sound.take() {
                 heard.extend_from_slice(&chunk);
             }
             if started.elapsed() >= Duration::from_secs(second + 1) {

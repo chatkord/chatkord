@@ -1,0 +1,252 @@
+// Server settings › Overview: the server's picture, name and colour, what it offers, and where it is hosted.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
+import { Label } from "../components/label.slint";
+import { TextField } from "../components/text_field.slint";
+import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
+import { FieldRow, RowInset } from "../components/forms/form_row.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
+import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
+import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { Callout, Tone } from "../components/callout.slint";
+
+/// A switch of what the server offers.
+export struct FeatureView {
+    /// Its name and the line under it.
+    label: string,
+    note: string,
+    /// Whether it is on, and whether it can be changed now.
+    on: bool,
+    enabled: bool,
+}
+
+/// A field of the hosting form.
+export struct HostingFieldView {
+    /// Its name, what is said beside it, what is typed and what the empty field shows.
+    name: string,
+    aside: string,
+    text: string,
+    placeholder: string,
+    /// The unit laid over its end; empty for none.
+    unit: string,
+    /// Whether the text is refused, and the line under the field.
+    invalid: bool,
+    note: NoteView,
+    /// Whether the text is set in mono, as an address is.
+    mono: bool,
+}
+
+/// Where the hosting form stands.
+export enum HostingShows {
+    /// Waiting for the server.
+    loading,
+    /// The server did not answer.
+    failed,
+    /// The fields.
+    ready,
+}
+
+/// Server settings › Overview, as Rust says it.
+export struct OverviewSheetView {
+    /// The Server heading, and the picture row's name and row.
+    server-heading: string,
+    picture-label: string,
+    picture: PictureRowView,
+    /// The name's field.
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    /// The colour picker.
+    colour: ColourPickerView,
+    /// The Features heading, its switches, why the last change was refused, and the line on what turning one off does.
+    features-heading: string,
+    features: [FeatureView],
+    features-refusal: string,
+    features-note: string,
+    /// The Hosting heading, where it stands, and what it holds.
+    hosting-heading: string,
+    hosting: HostingShows,
+    /// Why there is no form, and the button that asks again.
+    hosting-failed: string,
+    try-again: string,
+    address: HostingFieldView,
+    address-note: NoteView,
+    files-line: string,
+    numbers: [HostingFieldView],
+}
+
+/// What a person does on the page that carries no more than which.
+export enum OverviewDid {
+    picture-choose,
+    picture-remove,
+    name-save,
+    hosting-reload,
+}
+
+/// The overview page's view, and what a person does in it.
+export global OverviewSheet {
+    /// What it shows now.
+    in property <OverviewSheetView> view;
+    callback did(did: OverviewDid);
+    callback name-edited(text: string);
+    callback colour(act: ColourAct, x: float, y: float, text: string);
+    /// A feature's switch, by its place.
+    callback feature-toggled(index: int);
+    /// A hosting field's text after an edit, and Enter in it; the address is place 0, the numbers follow.
+    callback hosting-edited(index: int, text: string);
+    callback hosting-saved(index: int);
+}
+
+component HostingEntry inherits NamedField {
+    in property <HostingFieldView> field;
+    in property <int> index;
+    name: field.name;
+    aside: field.aside;
+    note: field.note;
+    Rectangle {
+        min-height: Size.control-height;
+        TextField {
+            width: parent.width;
+            height: parent.height;
+            text: field.text;
+            label: field.name;
+            placeholder: field.placeholder;
+            invalid: field.invalid;
+            look: field.mono ? Type.mono : Type.body;
+            trailing-room: field.unit != "" ? Size.field-unit-room : 0;
+            edited(text) => {
+                OverviewSheet.hosting-edited(index, text);
+            }
+            accepted => {
+                OverviewSheet.hosting-saved(index);
+            }
+        }
+        if field.unit != "": Label {
+            x: parent.width - self.width - Size.space-m;
+            y: (parent.height - self.height) / 2;
+            text: field.unit;
+            look: Type.small;
+            color: Colors.content-secondary;
+            wrap: no-wrap;
+        }
+    }
+}
+
+/// The page.
+export component OverviewPage inherits PageStack {
+    Section {
+        heading: OverviewSheet.view.server-heading;
+        SettingCard {
+            FieldRow {
+                name: OverviewSheet.view.picture-label;
+                PictureRow {
+                    view: OverviewSheet.view.picture;
+                    choose => {
+                        OverviewSheet.did(OverviewDid.picture-choose);
+                    }
+                    remove => {
+                        OverviewSheet.did(OverviewDid.picture-remove);
+                    }
+                }
+            }
+            RowRule { }
+            FieldRow {
+                name: OverviewSheet.view.name-label;
+                note: OverviewSheet.view.name-note;
+                TextField {
+                    text: OverviewSheet.view.name;
+                    label: OverviewSheet.view.name-label;
+                    placeholder: OverviewSheet.view.name-placeholder;
+                    invalid: OverviewSheet.view.name-invalid;
+                    edited(text) => {
+                        OverviewSheet.name-edited(text);
+                    }
+                    accepted => {
+                        OverviewSheet.did(OverviewDid.name-save);
+                    }
+                }
+            }
+            RowRule { }
+            ColourRow {
+                view: OverviewSheet.view.colour;
+                acted(act, x, y, text) => {
+                    OverviewSheet.colour(act, x, y, text);
+                }
+            }
+        }
+    }
+    Section {
+        heading: OverviewSheet.view.features-heading;
+        note: OverviewSheet.view.features-note;
+        SettingCard {
+            for feature[index] in OverviewSheet.view.features: VerticalLayout {
+                if index > 0: RowRule { }
+                SwitchRow {
+                    title: feature.label;
+                    note: feature.note;
+                    on: feature.on;
+                    enabled: feature.enabled;
+                    toggled => {
+                        OverviewSheet.feature-toggled(index);
+                    }
+                }
+            }
+        }
+        if OverviewSheet.view.features-refusal != "": FieldNote {
+            note: { tone: NoteTone.refusal, said: OverviewSheet.view.features-refusal };
+        }
+    }
+    Section {
+        heading: OverviewSheet.view.hosting-heading;
+        if OverviewSheet.view.hosting == HostingShows.failed: VerticalLayout {
+            spacing: Size.space-s;
+            Callout {
+                view: { shown: true, tone: Tone.danger, title: "", said: OverviewSheet.view.hosting-failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: OverviewSheet.view.try-again;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        OverviewSheet.did(OverviewDid.hosting-reload);
+                    }
+                }
+            }
+        }
+        if OverviewSheet.view.hosting == HostingShows.ready: SettingCard {
+            RowInset {
+                spacing: Size.space-xs;
+                HostingEntry {
+                    field: OverviewSheet.view.address;
+                    index: 0;
+                }
+                if OverviewSheet.view.address-note.tone != NoteTone.none: FieldNote {
+                    note: OverviewSheet.view.address-note;
+                }
+            }
+            RowRule { }
+            RowInset {
+                spacing: Size.space-m;
+                QuietLine {
+                    text: OverviewSheet.view.files-line;
+                }
+                GridLayout {
+                    spacing: Size.space-m;
+                    for number[index] in OverviewSheet.view.numbers: HostingEntry {
+                        row: Math.floor(index / 2);
+                        col: Math.mod(index, 2);
+                        field: number;
+                        index: index + 1;
+                    }
+                }
+            }
+        }
+    }
+}

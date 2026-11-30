@@ -476,6 +476,8 @@ pub enum Message {
     NameLeft,
     /// The Category field pressed: its menu opens, or closes while it is open.
     CategoryMenu,
+    /// A press outside the Category field's open menu, or Escape: it closes.
+    CloseCategoryMenu,
     /// A category picked for the chosen channel: it goes last there; the field's menu closes.
     Category(CategoryId),
     /// An access's switch.
@@ -695,6 +697,12 @@ impl ChannelSettings {
             Message::NameLeft => self.left(),
             Message::CategoryMenu => {
                 self.menu = if self.menu == Some(Opened::Category) { None } else { Some(Opened::Category) };
+                Vec::new()
+            }
+            Message::CloseCategoryMenu => {
+                if self.menu == Some(Opened::Category) {
+                    self.menu = None;
+                }
                 Vec::new()
             }
             Message::Category(category) => {

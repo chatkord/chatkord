@@ -2,7 +2,7 @@
 # Builds the image the client's server tests start, `localhost/chatkord-server:test`: a server image (the runtime and
 # the release server) with sqlite3 and the test relay (client/testserver) on it, which the gate makes before the
 # client's workspace (scripts/gate/workspace.sh, in CI too). The base is, in this order: `$CHATKORD_SERVER_BASE` when it
-# names an image; else, with the server's repository beside this one, what its `scripts/image.sh --test` builds
+# names an image; else, on Linux with the server's repository beside this one, what its `scripts/image.sh --test` builds
 # (`localhost/chatkord-server:test-base`); else the private server image of the branch checked out here,
 # `ghcr.io/chatkord/chatkord-server:latest` on `main` and `:develop` on any other.
 # A container runtime is assumed present and set up: `CHATKORD_CONTAINER`, else podman, else docker.
@@ -27,7 +27,8 @@ format=(); [[ "$runtime" == podman ]] && format=(--format docker)
 
 base="${CHATKORD_SERVER_BASE:-}"
 if [[ -z "$base" ]]; then
-  if [[ -d "$ROOT/../chatkord-server" ]]; then
+  # The server builds on Linux alone: elsewhere its published image is the base, as with no server tree beside this.
+  if [[ -d "$ROOT/../chatkord-server" && "$(uname -s)" == Linux ]]; then
     "$ROOT/../chatkord-server/scripts/image.sh" --test
     base=localhost/chatkord-server:test-base
   else

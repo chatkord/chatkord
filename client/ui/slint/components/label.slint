@@ -1,0 +1,21 @@
+// Text in one of `design`'s type styles.
+
+import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
+
+/// A run of text set in `look` and drawn in `color`, a colour role of `Colors`; it wraps unless told otherwise.
+export component Label inherits Text {
+    /// The type style, one of `Type`'s.
+    in property <TypeLook> look: Type.body;
+    font-size: look.size;
+    font-weight: look.weight;
+    font-family: look.family;
+    letter-spacing: look.letter-spacing;
+    // Slint scales the font's own line (ascent to descent), not its size, so the style's line is set against that.
+    property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
+    line-height-factor: natural > 0 ? look.line-height / natural : 1;
+    color: Colors.content-primary;
+    wrap: word-wrap;
+    vertical-alignment: center;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+}

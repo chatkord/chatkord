@@ -1,0 +1,154 @@
+// The field a message is written in: several lines, growing with them up to a bound.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+
+/// A field of several lines over text the model holds: it keeps what is typed until the model answers and tells each
+/// edit by `edited`. Enter submits and Shift+Enter breaks the line; Escape is the screen's; while a chooser is open
+/// the arrow keys and Tab are the chooser's. The caret is told in bytes of the text and put where the model says each
+/// time it moves it.
+export component ComposerField inherits Rectangle {
+    /// What the model holds.
+    in property <string> text;
+    /// What it shows while empty.
+    in property <string> placeholder;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// Where the model wants the caret, in bytes of the text.
+    in property <int> caret;
+    /// Counts each time the model moves the caret.
+    in property <int> caret-moved;
+    /// Counts each time the model asks for the keyboard.
+    in property <int> focus-asked;
+    /// A chooser is open over it: the arrow keys and Tab are its.
+    in property <bool> choosing;
+    /// The text after an edit.
+    callback edited(text: string);
+    /// The caret moved, in bytes of the text now.
+    callback moved(text: string, offset: int);
+    /// Enter.
+    callback submitted();
+    /// Escape.
+    callback escaped();
+    /// A chooser's next row asked for.
+    callback chose-next();
+    /// A chooser's previous row asked for.
+    callback chose-previous();
+    /// A chooser's row taken.
+    callback chose();
+
+    property <int> offset: input.cursor-position-byte-offset;
+    property <length> pad: Size.space-s + Size.space-xxs;
+    // A line at least, so an empty field has a line to click and a caret to draw.
+    property <length> lines: max(input.preferred-height, Type.body.line-height);
+    out property <bool> has-focus: input.has-focus;
+
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: label;
+    accessible-value: input.text;
+    accessible-placeholder-text: placeholder;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited(value);
+    }
+    height: clamp(lines + 2 * pad, Size.control-height, Size.composer-rows * Type.body.line-height + 2 * pad);
+
+    changed text => {
+        if input.text != text {
+            input.text = text;
+        }
+    }
+    changed caret-moved => {
+        input.set-selection-offsets(caret, caret);
+    }
+    changed focus-asked => {
+        input.focus();
+    }
+    changed offset => {
+        root.moved(input.text, offset);
+    }
+    init => {
+        input.text = text;
+        input.focus();
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => {
+            input.focus();
+        }
+    }
+    Label {
+        visible: input.text == "" && input.preedit-text == "";
+        x: Size.space-m;
+        y: pad;
+        width: parent.width - 2 * Size.space-m;
+        text: placeholder;
+        look: Type.body;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+    scroll := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        content-height: max(lines + 2 * pad, self.height);
+        content-width: self.width;
+        input := TextInput {
+            x: Size.space-m;
+            y: pad;
+            width: parent.width - 2 * Size.space-m;
+            height: root.lines;
+            single-line: false;
+            wrap: word-wrap;
+            color: Colors.content-primary;
+            font-size: Type.body.size;
+            font-weight: Type.body.weight;
+            font-family: Type.body.family;
+            // A line the style's height, as `Label` sets it: Slint scales the font's own line, ascent to descent.
+            property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
+            line-height-factor: natural > 0 ? Type.body.line-height / natural : 1;
+            selection-background-color: Colors.selection;
+            selection-foreground-color: Colors.content-primary;
+            accessible-role: none;
+            edited => {
+                root.edited(self.text);
+            }
+            // Past its most lines the field scrolls, keeping the caret's line in view.
+            cursor-position-changed(at) => {
+                if self.y + at.y + scroll.content-y < 0 {
+                    scroll.content-y = -(self.y + at.y);
+                } else if self.y + at.y + Type.body.line-height + scroll.content-y > scroll.height {
+                    scroll.content-y = scroll.height - self.y - at.y - Type.body.line-height;
+                }
+            }
+            key-pressed(event) => {
+                if event.text == Key.Return && !event.modifiers.shift {
+                    if root.choosing {
+                        root.chose();
+                    } else {
+                        root.submitted();
+                    }
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    root.escaped();
+                    return accept;
+                }
+                if root.choosing && event.text == Key.UpArrow {
+                    root.chose-previous();
+                    return accept;
+                }
+                if root.choosing && (event.text == Key.DownArrow || event.text == Key.Tab) {
+                    root.chose-next();
+                    return accept;
+                }
+                reject
+            }
+        }
+    }
+}

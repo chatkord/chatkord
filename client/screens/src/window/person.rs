@@ -137,6 +137,7 @@ impl Window {
             .place(id)
             .filter(|place| place.signed_in())
             .is_some_and(|place| place.directory().person(&user_id).is_some() || place.held(&user_id).is_some());
+        self.desk.role_open = None;
         self.desk.menu = match (same, known) {
             (false, true) => Some(menu::Opened::Person(PersonOpen { place: id, user_id, from, picking: None })),
             (true, _) | (false, false) => None,
@@ -433,6 +434,28 @@ mod tests {
         let card = window.person().expect("still open");
         let badges: Vec<_> = card.roles.iter().map(|badge| (badge.name.as_str(), badge.colour)).collect();
         assert_eq!(badges, [("Member", None)], "a member holding no other role is shown with the default one");
+    }
+
+    #[test]
+    fn a_member_pressed_in_the_role_card_opens_their_popover_and_puts_the_card_away() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = beside_a_call(&clock, ADMIN_PLACE, moderates(), false);
+        let roles =
+            vec![RoleEntry { colour: Some("#F2C14E".into()), ..role_entry("3", "Game hosts", RolePlace::at(11), &[]) }];
+        tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::RolesListed(Ok(roles))));
+        let grace = place::Named { name: "grace".into(), colour: None, roles: vec![role_id("3")], picture: None };
+        let page = place::PeoplePage {
+            entries: vec![(member("grace"), grace, proto::status::Shown::Offline)],
+            next: None,
+            presence: 3,
+        };
+        tell(&mut window, &clock, owls, place::Message::People(place::PeopleMessage::Page(Ok(page))));
+        window.update(Message::Clicked(owls, Clicked::Role(role_id("3"))), clock.at());
+        let shown = window.role_shown().expect("the role card");
+        assert_eq!(shown.members, [(member("grace"), "grace".to_string())]);
+        window.update(Message::Person(owls, member("grace"), PersonFrom::Author), clock.at());
+        assert!(window.role_shown().is_none(), "the card is put away");
+        assert!(window.person().is_some(), "the member's popover is open");
     }
 
     #[test]

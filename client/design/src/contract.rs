@@ -5,7 +5,7 @@
 use crate::color::{Blend, Ratio, Rgb};
 use crate::listed;
 use crate::palette::Palette;
-use crate::role::{AccentRole, Border, Content, DestructiveRole, Role, Status, StatusRole, Surface};
+use crate::role::{AccentRole, Border, Content, DestructiveRole, ReversedRole, Role, Status, StatusRole, Surface};
 
 /// What a colour is read against.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,6 +163,16 @@ pub(crate) fn contract_at(contrast: Contrast) -> Vec<Pair> {
     pairs.push(Pair { role: Role::OnScrimDanger, ground: picture, min: non_text });
     pairs.push(Pair { role: Role::OnScrimDisabled, ground: picture, min: contrast.disabled() });
     pairs.push(Pair { role: Role::PictureEdge, ground: picture, min: non_text });
+    // A button on the reversed ground of a toast: that ground is the main text's colour.
+    for fill in [ReversedRole::Fill, ReversedRole::FillHover, ReversedRole::FillPressed] {
+        let ground = Ground::Role(Role::Content(Content::Primary));
+        pairs.push(Pair { role: Role::Reversed(fill), ground, min: non_text });
+        pairs.push(Pair {
+            role: Role::Reversed(ReversedRole::OnFill),
+            ground: Ground::Role(Role::Reversed(fill)),
+            min: text,
+        });
+    }
     pairs
 }
 

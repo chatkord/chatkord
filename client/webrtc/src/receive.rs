@@ -7,16 +7,13 @@ use crate::reach::Reach;
 use crate::voice::VoiceRefused;
 use crate::volume::Volumes;
 use crate::within::{Half, Step, within};
-use futures_util::StreamExt;
 use libwebrtc::media_stream_track::MediaStreamTrack;
-use libwebrtc::native::encoded_frame_tap::{EncodedFrameTap, decode_in_host};
+use libwebrtc::native::encoded_frame_tap::EncodedFrameTap;
 use libwebrtc::peer_connection::PeerConnection;
 use libwebrtc::peer_connection_factory::PeerConnectionFactory;
 use libwebrtc::rtp_receiver::RtpReceiver;
 use libwebrtc::session_description::{SdpType, SessionDescription};
 use libwebrtc::stats::RtcStats;
-use libwebrtc::video_frame::VideoBuffer;
-use libwebrtc::video_stream::native::NativeVideoStream;
 use link::Link;
 use proto::chatkord_v1::{
     SfuAnswer, SfuIce, SfuLane, SfuOffer, SfuRestartIce, TrackKind, VoiceConsume, VoicePause, VoiceRelease, VoiceResume,
@@ -29,28 +26,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{mpsc, watch};
-use tokio::task::JoinHandle;
 
 const FULL_SCALE: u32 = i16::MAX as u32 + 1;
 /// Tracks the engine has handed over and no request has taken yet.
 const ARRIVALS_KEPT: usize = 16;
-
-/// One decoded picture of a screen, lent for the length of the call it is given to. Each plane is
-/// `stride` bytes a row; chroma planes are half the width and height, rounded up.
-pub struct Picture<'a> {
-    /// In pixels, as decoded.
-    pub width: u32,
-    /// In pixels, as decoded.
-    pub height: u32,
-    /// The Y plane.
-    pub luma: &'a [u8],
-    /// The U plane.
-    pub blue: &'a [u8],
-    /// The V plane.
-    pub red: &'a [u8],
-    /// Bytes a row of the luma, blue and red planes.
-    pub strides: (u32, u32, u32),
-}
 
 /// One encoded frame of a screen as the sender made it, lent for the length of the call it is given to.
 pub struct Encoded<'a> {
@@ -98,20 +77,16 @@ impl WatchStats {
 /// connection it must not outlive.
 type Tapped = Arc<Mutex<Option<EncodedFrameTap>>>;
 
-/// One stream being decoded; dropping it stops the decoding.
+/// One stream taken; dropping it lets it go.
 struct Decoding {
-    task: Option<JoinHandle<()>>,
     /// The track in our chain's mix: dropped, it leaves the mix.
     _heard: Option<Heard>,
-    /// Shows a screen's encoded frames to the caller instead of decoding them here.
+    /// Lends a screen's encoded frames to the caller, which decodes them.
     tap: Option<Tapped>,
 }
 
 impl Drop for Decoding {
     fn drop(&mut self) {
-        if let Some(task) = &self.task {
-            task.abort();
-        }
         if let Some(tap) = &self.tap {
             drop(tap.lock().unwrap_or_else(PoisonError::into_inner).take());
         }
@@ -343,37 +318,12 @@ impl Receiving {
         let loudest = Arc::new(AtomicU32::new(0));
         let channels = if kind == TrackKind::Microphone { 1 } else { 2 };
         let heard = self.chain.as_ref().map(|chain| chain.hear(track, channels, gain, Arc::clone(&loudest)));
-        self.streams.insert((user_id.to_string(), kind), Decoding { task: None, _heard: heard, tap: None });
+        self.streams.insert((user_id.to_string(), kind), Decoding { _heard: heard, tap: None });
         if kind == TrackKind::Microphone {
             self.meters.send_modify(|meters| {
                 meters.insert(user_id.to_string(), loudest);
             });
         }
-        Ok(())
-    }
-
-    pub(crate) async fn watch(
-        &mut self,
-        link: &Link,
-        user_id: &str,
-        video: Video,
-        mut sink: impl FnMut(Picture<'_>) + Send + 'static,
-    ) -> Result<(), VoiceRefused> {
-        let (MediaStreamTrack::Video(track), _, _) =
-            self.negotiate(link, user_id, video.kind(), Start::Playing).await?
-        else {
-            return Err(VoiceRefused::Engine);
-        };
-        let mut pictures = NativeVideoStream::new(track);
-        let task = tokio::spawn(async move {
-            while let Some(frame) = pictures.next().await {
-                let i420 = frame.buffer.to_i420();
-                let (luma, blue, red) = i420.data();
-                sink(Picture { width: i420.width(), height: i420.height(), luma, blue, red, strides: i420.strides() });
-            }
-        });
-        self.streams
-            .insert((user_id.to_string(), video.kind()), Decoding { task: Some(task), _heard: None, tap: None });
         Ok(())
     }
 
@@ -385,7 +335,6 @@ impl Receiving {
         start: Start,
         sink: impl Fn(Encoded<'_>) + Send + Sync + 'static,
     ) -> Result<KeyFrames, VoiceRefused> {
-        decode_in_host(true);
         let (MediaStreamTrack::Video(_), receiver, Some(codec)) =
             self.negotiate(link, user_id, video.kind(), start).await?
         else {
@@ -395,7 +344,7 @@ impl Receiving {
             sink(Encoded { data: frame.data, render_time_us: frame.render_time_us, key_frame: frame.key_frame, codec })
         });
         let tapped = Arc::new(Mutex::new(Some(tap)));
-        let decoding = Decoding { task: None, _heard: None, tap: Some(Arc::clone(&tapped)) };
+        let decoding = Decoding { _heard: None, tap: Some(Arc::clone(&tapped)) };
         self.streams.insert((user_id.to_string(), video.kind()), decoding);
         Ok(KeyFrames { tapped, codec })
     }
@@ -773,9 +722,7 @@ mod tests {
         receiving.meters.send_modify(|meters| {
             meters.insert(ADA.into(), loudest);
         });
-        receiving
-            .streams
-            .insert((ADA.into(), TrackKind::ScreenAudio), Decoding { task: None, _heard: None, tap: None });
+        receiving.streams.insert((ADA.into(), TrackKind::ScreenAudio), Decoding { _heard: None, tap: None });
         assert_eq!(gauge.levels(), [(ADA.to_string(), 50)], "read through the gauge, while the stream is taken");
         receiving.forget(ADA, TrackKind::ScreenAudio);
         assert_eq!(gauge.levels(), [(ADA.to_string(), 0)], "the share's sound is not the microphone");

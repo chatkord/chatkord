@@ -1,0 +1,901 @@
+// The rows of a channel's list: a day line, and a message with its author, its quoted line, its words, its files, its
+// link card, its reactions and the thread it started.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { BodyFlow } from "../components/body_flow.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { Chip } from "../components/place/chip.slint";
+import { UnreadDot } from "../components/place/count_badge.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { TextField } from "../components/text_field.slint";
+import { Menus } from "menus.slint";
+
+/// What a row of the list is.
+export enum TimelineRow {
+    /// A line that says the day.
+    day,
+    /// A message.
+    message,
+    /// The beginning of the channel or conversation, over its first row.
+    start,
+    /// A thread's root, in the beginning's place.
+    root,
+    /// The line saying older messages are read.
+    loading,
+}
+
+/// A reaction on a message.
+export struct ReactionView {
+    /// A Unicode emoji's glyphs; empty for a server's own.
+    glyph: string,
+    /// A server's own emoji, as a slot of `Pictures`.
+    picture: int,
+    /// Whether `picture` is to be drawn.
+    pictured: bool,
+    /// How many reacted, said.
+    count: string,
+    /// Whether this account reacted.
+    mine: bool,
+    /// What a screen reader says.
+    label: string,
+}
+
+/// A file a message carries.
+export struct AttachmentView {
+    /// Its name.
+    name: string,
+    /// Its size, said.
+    note: string,
+    /// Its thumbnail, as a slot of `Pictures`.
+    picture: int,
+    /// Whether there is a thumbnail to draw.
+    pictured: bool,
+    /// The picture's width in pixels, for its shape.
+    width: int,
+    /// The picture's height in pixels.
+    height: int,
+    /// The save button's name.
+    save: string,
+}
+
+/// A link's card under a message.
+export struct LinkCardView {
+    /// Whether there is a card.
+    shown: bool,
+    /// The site.
+    host: string,
+    /// Its title.
+    title: string,
+    /// What it says of the page.
+    description: string,
+    /// Its picture, as a slot of `Pictures`.
+    picture: int,
+    /// Whether there is a picture.
+    pictured: bool,
+    /// The picture's width as drawn, fitted in its box, as a share of the box's width.
+    width: float,
+    /// Its height, as a share of the box's height.
+    height: float,
+    /// What a screen reader says.
+    label: string,
+}
+
+/// A row of the list, as Rust says it: every word said.
+export struct MessageRowView {
+    /// What the row is.
+    kind: TimelineRow,
+    /// The day, with `TimelineRow.day`.
+    day: string,
+    /// The words of the line that marks where the unread begin; empty for none.
+    new-mark: string,
+    /// A message that opens a run of one author's messages: it shows the author.
+    starts-run: bool,
+    /// A run's first message that no line opens from above: the space between runs above it.
+    spaced: bool,
+    /// The message names the reader: a tint and a bar.
+    called: bool,
+    /// The author's name.
+    author: string,
+    /// Their picture.
+    face: FaceView,
+    /// The badge that says the author is an app; empty for none.
+    app: string,
+    /// When it was written, said.
+    stamp: string,
+    /// Whether the author's name and picture open something.
+    author-opens: bool,
+    /// The row as a screen reader says it whole: the author, the time, the words and what state it is in.
+    said: string,
+    /// Whether it answers another message.
+    quoted: bool,
+    /// The quoted message's author.
+    quote-name: string,
+    /// The quoted message's picture.
+    quote-face: FaceView,
+    /// What the quoted message said, on one line; or that it is deleted.
+    quote-text: string,
+    /// The quoted line as a screen reader names its press: the author and the words, or that it is deleted.
+    quote-said: string,
+    /// The words of a message that was deleted; empty while it was not.
+    deleted: string,
+    /// The words' key and revision in the layout Rust holds.
+    body-key: string,
+    body-revision: int,
+    /// The selected stretch of the words, in bytes of their text.
+    body-selection-start: int,
+    body-selection-end: int,
+    /// The words as a screen reader says them: a hidden spoiler said to be one.
+    body-said: string,
+    /// Whether there are words.
+    has-body: bool,
+    /// The word that says it was edited; empty while it was not.
+    edited: string,
+    /// Whether it is being edited.
+    editing: bool,
+    /// What the edit holds.
+    edit-text: string,
+    /// The edit field's name.
+    edit-label: string,
+    /// The hint before the cancel button.
+    edit-escape: string,
+    /// The cancel button's words.
+    edit-cancel: string,
+    /// The hint before the save button.
+    edit-enter: string,
+    /// The save button's words.
+    edit-save: string,
+    /// Pictures it carries.
+    pictures: [AttachmentView],
+    /// Other files it carries.
+    files: [AttachmentView],
+    /// Its link card.
+    card: LinkCardView,
+    /// Its reactions.
+    reactions: [ReactionView],
+    /// The name of the button that adds a reaction; empty where none may be added.
+    add-reaction: string,
+    /// What the thread it started says; empty for none.
+    thread: string,
+    /// The thread has something new.
+    thread-unread: bool,
+    /// The name of the tool that reacts; empty where none may react.
+    react: string,
+    /// The name of the tool that replies; empty where none may reply.
+    reply: string,
+    /// The name of the tool that opens the menu.
+    more: string,
+    /// Whether its menu is open or its picker is.
+    held: bool,
+}
+
+/// A line that says the day, in rules.
+export component DayLine inherits HorizontalLayout {
+    in property <string> day;
+    spacing: Size.space-s;
+    accessible-role: AccessibleRole.text;
+    accessible-label: day;
+    // A rule is a hairline centred in a stretching cell: a layout gives a bare rectangle no width of its own.
+    Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: Size.border-width;
+            background: Colors.border-subtle;
+        }
+    }
+    Label {
+        text: root.day;
+        look: Type.caption-strong;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: Size.border-width;
+            background: Colors.border-subtle;
+        }
+    }
+}
+
+/// Type styles at the size a person set for messages.
+export global MessageType {
+    /// `look` grown by `factor`, a message's text size over the default, its line rounded to a whole pixel.
+    public pure function scaled(look: TypeLook, factor: float) -> TypeLook {
+        {
+            size: look.size * factor,
+            line-height: round(look.line-height / 1px * factor) * 1px,
+            letter-spacing: look.letter-spacing * factor,
+            weight: look.weight,
+            family: look.family,
+        }
+    }
+}
+
+/// The line that says where the unread begin.
+export component NewLine inherits HorizontalLayout {
+    /// The mark it shows.
+    in property <string> said;
+    /// What a screen reader is told it marks.
+    in property <string> label;
+    alignment: stretch;
+    accessible-role: AccessibleRole.text;
+    accessible-label: label;
+    Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: Size.border-width;
+            background: Colors.accent-fill;
+        }
+    }
+    Rectangle {
+        background: Colors.accent-fill;
+        border-radius: Size.radius-s;
+        HorizontalLayout {
+            padding-left: Size.space-xs;
+            padding-right: Size.space-xs;
+            Label {
+                text: root.said;
+                look: Type.caption-strong;
+                color: Colors.accent-on-fill;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+/// A picture of a message in the box its parent gives it, cut to fill it.
+component Thumbnail inherits Rectangle {
+    in property <AttachmentView> shown;
+    callback pressed();
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    clip: true;
+    background: Colors.surface-raised;
+    accessible-role: button;
+    accessible-label: shown.name;
+    accessible-action-default => {
+        root.pressed();
+    }
+    if shown.pictured: Image {
+        width: 100%;
+        height: 100%;
+        source: Pictures.slots[shown.picture];
+        image-fit: cover;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+/// A message, with the tools it shows under the pointer.
+export component MessageRow inherits Rectangle {
+    /// What it shows.
+    in property <MessageRowView> message;
+    /// The author's name or picture pressed.
+    callback author-pressed();
+    /// A link, a mention or a spoiler in the words pressed, by its place among them.
+    callback linked(at: int);
+    /// The pointer went down on the words, was dragged with the button held, or let go.
+    callback body-pressed(x: length, y: length);
+    callback body-dragged(x: length, y: length);
+    callback body-released();
+    /// Copy was asked for with the words in focus.
+    callback body-copied();
+    /// The quoted line pressed.
+    callback quote-pressed();
+    /// A picture of the message pressed, by its place.
+    callback picture-pressed(index: int);
+    /// A file's save pressed, by its place.
+    callback file-saved(index: int);
+    /// The link card pressed.
+    callback card-pressed();
+    /// A reaction pressed, by its place.
+    callback reacted(index: int);
+    /// The add-reaction button pressed.
+    callback react-added();
+    /// The thread chip pressed.
+    callback thread-pressed();
+    /// The react tool pressed.
+    callback react-pressed();
+    /// The reply tool pressed.
+    callback reply-pressed();
+    /// The menu asked for, by the tool or a right press.
+    callback menu-asked();
+    /// The edit's text after an edit.
+    callback edited(text: string);
+    /// The edit saved.
+    callback edit-saved();
+    /// The edit cancelled.
+    callback edit-cancelled();
+    /// The size a person set for messages over the default.
+    in property <float> factor: 1;
+    /// The space above a run's first message.
+    in property <length> gap;
+    /// The room either side of the message, as the frame decides.
+    in property <length> side: Size.message-side;
+
+    property <TypeLook> message-look: MessageType.scaled(Type.message, factor);
+    property <TypeLook> author-look: MessageType.scaled(Type.author, factor);
+    property <TypeLook> stamp-look: MessageType.scaled(Type.stamp, factor);
+    property <bool> tools: !message.editing && message.deleted == "" && (touch.has-hover || message.held);
+
+    background: message.called ? Colors.accent-tint : (tools ? Colors.surface-raised : transparent);
+    accessible-role: list-item;
+    accessible-label: message.said;
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up && message.deleted == "" {
+                Menus.anchor-at(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
+                root.menu-asked();
+            }
+        }
+        if message.called: Rectangle {
+            x: 0;
+            width: Size.called-bar;
+            background: Colors.accent-fill;
+        }
+        VerticalLayout {
+            padding-top: message.spaced ? root.gap + Size.message-pad : Size.message-pad;
+            padding-bottom: Size.message-pad;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: Size.space-xs;
+            if message.quoted: Rectangle {
+                height: Size.quoted-line-height;
+                HorizontalLayout {
+                    cross-axis-alignment: center;
+                    padding-left: Size.quoted-indent;
+                    spacing: Size.space-xs;
+                    // The line from the reply's picture up to what it quotes, its foot at the line's bottom.
+                    VerticalLayout {
+                        alignment: end;
+                        Path {
+                            width: Size.reply-connector-width;
+                            height: Size.reply-connector-height;
+                            viewbox-width: self.width / 1px;
+                            viewbox-height: self.height / 1px;
+                            stroke: Colors.border-strong;
+                            stroke-width: Size.reply-connector-stroke;
+                            MoveTo {
+                                x: Size.reply-connector-inset / 1px;
+                                y: Size.reply-connector-height / 1px;
+                            }
+                            LineTo {
+                                x: Size.reply-connector-inset / 1px;
+                                y: (Size.reply-connector-across + Size.reply-connector-turn) / 1px;
+                            }
+                            ArcTo {
+                                x: (Size.reply-connector-inset + Size.reply-connector-turn) / 1px;
+                                y: Size.reply-connector-across / 1px;
+                                radius-x: Size.reply-connector-turn / 1px;
+                                radius-y: Size.reply-connector-turn / 1px;
+                                sweep: true;
+                            }
+                            LineTo {
+                                x: Size.reply-connector-width / 1px;
+                                y: Size.reply-connector-across / 1px;
+                            }
+                        }
+                    }
+                    // A deleted original has no author: its line says so alone.
+                    if message.quote-name != "": Face {
+                        view: message.quote-face;
+                        size: AvatarSize.mark;
+                        ground: Colors.surface-base;
+                    }
+                    if message.quote-name != "": Label {
+                        text: message.quote-name;
+                        look: Type.small-strong;
+                        wrap: no-wrap;
+                    }
+                    Label {
+                        text: message.quote-text;
+                        look: Type.small;
+                        font-italic: message.quote-name == "";
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: message.quote-said;
+                    accessible-action-default => {
+                        root.quote-pressed();
+                    }
+                    clicked => {
+                        root.quote-pressed();
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Size.space-m;
+                VerticalLayout {
+                    alignment: start;
+                    width: Size.avatar-author;
+                    if message.starts-run: Rectangle {
+                        width: Size.avatar-author;
+                        height: Size.avatar-author;
+                        Face {
+                            view: message.face;
+                            size: AvatarSize.author;
+                        }
+                        if message.author-opens: TouchArea {
+                            mouse-cursor: pointer;
+                            accessible-role: button;
+                            accessible-label: message.author;
+                            accessible-action-default => {
+                                root.author-pressed();
+                            }
+                            clicked => {
+                                root.author-pressed();
+                            }
+                        }
+                    }
+                    if !message.starts-run: Label {
+                        text: message.stamp;
+                        look: root.stamp-look;
+                        height: root.message-look.line-height;
+                        color: Colors.content-secondary;
+                        opacity: tools ? 1 : 0;
+                        horizontal-alignment: center;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Size.space-xxs;
+                    if message.starts-run: HorizontalLayout {
+                        spacing: Size.space-s;
+                        alignment: start;
+                        Rectangle {
+                            width: author-name.preferred-width;
+                            author-name := Label {
+                                text: message.author;
+                                look: root.author-look;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                            if message.author-opens: TouchArea {
+                                mouse-cursor: pointer;
+                                accessible-role: button;
+                                accessible-label: message.author;
+                                accessible-action-default => {
+                                    root.author-pressed();
+                                }
+                                clicked => {
+                                    root.author-pressed();
+                                }
+                            }
+                        }
+                        if message.app != "": Rectangle {
+                            background: Colors.surface-hover;
+                            border-radius: Size.radius-s;
+                            HorizontalLayout {
+                                padding-left: Size.space-xs;
+                                padding-right: Size.space-xs;
+                                Label {
+                                    text: message.app;
+                                    look: Type.caption-strong;
+                                    wrap: no-wrap;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                        Label {
+                            text: message.stamp;
+                            look: root.stamp-look;
+                            color: Colors.content-secondary;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                    if message.deleted != "": Label {
+                        text: message.deleted;
+                        look: root.message-look;
+                        color: Colors.content-secondary;
+                    }
+                    if message.deleted == "" && message.editing: VerticalLayout {
+                        spacing: Size.space-xs;
+                        // Escape, which the field leaves, cancels the edit as the line under it says.
+                        FocusScope {
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if event.text == Key.Escape {
+                                    root.edit-cancelled();
+                                    return accept;
+                                }
+                                reject
+                            }
+                            TextField {
+                                width: parent.width;
+                                height: parent.height;
+                                text: message.edit-text;
+                                label: message.edit-label;
+                                look: root.message-look;
+                                edited(text) => {
+                                    root.edited(text);
+                                }
+                                accepted => {
+                                    root.edit-saved();
+                                }
+                                takes-focus: true;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Size.space-xs;
+                            alignment: start;
+                            Label {
+                                text: message.edit-escape;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: message.edit-cancel;
+                                variant: ButtonVariant.link;
+                                size: ButtonHeight.small;
+                                clicked => {
+                                    root.edit-cancelled();
+                                }
+                            }
+                            Label {
+                                text: message.edit-enter;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: message.edit-save;
+                                variant: ButtonVariant.link;
+                                size: ButtonHeight.small;
+                                clicked => {
+                                    root.edit-saved();
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "" && !message.editing && message.has-body: BodyFlow {
+                        key: message.body-key;
+                        revision: message.body-revision;
+                        said: message.body-said;
+                        setting: {
+                            words: root.message-look,
+                            code: Type.mono,
+                            stamp: root.stamp-look,
+                            edited: message.edited,
+                            quote-indent: Size.quote-bar + Size.space-m,
+                            code-inset: Size.space-m,
+                            code-pad: Size.space-s,
+                            block-gap: Size.block-gap,
+                        };
+                        selection-start: message.body-selection-start;
+                        selection-end: message.body-selection-end;
+                        pressed(x, y) => {
+                            root.body-pressed(x, y);
+                        }
+                        dragged(x, y) => {
+                            root.body-dragged(x, y);
+                        }
+                        released => {
+                            root.body-released();
+                        }
+                        menu-asked(x, y) => {
+                            if message.deleted == "" {
+                                Menus.anchor-at(x, y);
+                                root.menu-asked();
+                            }
+                        }
+                        copy-asked => {
+                            root.body-copied();
+                        }
+                        linked(at, x, top, bottom) => {
+                            Menus.anchor-under(x, top, bottom);
+                            root.linked(at);
+                        }
+                    }
+                    // One picture as a thumbnail, several in Discord's grid: two side by side, three as one tall beside
+                    // two stacked, four two by two, more in rows of three.
+                    if message.deleted == "" && message.pictures.length > 0: HorizontalLayout {
+                        alignment: start;
+                        padding-top: Size.space-xxs;
+                        Rectangle {
+                            property <int> count: message.pictures.length;
+                            property <length> gap: Size.space-xs;
+                            property <int> across: count == 4 ? 2 : 3;
+                            property <length> cell-width: (Size.picture-grid-width - gap * (across - 1)) / across;
+                            property <length> cell-height: (Size.picture-grid-height - gap) / 2;
+                            property <length> narrow: (Size.picture-grid-width - gap) / 3;
+                            property <length> tall: Size.picture-grid-width - gap - narrow;
+                            width: count == 1 ? Size.picture-one-width : Size.picture-grid-width;
+                            height: count == 1 ? Size.picture-one-height : count < 4 ? Size.picture-grid-height
+                                : ceil(count / across) * (cell-height + gap) - gap;
+                            for picture[index] in message.pictures: Thumbnail {
+                                x: count == 1 ? 0 : count == 2 ? index * (parent.width + gap) / 2
+                                    : count == 3 ? (index == 0 ? 0 : tall + gap)
+                                    : mod(index, across) * (cell-width + gap);
+                                y: count < 3 ? 0 : count == 3 ? (index == 2 ? cell-height + gap : 0)
+                                    : floor(index / across) * (cell-height + gap);
+                                width: count == 1 ? parent.width : count == 2 ? (parent.width - gap) / 2
+                                    : count == 3 ? (index == 0 ? tall : narrow) : cell-width;
+                                height: count < 3 ? parent.height : count == 3 && index == 0 ? parent.height : cell-height;
+                                shown: picture;
+                                pressed => {
+                                    root.picture-pressed(index);
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "": VerticalLayout {
+                        spacing: Size.space-xs;
+                        for file[index] in message.files: Rectangle {
+                            max-width: Size.file-card-width;
+                            background: Colors.surface-raised;
+                            border-radius: Size.radius-m;
+                            border-width: Size.border-width;
+                            border-color: Colors.border-subtle;
+                            accessible-role: list-item;
+                            accessible-label: file.name;
+                            HorizontalLayout {
+                                cross-axis-alignment: center;
+                                padding: Size.space-s + Size.space-xxs;
+                                spacing: Size.space-m;
+                                Icon {
+                                    source: Icons.file;
+                                    size: Size.icon-l;
+                                    tint: Colors.accent-text;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Label {
+                                        text: file.name;
+                                        look: Type.body-strong;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                        accessible-role: none;
+                                    }
+                                    Label {
+                                        text: file.note;
+                                        look: Type.stamp;
+                                        color: Colors.content-secondary;
+                                        accessible-role: none;
+                                    }
+                                }
+                                Button {
+                                    text: file.save;
+                                    icon: Icons.download;
+                                    variant: ButtonVariant.secondary;
+                                    size: ButtonHeight.small;
+                                    clicked => {
+                                        root.file-saved(index);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.card.shown: Rectangle {
+                        max-width: Size.preview-card-width;
+                        background: Colors.surface-inset;
+                        border-radius: Size.radius-m;
+                        border-width: Size.border-width;
+                        border-color: Colors.border-subtle;
+                        accessible-role: button;
+                        accessible-label: message.card.label;
+                        accessible-action-default => {
+                            root.card-pressed();
+                        }
+                        VerticalLayout {
+                            padding: Size.space-m;
+                            spacing: Size.space-xs;
+                            Label {
+                                text: message.card.host;
+                                look: Type.caption;
+                                color: Colors.content-secondary;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                            Label {
+                                text: message.card.title;
+                                look: Type.body-strong;
+                                color: Colors.accent-text;
+                                max-height: Size.preview-title-lines * self.look.line-height;
+                                overflow: elide;
+                                vertical-alignment: top;
+                                accessible-role: none;
+                            }
+                            if message.card.description != "": Label {
+                                text: message.card.description;
+                                look: Type.small;
+                                color: Colors.content-secondary;
+                                max-height: Size.preview-description-lines * self.look.line-height;
+                                overflow: elide;
+                                vertical-alignment: top;
+                                accessible-role: none;
+                            }
+                            if message.card.pictured: HorizontalLayout {
+                                alignment: start;
+                                padding-top: Size.space-xs;
+                                Rectangle {
+                                    width: message.card.width * Size.preview-picture-width;
+                                    height: message.card.height * Size.preview-picture-height;
+                                    border-radius: Size.radius-s;
+                                    clip: true;
+                                    Image {
+                                        width: 100%;
+                                        height: 100%;
+                                        source: Pictures.slots[message.card.picture];
+                                        image-fit: cover;
+                                    }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.card-pressed();
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.reactions.length > 0: HorizontalLayout {
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        for reaction[index] in message.reactions: Chip {
+                            mine: reaction.mine;
+                            label: reaction.label;
+                            clicked => {
+                                root.reacted(index);
+                            }
+                            if !reaction.pictured: Text {
+                                text: reaction.glyph;
+                                font-family: "Twemoji Mozilla";
+                                font-size: Size.chip-emoji;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            if reaction.pictured: Image {
+                                source: Pictures.slots[reaction.picture];
+                                width: Size.chip-picture;
+                                height: Size.chip-picture;
+                                image-fit: contain;
+                            }
+                            Label {
+                                text: reaction.count;
+                                look: Type.small-strong;
+                                color: parent.ink;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                        }
+                        if message.add-reaction != "" && tools: IconButton {
+                            text: message.add-reaction;
+                            icon: Icons.smile-plus;
+                            size: ButtonHeight.small;
+                            clicked => {
+                                Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+                                root.react-added();
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.thread != "": HorizontalLayout {
+                        alignment: start;
+                        Chip {
+                            side: Size.space-s + Size.space-xxs;
+                            label: message.thread;
+                            clicked => {
+                                root.thread-pressed();
+                            }
+                            if message.thread-unread: UnreadDot { }
+                            Label {
+                                text: message.thread;
+                                look: Type.small-strong;
+                                color: Colors.accent-text;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if tools: Rectangle {
+            x: parent.width - self.width - root.side;
+            y: -Size.space-s;
+            width: tool-row.preferred-width;
+            height: Size.hit-target;
+            background: Colors.surface-overlay;
+            border-radius: Size.radius-m;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            tool-row := HorizontalLayout {
+                spacing: 0;
+                if message.react != "": IconButton {
+                    text: message.react;
+                    icon: Icons.smile-plus;
+                    clicked => {
+                        Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+                        root.react-pressed();
+                    }
+                }
+                if message.reply != "": IconButton {
+                    text: message.reply;
+                    icon: Icons.reply;
+                    clicked => {
+                        root.reply-pressed();
+                    }
+                }
+                IconButton {
+                    text: message.more;
+                    icon: Icons.ellipsis;
+                    clicked => {
+                        Menus.anchor-at(self.absolute-position.x, self.absolute-position.y + self.height);
+                        root.menu-asked();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The line over the list's first row where the channel began.
+export component Beginning inherits VerticalLayout {
+    /// The icon's name for a screen reader.
+    in property <string> title;
+    /// What the beginning says.
+    in property <string> welcome;
+    /// What it adds.
+    in property <string> start;
+    /// A person's picture, for a conversation; the hash for a channel.
+    in property <FaceView> face;
+    /// Whether the picture is a person's.
+    in property <bool> person;
+    /// The mark of a channel's start: its header's glyph.
+    in property <image> glyph: Icons.hash;
+    /// The room either side, as the frame decides.
+    in property <length> side: Size.message-side;
+    padding-top: Size.space-xl;
+    padding-bottom: Size.space-l;
+    padding-left: side;
+    padding-right: side;
+    spacing: Size.space-xs;
+    if person: Face {
+        view: face;
+        size: AvatarSize.l;
+    }
+    if !person: Icon {
+        source: glyph;
+        size: Size.icon-l;
+        tint: Colors.content-secondary;
+    }
+    Label {
+        text: welcome;
+        look: Type.heading;
+    }
+    Label {
+        text: start;
+        look: Type.body;
+        color: Colors.content-secondary;
+    }
+}

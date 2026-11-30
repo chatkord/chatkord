@@ -1,0 +1,99 @@
+// Server settings › Invites: the invites that still work, each with Delete.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Label } from "../components/label.slint";
+import { Loads } from "../components/forms/section.slint";
+import { HeadCell, TableCard, TableEmpty, TableHead, TableLoading, TableRow } from "../components/forms/table.slint";
+
+/// An invite of the table.
+export struct InviteRowView {
+    /// Its note, or that it has none; the role it gives; how many have used it; when it stops working.
+    note: string,
+    role: string,
+    used: string,
+    ends: string,
+}
+
+/// Server settings › Invites, as Rust says it.
+export struct InvitesSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// The table's name, its heads and its invites.
+    table: string,
+    heads: [string],
+    invites: [InviteRowView],
+    /// What it says while the list is on its way and with no invites, and Delete's words.
+    loading: string,
+    none: string,
+    delete: string,
+}
+
+/// The invites page's view, and what a person does in it.
+export global InvitesSheet {
+    /// What it shows now.
+    in property <InvitesSheetView> view;
+    /// Delete pressed on an invite, by its place.
+    callback delete(index: int);
+}
+
+/// The page.
+export component InvitesPage inherits VerticalLayout {
+    if InvitesSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: InvitesSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if InvitesSheet.view.loads != Loads.failed: TableCard {
+        label: InvitesSheet.view.table;
+        TableHead {
+            for head in InvitesSheet.view.heads: HeadCell {
+                text: head;
+            }
+            HeadCell { }
+        }
+        if InvitesSheet.view.loads == Loads.loading: TableLoading {
+            text: InvitesSheet.view.loading;
+        }
+        for invite[index] in InvitesSheet.view.invites: TableRow {
+            Label {
+                text: invite.note;
+                look: Type.small;
+                horizontal-stretch: 1;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            Label {
+                text: invite.role;
+                look: Type.small;
+                horizontal-stretch: 1;
+            }
+            Label {
+                text: invite.used;
+                look: Type.small;
+                horizontal-stretch: 1;
+            }
+            Label {
+                text: invite.ends;
+                look: Type.small;
+                horizontal-stretch: 1;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                Button {
+                    text: InvitesSheet.view.delete;
+                    size: ButtonHeight.compact;
+                    variant: ButtonVariant.danger;
+                    clicked => {
+                        InvitesSheet.delete(index);
+                    }
+                }
+            }
+        }
+        if InvitesSheet.view.loads == Loads.ready && InvitesSheet.view.invites.length == 0: TableEmpty {
+            text: InvitesSheet.view.none;
+        }
+    }
+}

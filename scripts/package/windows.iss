@@ -30,7 +30,7 @@ SetupArchitecture=x64
 ArchitecturesAllowed=x64compatible
 CloseApplications=yes
 RestartApplications=no
-SetupIconFile=..\..\client\shell\assets\icon\chatkord.ico
+SetupIconFile=..\..\client\desktop\assets\icon\chatkord.ico
 UninstallDisplayIcon={app}\{#Exe}
 UninstallDisplayName={#Name}
 WizardStyle=modern
@@ -38,7 +38,7 @@ OutputDir=..\..\build\package
 OutputBaseFilename={#Pkg}-setup-{#Version}
 
 [Files]
-Source: "..\..\client\target\release\shell.exe"; DestDir: "{app}"; DestName: "{#Exe}"; Flags: ignoreversion
+Source: "..\..\client\target\release\chatkord.exe"; DestDir: "{app}"; DestName: "{#Exe}"; Flags: ignoreversion
 Source: "..\..\build\deps\bin\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 ; Every carried project's licence, our own and the notices the About page reads, which scripts/package/notices.sh
 ; put together and checked whole.

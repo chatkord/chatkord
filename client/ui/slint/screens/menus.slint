@@ -1,0 +1,901 @@
+// What opens over the window beside what opened it: a server's menu, a channel's or a message's, a person's popover
+// and an app's About. One opened from a place the layout holds hangs from the `MenuHost` standing there; one opened by
+// a press at the pointer hangs from `Menus.anchor`, which that press sets. Whether it is open is the model's.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind, StatusMark } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { VolumeRow, VolumeView } from "../components/call/volume_row.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Flyout, MenuChoice, MenuEntryRow, MenuRow, PopupMenu, Submenu } from "../components/menu.slint";
+import { Popover } from "../components/popover.slint";
+import { ColourDot } from "../components/colour_dot.slint";
+import { StatusDot } from "../components/status_dot.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { Opening } from "../components/opening.slint";
+import { Later } from "../components/later.slint";
+
+/// What a menu was opened from, which is where it hangs.
+export enum MenuOrigin {
+    /// A press at the pointer: the menu hangs from `Menus.anchor`. Also what opens with no place of its own, such as a
+    /// right press on the channel list, a message or an author's name.
+    pointer,
+    /// The pane's header, under the server's name.
+    header,
+    /// A server in the rail, to its right.
+    rail,
+    /// A row of the members column, to its left.
+    members,
+    /// A seat under a voice channel in the side pane, to its right.
+    seat,
+    /// A card in a call.
+    card,
+    /// The account bar at the pane's foot, above it.
+    account-bar,
+}
+
+/// Which side of its host a menu opens on.
+export enum MenuSide {
+    /// Under it, its left edge at the host.
+    below,
+    /// Over it, its foot at the host.
+    above,
+    /// Beside it, its right edge at the host.
+    left,
+    /// Beside it, its left edge at the host.
+    right,
+}
+
+/// What the open menu was opened from, as Rust says it: the kind of place, and which of its kind.
+export struct MenuSpot {
+    /// The kind of place.
+    origin: MenuOrigin,
+    /// Which server in the rail, for `rail`.
+    index: int,
+    /// Whose row it is, for `members`.
+    who: string,
+}
+
+/// Where a menu opened by a press hangs: the top left of what opened it, or just under it, in the window's coordinates.
+export struct MenuAnchor {
+    x: length,
+    y: length,
+    /// It opens toward the left, its right edge at `x`: beside a column at the window's right edge.
+    leftward: bool,
+}
+
+/// An item of the submenu that flies out beside its parent item, as Rust says it.
+export struct SheetSubView {
+    /// What it says.
+    label: string,
+    /// A word at its end.
+    note: string,
+    /// The choice taken, of the items that are choices.
+    chosen: bool,
+    /// Its place among all the items of the sheet, which `Menus.picked` and the arrow keys name it by.
+    place: int,
+}
+
+/// One item of a list menu, as Rust says it.
+export struct SheetItemView {
+    /// What it says.
+    label: string,
+    /// A word at its end: a sign that it opens more.
+    note: string,
+    /// The choice taken, of the items that are choices.
+    chosen: bool,
+    /// An action that removes something.
+    danger: bool,
+    /// A rule is drawn before it.
+    rule-before: bool,
+    /// Its place among all the items of the sheet, those of an open submenu among them.
+    place: int,
+    /// The submenu open beside it; empty while none is.
+    sub: [SheetSubView],
+}
+
+/// A menu of actions as Rust says it: a server's, a channel's or category's, or a message's.
+export struct SheetView {
+    /// Whether the model has it open.
+    open: bool,
+    /// Its name, for a screen reader.
+    title: string,
+    /// Its items.
+    items: [SheetItemView],
+    /// How many places the arrow keys walk: its items and the items of its open submenu.
+    places: int,
+}
+
+/// A role a person holds, as Rust says it.
+export struct HeldRoleView {
+    /// Its name.
+    name: string,
+    /// Its colour, where it has one.
+    colour: color,
+    /// Whether `colour` is to be used.
+    coloured: bool,
+}
+
+/// A row of the status menu on the account's own popover.
+export struct StatusRowView {
+    /// Its words.
+    label: string,
+    /// Whether it has a dot.
+    dot: bool,
+    /// Which dot.
+    mark: StatusMark,
+    /// Whether it is the status held now.
+    chosen: bool,
+    /// Until when, said; empty for none.
+    until: string,
+    /// Whether its durations are listed under it.
+    picking: bool,
+}
+
+/// A person's popover as Rust says it.
+export struct PersonView {
+    /// Whether the model has it open.
+    open: bool,
+    /// Their name.
+    name: string,
+    /// Whether their picture shows: not on the popover of how loud they play.
+    has-face: bool,
+    /// Their picture, and in `dot` and `mark` the status their line says.
+    face: FaceView,
+    /// Their status in words; empty for none.
+    presence: string,
+    /// The roles they hold, but the default one.
+    roles: [HeldRoleView],
+    /// The Roles heading.
+    roles-label: string,
+    /// Whether the status menu is offered, which is their own from the account strip.
+    has-status: bool,
+    /// Its rows.
+    status: [StatusRowView],
+    /// The durations of the row being chosen, and that row's place in `status`.
+    durations: [string],
+    picking: int,
+    /// Whether it is the popover of how loud they play here, which is their name and the volume row alone.
+    heard: bool,
+    /// The line over the volume row.
+    volume-label: string,
+    /// How loud they play here.
+    volume: VolumeView,
+    /// The words of the button that opens a conversation; empty for none.
+    message: string,
+    /// The heading over what an administrator may do; empty where they may do nothing.
+    as-admin: string,
+    /// An administrator's action on someone in a call: mute for everyone, empty for none.
+    admin-mute: string,
+    /// Take them out of voice, empty for none.
+    admin-take: string,
+}
+
+/// A person who holds the role open, as Rust says them.
+export struct RoleMemberView {
+    /// The name others see.
+    name: string,
+    /// Their picture.
+    face: FaceView,
+}
+
+/// A role's card as Rust says it: who holds it.
+export struct RoleView {
+    /// Whether the model has it open.
+    open: bool,
+    /// The role's name.
+    name: string,
+    /// Whether the role has a colour.
+    coloured: bool,
+    /// The role's colour.
+    colour: color,
+    /// Who holds it, by name.
+    members: [RoleMemberView],
+}
+
+/// An app's About as Rust says it.
+export struct AppAboutView {
+    /// Whether the model has it open.
+    open: bool,
+    /// The app's name.
+    name: string,
+    /// The badge that says it is an app.
+    badge: string,
+    /// Where it posts from, said.
+    about: string,
+}
+
+/// The menus' view, where they hang, and what a person does in them.
+export global Menus {
+    /// Where an open menu hangs when it was opened by a press at the pointer.
+    in-out property <MenuAnchor> anchor;
+    /// The top of what the next menu or picker hangs from: a button's top, or the pressed point itself, so one that
+    /// has no room below opens above it.
+    in-out property <length> anchor-top;
+    /// What the open menu was opened from.
+    in property <MenuSpot> spot;
+    /// The open menu of actions.
+    in property <SheetView> sheet;
+    /// The open person's popover.
+    in property <PersonView> person;
+    /// The open role's card.
+    in property <RoleView> role;
+    /// The open app's About.
+    in property <AppAboutView> app;
+    /// An item of the sheet chosen, by its place.
+    callback picked(index: int);
+    /// Whatever is open closed by a press outside it or Escape.
+    callback dismissed();
+    /// The popover's message button.
+    callback person-message();
+    /// The popover's mute for everyone.
+    callback person-mute();
+    /// The popover's take out of voice.
+    callback person-take();
+    /// A member of the open role's card pressed, by its place.
+    callback role-member(index: int);
+    /// A row of the status menu pressed, by its place.
+    callback status-picked(index: int);
+    /// A duration pressed, by its place.
+    callback status-for(index: int);
+    /// The popover's volume slider moved to a whole percent.
+    callback volume-moved(percent: int);
+    /// The popover's volume slider let go.
+    callback volume-released();
+    /// The popover's Mute for me.
+    callback volume-mute();
+
+    /// Hangs the next menu from `x`, `y`.
+    public function anchor-at(x: length, y: length) {
+        anchor = { x: x, y: y, leftward: false };
+        anchor-top = y;
+    }
+
+    /// Hangs the next menu, popover or picker under what was pressed: its left at `x`, its top at `top`, its foot at
+    /// `bottom`.
+    public function anchor-under(x: length, top: length, bottom: length) {
+        anchor = { x: x, y: bottom, leftward: false };
+        anchor-top = top;
+    }
+
+    /// Hangs the next menu to the left of `x`, its top at `y`.
+    public function anchor-left-of(x: length, y: length) {
+        anchor = { x: x, y: y, leftward: true };
+        anchor-top = y;
+    }
+
+    /// The side of its host a menu opened from `origin` is on.
+    public pure function side-of(origin: MenuOrigin) -> MenuSide {
+        origin == MenuOrigin.members ? MenuSide.left
+            : origin == MenuOrigin.account-bar ? MenuSide.above
+            : origin == MenuOrigin.rail || origin == MenuOrigin.seat ? MenuSide.right : MenuSide.below
+    }
+
+    // Slint moves a popup that would cross the window's edge back inside it, so a side is all a menu says.
+    /// Where a menu `width` wide stands across from where it hangs: on `side` of it, a gap out when beside it, wider
+    /// on the left to clear the column it opens from.
+    public pure function across(side: MenuSide, width: length) -> length {
+        side == MenuSide.left ? -width - Size.space-xl : side == MenuSide.right ? Size.space-s : 0px
+    }
+
+    /// Where a menu `height` tall stands down from where it hangs: on `side` of it, a gap clear when above it.
+    public pure function down(side: MenuSide, height: length) -> length {
+        side == MenuSide.above ? -height - Size.space-xs - Size.space-xxs : 0px
+    }
+}
+
+/// A menu of actions on the overlay popup, open as the model says.
+component SheetPopup inherits Rectangle {
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether the model has it open here.
+    in property <bool> open;
+    property <bool> showing: menu.is-open;
+    property <int> flown: Menus.sheet.places - Menus.sheet.items.length;
+    width: 0;
+    height: 0;
+    /// Closed, unless it is open.
+    public function shut() {
+        if !open {
+            menu.close();
+        }
+    }
+    /// Shown, if it is open.
+    public function hang() {
+        if open {
+            menu.show();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            Menus.dismissed();
+        }
+    }
+    menu := PopupMenu {
+        x: Menus.across(root.side, self.width);
+        y: Menus.down(root.side, self.height);
+        title: Menus.sheet.title;
+        headed: true;
+        count: Menus.sheet.places;
+        flies: root.flown > 0;
+        fly-rows: root.flown;
+        activated(index) => {
+            Menus.picked(index);
+        }
+        for item in Menus.sheet.items: row := Rectangle {
+            height: entry.preferred-height;
+            entry := MenuEntryRow {
+                width: parent.width;
+                choice: { label: item.label, note: item.note, chosen: item.chosen, danger: item.danger, rule-before: item.rule-before };
+                highlighted: menu.current == item.place;
+                place: item.place;
+                changed hovered => {
+                    menu.hovered(item.place, self.hovered);
+                }
+                clicked => {
+                    Menus.picked(item.place);
+                }
+            }
+            if item.sub.length > 0: Submenu {
+                x: parent.width + menu.inset + Flyout.gap;
+                y: clamp(row.y - menu.inset, 0px, max(0px, menu.height - self.height)) - row.y;
+                rows: item.sub.length;
+                title: item.label;
+                for under in item.sub: MenuRow {
+                    choice: { label: under.label, note: under.note, chosen: under.chosen };
+                    highlighted: menu.current == under.place;
+                    place: under.place;
+                    changed hovered => {
+                        menu.hovered(under.place, self.hovered);
+                    }
+                    clicked => {
+                        Menus.picked(under.place);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A line of text under a heading's size.
+component Quiet inherits Label {
+    look: Type.caption;
+    color: Colors.content-secondary;
+}
+
+/// The roles a person holds, as pills that wrap onto more lines where one line holds them not.
+component RoleBadges {
+    in property <[HeldRoleView]> roles;
+    /// What a screen reader names the list.
+    in property <string> label;
+    FlexboxLayout {
+        spacing: Size.space-xs + Size.space-xxs;
+        accessible-role: list;
+        accessible-label: root.label;
+        for role in root.roles: Rectangle {
+            background: Colors.surface-overlay;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            border-radius: self.height / 2;
+            accessible-role: list-item;
+            accessible-label: role.name;
+            HorizontalLayout {
+                padding-top: Size.space-xxs + Size.border-width;
+                padding-bottom: Size.space-xxs + Size.border-width;
+                padding-left: Size.space-s + Size.space-xxs + Size.border-width;
+                padding-right: Size.space-s + Size.space-xxs + Size.border-width;
+                spacing: Size.space-xs + Size.space-xxs;
+                cross-axis-alignment: center;
+                if role.coloured: ColourDot {
+                    colour: role.colour;
+                }
+                Label {
+                    text: role.name;
+                    look: Type.caption;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+/// A person's popover: their picture and name, their status, the roles they hold, and what can be done with them.
+component PersonPopup inherits Rectangle {
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether the model has it open here.
+    in property <bool> open;
+    property <bool> showing: popup.is-open;
+    width: 0;
+    height: 0;
+    /// Closed, unless it is open.
+    public function shut() {
+        if !open {
+            popup.close();
+        }
+    }
+    /// Shown, if it is open.
+    public function hang() {
+        if open {
+            popup.show();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            Menus.dismissed();
+        }
+    }
+    popup := PopupWindow {
+        x: Menus.across(root.side, self.width);
+        y: Menus.down(root.side, self.height);
+        close-policy: close-on-click-outside;
+        width: Size.info-panel-width;
+        forward-focus: keys;
+        // It keeps the focus, as a menu does: its arrows walk its rows, the status rows with the durations under the
+        // one being chosen, then the administrator's; Tab reaches its button and its slider.
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            accessible-role: groupbox;
+            accessible-label: Menus.person.name;
+            accessible-delegate-focus: current;
+            property <int> statuses: Menus.person.has-status ? Menus.person.status.length : 0;
+            property <int> durations: Menus.person.durations.length;
+            property <int> picked: Menus.person.picking;
+            property <bool> mutes: Menus.person.as-admin != "" && Menus.person.admin-mute != "";
+            property <bool> takes: Menus.person.as-admin != "" && Menus.person.admin-take != "";
+            property <int> count: statuses + durations + (mutes ? 1 : 0) + (takes ? 1 : 0);
+            // -1 for none, as Slint's own menus take it.
+            property <int> current: -1;
+            pure function status-place(index: int) -> int {
+                index + (durations > 0 && index > picked ? durations : 0)
+            }
+            function hovered(place: int, over: bool) {
+                if over {
+                    current = place;
+                } else if current == place {
+                    current = -1;
+                }
+            }
+            function activate(place: int) {
+                if place < statuses + durations {
+                    if durations > 0 && place > picked && place <= picked + durations {
+                        Menus.status-for(place - picked - 1);
+                    } else {
+                        Menus.status-picked(place - (durations > 0 && place > picked + durations ? durations : 0));
+                    }
+                } else if mutes && place == statuses + durations {
+                    Menus.person-mute();
+                } else {
+                    Menus.person-take();
+                }
+            }
+            init => {
+                current = Opening.take(count);
+            }
+            key-pressed(event) => {
+                if count == 0 {
+                    return reject;
+                }
+                if event.text == Key.DownArrow {
+                    current = current < 0 || current >= count - 1 ? 0 : current + 1;
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    current = current <= 0 ? count - 1 : current - 1;
+                    return accept;
+                }
+                if (event.text == Key.Return || event.text == " ") && current >= 0 {
+                    activate(current);
+                    return accept;
+                }
+                reject
+            }
+            Popover {
+                title: Menus.person.name;
+                // The focus scope round it is the popover a screen reader is told of.
+                accessible-role: none;
+                HorizontalLayout {
+                    cross-axis-alignment: center;
+                    spacing: Size.space-s;
+                    if Menus.person.has-face: Face {
+                        view: { avatar: Menus.person.face.avatar, dot: false, mark: Menus.person.face.mark };
+                        size: AvatarSize.author;
+                        ground: Colors.surface-overlay;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: Size.space-xs + Size.space-xxs;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: Menus.person.name;
+                            look: Type.header-title;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        if Menus.person.presence != "": HorizontalLayout {
+                            spacing: Size.space-xs + Size.space-xxs;
+                            alignment: start;
+                            if Menus.person.face.dot: VerticalLayout {
+                                alignment: center;
+                                StatusDot {
+                                    mark: Menus.person.face.mark;
+                                    ground: Colors.surface-overlay;
+                                }
+                            }
+                            Quiet {
+                                text: Menus.person.presence;
+                            }
+                        }
+                    }
+                }
+                if Menus.person.roles.length > 0: RoleBadges {
+                    roles: Menus.person.roles;
+                    label: Menus.person.roles-label;
+                }
+                if Menus.person.has-status: Divider { }
+                if Menus.person.has-status: VerticalLayout {
+                    spacing: Size.space-xxs;
+                    // No node of its own: a reader reaches the rows from the popover, where the arrows walk them.
+                    for row[index] in Menus.person.status: VerticalLayout {
+                        spacing: Size.space-xxs;
+                        ListRow {
+                            kind: RowKind.plain;
+                            in-menu: true;
+                            place: keys.status-place(index);
+                            highlighted: keys.current == keys.status-place(index);
+                            changed hovered => {
+                                keys.hovered(keys.status-place(index), self.hovered);
+                            }
+                            selected: row.chosen || row.picking;
+                            label: row.until != "" ? row.label + " " + row.until : row.label;
+                            row-height: Size.menu-item-height;
+                            // One status is held at a time: a screen reader says which, as of a radio.
+                            accessible-checkable: true;
+                            accessible-checked: row.chosen;
+                            clicked => {
+                                Menus.status-picked(index);
+                            }
+                            HorizontalLayout {
+                                padding-left: Size.space-xxs;
+                                padding-right: Size.space-xxs;
+                                spacing: Size.space-s + Size.space-xxs;
+                                cross-axis-alignment: center;
+                                if row.dot: StatusDot {
+                                    mark: row.mark;
+                                    ground: Colors.surface-overlay;
+                                }
+                                Label {
+                                    text: row.label;
+                                    look: Type.small;
+                                    wrap: no-wrap;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    accessible-role: none;
+                                }
+                                if row.until != "": Label {
+                                    text: row.until;
+                                    look: Type.small;
+                                    color: Colors.content-secondary;
+                                    wrap: no-wrap;
+                                    accessible-role: none;
+                                }
+                                if row.chosen: Icon {
+                                    source: Icons.check;
+                                    size: Size.icon-s;
+                                    tint: Colors.accent-text;
+                                }
+                            }
+                        }
+                        if row.picking: VerticalLayout {
+                            padding-left: Size.space-xl + Size.space-xs + Size.space-xxs;
+                            spacing: Size.space-xxs;
+                            for duration[at] in Menus.person.durations: MenuRow {
+                                choice: { label: duration, note: "", chosen: false, danger: false };
+                                place: keys.picked + 1 + at;
+                                highlighted: keys.current == keys.picked + 1 + at;
+                                changed hovered => {
+                                    keys.hovered(keys.picked + 1 + at, self.hovered);
+                                }
+                                clicked => {
+                                    Menus.status-for(at);
+                                }
+                            }
+                        }
+                    }
+                }
+                if Menus.person.heard: Quiet {
+                    text: Menus.person.volume-label;
+                }
+                if Menus.person.heard: VolumeRow {
+                    view: Menus.person.volume;
+                    moved(percent) => {
+                        Menus.volume-moved(percent);
+                    }
+                    released => {
+                        Menus.volume-released();
+                    }
+                    mute => {
+                        Menus.volume-mute();
+                    }
+                }
+                if Menus.person.message != "": Button {
+                    text: Menus.person.message;
+                    variant: ButtonVariant.primary;
+                    size: ButtonHeight.target;
+                    clicked => {
+                        Menus.person-message();
+                    }
+                }
+                if Menus.person.as-admin != "": Divider { }
+                if Menus.person.as-admin != "": VerticalLayout {
+                    spacing: Size.space-xs;
+                    SectionHeading {
+                        text: Menus.person.as-admin;
+                    }
+                    VerticalLayout {
+                        if Menus.person.admin-mute != "": MenuRow {
+                            choice: { label: Menus.person.admin-mute, note: "", chosen: false, danger: false };
+                            icon: Icons.mic-off;
+                            icon-tone: Colors.status-danger-text;
+                            place: keys.statuses + keys.durations;
+                            highlighted: keys.current == keys.statuses + keys.durations;
+                            changed hovered => {
+                                keys.hovered(keys.statuses + keys.durations, self.hovered);
+                            }
+                            clicked => {
+                                Menus.person-mute();
+                            }
+                        }
+                        if Menus.person.admin-take != "": MenuRow {
+                            choice: { label: Menus.person.admin-take, note: "", chosen: false, danger: true };
+                            icon: Icons.phone-off;
+                            icon-tone: Colors.status-danger-text;
+                            place: keys.count - 1;
+                            highlighted: keys.current == keys.count - 1;
+                            changed hovered => {
+                                keys.hovered(keys.count - 1, self.hovered);
+                            }
+                            clicked => {
+                                Menus.person-take();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// An app's About: its name, the badge that says it is an app and where it posts from.
+component AppPopup inherits Rectangle {
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether the model has it open here.
+    in property <bool> open;
+    property <bool> showing: popup.is-open;
+    width: 0;
+    height: 0;
+    /// Closed, unless it is open.
+    public function shut() {
+        if !open {
+            popup.close();
+        }
+    }
+    /// Shown, if it is open.
+    public function hang() {
+        if open {
+            popup.show();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            Menus.dismissed();
+        }
+    }
+    popup := PopupWindow {
+        x: Menus.across(root.side, self.width);
+        y: Menus.down(root.side, self.height);
+        close-policy: close-on-click-outside;
+        width: Size.info-panel-width;
+        Popover {
+            title: Menus.app.name;
+            HorizontalLayout {
+                spacing: Size.space-s;
+                Label {
+                    text: Menus.app.name;
+                    look: Type.header-title;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Rectangle {
+                    background: Colors.surface-overlay;
+                    border-width: Size.border-width;
+                    border-color: Colors.border-subtle;
+                    border-radius: self.height / 2;
+                    HorizontalLayout {
+                        padding-top: Size.space-xxs + Size.border-width;
+                        padding-bottom: Size.space-xxs + Size.border-width;
+                        padding-left: Size.space-s + Size.space-xxs + Size.border-width;
+                        padding-right: Size.space-s + Size.space-xxs + Size.border-width;
+                        Label {
+                            text: Menus.app.badge;
+                            look: Type.caption;
+                            wrap: no-wrap;
+                        }
+                    }
+                }
+            }
+            Quiet {
+                text: Menus.app.about;
+            }
+        }
+    }
+}
+
+/// A role's card: its name and who holds it, each a row that opens their popover.
+component RolePopup inherits Rectangle {
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether the model has it open here.
+    in property <bool> open;
+    property <bool> showing: popup.is-open;
+    width: 0;
+    height: 0;
+    /// Closed, unless it is open.
+    public function shut() {
+        if !open {
+            popup.close();
+        }
+    }
+    /// Shown, if it is open.
+    public function hang() {
+        if open {
+            popup.show();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            Menus.dismissed();
+        }
+    }
+    popup := PopupWindow {
+        x: Menus.across(root.side, self.width);
+        y: Menus.down(root.side, self.height);
+        close-policy: close-on-click-outside;
+        width: Size.info-panel-width;
+        Popover {
+            title: Menus.role.name;
+            Label {
+                text: Menus.role.name;
+                look: Type.header-title;
+                color: Menus.role.coloured ? Menus.role.colour : Colors.content-primary;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+            VerticalLayout {
+                for member[index] in Menus.role.members: row := ListRow {
+                    kind: RowKind.inline;
+                    label: member.name;
+                    accessible-role: AccessibleRole.button;
+                    row-height: Size.menu-item-height;
+                    clicked => {
+                        Menus.role-member(index);
+                    }
+                    Face {
+                        view: member.face;
+                        size: AvatarSize.m;
+                        ground: Colors.surface-overlay;
+                    }
+                    Label {
+                        text: member.name;
+                        look: Type.small;
+                        color: row.look.text;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What is open of what hangs from one place.
+enum Hangs { none, sheet, person, role, app }
+
+/// What hangs from one place, shown while `here` says it was opened from there: a menu of actions, a person's popover,
+/// a role's card, and an app's About where `with-app` says so.
+component Hung inherits Rectangle {
+    /// Whether what is open was opened from here.
+    in property <bool> here;
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether an app's About hangs here.
+    in property <bool> with-app;
+    property <Hangs> hangs: !here ? Hangs.none
+        : Menus.sheet.open ? Hangs.sheet
+        : Menus.person.open ? Hangs.person
+        : Menus.role.open ? Hangs.role
+        : with-app && Menus.app.open ? Hangs.app : Hangs.none;
+    width: 0;
+    height: 0;
+    // Built open, as a page the model opened it on is, it shows once the layout it hangs in is laid.
+    Later {
+        done => {
+            sheet.hang();
+            person.hang();
+            role.hang();
+            app.hang();
+        }
+    }
+    // The one closed first gives the focus back to what opened it, so the one shown next takes it from there.
+    changed hangs => {
+        sheet.shut();
+        person.shut();
+        role.shut();
+        app.shut();
+        sheet.hang();
+        person.hang();
+        role.hang();
+        app.hang();
+    }
+    sheet := SheetPopup {
+        side: root.side;
+        open: root.hangs == Hangs.sheet;
+    }
+    person := PersonPopup {
+        side: root.side;
+        open: root.hangs == Hangs.person;
+    }
+    role := RolePopup {
+        side: root.side;
+        open: root.hangs == Hangs.role;
+    }
+    app := AppPopup {
+        side: root.side;
+        open: root.hangs == Hangs.app;
+    }
+}
+
+/// The place a menu opened from the layout hangs from: put where it hangs, inside the element it opens from, with
+/// `origin` and, of its kind, `index` or `who`. The open menu shows here while it was opened from this place.
+export component MenuHost inherits Rectangle {
+    /// What kind of place this is.
+    in property <MenuOrigin> origin;
+    /// Which server in the rail, for `rail`.
+    in property <int> index;
+    /// Whose row it is, for `members`.
+    in property <string> who;
+    width: 0;
+    height: 0;
+    Hung {
+        here: Menus.spot.origin == root.origin && Menus.spot.index == root.index && Menus.spot.who == root.who;
+        side: Menus.side-of(root.origin);
+    }
+}
+
+/// The layer over the window the menus opened by a press hang from: nothing is drawn but the open one, beside the
+/// pointer's press. What opened from a place of the layout hangs from the `MenuHost` there.
+export component MenuLayer inherits Rectangle {
+    background: transparent;
+    anchored := Rectangle {
+        x: Menus.anchor.x;
+        y: Menus.anchor.y;
+        width: 0;
+        height: 0;
+        Hung {
+            here: Menus.spot.origin == MenuOrigin.pointer;
+            side: Menus.anchor.leftward ? MenuSide.left : MenuSide.below;
+            with-app: true;
+        }
+    }
+}

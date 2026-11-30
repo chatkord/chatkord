@@ -218,8 +218,8 @@ pub enum Stage {
 
 impl Stage {
     /// The least room tall a stage keeps a pinned card [`design::STAGE_LEAST_HEIGHT`] tall in over the strip, under
-    /// the top bar or a folded call's header: the stage's top inset, the bar's room, a strip card and its gap.
-    pub const STRIP_FROM: f32 = design::Space::L.px()
+    /// the top bar or a folded call's header: the stage's insets, the bar's room, a strip card and its gap.
+    pub const STRIP_FROM: f32 = 2.0 * design::Space::L.px()
         + design::STAGE_BAR_ROOM
         + design::STRIP_TILE.1
         + design::Space::M.px()
@@ -243,6 +243,20 @@ pub struct Grid {
     /// Whether every tile is at least as large as `least` asks. When it is not the space is too small for the people
     /// in it and the front end scrolls rather than shrinking a person to nothing.
     pub fits: bool,
+}
+
+impl Grid {
+    /// Where the top left of tile `index` is in the `space` (width, height) the grid was laid in, `gap` between tiles:
+    /// the tiles centred across it, and down it too while they `fit`, else from its top where it scrolls.
+    pub fn origin(&self, index: usize, gap: f32, space: (f32, f32)) -> (f32, f32) {
+        let columns = self.columns.max(1);
+        let rows = self.rows.max(1);
+        let across = columns as f32 * self.tile.0 + (columns - 1) as f32 * gap;
+        let down = rows as f32 * self.tile.1 + (rows - 1) as f32 * gap;
+        let left = ((space.0 - across) / 2.0).max(0.0);
+        let top = if self.fits { ((space.1 - down) / 2.0).max(0.0) } else { 0.0 };
+        (left + (index % columns) as f32 * (self.tile.0 + gap), top + (index / columns) as f32 * (self.tile.1 + gap))
+    }
 }
 
 /// A tile no shorter than this much of its least width: the shape of a screen.
@@ -302,6 +316,28 @@ mod tests {
     use crate::window::Window;
     use crate::{Ask, WindowMessage, place};
     use std::time::Instant;
+
+    #[test]
+    fn a_tile_s_origin_is_its_cell_of_the_grid_centred_in_the_space_and_from_the_top_where_it_scrolls() {
+        let gap = 12.0;
+        let space = (1000.0, 700.0);
+        let laid = grid(4, space.0, space.1, gap, design::TILE_LEAST).expect("four tiles in a space");
+        assert!(laid.fits && laid.columns >= 2);
+        let first = laid.origin(0, gap, space);
+        let across = laid.columns as f32 * laid.tile.0 + (laid.columns - 1) as f32 * gap;
+        let down = laid.rows as f32 * laid.tile.1 + (laid.rows - 1) as f32 * gap;
+        assert_eq!(first, ((space.0 - across) / 2.0, (space.1 - down) / 2.0), "the grid is centred");
+        assert_eq!(
+            laid.origin(1, gap, space),
+            (first.0 + laid.tile.0 + gap, first.1),
+            "the next is a tile and a gap on"
+        );
+        let below = laid.origin(laid.columns, gap, space);
+        assert_eq!(below, (first.0, first.1 + laid.tile.1 + gap), "the next row starts under the first");
+        let scrolls = grid(9, 400.0, 200.0, gap, design::TILE_LEAST).expect("nine tiles in a small space");
+        assert!(!scrolls.fits);
+        assert_eq!(scrolls.origin(0, gap, (400.0, 200.0)).1, 0.0, "a scrolling grid starts at the top");
+    }
 
     fn badges(edit: impl FnOnce(&mut Tile)) -> Vec<Presence> {
         let mut tile = Tile::new("Ada");
@@ -464,10 +500,10 @@ mod tests {
 
     #[test]
     fn a_stage_is_short_where_a_pinned_card_over_the_strip_would_be_under_its_least() {
-        assert_eq!(Stage::STRIP_FROM, 16.0 + 88.0 + 76.0 + 12.0 + 160.0);
+        assert_eq!(Stage::STRIP_FROM, 16.0 + 16.0 + 80.0 + 76.0 + 12.0 + 160.0);
         assert_eq!(Stage::of(Stage::STRIP_FROM), Stage::Tall);
         assert_eq!(Stage::of(Stage::STRIP_FROM - 1.0), Stage::Short);
-        let header = design::PANE_HEADER_HEIGHT + design::BORDER_WIDTH;
+        let header = design::PANE_HEADER_HEIGHT;
         assert_eq!(Stage::of(design::WINDOW_LEAST.1 - header), Stage::Short);
     }
 

@@ -1,0 +1,200 @@
+// Making a channel: its kind, its name, its category and, where this account may set it, who sees it and who writes in it.
+
+import { Size } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button } from "../components/button.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { NoteView } from "../components/field_note.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { Select } from "../components/select.slint";
+import { TextField } from "../components/text_field.slint";
+import { AccessCard, AccessCardView } from "../components/forms/access_card.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { SettingCard } from "../components/forms/setting_card.slint";
+import { AddMenuView } from "../components/forms/whom.slint";
+import { Divider } from "../components/divider.slint";
+import { AddFor } from "settings_channels.slint";
+
+/// The make-a-channel dialog, as Rust says it.
+export struct MakeChannelFormView {
+    /// The kind's name and the two kinds.
+    kind-label: string,
+    /// What a screen reader names the kinds.
+    kind-name: string,
+    kinds: [MenuChoice],
+    /// The name: its field's name, what is typed, the placeholder, whether it is refused and the line under it.
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    name-invalid: bool,
+    name-note: NoteView,
+    /// The category's field and its menu.
+    category-label: string,
+    category-shown: string,
+    categories: [MenuChoice],
+    category-open: bool,
+    /// Who sees it and who writes in it, where this account may set it.
+    has-access: bool,
+    sight-card: AccessCardView,
+    has-writing: bool,
+    writing-card: AccessCardView,
+    menu: AddMenuView,
+    adding: AddFor,
+    /// Cancel's and Create's words, whether Create can be pressed and whether it is under way.
+    cancel: string,
+    create: string,
+    create-enabled: bool,
+    asking: bool,
+}
+
+/// What a person does in the dialog that carries no more than which.
+export enum MakeChannelDid {
+    confirm,
+    cancel,
+    category-menu,
+    /// The Category field's menu closed by a press outside it or Escape.
+    close-category-menu,
+    sight-switch,
+    writing-switch,
+}
+
+/// The make-a-channel dialog's view, and what a person does in it.
+export global MakeChannelForm {
+    /// What it shows now.
+    in property <MakeChannelFormView> view;
+    callback did(did: MakeChannelDid);
+    callback kind-picked(index: int);
+    callback name-edited(text: string);
+    callback category-chose(index: int);
+    callback add-toggled(target: AddFor);
+    callback add-dismissed();
+    callback add-searched(text: string);
+    callback add-picked(role: bool, index: int);
+    callback removed(writing: bool, index: int);
+}
+
+/// The dialog.
+export component MakeChannelDialog inherits Dialog {
+    close => {
+        MakeChannelForm.did(MakeChannelDid.cancel);
+    }
+    outside => {
+        MakeChannelForm.did(MakeChannelDid.cancel);
+    }
+    VerticalLayout {
+        spacing: Size.space-xs;
+        SectionHeading {
+            text: MakeChannelForm.view.kind-label;
+        }
+        ChoiceTrack {
+            label: MakeChannelForm.view.kind-name;
+            choices: MakeChannelForm.view.kinds;
+            picked(index) => {
+                MakeChannelForm.kind-picked(index);
+            }
+        }
+    }
+    NamedField {
+        name: MakeChannelForm.view.name-label;
+        note: MakeChannelForm.view.name-note;
+        TextField {
+            text: MakeChannelForm.view.name;
+            label: MakeChannelForm.view.name-label;
+            placeholder: MakeChannelForm.view.name-placeholder;
+            invalid: MakeChannelForm.view.name-invalid;
+            takes-focus: true;
+            edited(text) => {
+                MakeChannelForm.name-edited(text);
+            }
+            accepted => {
+                MakeChannelForm.did(MakeChannelDid.confirm);
+            }
+        }
+    }
+    NamedField {
+        name: MakeChannelForm.view.category-label;
+        Select {
+            label: MakeChannelForm.view.category-label;
+            shown: MakeChannelForm.view.category-shown;
+            choices: MakeChannelForm.view.categories;
+            open: MakeChannelForm.view.category-open;
+            toggle => {
+                MakeChannelForm.did(MakeChannelDid.category-menu);
+            }
+            dismissed => {
+                MakeChannelForm.did(MakeChannelDid.close-category-menu);
+            }
+            chose(index) => {
+                MakeChannelForm.category-chose(index);
+            }
+        }
+    }
+    if MakeChannelForm.view.has-access: SettingCard {
+        AccessCard {
+            access: MakeChannelForm.view.sight-card;
+            menu: MakeChannelForm.view.menu;
+            open: MakeChannelForm.view.adding == AddFor.sight;
+            toggled => {
+                MakeChannelForm.did(MakeChannelDid.sight-switch);
+            }
+            removed(index) => {
+                MakeChannelForm.removed(false, index);
+            }
+            add-toggled => {
+                MakeChannelForm.add-toggled(AddFor.sight);
+            }
+            add-dismissed => {
+                MakeChannelForm.add-dismissed();
+            }
+            add-searched(text) => {
+                MakeChannelForm.add-searched(text);
+            }
+            add-picked(role, index) => {
+                MakeChannelForm.add-picked(role, index);
+            }
+        }
+        if MakeChannelForm.view.has-writing: Divider { }
+        if MakeChannelForm.view.has-writing: AccessCard {
+            access: MakeChannelForm.view.writing-card;
+            menu: MakeChannelForm.view.menu;
+            open: MakeChannelForm.view.adding == AddFor.writing;
+            toggled => {
+                MakeChannelForm.did(MakeChannelDid.writing-switch);
+            }
+            removed(index) => {
+                MakeChannelForm.removed(true, index);
+            }
+            add-toggled => {
+                MakeChannelForm.add-toggled(AddFor.writing);
+            }
+            add-dismissed => {
+                MakeChannelForm.add-dismissed();
+            }
+            add-searched(text) => {
+                MakeChannelForm.add-searched(text);
+            }
+            add-picked(role, index) => {
+                MakeChannelForm.add-picked(role, index);
+            }
+        }
+    }
+    ActionRow {
+        Button {
+            text: MakeChannelForm.view.cancel;
+            clicked => {
+                MakeChannelForm.did(MakeChannelDid.cancel);
+            }
+        }
+        Button {
+            text: MakeChannelForm.view.create;
+            variant: ButtonVariant.primary;
+            enabled: MakeChannelForm.view.create-enabled;
+            loading: MakeChannelForm.view.asking;
+            clicked => {
+                MakeChannelForm.did(MakeChannelDid.confirm);
+            }
+        }
+    }
+}

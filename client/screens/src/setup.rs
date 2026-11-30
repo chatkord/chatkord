@@ -130,6 +130,7 @@ impl Confirming for SetUp {
             }
             DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)

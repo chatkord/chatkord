@@ -25,7 +25,17 @@ pub enum Row<'a> {
     },
 }
 
-/// What a row is known by, so its height and its state follow it wherever the list moves it.
+/// Where a list was left: at its newest end, following what arrives, or with a row at the bottom of its view.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Scroll {
+    /// At the newest end.
+    #[default]
+    Newest,
+    /// With this row at the bottom of the view.
+    At(RowKey),
+}
+
+/// What a row is known by, so its state follows it wherever the list moves it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum RowKey {
     /// A day line, by its day.

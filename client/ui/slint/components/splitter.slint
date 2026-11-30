@@ -1,0 +1,114 @@
+// The grip on the rule between two columns, which sizes the one beside it.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// Which way the column a splitter sizes grows: the edge of it the splitter stands on.
+export enum Grows {
+    /// Toward the window's right: the splitter is on the column's right edge.
+    right,
+    /// Toward the window's left: the splitter is on the column's left edge.
+    left,
+}
+
+/// What a splitter asks besides a width dragged to.
+export enum SplitterPick {
+    /// The drag let go: the width it was dragged to is kept.
+    let-go,
+    /// An arrow key toward the column: narrower.
+    narrower,
+    /// An arrow key away from it: wider.
+    wider,
+    /// A double press, or Home: back to its width at the start.
+    reset,
+}
+
+/// The grip on a column's edge, as tall as it is placed and `Size.splitter-grip` wide over the rule: dragged, stepped
+/// by the arrow keys while it has the focus, or pressed twice to put the column back. A drag tells each width by
+/// `dragged` as it moves and lets go by `picked`, where the model keeps it. Its line shows under the pointer, while
+/// dragged and while the keyboard holds it.
+export component Splitter {
+    /// What a screen reader names it.
+    in property <string> label;
+    /// The column's width now.
+    in property <length> column;
+    /// The least the column may be.
+    in property <length> least;
+    /// The most the column may be.
+    in property <length> most;
+    /// Which way the column grows.
+    in property <Grows> grows;
+    /// Dragged to this width.
+    callback dragged(width: length);
+    /// Let go, stepped or reset.
+    callback picked(pick: SplitterPick);
+
+    property <length> from-width;
+    property <length> from-x;
+    property <bool> dragging;
+
+    width: Size.splitter-grip;
+    forward-focus: scope;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(column / 1px);
+    accessible-value-minimum: least / 1px;
+    accessible-value-maximum: most / 1px;
+    accessible-action-increment => {
+        root.picked(SplitterPick.wider);
+    }
+    accessible-action-decrement => {
+        root.picked(SplitterPick.narrower);
+    }
+
+    if touch.has-hover || dragging || (scope.has-focus): Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: Size.drag-line;
+        background: Colors.accent-fill;
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.ew-resize;
+        pointer-event(event) => {
+            if event.button != PointerEventButton.left {
+                return;
+            }
+            if event.kind == PointerEventKind.down {
+                from-width = root.column;
+                from-x = self.absolute-position.x + self.mouse-x;
+            }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) && dragging {
+                dragging = false;
+                root.picked(SplitterPick.let-go);
+            }
+        }
+        // The grip moves with the column it sizes, so the pointer is measured from the window, not from the grip.
+        moved => {
+            if self.pressed {
+                let moved = self.absolute-position.x + self.mouse-x - from-x;
+                dragging = true;
+                root.dragged(from-width + (grows == Grows.right ? moved : -moved));
+            }
+        }
+        double-clicked => {
+            root.picked(SplitterPick.reset);
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        // A key at the end it moves toward is still taken, so it never moves the focus or scrolls instead.
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {
+                root.picked(grows == Grows.right ? SplitterPick.narrower : SplitterPick.wider);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.picked(grows == Grows.right ? SplitterPick.wider : SplitterPick.narrower);
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.picked(SplitterPick.reset);
+                return accept;
+            }
+            reject
+        }
+    }
+}

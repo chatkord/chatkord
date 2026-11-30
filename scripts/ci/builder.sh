@@ -61,6 +61,8 @@ case "${1:-}" in
     # Windows' runtime takes a drive path, and Git Bash would rewrite /src as one.
     host="$ROOT"; vm=0
     case "$(uname -s)" in MINGW* | MSYS*) host="$(cygpath -m "$ROOT")"; export MSYS_NO_PATHCONV=1; vm=1 ;; esac
+    # A mount's source must exist: the runtime makes none.
+    mkdir -p build/builder
     args=(--rm --init --network host --security-opt label=disable -v "$host:/src" -v "$host/build/builder:/src/build")
     if (( vm )); then
       # The machine reaches the host's drive over 9p, which sets a file's time to the whole second: cargo's stamps then

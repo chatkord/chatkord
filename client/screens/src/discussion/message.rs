@@ -37,26 +37,18 @@ pub enum DiscussionMessage {
         /// The changes, whether to read the channel again instead, and its revision now.
         changes: Result<Caught, LinkError>,
     },
-    /// The list was scrolled to `from_end` pixels above its end, in a viewport `viewport` tall.
+    /// Where the list is: `above` pixels of it over its view, `below` under it, and the row at the view's bottom,
+    /// which a list holding none has not.
     Scrolled {
-        /// From the newest message.
-        from_end: f32,
-        /// The viewport's height.
-        viewport: f32,
+        /// Pixels over the view's top.
+        above: f32,
+        /// Pixels under the view's bottom.
+        below: f32,
+        /// The row at the view's bottom.
+        row: Option<RowKey>,
     },
-    /// What stands above the rows, the channel's start or the line saying older messages are read, was laid out at
-    /// this height.
-    HeadMeasured {
-        /// Its height in pixels.
-        height: f32,
-    },
-    /// A row was laid out at this height.
-    Measured {
-        /// The row.
-        row: RowKey,
-        /// Its height in pixels.
-        height: f32,
-    },
+    /// The person moved the list.
+    Flicked,
     /// "Jump to present": the newest page read again.
     JumpToPresent,
     /// The first page asked for again after it failed.
@@ -76,8 +68,19 @@ pub enum DiscussionMessage {
         /// The message as stored.
         sent: Result<Box<chat::Message>, LinkError>,
     },
-    /// The rows that hold a selection now, as the list found them when the pointer let go.
-    Selected(Vec<RowKey>),
+    /// A press on a message's text, at `spot`: the caret, the word or the paragraph, by how many came in a row.
+    Pressed {
+        /// The message's row.
+        row: RowKey,
+        /// Where in its text.
+        spot: Spot,
+    },
+    /// The pointer moved with the press held, to `spot` in the pressed message's text.
+    Dragged(Spot),
+    /// The press was let go.
+    Released,
+    /// Copy the selected text.
+    CopySelection,
     /// A message's menu opened, on a right press or from the keyboard.
     Menu(MessageId),
     /// The menu put away.

@@ -1,0 +1,107 @@
+// The set-up dialog a server's owner sees first: a name, a picture and a colour, saved together or skipped.
+
+import { Colors, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button } from "../components/button.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { Label } from "../components/label.slint";
+import { TextField } from "../components/text_field.slint";
+import { ColourAct, ColourPicker, ColourPickerView } from "../components/forms/colour_picker.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
+
+/// The set-up dialog, as Rust says it.
+export struct SetUpFormView {
+    /// What it asks.
+    body: string,
+    /// The server's picture row.
+    picture: PictureRowView,
+    /// The name's field, what is typed and the server's own name as its placeholder.
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    /// The colour picker.
+    colour: ColourPickerView,
+    /// Skip for now's and Save's words, and whether Save can be pressed.
+    skip: string,
+    save: string,
+    save-enabled: bool,
+}
+
+/// What a person does in the dialog that carries no more than which.
+export enum SetUpDid {
+    confirm,
+    skip,
+    picture-choose,
+    picture-remove,
+}
+
+/// The set-up dialog's view, and what a person does in it.
+export global SetUpForm {
+    /// What it shows now.
+    in property <SetUpFormView> view;
+    callback did(did: SetUpDid);
+    callback name-edited(text: string);
+    callback colour(act: ColourAct, x: float, y: float, text: string);
+}
+
+/// The dialog.
+export component SetUpDialog inherits Dialog {
+    close => {
+        SetUpForm.did(SetUpDid.skip);
+    }
+    outside => {
+        SetUpForm.did(SetUpDid.skip);
+    }
+    Label {
+        text: SetUpForm.view.body;
+        look: Type.body;
+        color: Colors.content-secondary;
+    }
+    PictureRow {
+        view: SetUpForm.view.picture;
+        choose => {
+            SetUpForm.did(SetUpDid.picture-choose);
+        }
+        remove => {
+            SetUpForm.did(SetUpDid.picture-remove);
+        }
+    }
+    NamedField {
+        name: SetUpForm.view.name-label;
+        TextField {
+            text: SetUpForm.view.name;
+            label: SetUpForm.view.name-label;
+            placeholder: SetUpForm.view.name-placeholder;
+            takes-focus: true;
+            edited(text) => {
+                SetUpForm.name-edited(text);
+            }
+            accepted => {
+                SetUpForm.did(SetUpDid.confirm);
+            }
+        }
+    }
+    ColourPicker {
+        view: SetUpForm.view.colour;
+        acted(act, x, y, text) => {
+            SetUpForm.colour(act, x, y, text);
+        }
+    }
+    ActionRow {
+        Button {
+            text: SetUpForm.view.skip;
+            clicked => {
+                SetUpForm.did(SetUpDid.skip);
+            }
+        }
+        Button {
+            text: SetUpForm.view.save;
+            variant: ButtonVariant.primary;
+            enabled: SetUpForm.view.save-enabled;
+            clicked => {
+                SetUpForm.did(SetUpDid.confirm);
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+// A person's picture with the dot that says their status.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { AvatarSize, StatusMark } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../avatar.slint";
+import { StatusDot } from "../status_dot.slint";
+
+/// A person's picture and, where there is one, the mark of their status, as Rust says them.
+export struct FaceView {
+    /// The picture or the letters.
+    avatar: AvatarView,
+    /// Whether a status dot shows.
+    dot: bool,
+    /// Which status the dot marks.
+    mark: StatusMark,
+}
+
+/// A picture of `view` at `size`, its status dot at the lower right, set off from the picture by a ring in the colour
+/// of what it stands on.
+export component Face inherits Rectangle {
+    /// What it shows.
+    in property <FaceView> view;
+    /// How big the picture is.
+    in property <AvatarSize> size: AvatarSize.row;
+    /// The colour of what it stands on, which the dot's cuts show.
+    in property <color> ground: Colors.surface-base;
+    width: picture.width;
+    height: picture.height;
+    // The ring's outer half lies past the picture, where it is clipped.
+    clip: true;
+    picture := Avatar {
+        view: root.view.avatar;
+        size: root.size;
+    }
+    if view.dot: Rectangle {
+        width: Size.presence-dot + 2 * Size.ring-width;
+        height: self.width;
+        x: parent.width - Size.presence-dot - Size.ring-width;
+        y: parent.height - Size.presence-dot - Size.ring-width;
+        border-radius: self.width / 2;
+        background: root.ground;
+    }
+    if view.dot: StatusDot {
+        mark: view.mark;
+        ground: root.ground;
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+    }
+}

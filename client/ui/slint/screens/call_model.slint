@@ -1,0 +1,614 @@
+// What the call shows and what a person does in it, as Rust says it: the views and the global every part of the call
+// reads. `call.slint` draws them.
+
+import { AvatarView } from "../components/avatar.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { CallButtonView } from "../components/call/call_button.slint";
+import { ToolView } from "../components/call/scrim.slint";
+import { VolumeView } from "../components/call/volume_row.slint";
+import { GraphView } from "../components/call/line_graph.slint";
+
+/// What fills the stage of the call.
+export enum CallShows {
+    /// Nothing: no call is shown.
+    nothing,
+    /// The call is being joined.
+    joining,
+    /// The call is over: what happened and the ways on.
+    ended,
+    /// The call's cards.
+    stage,
+}
+
+/// What is open over the call's page, one thing at a time; the connection's popover and the picker of what to share are
+/// the window's and have layers of their own.
+export enum OverShows {
+    none,
+    devices,
+    share,
+    picture,
+    own-picture,
+    own-camera,
+    share-sound,
+    audio,
+    view,
+}
+
+/// Which way a severity is drawn: its colour, and its word beside it.
+export enum StatTone {
+    plain,
+    success,
+    warning,
+    danger,
+}
+
+/// What a card holds.
+export enum CardFace {
+    /// A person: their picture or camera, or their face and name.
+    person,
+    /// A screen playing.
+    picture,
+    /// A screen's first picture is awaited.
+    starting,
+    /// A screen this device cannot show, or one's own that it does not preview.
+    unshown,
+    /// Own screen going out with nothing of it shown, and Stop sharing.
+    own,
+    /// A screen or camera that plays in a window of its own.
+    out,
+}
+
+/// What a person's pill says besides their name.
+export struct MarksView {
+    /// They share a screen.
+    sharing: bool,
+    /// No sound comes from them.
+    muted: bool,
+    /// They hear nothing.
+    deafened: bool,
+    /// A word where an icon is not enough: muted for everyone, or their connection not whole.
+    word: string,
+}
+
+/// One card of the grid, the stage or the strip.
+export struct CardView {
+    /// What it holds.
+    face: CardFace,
+    /// Its name on its pill: a person's, or whose screen it is.
+    name: string,
+    /// What a screen reader says of it.
+    said: string,
+    /// A sentence in its middle: why it is not shown, or what it waits for.
+    middle: string,
+    /// A person's tile ground.
+    ground: color,
+    /// A person is heard: the ring.
+    ringed: bool,
+    /// A person's face, while no picture fills the card.
+    avatar: AvatarView,
+    /// What the pill says of a person.
+    marks: MarksView,
+    /// A picture fills the card.
+    pictured: bool,
+    /// The picture's slot of `Pictures`.
+    picture: int,
+    /// The picture covers the card, cut to it: a camera; else it is fitted whole.
+    cover: bool,
+    /// What is said over the dimmed picture while it reconnects; empty while it plays.
+    reconnecting: string,
+    /// That this computer cannot keep up, in a sentence; empty while it can.
+    behind: string,
+    /// Why its sound is not heard while the picture plays; empty while it is.
+    unheard: string,
+    /// The viewer paused it: the veil, with what it says and Resume.
+    paused: bool,
+    /// What the veil says.
+    paused-said: string,
+    /// Resume's name.
+    resume: string,
+    /// How much it is zoomed, as a figure; empty while zoom is off.
+    zoom: string,
+    /// Zoom is on.
+    zoomed: bool,
+    /// A right press, or the menu key, opens its popover.
+    menu: bool,
+    /// A double-click fills the display.
+    full: bool,
+    /// The popover about its picture is open: the bar stays.
+    about-open: bool,
+    /// Stop sharing's name, for the own card.
+    stop: string,
+    /// The controls on its bar, left to right.
+    tools: [ToolView],
+}
+
+/// Whose state line says what, over the call bar.
+export struct StateLineView {
+    /// Whether a line shows.
+    shown: bool,
+    /// How severe, which colours its dot.
+    tone: StatTone,
+    /// What it says.
+    said: string,
+}
+
+/// A call that is over, said in the middle of its place.
+export struct EndView {
+    /// What happened.
+    title: string,
+    /// What it means.
+    body: string,
+    /// The way back into the call, when it has one; empty for none.
+    again: string,
+    /// The way to the channels.
+    back: string,
+    /// Leaving is under way.
+    leaving: bool,
+}
+
+/// The call bar: its controls, which show while the call is live.
+export struct CallBarView {
+    /// Whether the bar shows.
+    shown: bool,
+    /// Mute, with the arrow of the device menu.
+    mute: CallButtonView,
+    /// Deafen.
+    deafen: CallButtonView,
+    /// The camera.
+    camera: CallButtonView,
+    /// Share.
+    share: CallButtonView,
+    /// Leave.
+    leave: CallButtonView,
+}
+
+/// What the call's page shows, as Rust says it.
+export struct CallView {
+    /// What fills the stage.
+    shows: CallShows,
+    /// A folded window's header: the call's channel.
+    channel: string,
+    /// And its button that opens the channels.
+    channels: string,
+    /// What is said while the call is joined.
+    joining: string,
+    /// The end card, while `shows` is ended.
+    end: EndView,
+    /// The line over the call bar.
+    line: StateLineView,
+    /// The call bar.
+    bar: CallBarView,
+    /// The room the stage keeps for the bar.
+    bar-room: length,
+    /// The bar shows always; else it shows while the pointer is over it or a menu hangs from it.
+    bar-always: bool,
+    /// A menu hangs from the bar: it stays.
+    bar-held: bool,
+    /// Whether a card is pinned.
+    pinned-shown: bool,
+    /// The place in `cards` of the pinned card, while one is.
+    pinned: int,
+    /// Whether a card has the popover about its picture open.
+    about-shown: bool,
+    /// The place in `cards` of that card, while one has.
+    about: int,
+    /// Whether the strip shows under a pinned card on a tall stage.
+    strip-tall: bool,
+    /// And on a short one.
+    strip-short: bool,
+    /// A card of the strip under a pinned card: its width.
+    strip-width: length,
+    /// And its height.
+    strip-height: length,
+    /// The strip toggle's names.
+    hide-strip: string,
+    /// Its name while the strip is put away.
+    show-strip: string,
+    /// What is open over the page.
+    over: OverShows,
+}
+
+/// How the cards stand in a space.
+export struct GridView {
+    /// Tiles across.
+    columns: int,
+    /// Rows the tiles fill.
+    rows: int,
+    /// A tile's width.
+    tile-width: length,
+    /// A tile's height.
+    tile-height: length,
+    /// Whether every tile is as large as asked; else the stage scrolls.
+    fits: bool,
+}
+
+/// Where a card's top left is in the space the cards stand in.
+export struct CellView {
+    /// From the space's left.
+    x: length,
+    /// From the space's top.
+    y: length,
+}
+
+/// A list of devices under its heading.
+export struct DeviceSectionView {
+    /// Microphones or speakers.
+    heading: string,
+    /// Its devices, the one in use chosen.
+    rows: [MenuChoice],
+}
+
+/// The menu of microphones and speakers.
+export struct DevicesView {
+    /// Its name.
+    title: string,
+    /// Its two lists.
+    sections: [DeviceSectionView],
+}
+
+/// One sound on the audio panel.
+export struct SoundRowView {
+    /// Whose it is.
+    avatar: AvatarView,
+    /// Their name.
+    name: string,
+    /// It is the sound of their shared screen.
+    share: bool,
+    /// How loud it plays here.
+    volume: VolumeView,
+}
+
+/// Audio controls.
+export struct AudioView {
+    /// Its title.
+    title: string,
+    /// What it says with no one else in the call.
+    empty: string,
+    /// Every sound but one's own.
+    rows: [SoundRowView],
+}
+
+/// A switch on a panel.
+export struct SwitchRowView {
+    /// Its name.
+    name: string,
+    /// Whether it is on.
+    on: bool,
+}
+
+/// A titled panel of switches: Voice options.
+export struct OptionsView {
+    /// Its title.
+    title: string,
+    /// Its switches.
+    rows: [SwitchRowView],
+}
+
+/// A row of the share panel with a choice among a few.
+export struct ChoiceRowView {
+    /// Its name.
+    name: string,
+    /// What each choice says, the one taken marked.
+    labels: [MenuChoice],
+    /// A quiet line under it; empty for none.
+    hint: string,
+    /// The custom rate's slider and field follow it.
+    rate-follows: bool,
+}
+
+/// The Bitrate row's custom rate.
+export struct RateView {
+    /// Whether Custom is chosen: the slider and field show.
+    custom: bool,
+    /// The field's name.
+    name: string,
+    /// The unit after it.
+    unit: string,
+    /// What is typed.
+    typed: string,
+    /// The slider's place.
+    at: float,
+    /// The slider's last step.
+    most: float,
+    /// The line under it, said or refused; empty for none.
+    note: string,
+    /// What is typed is refused.
+    refused: bool,
+}
+
+/// A sound switch of the share panel.
+export struct ShareSwitchView {
+    /// Its name.
+    name: string,
+    /// A quiet line under it; empty for none.
+    hint: string,
+    /// Whether it is on.
+    on: bool,
+}
+
+/// The panel that offers to pick a screen.
+export struct ShareView {
+    /// Its title.
+    title: string,
+    /// Resolution, frame rate, bitrate and codec.
+    rows: [ChoiceRowView],
+    /// The custom rate.
+    rate: RateView,
+    /// Whether the screen's and a window's sound go out.
+    switches: [ShareSwitchView],
+    /// Its one action.
+    choose: string,
+}
+
+/// What a line of a popover is about.
+export enum LineKind {
+    size,
+    hardware,
+    software,
+    sound,
+    no-sound,
+    warning,
+    info,
+    detail,
+}
+
+/// One line of the popover about a picture.
+export struct InfoLineView {
+    /// Which glyph and colour it has.
+    kind: LineKind,
+    /// What it says.
+    said: string,
+}
+
+/// An application whose sound a window share may send.
+export struct AppView {
+    /// Its name.
+    name: string,
+    /// Whether it is the one picked.
+    picked: bool,
+}
+
+/// What a screen's or a camera's picture is.
+export struct InfoView {
+    /// Whose, as the title.
+    title: string,
+    /// A line each of what is true of it.
+    lines: [InfoLineView],
+    /// The heading over the applications; empty where none are offered.
+    apps-title: string,
+    /// The applications to pick the window's sound from.
+    apps: [AppView],
+    /// The line the applications follow.
+    apps-after: int,
+}
+
+/// The popover of how loud a shared screen's sound plays here.
+export struct SoundView {
+    /// Whose sound it is.
+    title: string,
+    /// How loud.
+    volume: VolumeView,
+}
+
+/// A name and a figure under it.
+export struct StatRow {
+    /// Its name.
+    name: string,
+    /// Its figure.
+    value: string,
+    /// The colour of the figure.
+    tone: StatTone,
+    /// The figure follows a dot and is said in small words: the hardware encoder.
+    dot: bool,
+}
+
+/// A heading over its rows, or a line said instead of them.
+export struct StatColumn {
+    /// The heading.
+    heading: string,
+    /// Its rows.
+    rows: [StatRow],
+    /// A line said in their place; empty while there are rows.
+    note: string,
+}
+
+/// This account's own share and camera in the popover.
+export struct OwnStats {
+    /// Whether one is sent.
+    shown: bool,
+    /// A tab each while both are sent; empty for a heading alone.
+    tabs: [string],
+    /// The place of the tab picked.
+    tab: int,
+    /// What a screen reader names the tabs.
+    tabs-label: string,
+    /// The heading, when there are no tabs.
+    heading: string,
+    /// How it is going.
+    rows: [StatRow],
+}
+
+/// How the connection is.
+export struct StatsView {
+    /// Whether the popover is open.
+    shown: bool,
+    /// Its title.
+    title: string,
+    /// The verdict's word; empty until the call has looked.
+    verdict: string,
+    /// Its colour.
+    tone: StatTone,
+    /// What is sent.
+    sending: StatColumn,
+    /// What is heard.
+    receiving: StatColumn,
+    /// Whether the round trip graph shows.
+    graphed: bool,
+    /// What the graph covers.
+    caption: string,
+    /// The graph.
+    graph: GraphView,
+    /// This account's own video.
+    own: OwnStats,
+    /// What the call carried.
+    totals: StatColumn,
+}
+
+/// A card of the picker.
+export struct SourceCardView {
+    /// What it is called.
+    name: string,
+    /// Beside the name: a screen's size.
+    note: string,
+    /// It is the one Share would share.
+    selected: bool,
+    /// Whether its still is painted.
+    has-still: bool,
+    /// The still's slot of `Pictures`.
+    still: int,
+    /// Whether it has an icon.
+    has-icon: bool,
+    /// The icon's slot of `Pictures`.
+    icon: int,
+}
+
+/// Our own picker of what to share.
+export struct SourcesView {
+    /// Whether it is open.
+    shown: bool,
+    /// Its title.
+    title: string,
+    /// The tabs, screens then applications, the open one chosen.
+    tabs: [MenuChoice],
+    /// Its cards.
+    cards: [SourceCardView],
+    /// Share's name.
+    share: string,
+    /// Whether a card is selected.
+    selected: bool,
+    /// Cancel's name.
+    cancel: string,
+    /// The ✕'s name.
+    close: string,
+}
+
+/// The call in the pane: where it is and the way out.
+export struct CallPanelView {
+    /// Whether a call is live.
+    shown: bool,
+    /// "In Lounge".
+    place: string,
+    /// The server's name.
+    server: string,
+    /// What pressing the place and server does: "Open the call".
+    open: string,
+    /// The bars of the connection.
+    bars: CallButtonView,
+    /// Share.
+    share: CallButtonView,
+    /// Leave.
+    leave: CallButtonView,
+}
+
+/// What a press on one of the call's controls is.
+export enum CallDid {
+    mute,
+    mute-arrow,
+    deafen,
+    camera,
+    share,
+    leave,
+    close-over,
+    stats,
+    panel-share,
+    panel-leave,
+    open-call,
+    end-again,
+    end-back,
+    share-choose,
+    source-share,
+    sound-mute,
+    /// A volume's slider let go: the volume it rests at is kept for the next run.
+    volume-rest,
+    /// The folded header's way to the channels.
+    channels,
+}
+
+/// The call's views, and what a person does in it.
+export global Call {
+    /// The least share of a camera's picture a card may cut away to be covered by it; past that, it is fitted whole.
+    in property <float> covered-at-least;
+    /// What the page shows now.
+    in property <CallView> view;
+    /// The cards in order: the grid, or the stage's and the strip's.
+    in property <[CardView]> cards;
+    /// The menu of devices.
+    in property <DevicesView> devices;
+    /// Audio controls.
+    in property <AudioView> audio;
+    /// Voice options.
+    in property <OptionsView> options;
+    /// The share panel.
+    in property <ShareView> share;
+    /// The popover about a picture.
+    in property <InfoView> info;
+    /// The popover of a shared screen's sound.
+    in property <SoundView> sound;
+    /// The connection popover.
+    in property <StatsView> stats;
+    /// Our own picker.
+    in property <SourcesView> sources;
+    /// The call in the pane.
+    in property <CallPanelView> panel;
+
+    /// A control pressed.
+    callback did(what: CallDid);
+    /// Where and how large the cards stand in a space `width` by `height`: the model's rule.
+    pure callback grid(count: int, width: length, height: length) -> GridView;
+    /// Where card `index` of `count` starts in a space `width` by `height`: the model's rule, as `grid` lays them.
+    pure callback cell(count: int, index: int, width: length, height: length) -> CellView;
+    /// Whether a stage `height` tall keeps room for the strip under a pinned card.
+    pure callback stage-tall(height: length) -> bool;
+    /// The strip's toggle, on a stage `height` tall.
+    callback toggle-strip(height: length);
+    /// The tool at this place of the bar of the card at this place pressed.
+    callback card-tool(card: int, tool: int);
+    /// A right press or the menu key on a card.
+    callback card-menu(card: int);
+    /// A double-click on a card.
+    callback card-full(card: int);
+    /// Resume on a card's veil.
+    callback card-resume(card: int);
+    /// Stop sharing on the own card.
+    callback card-stop(card: int);
+    /// The wheel over a zoomed card, in the pixels of its area.
+    callback card-wheel(card: int, notches: int, x: length, y: length, width: length, height: length);
+    /// A drag over a zoomed card.
+    callback card-pan(card: int, dx: length, dy: length, width: length, height: length);
+    /// A device of the menu: its list and its place.
+    callback pick-device(section: int, row: int);
+    /// A sound's slider moved.
+    callback audio-moved(row: int, percent: int);
+    /// A sound's Mute for me.
+    callback audio-mute(row: int);
+    /// A switch of Voice options.
+    callback option-pick(row: int);
+    /// A choice of the share panel.
+    callback share-pick(row: int, choice: int);
+    /// A sound switch of the share panel.
+    callback share-switch(row: int);
+    /// The custom rate's slider moved to a step.
+    callback share-slid(step: int);
+    /// The custom rate's field edited.
+    callback share-typed(text: string);
+    /// An application picked for the window's sound.
+    callback pick-app(row: int);
+    /// The shared screen's sound slider moved.
+    callback sound-moved(percent: int);
+    /// A tab of the connection's own video.
+    callback stats-tab(tab: int);
+    /// A tab of the picker.
+    callback source-tab(tab: int);
+    /// A card of the picker.
+    callback source-select(card: int);
+}

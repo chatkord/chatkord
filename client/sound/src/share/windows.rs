@@ -442,7 +442,7 @@ mod tests {
 
     /// A second of what `params` hears, after the first half second has settled.
     fn heard(params: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS) -> Vec<[i16; CHUNK]> {
-        let (hear, mut chunks) = super::super::hand_off();
+        let (hear, mut chunks) = super::super::hand_off(std::thread::current());
         let sound = Stream::start(params, hear).expect("the loopback opens");
         let (settle, end) = (Instant::now() + Duration::from_millis(500), Instant::now() + Duration::from_millis(1500));
         let mut kept = Vec::new();

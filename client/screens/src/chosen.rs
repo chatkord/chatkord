@@ -27,21 +27,21 @@ pub enum MatchNote {
 }
 
 impl LengthNote {
-    /// The line under the password: help, or a refusal of a common one.
+    /// The line for the password: help, a rule kept, or a refusal of a common one.
     pub fn said(self) -> FieldSaid {
         match self {
             LengthNote::ToGo(left) => FieldSaid::help(Sentence::ToGo(left)),
-            LengthNote::LongEnough => FieldSaid::help(Sentence::Phrase(Phrase::LongEnough)),
+            LengthNote::LongEnough => FieldSaid::met(Sentence::Phrase(Phrase::LongEnough)),
             LengthNote::Common => FieldSaid::refusal(Sentence::Phrase(Phrase::TooCommon)),
         }
     }
 }
 
 impl MatchNote {
-    /// The line under the repeated password.
+    /// The line for the repeated password.
     pub fn said(self) -> FieldSaid {
         match self {
-            MatchNote::Matches => FieldSaid::help(Sentence::Phrase(Phrase::Matches)),
+            MatchNote::Matches => FieldSaid::met(Sentence::Phrase(Phrase::Matches)),
             MatchNote::Differs => FieldSaid::refusal(Sentence::Phrase(Phrase::Differs)),
         }
     }
@@ -67,4 +67,20 @@ pub(crate) fn match_note(password: &Secret, again: &Secret) -> Option<MatchNote>
 /// Long enough, and typed twice the same.
 pub(crate) fn ready(password: &Secret, again: &Secret) -> bool {
     length_note(password) == Some(LengthNote::LongEnough) && match_note(password, again) == Some(MatchNote::Matches)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tell::FieldTone;
+
+    #[test]
+    fn a_rule_kept_is_met_a_rule_still_to_keep_is_help_and_a_fault_is_refused() {
+        let tone = |said: FieldSaid| said.tone;
+        assert_eq!(tone(LengthNote::LongEnough.said()), FieldTone::Met);
+        assert_eq!(tone(MatchNote::Matches.said()), FieldTone::Met);
+        assert_eq!(tone(LengthNote::ToGo(3).said()), FieldTone::Help);
+        assert_eq!(tone(LengthNote::Common.said()), FieldTone::Refusal);
+        assert_eq!(tone(MatchNote::Differs.said()), FieldTone::Refusal);
+    }
 }

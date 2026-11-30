@@ -56,17 +56,12 @@ pub fn device(
     Ok((EndsAlone::new(device), EndsAlone::new(queue)))
 }
 
-/// The adapter among `adapters` that paints `surface`, with no render node: on DirectX 12 a decoder is handed the
-/// window's own device instead.
-pub fn painting_that_presents(
-    adapters: &[wgpu::Adapter],
-    _: &Asleep,
-    surface: &wgpu::Surface<'_>,
-) -> Option<(wgpu::Adapter, Option<String>)> {
-    let candidates: Vec<Candidate> = adapters
-        .iter()
-        .map(|adapter| Candidate::of(adapter, adapter.is_surface_supported(surface), imports(adapter)))
-        .collect();
+/// The adapter among `adapters` that paints the window, with no render node: on DirectX 12 a decoder is handed the
+/// window's own device instead. Chosen before the window has a surface (its toolkit makes one on the adapter chosen),
+/// so every adapter is taken to present.
+pub fn painting(adapters: &[wgpu::Adapter], _: &Asleep) -> Option<(wgpu::Adapter, Option<String>)> {
+    let candidates: Vec<Candidate> =
+        adapters.iter().map(|adapter| Candidate::of(adapter, true, imports(adapter))).collect();
     chosen(&candidates, ORDER).and_then(|at| Some((adapters.get(at)?.clone(), None)))
 }
 

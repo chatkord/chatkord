@@ -361,13 +361,10 @@ mod tests {
         let page = chat::Page { messages: replies, older: false, newer: false, revision: 2 };
         let read = place::DiscussionMessage::Page { timeline: thread.clone(), end: None, page: Ok(page) };
         tell(&mut window, &clock, owls, place::Message::Thread(read));
-        let scrolled = place::DiscussionMessage::Scrolled { from_end: 0.0, viewport: 600.0 };
-        tell(&mut window, &clock, owls, place::Message::Thread(scrolled));
         let pane = window.places()[0].thread().expect("the pane");
         let days = pane.rows().iter().filter(|row| matches!(row, chat::Row::Day(_))).count();
         assert_eq!((pane.rows().len(), days), (3, 1), "the root's own day is not said again, the next day is");
         assert!(matches!(pane.rows()[0], chat::Row::Message { .. }));
-        assert_eq!(pane.room_above(), 0.0, "replies stand under the root, not on the pane's end");
         let todo =
             tell(&mut window, &clock, owls, talk(TalkMessage::Follow { timeline: thread.clone(), follow: true }));
         assert!(

@@ -160,6 +160,8 @@ pub enum InviteMessage {
     Days(Days),
     /// The Role field pressed: its menu opens, or closes while it is open.
     RoleMenu,
+    /// A press outside the Role field's open menu, or Escape: it closes.
+    CloseRoleMenu,
     /// The role the invite gives beside the default one, picked; none for the default role alone.
     Role(Option<RoleId>),
     /// The note as it is typed, whole.
@@ -339,6 +341,10 @@ impl Inviting {
                 self.role_menu = !self.role_menu;
                 return;
             }
+            InviteMessage::CloseRoleMenu => {
+                self.role_menu = false;
+                return;
+            }
             InviteMessage::Role(role) => {
                 self.role.clone_from(role);
                 self.role_menu = false;
@@ -504,6 +510,7 @@ impl Confirming for Inviting {
             }
             DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::CopyTemporary
@@ -529,6 +536,7 @@ impl Confirming for DeletingInvite {
             DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)

@@ -1,0 +1,250 @@
+// Server settings › Members: the members or the banned, found by the search, each with what this account may do.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Divider } from "../components/divider.slint";
+import { Label } from "../components/label.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { MenuButton } from "../components/forms/menu_button.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { Loads } from "../components/forms/section.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { TableCard, TableEmpty, TableLoading } from "../components/forms/table.slint";
+
+/// A member of the list.
+export struct MemberRowView {
+    /// Their picture.
+    avatar: AvatarView,
+    /// Their name, and what follows it on the same line: their handle, roles and whether it is them.
+    name: string,
+    caption: string,
+    /// Whether the Roles menu and the More menu are offered, with the More button's name.
+    has-roles: bool,
+    /// What a screen reader names their Roles menu.
+    roles-title: string,
+    has-more: bool,
+    more-label: string,
+    /// Unban's words for a banned member this account may unban; empty otherwise.
+    unban: string,
+}
+
+/// Which menu is open.
+export enum MemberMenuShows {
+    none,
+    roles,
+    more,
+}
+
+/// Server settings › Members, as Rust says it.
+export struct MembersSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// Whether the search stands beside the two lists to pick between, else under them.
+    search-beside: bool,
+    /// The two lists to pick between and the one shown.
+    tabs-label: string,
+    tabs: [MenuChoice],
+    /// The search field's name, placeholder, text and the ✕'s name.
+    search-label: string,
+    search-placeholder: string,
+    search: string,
+    search-clear: string,
+    /// The list's name, its members, and what it says while they are on their way and with none.
+    list-label: string,
+    members: [MemberRowView],
+    loading: string,
+    none: string,
+    /// The Roles button's words.
+    roles-label: string,
+    /// The open menu, whose member it is by place, and what it lists.
+    menu: MemberMenuShows,
+    menu-row: int,
+    menu-choices: [MenuChoice],
+}
+
+/// The members page's view, and what a person does in it.
+export global MembersSheet {
+    /// What it shows now.
+    in property <MembersSheetView> view;
+    callback tab-picked(index: int);
+    callback searched(text: string);
+    callback search-cleared();
+    /// A member's menu button pressed, by their place.
+    callback roles-pressed(row: int);
+    callback more-pressed(row: int);
+    callback menu-dismissed();
+    /// A choice of the open menu.
+    callback menu-chose(index: int);
+    /// Unban pressed on a member, by their place.
+    callback unban(row: int);
+}
+
+/// A member's row: their picture and name, and their buttons at its end while the name keeps its least beside them,
+/// else on a line of their own under the name.
+component MemberRow inherits Rectangle {
+    /// Who it lists.
+    in property <MemberRowView> member;
+    /// Its place in the list.
+    in property <int> at;
+    property <length> indent: Size.avatar-row + Size.space-m;
+    // Its width is its parent's to give, whatever it holds, so deciding by it loops on nothing.
+    property <bool> beside: root.width - 2 * Size.row-inset - buttons.preferred-width - Size.space-m >= Size.row-words-least + root.indent;
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    min-height: grid.min-height;
+    preferred-height: grid.preferred-height;
+
+    grid := GridLayout {
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        padding-top: Size.space-m;
+        padding-bottom: Size.space-m;
+        spacing: Size.space-m;
+        HorizontalLayout {
+            row: 0;
+            col: 0;
+            horizontal-stretch: 1;
+            cross-axis-alignment: center;
+            spacing: Size.space-m;
+            Avatar {
+                view: member.avatar;
+                size: AvatarSize.row;
+            }
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                cross-axis-alignment: center;
+                spacing: Size.space-xs;
+                Label {
+                    text: member.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Label {
+                    text: member.caption;
+                    look: Type.caption;
+                    color: Colors.content-secondary;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+            }
+        }
+        HorizontalLayout {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            horizontal-stretch: 0;
+            padding-left: root.beside ? 0 : root.indent;
+            alignment: root.beside ? LayoutAlignment.end : LayoutAlignment.start;
+            buttons := HorizontalLayout {
+                spacing: Size.space-xs;
+                if member.has-roles: MenuButton {
+                    text: MembersSheet.view.roles-label;
+                    menu-title: member.roles-title;
+                    icon-after: Icons.chevron-down;
+                    size: ButtonHeight.compact;
+                    end-aligned: true;
+                    headed: true;
+                    choices: MembersSheet.view.menu-choices;
+                    open: MembersSheet.view.menu == MemberMenuShows.roles && MembersSheet.view.menu-row == root.at;
+                    toggle => {
+                        MembersSheet.roles-pressed(root.at);
+                    }
+                    dismissed => {
+                        MembersSheet.menu-dismissed();
+                    }
+                    chose(index) => {
+                        MembersSheet.menu-chose(index);
+                    }
+                }
+                if member.has-more: MenuButton {
+                    text: member.more-label;
+                    menu-title: member.name;
+                    icon: Icons.ellipsis;
+                    icon-only: true;
+                    size: ButtonHeight.compact;
+                    end-aligned: true;
+                    headed: true;
+                    choices: MembersSheet.view.menu-choices;
+                    open: MembersSheet.view.menu == MemberMenuShows.more && MembersSheet.view.menu-row == root.at;
+                    toggle => {
+                        MembersSheet.more-pressed(root.at);
+                    }
+                    dismissed => {
+                        MembersSheet.menu-dismissed();
+                    }
+                    chose(index) => {
+                        MembersSheet.menu-chose(index);
+                    }
+                }
+                if member.unban != "": Button {
+                    text: member.unban;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        MembersSheet.unban(root.at);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The page: the filter above, the members in a table.
+export component MembersPage inherits VerticalLayout {
+    spacing: Size.space-m;
+    if MembersSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: MembersSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if MembersSheet.view.loads == Loads.ready: GridLayout {
+        spacing: Size.space-m;
+        ChoiceTrack {
+            row: 0;
+            col: 0;
+            choices: MembersSheet.view.tabs;
+            picked(index) => {
+                MembersSheet.tab-picked(index);
+            }
+        }
+        SearchField {
+            row: MembersSheet.view.search-beside ? 0 : 1;
+            col: MembersSheet.view.search-beside ? 1 : 0;
+            text: MembersSheet.view.search;
+            label: MembersSheet.view.search-label;
+            placeholder: MembersSheet.view.search-placeholder;
+            clear: MembersSheet.view.search-clear;
+            edited(text) => {
+                MembersSheet.searched(text);
+            }
+            cleared => {
+                MembersSheet.search-cleared();
+            }
+        }
+    }
+    if MembersSheet.view.loads != Loads.failed: TableCard {
+        label: MembersSheet.view.list-label;
+        if MembersSheet.view.loads == Loads.loading: TableLoading {
+            ruled: false;
+            text: MembersSheet.view.loading;
+        }
+        for member[row] in MembersSheet.view.members: VerticalLayout {
+            if row > 0: Divider { }
+            MemberRow {
+                member: member;
+                at: row;
+            }
+        }
+        if MembersSheet.view.loads == Loads.ready && MembersSheet.view.members.length == 0: TableEmpty {
+            ruled: false;
+            text: MembersSheet.view.none;
+        }
+    }
+}

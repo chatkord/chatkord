@@ -1,0 +1,113 @@
+// A button that opens a menu under it, or over it near the window's foot.
+
+import { Size } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Later } from "../later.slint";
+import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "../menu.slint";
+
+/// A button whose menu lists `choices`. Whether the menu is open is the model's: pressing the button is `toggle`, a
+/// press outside the open menu or Escape is `dismissed`, an item is `chose` with its place in `choices`.
+export component MenuButton inherits Rectangle {
+    /// The button's words.
+    in property <string> text;
+    /// What a screen reader names the menu: the button's words unless said otherwise.
+    in property <string> menu-title: text;
+    /// The icon before its words, or alone with `icon-only`.
+    in property <image> icon;
+    /// The icon after its words.
+    in property <image> icon-after;
+    in property <bool> icon-only;
+    /// Whether the menu's end is at the button's end, not its start.
+    in property <bool> end-aligned;
+    /// Whether the menu's title is also shown over its items.
+    in property <bool> headed;
+    /// How tall the button is.
+    in property <ButtonHeight> size: ButtonHeight.control;
+    /// Every choice, in order.
+    in property <[MenuChoice]> choices;
+    /// Whether the model has the menu open.
+    in property <bool> open;
+    /// The button pressed.
+    callback toggle();
+    /// The menu closed by a press outside it or Escape.
+    callback dismissed();
+    /// The choice at `index` of `choices`.
+    callback chose(index: int);
+
+    property <bool> showing: menu.is-open;
+    property <bool> built-open;
+    // Built open, as a page the model opened it on is, it shows a turn later: a popup is placed as it is shown, and
+    // only then is the button laid out where it stands.
+    init => {
+        built-open = open;
+    }
+    if built-open: Later {
+        done => {
+            if root.open {
+                menu.show();
+            }
+        }
+    }
+    changed open => {
+        if open {
+            menu.show();
+        } else {
+            menu.close();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            root.dismissed();
+        }
+    }
+
+    width: face.preferred-width;
+    height: face.preferred-height;
+    // Down or Up on the button opens the menu too, on its first row or its last, as a menu button's do.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if !root.open && (event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+        face := Button {
+            width: parent.width;
+            height: parent.height;
+            text: root.text;
+            icon: root.icon;
+            icon-after: root.icon-after;
+            icon-only: root.icon-only;
+            variant: ButtonVariant.secondary;
+            size: root.size;
+            clicked => {
+                root.toggle();
+            }
+        }
+    }
+    menu := PopupMenu {
+        title: root.menu-title;
+        x: root.end-aligned ? root.width - self.width : 0;
+        y: Hang.y(root.absolute-position.y, root.height, Size.space-xs, self.preferred-height);
+        headed: root.headed;
+        count: root.choices.length;
+        activated(index) => {
+            root.chose(index);
+        }
+        for choice[index] in root.choices: MenuEntryRow {
+            choice: choice;
+            highlighted: menu.current == index;
+            place: index;
+            changed hovered => {
+                menu.hovered(index, self.hovered);
+            }
+            clicked => {
+                root.chose(index);
+            }
+        }
+    }
+}

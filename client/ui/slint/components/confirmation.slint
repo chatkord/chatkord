@@ -1,0 +1,167 @@
+// A confirmation's lines, fields and buttons.
+
+import { Colors, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { ActionView, Button } from "button.slint";
+import { CheckRow } from "check_row.slint";
+import { ActionRow, DialogBody } from "dialog.slint";
+import { FieldNote, NoteTone } from "field_note.slint";
+import { Label } from "label.slint";
+import { SecretField, SecretView } from "secret_field.slint";
+import { FieldView, TextField } from "text_field.slint";
+import { CopyField } from "forms/copy_field.slint";
+import { NamedField } from "forms/named_field.slint";
+
+/// A confirmation, as Rust says it: what it asks, the lines it adds, the fields it holds and its two buttons.
+export struct ConfirmView {
+    /// What it explains, under its title; empty for none.
+    body: string,
+    /// A line quoted from what it is about, in the body's place under it; empty for none.
+    quote: string,
+    /// What it adds, such as that confirming also leaves the call; empty for none.
+    note: string,
+    /// Why the server refused, in one sentence; empty for none.
+    problem: string,
+    /// What it offers to tick, such as that leaving also takes the messages; empty for none.
+    choice: string,
+    /// What ticking it means, under it.
+    choice-note: string,
+    /// Whether it is ticked.
+    choice-on: bool,
+    /// Whether it asks the current password.
+    has-password: bool,
+    /// The password asked.
+    password: SecretView,
+    /// Whether it holds a name to type.
+    has-name: bool,
+    /// The name typed.
+    name: FieldView,
+    /// Copy's words beside the quoted line; empty for none.
+    copy: string,
+    /// Cancel's words; empty where it offers none.
+    keep: string,
+    /// The main button.
+    main: ActionView,
+    /// Whether the main button removes or leaves something.
+    danger: bool,
+}
+
+/// What a confirmation says and asks, laid out a dialog's gap apart with its Cancel and main button at the foot. It
+/// decides nothing: what a person does is told by its callbacks.
+export component Confirmation inherits DialogBody {
+    /// What it shows.
+    in property <ConfirmView> view;
+    /// The main button, or Enter in a field while the button works.
+    callback confirm();
+    /// Cancel.
+    callback cancel();
+    /// Copy beside the quoted line.
+    callback copy();
+    /// The box ticked or cleared.
+    callback toggled();
+    /// The name field's text changed.
+    callback named(text: string);
+    /// The password field's key text, which the model adds if it is a character a password holds.
+    callback typed(text: string) -> bool;
+    /// Backspace in the password field.
+    callback erased(whole: bool);
+    /// The password field's eye.
+    callback reveal();
+
+    if view.body != "": Label {
+        text: view.body;
+        look: Type.body;
+        color: Colors.content-secondary;
+    }
+    if view.quote != "" && view.copy == "": Label {
+        text: view.quote;
+        look: Type.body;
+    }
+    if view.copy != "": CopyField {
+        text: view.quote;
+        copy: view.copy;
+        label: view.quote;
+        copied => {
+            root.copy();
+        }
+    }
+    if view.note != "": Label {
+        text: view.note;
+        look: Type.body;
+    }
+    if view.choice != "": CheckRow {
+        text: view.choice;
+        note: view.choice-note;
+        on: view.choice-on;
+        toggled => {
+            root.toggled();
+        }
+    }
+    if view.has-name: NamedField {
+        name: view.name.label;
+        TextField {
+            text: view.name.text;
+            label: view.name.label;
+            placeholder: view.name.placeholder;
+            invalid: view.name.invalid;
+            takes-focus: true;
+            edited(text) => {
+                root.named(text);
+            }
+            // As the dialog's own Enter: never the default where confirming removes or leaves.
+            accepted => {
+                if view.main.enabled && !view.danger {
+                    root.confirm();
+                }
+            }
+        }
+    }
+    if view.has-password: NamedField {
+        name: view.password.label;
+        SecretField {
+            length: view.password.length;
+            revealed: view.password.revealed;
+            shown: view.password.shown;
+            label: view.password.label;
+            placeholder: view.password.placeholder;
+            reveal-label: view.password.reveal-label;
+            invalid: view.password.invalid;
+            takes-focus: true;
+            typed(text) => {
+                root.typed(text)
+            }
+            erased(whole) => {
+                root.erased(whole);
+            }
+            // As the dialog's own Enter: never the default where confirming removes or leaves.
+            accepted => {
+                if view.main.enabled && !view.danger {
+                    root.confirm();
+                }
+            }
+            reveal => {
+                root.reveal();
+            }
+        }
+    }
+    if view.problem != "": FieldNote {
+        note: { tone: NoteTone.refusal, said: view.problem };
+    }
+    ActionRow {
+        if view.keep != "": Button {
+            text: view.keep;
+            clicked => {
+                root.cancel();
+            }
+        }
+        Button {
+            text: view.main.label;
+            variant: view.danger ? ButtonVariant.danger : ButtonVariant.primary;
+            enabled: view.main.enabled;
+            loading: view.main.loading;
+            clicked => {
+                root.confirm();
+            }
+        }
+    }
+}

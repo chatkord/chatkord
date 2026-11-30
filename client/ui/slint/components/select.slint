@@ -1,0 +1,171 @@
+// A field that opens a menu of choices.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { InputLook, InputLooks, InputState } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { ColourDot } from "colour_dot.slint";
+import { Later } from "later.slint";
+import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "menu.slint";
+
+/// A field showing the choice taken, drawn as a text field, whose menu of `choices` opens under it, over what
+/// follows, or over the field near the window's foot. Whether it is open is the model's: pressing the field is `toggle`, a press outside the open menu or Escape
+/// is `dismissed`, an item is `chose` with its place in `choices`.
+export component Select {
+    /// The field's name, for a screen reader.
+    in property <string> label;
+    /// What the field shows: the choice taken.
+    in property <string> shown;
+    /// The icon at its start, if it has one.
+    in property <image> icon;
+    /// A colour's dot before the choice taken, as a role has one: whether, and whether it has a colour, and which.
+    in property <bool> dotted;
+    in property <bool> dot-coloured;
+    in property <color> dot-colour;
+    /// Every choice, in order.
+    in property <[MenuChoice]> choices;
+    /// Whether the model has the menu open.
+    in property <bool> open;
+    /// Whether it can be used now.
+    in property <bool> enabled: true;
+    /// The field pressed.
+    callback toggle();
+    /// The menu closed by a press outside it or Escape.
+    callback dismissed();
+    /// The choice at `index` of `choices`.
+    callback chose(index: int);
+
+    property <InputState> state: Interact.input(enabled, scope.has-focus, touch.has-hover);
+    property <InputLook> drawn: InputLooks.input(state, false);
+    property <bool> showing: menu.is-open;
+    property <bool> built-open;
+
+    // Built open, as a page the model opened it on is, it shows a turn later: a popup is placed as it is shown, and
+    // only then is the field laid out where it stands.
+    init => {
+        built-open = open;
+    }
+    if built-open: Later {
+        done => {
+            if root.open {
+                menu.show();
+            }
+        }
+    }
+    changed open => {
+        if open {
+            menu.show();
+        } else {
+            menu.close();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            root.dismissed();
+        }
+    }
+
+    min-height: Size.control-height;
+    // Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
+    preferred-width: row.preferred-width;
+    forward-focus: scope;
+    accessible-role: combobox;
+    accessible-label: label;
+    accessible-value: shown;
+    accessible-expandable: true;
+    accessible-expanded: open;
+    accessible-enabled: enabled;
+    accessible-action-expand => {
+        root.toggle();
+    }
+    accessible-action-default => {
+        root.toggle();
+    }
+
+    face := Rectangle {
+        background: drawn.fill;
+        border-color: drawn.border;
+        border-width: drawn.border-width;
+        border-radius: Size.input-radius;
+    }
+    row := HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: Size.space-m;
+        padding-right: Size.space-m;
+        spacing: Size.space-s;
+        if icon.width > 0: Icon {
+            source: icon;
+            size: Size.icon-s;
+            tint: Colors.content-secondary;
+        }
+        if dotted: ColourDot {
+            colour: dot-colour;
+            coloured: dot-coloured;
+        }
+        Label {
+            text: shown;
+            look: Type.body;
+            color: drawn.text;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        Icon {
+            source: Icons.chevron-down;
+            size: Size.icon-s;
+            tint: Colors.content-secondary;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.toggle();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if open && event.text == Key.Escape {
+                root.dismissed();
+                return accept;
+            }
+            if event.text == " " || event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: face.border-radius;
+    }
+    menu := PopupMenu {
+        x: 0;
+        y: Hang.y(root.absolute-position.y, root.height, Size.space-xs + Size.space-xxs, self.preferred-height);
+        width: root.width;
+        title: root.label;
+        count: root.choices.length;
+        activated(index) => {
+            root.chose(index);
+        }
+        for choice[index] in root.choices: MenuEntryRow {
+            choice: choice;
+            ticks-first: true;
+            highlighted: menu.current == index;
+            place: index;
+            changed hovered => {
+                menu.hovered(index, self.hovered);
+            }
+            clicked => {
+                root.chose(index);
+            }
+        }
+    }
+}

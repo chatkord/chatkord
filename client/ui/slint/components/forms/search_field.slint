@@ -1,0 +1,56 @@
+// A field that searches, with a ✕ that clears it.
+
+import { Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { IconButton } from "../icon_button.slint";
+import { TextField } from "../text_field.slint";
+
+/// A search field: what is typed is `edited`, the ✕ is `cleared`, and so is Escape while it holds text; an empty
+/// field leaves Escape to the page.
+export component SearchField inherits Rectangle {
+    /// What the model holds.
+    in property <string> text;
+    /// The field's name, its placeholder and the ✕'s name.
+    in property <string> label;
+    in property <string> placeholder;
+    in property <string> clear;
+    /// The whole text after an edit.
+    callback edited(text: string);
+    /// The ✕ pressed.
+    callback cleared();
+    min-height: Size.control-height;
+    horizontal-stretch: 1;
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.text != "" {
+                root.cleared();
+                return accept;
+            }
+            reject
+        }
+        TextField {
+            width: parent.width;
+            height: parent.height;
+            text: root.text;
+            label: root.label;
+            placeholder: root.placeholder;
+            trailing-room: Size.control-height;
+            leading: Icons.search;
+            radius: Size.search-radius;
+            edited(text) => {
+                root.edited(text);
+            }
+        }
+    }
+    if root.text != "": IconButton {
+        x: parent.width - self.width - Size.space-xxs;
+        y: (parent.height - self.height) / 2;
+        text: root.clear;
+        icon: Icons.x;
+        clicked => {
+            root.cleared();
+        }
+    }
+}

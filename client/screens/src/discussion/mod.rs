@@ -7,7 +7,7 @@ use crate::place::{
 };
 
 use crate::chime::Chime;
-use chat::{Draft, End, Heights, MessageId, Row, RowKey, Scroll, TimeZone, Timeline};
+use chat::{Draft, End, MessageId, Row, RowKey, Scroll, TimeZone, Timeline};
 use proto::files::FileId;
 use proto::rules::{Carries, Grant, Grants};
 use std::ops::ControlFlow;
@@ -30,6 +30,7 @@ pub(crate) mod reading;
 mod route;
 mod rows;
 mod search;
+mod selecting;
 mod send;
 mod viewing;
 
@@ -45,8 +46,9 @@ use pins::*;
 pub use preview::*;
 use reactions::*;
 pub use reading::*;
-pub use rows::*;
+use rows::*;
 pub use search::*;
+pub use selecting::Spot;
 use send::*;
 use viewing::*;
 

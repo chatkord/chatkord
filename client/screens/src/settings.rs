@@ -37,7 +37,26 @@ pub enum Page {
     About,
 }
 
+/// How wide a settings page stands: a column for a form, the wide measure for a table or a list beside its editor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    /// The device column.
+    Column,
+    /// As wide as the room, up to the wide measure.
+    Wide,
+}
+
 impl Page {
+    /// How wide this page stands.
+    pub const fn measure(self) -> Measure {
+        match self {
+            Page::Overview | Page::About => Measure::Column,
+            Page::Roles | Page::Channels | Page::Emoji | Page::Webhooks | Page::Invites | Page::Members => {
+                Measure::Wide
+            }
+        }
+    }
+
     /// Every page, in the order the list shows them.
     pub const ALL: [Page; 8] = [
         Page::Overview,

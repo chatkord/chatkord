@@ -111,6 +111,7 @@ impl Proof {
             DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
+            | DialogMessage::AlsoDelete
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
@@ -131,14 +132,40 @@ impl Proof {
     }
 }
 
-/// Leaving a server: the proof alone, sent on Confirm.
-impl Confirming for Proof {
+/// Leaving a server: the password, and whether the messages go with the account.
+#[derive(Debug, Default)]
+pub struct Leaving {
+    pub(crate) proof: Proof,
+    delete_messages: bool,
+}
+
+impl Leaving {
+    /// The password that proves the ask.
+    pub fn proof(&self) -> &Proof {
+        &self.proof
+    }
+
+    /// Whether the account's messages are deleted with it, rather than left written by a former member.
+    pub fn delete_messages(&self) -> bool {
+        self.delete_messages
+    }
+}
+
+/// Leaving a server: the proof, and the choice sent with it on Confirm.
+impl Confirming for Leaving {
     fn holds_outside(&self) -> bool {
-        self.kept()
+        self.proof.kept()
     }
 
     fn said(&mut self, said: DialogMessage) -> Next {
-        self.heard(said).map_or(Next::Stays, |password| Next::Asks(ops::leave_server(&password)))
+        if matches!(said, DialogMessage::AlsoDelete) {
+            if !self.proof.asking() {
+                self.delete_messages = !self.delete_messages;
+            }
+            return Next::Stays;
+        }
+        let delete_messages = self.delete_messages;
+        self.proof.heard(said).map_or(Next::Stays, |password| Next::Asks(ops::leave_server(&password, delete_messages)))
     }
 }
 
@@ -186,7 +213,8 @@ mod tests {
         window.update(WindowMessage::Pick(owls_id, Pick::Leave), clock.at());
         let leaving = |window: &Window| match window.dialog().map(Dialog::asking) {
             Some(Asking::Leave(leaving)) => {
-                (leaving.password().expose().to_string(), leaving.refused(), leaving.ready())
+                let proof = leaving.proof();
+                (proof.password().expose().to_string(), proof.refused(), proof.ready())
             }
             other => panic!("{other:?}"),
         };
@@ -221,6 +249,32 @@ mod tests {
         assert_eq!(leaving(&window).1, Some(Refused::TooManyTries));
         window.update(WindowMessage::Dialog(DialogMessage::Cancel), clock.at());
         assert!(window.dialog().is_none());
+    }
+
+    #[test]
+    fn leaving_with_the_messages_ticked_sends_the_choice_and_it_holds_while_asked() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let owls_id = id(&window, 0);
+        window.update(WindowMessage::Pick(owls_id, Pick::Leave), clock.at());
+        let ticked = |window: &Window| match window.dialog().map(Dialog::asking) {
+            Some(Asking::Leave(leaving)) => leaving.delete_messages(),
+            other => panic!("{other:?}"),
+        };
+        assert!(!ticked(&window), "the messages stay unless asked");
+        window.update(WindowMessage::Dialog(DialogMessage::AlsoDelete), clock.at());
+        assert!(ticked(&window));
+        window.update(WindowMessage::Dialog(DialogMessage::AlsoDelete), clock.at());
+        window.update(WindowMessage::Dialog(DialogMessage::AlsoDelete), clock.at());
+        window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("evening games".into()))), clock.at());
+        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
+        assert!(
+            matches!(&todo[..], [Ask::At(at, ask)]
+                if *at == owls_id && sends(ask, wire::LeaveServer { current: "evening games".into(), delete_messages: true })),
+            "{todo:?}"
+        );
+        window.update(WindowMessage::Dialog(DialogMessage::AlsoDelete), clock.at());
+        assert!(ticked(&window), "the choice is kept while the server is asked");
     }
 
     #[test]

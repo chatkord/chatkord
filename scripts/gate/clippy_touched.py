@@ -72,7 +72,7 @@ def self_test():
     fixture = {
         # A dependent listed before what it depends on, so one pass over them is not enough.
         "client": [
-            ("shell", "client/shell", ["client/screens"]),
+            ("desktop", "client/desktop", ["client/screens"]),
             ("screens", "client/screens", ["client/terms"]),
             ("terms", "client/terms", []),
             ("words", "client/words", []),
@@ -81,7 +81,7 @@ def self_test():
     }
     cases = {
         "a package and what depends on it, however far": (
-            (["client/terms/src/lib.rs"], ["client", "fuzz"]), {"client": ["screens", "shell", "terms"], "fuzz": ["fuzz"]}),
+            (["client/terms/src/lib.rs"], ["client", "fuzz"]), {"client": ["desktop", "screens", "terms"], "fuzz": ["fuzz"]}),
         "a package nothing depends on lints alone": (
             (["client/words/src/lib.rs"], ["client"]), {"client": ["words"]}),
         "a workspace's own file outside its members lints it whole": (

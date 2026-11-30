@@ -1,0 +1,399 @@
+// What hangs over the call from its controls and cards: the device menu, Audio controls, Voice options, the share
+// panel and the popovers about a picture and a sound.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, PillKind, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar } from "../components/avatar.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Button } from "../components/button.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { MenuCard } from "../components/menu.slint";
+import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Slider } from "../components/slider.slint";
+import { Switch } from "../components/switch.slint";
+import { TextField } from "../components/text_field.slint";
+import { Popover } from "../components/popover.slint";
+import { SectionHeading } from "../components/section_heading.slint";
+import { VolumeRow } from "../components/call/volume_row.slint";
+import { Call, CallDid, ChoiceRowView, InfoLineView, LineKind } from "call_model.slint";
+
+/// The menu of microphones and speakers: two short lists under their headings, the one in use ticked.
+export component DevicesPanel inherits MenuCard {
+    /// The most room it has, across and down; past that it is narrower, and its rows scroll.
+    in property <length> room-width;
+    in property <length> room-height;
+    title: Call.devices.title;
+    width: min(Size.menu-wide-width, root.room-width);
+    height: min(self.content-height, root.room-height);
+    accessible-role: list;
+    accessible-label: Call.devices.title;
+    ScrollArea {
+        fill-height: false;
+        VerticalLayout {
+            for section[s] in Call.devices.sections: VerticalLayout {
+                spacing: Size.space-xxs;
+                HorizontalLayout {
+                    padding-top: Size.space-s;
+                    padding-bottom: Size.space-xs;
+                    padding-left: Size.space-s + Size.space-xxs;
+                    padding-right: Size.space-s + Size.space-xxs;
+                    SectionHeading {
+                        text: section.heading;
+                    }
+                }
+                for row[r] in section.rows: ListRow {
+                    kind: row.chosen ? RowKind.chosen : RowKind.plain;
+                    label: row.note != "" ? row.label + " " + row.note : row.label;
+                    row-height: Size.menu-item-height;
+                    clicked => {
+                        Call.pick-device(s, r);
+                    }
+                    // A menu's rows keep a little more before their mark than a list's.
+                    Rectangle {
+                        width: Size.space-xxs + Size.icon-s;
+                        height: Size.icon-s;
+                        if row.chosen: Icon {
+                            x: Size.space-xxs;
+                            source: Icons.check;
+                            size: Size.icon-s;
+                            tint: Colors.accent-text;
+                        }
+                    }
+                    // A device's name can be as long as its driver makes it: the note wraps, and the word before it stays whole.
+                    Label {
+                        text: row.label;
+                        look: row.chosen ? Type.small-strong : Type.small;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 0;
+                        accessible-role: none;
+                    }
+                    if row.note != "": Label {
+                        text: row.note;
+                        look: Type.caption;
+                        color: Colors.content-secondary;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Audio controls: every sound in the call but one's own, each on a row with its own volume.
+export component AudioPanel inherits Popover {
+    title: Call.audio.title;
+    width: Size.panel-width;
+    Label {
+        text: Call.audio.title;
+        look: Type.panel-title;
+        wrap: no-wrap;
+    }
+    if Call.audio.rows.length == 0: Label {
+        text: Call.audio.empty;
+        look: Type.small;
+        color: Colors.content-secondary;
+    }
+    if Call.audio.rows.length > 0: ScrollArea {
+        fill-height: false;
+        max-height: Size.picker-grid-height;
+        VerticalLayout {
+            spacing: Size.space-s + Size.space-xxs;
+            for row[at] in Call.audio.rows: HorizontalLayout {
+                cross-axis-alignment: center;
+                spacing: Size.space-s + Size.space-xxs;
+                Avatar {
+                    view: row.avatar;
+                    size: AvatarSize.s;
+                }
+                Rectangle {
+                    width: Size.sound-name-width;
+                    clip: true;
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        Label {
+                            text: row.name;
+                            look: Type.small;
+                            wrap: no-wrap;
+                        }
+                        if row.share: Icon {
+                            source: Icons.monitor;
+                            size: Size.icon-s;
+                            tint: Colors.content-secondary;
+                        }
+                    }
+                }
+                VolumeRow {
+                    view: row.volume;
+                    horizontal-stretch: 1;
+                    moved(percent) => {
+                        Call.audio-moved(at, percent);
+                    }
+                    released => {
+                        Call.did(CallDid.volume-rest);
+                    }
+                    mute => {
+                        Call.audio-mute(at);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Voice options: how this device draws the call, each a name beside a switch.
+export component OptionsPanel inherits Popover {
+    title: Call.options.title;
+    width: Size.panel-width;
+    Label {
+        text: Call.options.title;
+        look: Type.panel-title;
+        wrap: no-wrap;
+    }
+    for row[at] in Call.options.rows: HorizontalLayout {
+        cross-axis-alignment: center;
+        spacing: Size.space-s;
+        Label {
+            text: row.name;
+            look: Type.small;
+            horizontal-stretch: 1;
+        }
+        Switch {
+            on: row.on;
+            label: row.name;
+            toggled => {
+                Call.option-pick(at);
+            }
+        }
+    }
+}
+
+/// One row of the share panel: its name over a track of choices, the one taken chosen, and a quiet line under them.
+component ChoiceRow inherits VerticalLayout {
+    /// What it shows.
+    in property <ChoiceRowView> entry;
+    /// A choice pressed.
+    callback pick(choice: int);
+
+    spacing: Size.space-xs;
+    Label {
+        text: entry.name;
+        look: Type.label;
+        wrap: no-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        ChoiceTrack {
+            label: entry.name;
+            choices: entry.labels;
+            fill: false;
+            picked(choice) => {
+                root.pick(choice);
+            }
+        }
+    }
+    if entry.hint != "": Label {
+        text: entry.hint;
+        look: Type.caption;
+        color: Colors.content-secondary;
+    }
+}
+
+/// The panel that offers the picker of a screen: how the share goes out, then its one action.
+export component SharePanel inherits Popover {
+    title: Call.share.title;
+    width: Size.panel-width;
+    Label {
+        text: Call.share.title;
+        look: Type.panel-title;
+        wrap: no-wrap;
+    }
+    for row[at] in Call.share.rows: VerticalLayout {
+        spacing: Size.space-s;
+        ChoiceRow {
+            entry: row;
+            pick(choice) => {
+                Call.share-pick(at, choice);
+            }
+        }
+        if row.rate-follows && Call.share.rate.custom: VerticalLayout {
+            spacing: Size.space-xs;
+            HorizontalLayout {
+                spacing: Size.space-s;
+                Slider {
+                    value: Call.share.rate.at;
+                    minimum: 0;
+                    maximum: Call.share.rate.most;
+                    step: 1;
+                    label: Call.share.rate.name;
+                    said: Call.share.rate.typed;
+                    moved(value) => {
+                        Call.share-slid(Math.round(value));
+                    }
+                }
+                TextField {
+                    text: Call.share.rate.typed;
+                    label: Call.share.rate.name;
+                    invalid: Call.share.rate.refused;
+                    width: Size.custom-field-width;
+                    horizontal-stretch: 0;
+                    edited(text) => {
+                        Call.share-typed(text);
+                    }
+                }
+                Label {
+                    text: Call.share.rate.unit;
+                    look: Type.small;
+                    color: Colors.content-secondary;
+                    wrap: no-wrap;
+                }
+            }
+            if Call.share.rate.note != "": Label {
+                text: Call.share.rate.note;
+                look: Type.caption;
+                color: Call.share.rate.refused ? Colors.status-danger-text : Colors.content-secondary;
+            }
+        }
+    }
+    for item[at] in Call.share.switches: HorizontalLayout {
+        cross-axis-alignment: center;
+        spacing: Size.space-s;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Label {
+                text: item.name;
+                look: Type.small;
+            }
+            if item.hint != "": Label {
+                text: item.hint;
+                look: Type.caption;
+                color: Colors.content-secondary;
+            }
+        }
+        Switch {
+            on: item.on;
+            label: item.name;
+            toggled => {
+                Call.share-switch(at);
+            }
+        }
+    }
+    Button {
+        text: Call.share.choose;
+        variant: ButtonVariant.primary;
+        clicked => {
+            Call.did(CallDid.share-choose);
+        }
+    }
+}
+
+/// One line of a popover: the glyph of its kind in the first column, or none for a detail, then what it says.
+component InfoLine inherits HorizontalLayout {
+    /// The line.
+    in property <InfoLineView> line;
+    property <image> glyph: line.kind == LineKind.size ? Icons.monitor
+        : line.kind == LineKind.hardware ? Icons.cpu
+        : line.kind == LineKind.software ? Icons.code
+        : line.kind == LineKind.sound ? Icons.volume-2
+        : line.kind == LineKind.no-sound ? Icons.volume-x
+        : line.kind == LineKind.warning ? Icons.triangle-alert
+        : Icons.info;
+    property <color> tone: line.kind == LineKind.hardware ? Colors.status-success-text
+        : line.kind == LineKind.software || line.kind == LineKind.warning ? Colors.status-warning-text
+        : Colors.content-secondary;
+    spacing: Size.space-s;
+    Rectangle {
+        width: Size.icon-line;
+        if line.kind != LineKind.detail: Icon {
+            source: glyph;
+            size: Size.icon-line;
+            tint: tone;
+            y: max(0px, (Type.small.line-height - Size.icon-line) / 2);
+        }
+    }
+    Label {
+        text: line.said;
+        look: Type.small;
+        color: line.kind == LineKind.size ? Colors.content-primary
+            : line.kind == LineKind.warning ? Colors.status-warning-text : Colors.content-secondary;
+        horizontal-stretch: 1;
+    }
+}
+
+/// The applications playing sound, for the sharer to pick the one their window share sends: a heading, then a row
+/// each, the one picked ticked.
+component AppPicker inherits VerticalLayout {
+    Label {
+        text: Call.info.apps-title;
+        look: Type.small;
+    }
+    for app[row] in Call.info.apps: ListRow {
+        selected: app.picked;
+        label: app.name;
+        clicked => {
+            Call.pick-app(row);
+        }
+        Label {
+            text: app.name;
+            look: Type.small;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if app.picked: Icon {
+            source: Icons.check;
+            size: Size.icon-s;
+            tint: Colors.accent-text;
+        }
+    }
+}
+
+/// What a screen's or camera's picture is: whose, then a line each of what is true of it, the applications to pick a
+/// window's sound from under its sound line.
+export component InfoPanel inherits Popover {
+    title: Call.info.title;
+    width: Size.info-panel-width;
+    Label {
+        text: Call.info.title;
+        look: Type.panel-title;
+    }
+    for line[at] in Call.info.lines: VerticalLayout {
+        spacing: Size.space-s;
+        InfoLine {
+            line: line;
+        }
+        if at == Call.info.apps-after && Call.info.apps.length > 0: AppPicker { }
+    }
+    if Call.info.apps-after >= Call.info.lines.length && Call.info.apps.length > 0: AppPicker { }
+}
+
+/// How loud the sound of a shared screen plays here.
+export component SoundPanel inherits Popover {
+    title: Call.sound.title;
+    width: Size.info-panel-width;
+    Label {
+        text: Call.sound.title;
+        look: Type.panel-title;
+    }
+    VolumeRow {
+        view: Call.sound.volume;
+        moved(percent) => {
+            Call.sound-moved(percent);
+        }
+        released => {
+            Call.did(CallDid.volume-rest);
+        }
+        mute => {
+            Call.did(CallDid.sound-mute);
+        }
+    }
+}

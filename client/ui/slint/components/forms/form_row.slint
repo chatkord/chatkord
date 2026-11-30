@@ -1,0 +1,110 @@
+// The rows a form or a page of settings is laid out in.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { ListRow } from "../list_row.slint";
+import { NamedField } from "named_field.slint";
+
+/// A field's name above it, and what `@children` lays out under the name.
+export component FormRow inherits VerticalLayout {
+    /// The name above the field.
+    in property <string> name;
+    spacing: Size.space-xs;
+    Label {
+        text: root.name;
+        look: Type.label;
+        accessible-role: none;
+    }
+    @children
+}
+
+export { SectionHeading } from "../section_heading.slint";
+
+/// A setting: its name and what it adds under it on the left, its control (`@children`) at the right.
+export component SettingRow inherits HorizontalLayout {
+    /// The setting's name.
+    in property <string> title;
+    /// What it adds under its name; empty for none.
+    in property <string> note;
+    /// Whether the setting removes or leaves something, its name in the danger colour.
+    in property <bool> danger;
+    /// Whether its title is news a screen reader reads out (where an update stands), not the name its control has.
+    in property <bool> news;
+    /// Whether its note is a refusal: in the danger colour, and read out at once.
+    in property <bool> refused;
+    padding-left: Size.row-inset;
+    padding-right: Size.row-inset;
+    padding-top: Size.space-m;
+    padding-bottom: Size.space-m;
+    spacing: Size.space-m;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: Size.space-xxs;
+        if !root.news: Label {
+            text: root.title;
+            look: Type.body-strong;
+            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
+            accessible-role: none;
+        }
+        if root.news: Label {
+            text: root.title;
+            look: Type.body-strong;
+            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
+            accessible-live-region: AccessibleLiveness.polite;
+        }
+        // Read as text: the note says what the control's own name does not.
+        if root.note != "": Label {
+            text: root.note;
+            look: Type.small;
+            color: root.refused ? Colors.status-danger-text : Colors.content-secondary;
+            accessible-live-region: root.refused ? AccessibleLiveness.assertive : AccessibleLiveness.off;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+/// What stands in a row of a box (`@children`) that is none of the others: set in the box's row inset.
+export component RowInset inherits VerticalLayout {
+    padding-left: Size.row-inset;
+    padding-right: Size.row-inset;
+    padding-top: Size.space-m;
+    padding-bottom: Size.space-m;
+}
+
+/// A field of a box: its name above it, what is said beside the name and under the field, set in the box's row inset.
+export component FieldRow inherits NamedField {
+    padding-left: Size.row-inset;
+    padding-right: Size.row-inset;
+    padding-top: Size.space-m;
+    padding-bottom: Size.space-m;
+}
+
+/// A row of a box that folds more open: its name, and a chevron at the end that points down while it is open.
+export component DisclosureRow inherits ListRow {
+    /// The row's name.
+    in property <string> title;
+    /// Whether what it folds is open.
+    in property <bool> open;
+    label: title;
+    row-height: Size.settings-row-height;
+    accessible-role: button;
+    accessible-expandable: true;
+    accessible-expanded: open;
+    Label {
+        text: root.title;
+        look: Type.body-strong;
+        wrap: no-wrap;
+        accessible-role: none;
+        horizontal-stretch: 1;
+    }
+    Icon {
+        source: root.open ? Icons.chevron-down : Icons.chevron-right;
+        tint: Colors.content-secondary;
+    }
+}

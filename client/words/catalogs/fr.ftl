@@ -18,6 +18,7 @@ no-channels-yet = Aucun salon pour l’instant.
 try-again = Réessayer
 leave-call = Quitter
 back-to-channels = Retour aux salons
+back-to = Retour à { $place }
 joining-call = Connexion à l’appel.
 mute-mic = Couper le micro
 unmute-mic = Réactiver le micro
@@ -209,6 +210,8 @@ rail-in-call = vous êtes dans un appel ici
 not-you = Ce n’est pas vous ? Utiliser un autre compte
 signing-in-now = Connexion…
 close = Fermer
+close-settings = Fermer les réglages
+close-server-settings = Fermer les réglages du serveur
 copy-address = Copier l’adresse du serveur
 remove-here = Retirer de cet appareil
 sign-out-action = Se déconnecter
@@ -247,7 +250,6 @@ no-invites = Aucune invitation active pour le moment. Créez-en une pour inviter
 no-note = Aucune note
 delete-invite-title = Supprimer cette invitation ?
 delete-invite-body = Ceux qui ne l’ont pas encore utilisée ne pourront plus rejoindre avec elle.
-keep-it = La garder
 delete-invite = Supprimer l’invitation
 cant-delete-invite = Vous ne pouvez pas supprimer cette invitation.
 plain-text-only = Utilisez uniquement du texte brut.
@@ -255,6 +257,8 @@ members = Membres
 reset-password-action = Réinitialiser le mot de passe
 make-owner = Nommer propriétaire
 choose-new-owner = Choisir un nouveau propriétaire
+also-delete-my-messages = Supprimer aussi mes messages
+shown-as-deleted-for-everyone = Ils s’afficheront comme supprimés pour tout le monde.
 who-to-list = Qui afficher
 banned = Bannis
 search-members = Rechercher des membres
@@ -400,7 +404,12 @@ choose-picture = Choisir une image
 change-picture = Changer l’image
 remove-picture = Retirer
 uploading = Envoi…
+loading-list = Chargement…
 server-name = Nom du serveur
+profile-heading = Profil
+server-heading = Serveur
+picture-label = Image
+display-heading = Affichage
 your-colour = Votre couleur
 name-not-allowed = Seul un admin peut modifier ceci.
 set-up-body = Ce serveur est à vous. Donnez-lui un nom, une image et une couleur que les gens reconnaîtront.
@@ -419,6 +428,11 @@ message-size-label = Taille du texte
 message-size-note = En pixels ; { $default } par défaut. Le zoom agrandit toute la fenêtre.
 run-gap-label = Espace entre les groupes de messages
 run-gap-note = En pixels ; { $default } par défaut.
+# A size or a space in pixels, as a screen reader names a choice of it.
+pixels = { $count ->
+    [one] { $count } pixel
+   *[other] { $count } pixels
+}
 preview-label = Aperçu
 preview-first-author = grace
 preview-first-line = qui est dispo ce soir ?
@@ -436,6 +450,8 @@ camera-resolution = Résolution
 camera-frame-rate = Fréquence d’images
 test-camera = Tester la caméra
 starting-camera = Démarrage de la caméra…
+# The camera's frame in the voice settings, while no picture is coming.
+camera-off-hint = Votre caméra est éteinte. Testez-la pour vous voir ici.
 mirror-camera = Effet miroir sur ma caméra
 camera-on = Caméra activée
 decibels = { $db } dB
@@ -884,7 +900,8 @@ drop-note = Les fichiers vont dans #{ $channel }, { $most } au plus chacun.
 emoji = Emojis
 upload-emoji = Importer un emoji
 emoji-note = Tous les membres de { $server } peuvent les utiliser dans les messages et les réactions. PNG, JPEG ou WebP, jusqu’à 256 ko.
-added-by = Ajouté par { $name }
+# The Emoji table's column of who added each.
+emoji-added-by-head = Ajouté par
 rename-emoji = Renommer :{ $name }:
 delete-emoji = Supprimer :{ $name }:
 emoji-name-rule = Utilisez de 2 à 32 lettres, chiffres ou tirets bas.
@@ -995,6 +1012,10 @@ mute-channel = Mettre le salon en sourdine
 unmute-channel = Réactiver le salon
 use-server-default = Utiliser le réglage du serveur
 channel-unread = { $channel }, non lu
+unread-count = { $line }, { $count ->
+    [one] 1 non lu
+   *[other] { $count } non lus
+}
 channel-mentions = { $channel }, { $count ->
     [one] { $count } mention
    *[other] { $count } mentions
@@ -1007,6 +1028,8 @@ show-chat = Afficher le chat
 show-chat-unread = Afficher le chat, messages non lus
 hide-chat = Masquer le chat
 close-chat = Fermer le chat
+close-thread = Fermer le fil
+close-members = Fermer les membres
 upload-progress = { $sent } sur { $size }
 file-note = { $size } · { $kind }
 pinned-at = { $day } · { $time }
@@ -1103,6 +1126,7 @@ webhook-channel-head = Salon
 webhook-made-by-head = Créé par
 webhook-made-head = Créé
 no-webhooks = Aucun webhook pour l’instant. Créez-en un pour laisser une appli publier dans un salon.
+no-emoji = Aucun emoji pour l’instant. Importez-en un pour que le serveur ait les siens.
 regenerate-url = Régénérer l’URL
 delete-webhook = Supprimer le webhook
 new-webhook-line = Il publie dans un salon sous son propre nom, marqué comme une appli.
@@ -1119,6 +1143,9 @@ delete-webhook-body = L’appli ne peut plus publier avec lui. Ce qu’elle a pu
 app-badge = APP
 webhook-url-for = URL du webhook de { $name }
 webhook-posts-in = Collez-la dans l’appli qui publie. Elle publie dans #{ $channel }.
+# A webhook row's buttons as a screen reader names them.
+regenerate-webhook-name = Régénérer l’URL de { $name }
+delete-webhook-name = Supprimer { $name }
 regenerate-webhook-title = Régénérer l’URL de { $name } ?
 delete-webhook-title = Supprimer { $name } ?
 webhook-posted-by = Publié par le webhook « { $name } »

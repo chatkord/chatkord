@@ -29,6 +29,22 @@ macro_rules! listed {
     };
 }
 
+/// Declares constants as written and a table of them by name, made from the same list, so a new constant is in the
+/// table by construction: what a toolkit's tokens are generated from.
+#[macro_export]
+macro_rules! sized {
+    (
+        $(#[$table_meta:meta])*
+        $table:ident: $ty:ty;
+        $( $(#[$meta:meta])* pub const $name:ident: $t:ty = $value:expr; )*
+    ) => {
+        $( $(#[$meta])* pub const $name: $t = $value; )*
+
+        $(#[$table_meta])*
+        pub const $table: &[(&str, $ty)] = &[$((stringify!($name), $name)),*];
+    };
+}
+
 #[cfg(test)]
 mod tests {
     listed! {

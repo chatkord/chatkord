@@ -15,6 +15,7 @@ no-channels-yet = Noch keine Kanäle.
 try-again = Erneut versuchen
 leave-call = Verlassen
 back-to-channels = Zurück zu den Kanälen
+back-to = Zurück zu { $place }
 joining-call = Anruf wird betreten.
 mute-mic = Stumm
 unmute-mic = Stumm aus
@@ -206,6 +207,8 @@ rail-in-call = du bist hier in einem Anruf
 not-you = Nicht du? Anderes Konto verwenden
 signing-in-now = Anmelden …
 close = Schließen
+close-settings = Einstellungen schließen
+close-server-settings = Servereinstellungen schließen
 copy-address = Serveradresse kopieren
 remove-here = Von diesem Gerät entfernen
 sign-out-action = Abmelden
@@ -244,7 +247,6 @@ no-invites = Gerade gibt es keine gültigen Einladungen. Erstelle eine, um Leute
 no-note = Keine Notiz
 delete-invite-title = Diese Einladung löschen?
 delete-invite-body = Wer sie noch nicht genutzt hat, kann damit nicht mehr beitreten.
-keep-it = Behalten
 delete-invite = Einladung löschen
 cant-delete-invite = Du kannst diese Einladung nicht löschen.
 plain-text-only = Nur einfachen Text verwenden.
@@ -252,6 +254,8 @@ members = Mitglieder
 reset-password-action = Passwort zurücksetzen
 make-owner = Zum Besitzer machen
 choose-new-owner = Neuen Besitzer wählen
+also-delete-my-messages = Auch meine Nachrichten löschen
+shown-as-deleted-for-everyone = Sie werden für alle als gelöscht angezeigt.
 who-to-list = Wer angezeigt wird
 banned = Gebannt
 search-members = Mitglieder suchen
@@ -397,7 +401,12 @@ choose-picture = Bild wählen
 change-picture = Bild ändern
 remove-picture = Entfernen
 uploading = Hochladen …
+loading-list = Wird geladen …
 server-name = Servername
+profile-heading = Profil
+server-heading = Server
+picture-label = Bild
+display-heading = Anzeige
 your-colour = Deine Farbe
 name-not-allowed = Nur ein Admin kann das ändern.
 set-up-body = Dir gehört dieser Server. Gib ihm einen Namen, ein Bild und eine Farbe, an denen man ihn erkennt.
@@ -416,6 +425,11 @@ message-size-label = Textgröße
 message-size-note = In Pixeln; { $default } ist der Standard. Zoom skaliert das ganze Fenster.
 run-gap-label = Abstand zwischen Nachrichtengruppen
 run-gap-note = In Pixeln; { $default } ist der Standard.
+# A size or a space in pixels, as a screen reader names a choice of it.
+pixels = { $count ->
+    [one] { $count } Pixel
+   *[other] { $count } Pixel
+}
 preview-label = Vorschau
 preview-first-author = grace
 preview-first-line = wer ist heute Abend da?
@@ -433,6 +447,8 @@ camera-resolution = Auflösung
 camera-frame-rate = Bildrate
 test-camera = Kamera testen
 starting-camera = Kamera startet …
+# The camera's frame in the voice settings, while no picture is coming.
+camera-off-hint = Deine Kamera ist aus. Teste sie, um dich hier zu sehen.
 mirror-camera = Meine Kamera spiegeln
 camera-on = Kamera an
 decibels = { $db } dB
@@ -881,7 +897,8 @@ drop-note = Dateien gehen an #{ $channel }, jeweils bis zu { $most }.
 emoji = Emoji
 upload-emoji = Emoji hochladen
 emoji-note = Alle auf { $server } können sie in Nachrichten und Reaktionen verwenden. PNG, JPEG oder WebP, bis zu 256 KB.
-added-by = Hinzugefügt von { $name }
+# The Emoji table's column of who added each.
+emoji-added-by-head = Hinzugefügt von
 rename-emoji = :{ $name }: umbenennen
 delete-emoji = :{ $name }: löschen
 emoji-name-rule = Verwende 2 bis 32 Buchstaben, Ziffern oder Unterstriche.
@@ -992,6 +1009,10 @@ mute-channel = Kanal stummschalten
 unmute-channel = Kanal Stummschaltung aufheben
 use-server-default = Serverstandard verwenden
 channel-unread = { $channel }, ungelesen
+unread-count = { $line }, { $count ->
+    [one] 1 ungelesen
+   *[other] { $count } ungelesen
+}
 channel-mentions = { $channel }, { $count ->
     [one] 1 Erwähnung
    *[other] { $count } Erwähnungen
@@ -1004,6 +1025,8 @@ show-chat = Chat anzeigen
 show-chat-unread = Chat anzeigen, ungelesene Nachrichten
 hide-chat = Chat ausblenden
 close-chat = Chat schließen
+close-thread = Thread schließen
+close-members = Mitglieder schließen
 upload-progress = { $sent } von { $size }
 file-note = { $size } · { $kind }
 pinned-at = { $day } · { $time }
@@ -1100,6 +1123,7 @@ webhook-channel-head = Kanal
 webhook-made-by-head = Erstellt von
 webhook-made-head = Erstellt
 no-webhooks = Noch keine Webhooks. Erstelle einen, damit eine App in einem Kanal posten kann.
+no-emoji = Noch keine Emojis. Lade eines hoch, damit der Server eigene hat.
 regenerate-url = URL neu erzeugen
 delete-webhook = Webhook löschen
 new-webhook-line = Er postet unter eigenem Namen in einem Kanal, als App gekennzeichnet.
@@ -1116,6 +1140,9 @@ delete-webhook-body = Die App kann damit nicht mehr posten. Was sie gepostet hat
 app-badge = APP
 webhook-url-for = Webhook-URL für { $name }
 webhook-posts-in = Füge sie in die App ein, die postet. Sie postet in #{ $channel }.
+# A webhook row's buttons as a screen reader names them.
+regenerate-webhook-name = URL von { $name } neu erzeugen
+delete-webhook-name = { $name } löschen
 regenerate-webhook-title = URL von { $name } neu erzeugen?
 delete-webhook-title = { $name } löschen?
 webhook-posted-by = Gepostet vom Webhook „{ $name }“

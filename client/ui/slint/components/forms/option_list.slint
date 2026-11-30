@@ -1,0 +1,118 @@
+// A list of devices, the one in use ticked.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { RowKind } from "@tokens/looks.slint";
+import { Divider } from "../divider.slint";
+import { Label } from "../label.slint";
+import { ListRow } from "../list_row.slint";
+import { FormCard } from "../panel.slint";
+
+/// A device of a list, as Rust says it.
+export struct OptionView {
+    /// Its name.
+    label: string,
+    /// Beside it: the device the default follows, or that it is not connected; empty for none.
+    note: string,
+    /// The one in use.
+    ticked: bool,
+    /// Saved and not here: shown, not to be picked.
+    away: bool,
+}
+
+/// A radio mark: a ring, with a dot when it is the one.
+export component RadioMark inherits Rectangle {
+    /// Whether it is the one.
+    in property <bool> on;
+    width: Size.radio-size;
+    height: Size.radio-size;
+    border-radius: self.width / 2;
+    border-width: Size.radio-ring;
+    border-color: on ? Colors.accent-fill : Colors.border-strong;
+    accessible-role: none;
+    if on: Rectangle {
+        width: Size.radio-dot;
+        height: Size.radio-dot;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: Colors.accent-fill;
+    }
+}
+
+/// One device: its radio mark, its name (wrapped, for a real device's is long) and its note.
+export component OptionRow inherits ListRow {
+    /// What it shows.
+    in property <OptionView> option;
+    kind: RowKind.plain;
+    enabled: !option.away;
+    label: option.note == "" ? option.label : option.label + ", " + option.note;
+    row-height: Size.control-height;
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: option.ticked;
+    inset: Size.row-inset;
+    HorizontalLayout {
+        spacing: Size.space-s + Size.space-xxs;
+        cross-axis-alignment: center;
+        VerticalLayout {
+            alignment: center;
+            RadioMark {
+                on: option.ticked;
+            }
+        }
+        Label {
+            text: option.label;
+            look: Type.body;
+            color: option.away ? Colors.content-disabled : root.look.text;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if option.note != "": Label {
+            text: option.note;
+            look: Type.small;
+            color: option.away ? Colors.content-disabled : Colors.content-secondary;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+/// Devices one under another, a rule between them, each inset as a box's rows are; pressing one is `picked` with its
+/// place in `options`.
+export component OptionRows inherits VerticalLayout {
+    /// Every device, in order.
+    in property <[OptionView]> options;
+    /// A device pressed.
+    callback picked(index: int);
+    for option[index] in root.options: VerticalLayout {
+        if index > 0: Divider { }
+        OptionRow {
+            option: option;
+            clicked => {
+                root.picked(index);
+            }
+        }
+    }
+}
+
+/// A box of devices, one under another, under what `@children` lays out at its top; pressing one is `picked` with its
+/// place in `options`.
+export component OptionList inherits FormCard {
+    /// Every device, in order.
+    in property <[OptionView]> options;
+    /// A device pressed.
+    callback picked(index: int);
+    VerticalLayout {
+        @children
+        OptionRows {
+            options: root.options;
+            picked(index) => {
+                root.picked(index);
+            }
+        }
+    }
+}

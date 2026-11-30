@@ -393,6 +393,11 @@ impl<'a> RolesView<'a> {
         self.list.may_move(moved, asker)
     }
 
+    /// The place's roles the page shows, which a front end keeps to judge a drag's gaps by.
+    pub fn list(&self) -> &'a RoleList {
+        self.list
+    }
+
     /// Where a narrow page is: the list, or the chosen role opened from it.
     pub(crate) fn step(&self) -> Step {
         self.page.step
@@ -660,6 +665,7 @@ impl Confirming for Creating {
             | DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
@@ -725,6 +731,7 @@ impl Confirming for DeletingRole {
             DialogMessage::Confirm
             | DialogMessage::Password(_)
             | DialogMessage::Reveal
+            | DialogMessage::AlsoDelete
             | DialogMessage::Cancel
             | DialogMessage::Outside
             | DialogMessage::Invite(_)

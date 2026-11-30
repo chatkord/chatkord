@@ -1,0 +1,39 @@
+// The dot that says a person's status, by its shape as well as its colour.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { StatusCut, StatusLook, StatusLooks, StatusMark } from "@tokens/looks.slint";
+
+/// A status dot `size` wide: whole, with a notch cut from its top left (away), a bar across it (do not disturb), or a
+/// ring (hollow). What is cut is drawn in `ground`, the colour it stands on.
+export component StatusDot inherits Rectangle {
+    /// Which status it marks.
+    in property <StatusMark> mark: StatusMark.online;
+    /// The colour of what it stands on, which its cuts show.
+    in property <color> ground: Colors.surface-base;
+    /// Its side.
+    in property <length> size: Size.presence-dot;
+    property <StatusLook> look: StatusLooks.status(mark);
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    clip: true;
+    background: look.cut == StatusCut.hollow ? ground : look.fill;
+    border-width: look.cut == StatusCut.hollow ? Size.ring-width : 0;
+    border-color: look.fill;
+    accessible-role: none;
+
+    if look.cut == StatusCut.notch: Rectangle {
+        width: size * Size.away-notch-share;
+        height: self.width;
+        x: size / 2 - size * Size.away-notch-at-share - self.width / 2;
+        y: self.x;
+        border-radius: self.width / 2;
+        background: ground;
+    }
+    if look.cut == StatusCut.bar: Rectangle {
+        width: size * Size.do-not-disturb-bar-width-share;
+        height: size * Size.do-not-disturb-bar-height-share;
+        border-radius: self.height / 2;
+        background: ground;
+    }
+}

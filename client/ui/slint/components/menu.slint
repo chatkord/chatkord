@@ -1,0 +1,316 @@
+// A menu over the window, on Slint's own popup.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { CheckBox } from "check_row.slint";
+import { ColourDot } from "colour_dot.slint";
+import { Divider } from "divider.slint";
+import { Elevation, Surface } from "panel.slint";
+import { ListRow } from "list_row.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { Opening } from "opening.slint";
+
+/// One item of a menu, as Rust says it.
+export struct MenuChoice {
+    /// What it says, and its name.
+    label: string,
+    /// A word at its right end, quieter: the system's language beside Match system; empty for none.
+    note: string,
+    /// The one taken now, of a menu of choices: a check at its end, on the accent's tint.
+    chosen: bool,
+    /// An action that removes or leaves something.
+    danger: bool,
+    /// A box before its words, ticked by `chosen`, for a menu of which any may be taken; the row is not tinted then.
+    boxed: bool,
+    /// A colour's dot before its words, and whether it has a colour, and which.
+    dotted: bool,
+    coloured: bool,
+    colour: color,
+    /// A rule sets it off from the items above it.
+    rule-before: bool,
+}
+
+/// Where a menu hangs from the control that opens it: under it, or over it where the window has no room under it and
+/// has room over it. Slint only moves a popup back inside the window, which would cover its control.
+export global Hang {
+    /// The window's height, which its root keeps.
+    in-out property <length> room;
+    /// The menu's top, from the top of a control `tall` high at `top` in the window, for a menu `menu` high hung a
+    /// `gap` from it.
+    public pure function y(top: length, tall: length, gap: length, menu: length) -> length {
+        if top + tall + gap + menu > room && top - gap - menu >= 0 {
+            return -(gap + menu);
+        }
+        return tall + gap;
+    }
+}
+
+/// An item of a menu: its words, a note, and a check where it is the choice taken.
+export component MenuRow inherits ListRow {
+    /// What it shows.
+    in property <MenuChoice> choice;
+    /// The icon before its words, if it has one.
+    in property <image> icon;
+    /// The colour of that icon.
+    in property <color> icon-tone: Colors.content-secondary;
+    /// The check of the choice taken stands before its words, its room kept on the others, as a menu of choices has it;
+    /// else it is at the row's end.
+    in property <bool> ticks-first;
+    property <bool> tinted: choice.chosen && !choice.boxed;
+    in-menu: true;
+    kind: choice.danger ? RowKind.danger : tinted ? RowKind.chosen : RowKind.plain;
+    label: choice.label;
+    row-height: Size.menu-item-height;
+    accessible-role: list-item;
+    // A row with a box is a check: a screen reader says whether it is ticked.
+    accessible-checkable: choice.boxed;
+    accessible-checked: choice.boxed && choice.chosen;
+    // A menu's row is set in a little further than a list's.
+    HorizontalLayout {
+        padding-left: Size.space-xxs;
+        padding-right: Size.space-xxs;
+        spacing: Size.space-s;
+        cross-axis-alignment: center;
+        if choice.boxed || choice.dotted || ticks-first: HorizontalLayout {
+            spacing: Size.space-s + Size.space-xxs;
+            cross-axis-alignment: center;
+            if choice.boxed: CheckBox {
+                on: choice.chosen;
+            }
+            if ticks-first && !choice.boxed: Rectangle {
+                width: Size.icon-s;
+                height: Size.icon-s;
+                if choice.chosen: Icon {
+                    source: Icons.check;
+                    size: Size.icon-s;
+                    tint: Colors.accent-text;
+                }
+            }
+            if choice.dotted: ColourDot {
+                colour: choice.colour;
+                coloured: choice.coloured;
+            }
+        }
+        if icon.width > 0: Icon {
+            source: icon;
+            size: Size.icon-s;
+            tint: icon-tone;
+        }
+        Label {
+            text: choice.label;
+            look: root.look.strong ? Type.small-strong : Type.small;
+            color: root.look.text;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if choice.note != "": Label {
+            text: choice.note;
+            look: Type.caption;
+            color: Colors.content-secondary;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        if choice.chosen && !choice.boxed && !ticks-first: Icon {
+            source: Icons.check;
+            size: Size.icon-s;
+            tint: Colors.accent-text;
+        }
+    }
+}
+
+/// A choice of a menu with the rule it asks for before it.
+export component MenuEntryRow inherits VerticalLayout {
+    /// What it shows.
+    in property <MenuChoice> choice;
+    /// As `MenuRow`'s.
+    in property <bool> ticks-first;
+    /// As `ListRow`'s.
+    in property <bool> highlighted;
+    in property <int> place: -1;
+    out property <bool> hovered: row.hovered;
+    callback clicked();
+    if choice.rule-before: VerticalLayout {
+        padding-top: Size.space-xs;
+        padding-bottom: Size.space-xs;
+        padding-left: Size.space-xs + Size.space-xxs;
+        padding-right: Size.space-xs + Size.space-xxs;
+        Divider { }
+    }
+    row := MenuRow {
+        choice: root.choice;
+        ticks-first: root.ticks-first;
+        highlighted: root.highlighted;
+        place: root.place;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// How a submenu stands beside the menu that opens it, which the menu makes room for in its own popup: a popup is
+/// the only thing Slint draws and hit-tests, so a submenu outside it would be neither.
+export global Flyout {
+    /// The room a menu keeps beside it for a submenu: the gap and the submenu's width.
+    out property <length> room: Size.space-xs + Size.submenu-width;
+    /// The gap between a menu and its submenu.
+    out property <length> gap: Size.space-xs;
+    /// How tall a submenu of `rows` rows is.
+    public pure function height(rows: int) -> length {
+        rows * Size.menu-item-height + 2 * Size.space-xs
+    }
+}
+
+/// A submenu: the menu's surface, `Size.submenu-width` wide and as tall as its `rows` rows, which `@children` lays
+/// out. It is placed by the item that opens it, in the room its menu keeps beside it with `flies`.
+export component Submenu inherits Surface {
+    /// How many rows it holds.
+    in property <int> rows;
+    /// What a screen reader names it.
+    in property <string> title;
+    elevation: Elevation.overlay;
+    radius: Size.menu-radius;
+    edged: true;
+    width: Size.submenu-width;
+    height: Flyout.height(rows);
+    accessible-role: list;
+    accessible-label: title;
+    VerticalLayout {
+        padding: Size.space-xs;
+        @children
+    }
+}
+
+/// The card of a menu: the overlay surface with a menu's corners, `inset` of room round what `@children` lays out
+/// down it and, where `headed`, `title` quiet and small over it. A press on it is not a press outside it.
+export component MenuCard inherits Surface {
+    /// Its name, and its heading where `headed`.
+    in property <string> title;
+    /// Whether `title` is also shown over the items.
+    in property <bool> headed;
+    /// The space round its rows.
+    in property <length> inset: Size.space-xs;
+    /// The space between its rows.
+    in property <length> gap: 0;
+    /// How tall what it holds is with its room, for a card that is not as tall as its window.
+    out property <length> content-height: body.preferred-height;
+    elevation: Elevation.overlay;
+    radius: Size.menu-radius;
+    edged: true;
+
+    TouchArea { }
+    body := VerticalLayout {
+        padding: root.inset;
+        spacing: root.gap;
+        if root.headed: HorizontalLayout {
+            padding-top: Size.space-xs + Size.space-xxs;
+            padding-bottom: Size.space-s;
+            padding-left: Size.space-s + Size.space-xxs;
+            padding-right: Size.space-s + Size.space-xxs;
+            Label {
+                text: root.title;
+                look: Type.caption-strong;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        @children
+    }
+}
+
+/// A menu: Slint's popup on the overlay surface with a menu's corners, its items laid out by `@children`. It closes on
+/// a press outside it or Escape; the opener tells the model so, by watching `is-open`. It keeps the focus: its arrows
+/// move `current` over its `count` rows, which each draw it with `highlighted: menu.current == index` and are told
+/// `place: index`, so a screen reader follows it; Enter or Space is `activated` with it, and a row the pointer is over
+/// becomes it.
+export component PopupMenu inherits PopupWindow {
+    /// What a screen reader names it.
+    in property <string> title;
+    /// Whether the title is also shown, quiet and small, over the items.
+    in property <bool> headed;
+    /// How many rows its arrows walk.
+    in property <int> count;
+    /// The space round its rows and between them.
+    in property <length> inset: Size.space-xs;
+    in property <length> gap: 0;
+    /// Whether a `Submenu` stands beside it, of `fly-rows` rows, in room the popup keeps for it.
+    in property <bool> flies;
+    in property <int> fly-rows;
+    /// The row highlighted, by its place; -1 for none, as Slint's own menus and `accessible-delegate-focus` take it.
+    in-out property <int> current: -1;
+    /// Enter or Space on the row at `index`.
+    callback activated(index: int);
+    close-policy: close-on-click-outside;
+    width: flies ? Size.menu-width + Flyout.room : Size.menu-width;
+    // Tall enough for a submenu taller than the menu, which stays inside the popup.
+    height: max(card.content-height, flies ? Flyout.height(fly-rows) : 0);
+    forward-focus: keys;
+
+    /// The pointer over the row at `index`, or off it.
+    public function hovered(index: int, over: bool) {
+        if over {
+            current = index;
+        } else if current == index {
+            current = -1;
+        }
+    }
+
+    // It is built as it is shown, so this is how the key that opened it starts it.
+    init => {
+        current = Opening.take(count);
+    }
+
+    // The focus stays here, so a screen reader is told the highlighted row from here.
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        accessible-role: list;
+        accessible-label: root.title;
+        accessible-delegate-focus: root.current;
+        key-pressed(event) => {
+            if root.count == 0 {
+                return reject;
+            }
+            if event.text == Key.DownArrow {
+                root.current = root.current < 0 || root.current >= root.count - 1 ? 0 : root.current + 1;
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.current = root.current <= 0 ? root.count - 1 : root.current - 1;
+                return accept;
+            }
+            if event.text == Key.Home {
+                root.current = 0;
+                return accept;
+            }
+            if event.text == Key.End {
+                root.current = root.count - 1;
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") && root.current >= 0 {
+                root.activated(root.current);
+                return accept;
+            }
+            reject
+        }
+        // A box layout puts a child narrower or shorter than it at its start: the card stays at the popup's top left
+        // in the room the popup keeps for a submenu, and the popup's preferred height is still the card's.
+        VerticalLayout {
+            alignment: start;
+            card := MenuCard {
+                width: root.width - (root.flies ? Flyout.room : 0);
+                height: self.content-height;
+                title: root.title;
+                headed: root.headed;
+                inset: root.inset;
+                gap: root.gap;
+                @children
+            }
+        }
+    }
+}

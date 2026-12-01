@@ -94,10 +94,9 @@ fi
 # symbol under these prefixes; its other symbols are FFmpeg's too, whatever they are called.
 RENAME_PREFIXES="av_ avcodec_ avformat_ avio_ avpriv_ avutil_ avfilter_ swr_ sws_ ff_ ffio_ ffurl_"
 
-# An LLVM tool for Windows' COFF archive: on PATH, else in LLVM's own install directory.
+# An LLVM tool for Windows' COFF archive: mise's pinned LLVM, on PATH.
 llvm_tool() {
-  command -v "$1" 2>/dev/null && return
-  [ -x "/c/Program Files/LLVM/bin/$1.exe" ] && echo "/c/Program Files/LLVM/bin/$1.exe"
+  command -v "$1" 2>/dev/null
   return 0
 }
 
@@ -117,7 +116,7 @@ rename_copies() (
     nm=nm; objcopy=rust_objcopy; strip_file=
   else
     for tool in llvm-nm llvm-objcopy llvm-readobj llvm-ar; do
-      [ -n "$(llvm_tool "$tool")" ] || { echo "FAIL: $tool is needed to rename the engine's FFmpeg; install LLVM (winget install LLVM.LLVM)"; exit 1; }
+      [ -n "$(llvm_tool "$tool")" ] || { echo "FAIL: $tool is needed to rename the engine's FFmpeg; run it under mise, whose LLVM it is (mise install)"; exit 1; }
     done
     nm=$(llvm_tool llvm-nm); objcopy=$(llvm_tool llvm-objcopy)
     # NASM's objects carry a `.file` record with an empty name, and llvm-objcopy then writes the object with no symbols

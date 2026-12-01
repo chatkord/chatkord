@@ -43,10 +43,10 @@ binutils, `rust-objcopy` from the Rust toolchain); a full run of the gate does a
 `systemd-run` and a container runtime.
 
 On Windows (x64) the client builds from Git Bash with Visual Studio's C++ build tools (found through `vswhere`), MSYS2
-with `make`, `nasm`, `pkgconf` and `diffutils` (`pacman -S make nasm pkgconf diffutils`), LLVM (`libclang`, and
-`llvm-nm`, `llvm-objcopy`, `llvm-ar` and `llvm-readobj`, on `PATH` or in LLVM's default install directory),
-`pkg-config`, `git`, Python 3.11 or later, and Developer Mode on (Skia is built from source there, and its source
-holds symlinks). `scripts/deps/ffmpeg-windows.sh` builds the pinned FFmpeg as DLLs into
+with `make`, `nasm`, `pkgconf` and `diffutils` (`pacman -S make nasm pkgconf diffutils`), `pkg-config`, `git`,
+Python 3.11 or later, and Developer Mode on (Skia is built from source there, and its source holds symlinks); mise
+installs the LLVM it is built with, whose `libclang` and `llvm-nm`, `llvm-objcopy`, `llvm-ar` and `llvm-readobj` the
+build uses too. `scripts/deps/ffmpeg-windows.sh` builds the pinned FFmpeg as DLLs into
 `build/deps/bin`, which a program needs on its `PATH` to start. The gate runs there what Windows can and names what
 it leaves to Linux.
 

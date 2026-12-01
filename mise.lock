@@ -290,3 +290,18 @@ checksum = "sha256:9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16f
 checksum_source = "mise-versions"
 url = "https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-pc-windows-msvc.tar.gz"
 url_api = "https://api.github.com/repos/EmbarkStudios/cargo-about/releases/assets/677833098"
+
+[[tools."github:llvm/llvm-project"]]
+version = "23.1.6"
+backend = "github:llvm/llvm-project"
+specifiers = ["23.1.6"]
+
+[tools."github:llvm/llvm-project".options]
+asset_pattern = "clang?llvm-{version}-x86_64-pc-windows-msvc.tar.zst"
+version_prefix = "llvmorg-"
+
+[tools."github:llvm/llvm-project"."platforms.windows-x64"]
+checksum = "sha256:7623f582089983c1cb51030cf1996514b19464e5669099571b399e8543770155"
+url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/clang%2Bllvm-23.1.6-x86_64-pc-windows-msvc.tar.zst"
+url_api = "https://api.github.com/repos/llvm/llvm-project/releases/assets/759987142"
+provenance = "github-attestations"

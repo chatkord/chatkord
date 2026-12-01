@@ -19,6 +19,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=../download.sh
+. "$ROOT/scripts/download.sh"
 OUT=${OUT:-$ROOT/build/deps-src/webrtc}
 CRATES="webrtc-sys libwebrtc"
 
@@ -200,7 +202,7 @@ engine_stamp() {
 if [ "$(cat "$OUT/prebuilt/.sha256" 2>/dev/null)" != "$(engine_stamp "$OUT/prebuilt")" ]; then
   zip=$OUT/download/$ENGINE_TAG-$ENGINE_TRIPLE.zip
   mkdir -p "$OUT/download"
-  [ -f "$zip" ] || curl -sSfL -o "$zip" "https://github.com/livekit/rust-sdks/releases/download/$ENGINE_TAG/webrtc-$ENGINE_TRIPLE.zip"
+  [ -f "$zip" ] || download "$zip" "https://github.com/livekit/rust-sdks/releases/download/$ENGINE_TAG/webrtc-$ENGINE_TRIPLE.zip"
   [ "$(sha256sum "$zip" | cut -d' ' -f1)" = "$ENGINE_SHA256" ] || { echo "FAIL: $zip is not the published engine $ENGINE_TAG"; exit 1; }
   # shellcheck source=../../protocol/scripts/find-python.sh
   . "$ROOT/protocol/scripts/find-python.sh"
@@ -239,7 +241,7 @@ mkdir -p "$next/patched" "$OUT/download"
 for crate in $CRATES; do
   version=${VERSION[$crate]}; want=${SHA256[$crate]}
   file=$OUT/download/$crate-$version.crate
-  [ -f "$file" ] || curl -sSfL -o "$file" "https://static.crates.io/crates/$crate/$crate-$version.crate"
+  [ -f "$file" ] || download "$file" "https://static.crates.io/crates/$crate/$crate-$version.crate"
   [ "$(sha256sum "$file" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL: $crate $version is not the published crate"; exit 1; }
   # On stdin: GNU tar reads a Windows drive (`D:`) in an archive's name as a remote host.
   mkdir -p "$next/patched/$crate"; tar -xzf - -C "$next/patched/$crate" --strip-components=1 < "$file"

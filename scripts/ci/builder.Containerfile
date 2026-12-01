@@ -70,12 +70,14 @@ RUN PREFIX=/opt/chatkord/deps SRC=/opt/chatkord/deps-src scripts/deps/glslang.sh
 # Microsoft's HLSL compiler for the D3D12 pass, a pinned release.
 FROM tools AS dxc
 COPY scripts/deps/dxc.sh scripts/deps/source.sh scripts/deps/
+COPY scripts/download.sh scripts/
 RUN PREFIX=/opt/chatkord/deps SRC=/opt/chatkord/deps-src scripts/deps/dxc.sh \
     && rm -f /opt/chatkord/deps-src/linux_dxc_*.tar.gz
 
 # The pinned engine crates with our patches, and the engine with its FFmpeg renamed (scripts/deps/webrtc.sh).
 FROM tools AS webrtc
 COPY scripts/deps/webrtc.sh scripts/deps/
+COPY scripts/download.sh scripts/
 COPY protocol/scripts/find-python.sh protocol/scripts/
 COPY patches/webrtc patches/webrtc
 RUN OUT=/opt/chatkord/deps-src/webrtc scripts/deps/webrtc.sh

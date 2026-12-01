@@ -14,6 +14,8 @@ cd "$(dirname "$0")/../.."
 . scripts/package/channel.sh
 # shellcheck source=budget.sh
 . scripts/package/budget.sh
+# shellcheck source=../download.sh
+. scripts/download.sh
 
 INNO_VERSION=7.1.1
 INNO_SHA256=8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
@@ -22,7 +24,7 @@ inno="build/tools/inno-$INNO_VERSION"
 if [[ ! -x "$inno/ISCC.exe" ]]; then
   mkdir -p build/tools
   setup="build/tools/innosetup-$INNO_VERSION-x64.exe"
-  [[ -f "$setup" ]] || curl -sSfL -o "$setup" \
+  [[ -f "$setup" ]] || download "$setup" \
     "https://github.com/jrsoftware/issrc/releases/download/is-${INNO_VERSION//./_}/innosetup-$INNO_VERSION-x64.exe"
   [[ "$(sha256sum "$setup" | cut -d' ' -f1)" == "$INNO_SHA256" ]] || { echo "FAIL: $setup is not Inno Setup $INNO_VERSION"; exit 1; }
   # Git Bash would read the switches as paths.

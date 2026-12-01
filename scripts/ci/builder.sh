@@ -13,16 +13,30 @@ DOCKERFILE=scripts/ci/builder.Containerfile
 runtime="${CHATKORD_CONTAINER:-$(command -v podman > /dev/null && echo podman || echo docker)}"
 
 # The recipe is what the builder and the stages it is made of read: the Containerfile and every source its COPY lines
-# name, so the list is the Containerfile's own and nothing here restates it.
-tag() {
-  local sources
-  sources=$(awk '/^COPY / && !/--from/ { for (i = 2; i < NF; i++) print $i }' "$DOCKERFILE")
-  # Git Bash's sha256sum marks each path `*` (binary mode) where Linux's does not: --text names one recipe alike on both.
+# name, so the list is the Containerfile's own and nothing here restates it. NUL-separated, one file each.
+sources() {
+  local named
+  named=$(awk '/^COPY / && !/--from/ { for (i = 2; i < NF; i++) print $i }' "$DOCKERFILE")
   # shellcheck disable=SC2086 # a word list of paths
   # A source in the protocol submodule is listed only through it: --recurse-submodules takes tracked files alone.
-  { sha256sum --text "$DOCKERFILE"
-    { git ls-files -z --cached --recurse-submodules -- $sources; git ls-files -z --others --exclude-standard -- $sources; } |
-      sort -z -u | xargs -0 sha256sum --text; } | sha256sum | cut -c1-32
+  { git --no-optional-locks ls-files -z --cached --recurse-submodules -- $named
+    git --no-optional-locks ls-files -z --others --exclude-standard -- $named; } |
+    sort -z -u
+}
+
+# Git Bash's sha256sum marks each path `*` (binary mode) where Linux's does not: --text names one recipe alike on both.
+tag() {
+  { sha256sum --text "$DOCKERFILE"; sources | xargs -0 sha256sum --text; } | sha256sum | cut -c1-32
+}
+
+# The build's context: the recipe's files alone, so the image can read nothing its tag does not name.
+context() {
+  local dir=build/builder-context file
+  rm -rf "$dir" && mkdir -p "$dir"
+  { printf '%s\0' "$DOCKERFILE"; sources; } | while IFS= read -r -d '' file; do
+    mkdir -p "$dir/$(dirname "$file")" && cp -p "$file" "$dir/$file"
+  done
+  echo "$dir"
 }
 
 image() { echo "${CHATKORD_BUILDER:-localhost/chatkord-builder}:$(tag)"; }
@@ -50,7 +64,8 @@ case "${1:-}" in
   build)
     shift
     format=(); [[ "$runtime" == podman ]] && format=(--format docker)
-    "$runtime" build "${format[@]}" --target builder --tag "$(image)" --file "$DOCKERFILE" .
+    dir=$(context)
+    "$runtime" build "${format[@]}" --target builder --tag "$(image)" --file "$dir/$DOCKERFILE" "$dir"
     [[ "${1:-}" == --push ]] && "$runtime" push "$(image)"
     echo "builder: $(image)" ;;
   run)

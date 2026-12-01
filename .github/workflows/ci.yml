@@ -9,8 +9,8 @@ on:
   pull_request:
     branches: [main]
     paths-ignore: ["**.md"]
-  # Every workspace with cold caches on the 1st of every month, the day the Actions quota resets: the one run that
-  # saves the caches the pull requests restore, and re-proves what a pull request's selection left out.
+  # Every workspace with cold caches on the 1st of every month, the day the Actions quota resets: with a run the
+  # maintainer starts, the only runs that save the caches pull requests restore; it re-proves what a selection left out.
   schedule:
     - cron: "43 4 1 * *"
   workflow_dispatch:
@@ -62,6 +62,7 @@ jobs:
 
   # Everything that builds nothing: the privacy guard, formatting, links, the lints, dependencies.
   lint:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -71,7 +72,22 @@ jobs:
           submodules: true
           fetch-depth: 0
       - uses: jdx/mise-action@236a21c3b91f5db6d4e174b348674a0f0caac06d # v5.2.9
+      # The engine's download, which webrtc.sh checks by its digest wherever it came from.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/deps-src/webrtc/download
+          key: audit-webrtc-${{ hashFiles('scripts/deps/webrtc.sh', 'patches/webrtc/*.patch') }}
+      # The crates cargo-deny reads, by the locks that name them; saved only by a run the maintainer starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: lint-registry-${{ needs.changes.outputs.locks }}
       - run: mise run gate:fast
+      - if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry
+          key: lint-registry-${{ needs.changes.outputs.locks }}
 
   # Which workspaces this change reaches (scripts/ci/changes.py); the scheduled and requested runs take all of them.
   changes:
@@ -79,6 +95,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       workspaces: ${{ steps.reached.outputs.workspaces }}
+      locks: ${{ steps.locks.outputs.locks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +108,11 @@ jobs:
           if [ -n "$BASE" ]; then reached="$(python3 -I scripts/ci/changes.py "$BASE")"; else reached="$(python3 -I scripts/ci/changes.py --all)"; fi
           echo "workspaces=$reached" >> "$GITHUB_OUTPUT"
           echo "reached: ${reached:-none}"
+      # The registry caches' key: the tracked locks only, as hashFiles would also read every unpacked crate's.
+      - id: locks
+        run: |
+          locks=$(git ls-files -z --recurse-submodules -- '*Cargo.lock' rust-toolchain.toml | xargs -0 sha256sum --text)
+          echo "locks=$(sha256sum <<< "$locks" | cut -c1-32)" >> "$GITHUB_OUTPUT"
 
   builder:
     needs: changes
@@ -135,32 +157,24 @@ jobs:
             docker pull "$CHATKORD_SERVER_BASE"
             echo "server: $(docker image inspect --format '{{index .RepoDigests 0}}' "$CHATKORD_SERVER_BASE")"
           fi
-      # Cargo's registry and the builder's target tree, saved only by the scheduled run, so pull requests restore one
-      # warm cache rather than each saving its own.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - run: echo "CHATKORD_BUILDER=${IMAGE%:*}" >> "$GITHUB_ENV"
+      # The dependencies' build and the registry, the workspace's own crates pruned, keyed on the locks and the
+      # builder's toolchain (asked inside it); saved only by a run the maintainer starts, which pull requests restore.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            build/builder/cargo-registry
-            build/builder/target
-          key: linux-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: linux-
+          workspaces: client -> ../build/builder/target
+          cache-directories: build/builder/cargo-registry
+          cache-bin: "false"
+          cmd-format: ${{ github.workspace }}/scripts/ci/builder.sh run sh -c 'cd client && {0}'
+          save-if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       - name: Run the gate in the builder
-        run: |
-          registry="${IMAGE%:*}"
-          CHATKORD_BUILDER="$registry" scripts/ci/builder.sh run mise run gate
+        run: scripts/ci/builder.sh run mise run gate
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: reftest
           path: build/builder/target/tmp/reftest
           if-no-files-found: ignore
-      - if: github.event_name == 'schedule' && success()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            build/builder/cargo-registry
-            build/builder/target
-          key: linux-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
 
   # The same gate on Windows: what Windows can run, naming each stage it leaves to the Linux job. The runner cannot run
   # Linux containers, so the shaders, the fuzz targets' lint and the client's tests that start a server are the Linux job's.
@@ -181,13 +195,12 @@ jobs:
           submodules: true
           fetch-depth: 0
       - uses: ./.github/actions/windows-build
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # As the Linux job's: the dependencies' build, Skia's included, and the registry, saved only by a run the
+      # maintainer starts.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: |
-            ~/.cargo/registry
-            client/target
-          key: windows-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: windows-
+          workspaces: client -> target
+          save-if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       - name: Run the gate
         run: mise run gate
       - if: failure()
@@ -196,13 +209,6 @@ jobs:
           name: reftest-windows
           path: client/target/tmp/reftest
           if-no-files-found: ignore
-      - if: github.event_name == 'schedule' && success()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            client/target
-          key: windows-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
 
   # The one check the ruleset requires (.github/rulesets/main.json): every job above passed or was not needed.
   conclusion:

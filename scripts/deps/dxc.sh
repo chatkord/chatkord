@@ -19,9 +19,11 @@ SRC=${SRC:-$ROOT/build/deps-src}
 mkdir -p "$PREFIX" "$SRC"
 # shellcheck source=source.sh
 . "$ROOT/scripts/deps/source.sh"
+# shellcheck source=../download.sh
+. "$ROOT/scripts/download.sh"
 
 archive="$SRC/$DXC_FILE"
-[ -f "$archive" ] || curl -fsSL -o "$archive" "https://github.com/microsoft/DirectXShaderCompiler/releases/download/$DXC_TAG/$DXC_FILE"
+[ -f "$archive" ] || download "$archive" "https://github.com/microsoft/DirectXShaderCompiler/releases/download/$DXC_TAG/$DXC_FILE"
 [ "$(sha256sum "$archive" | cut -d' ' -f1)" = "$DXC_SHA256" ] || { rm -f "$archive"; echo "FAIL: $DXC_FILE is not $DXC_SHA256"; exit 1; }
 rm -rf "$PREFIX/dxc" && mkdir -p "$PREFIX/dxc"
 tar -xzf "$archive" -C "$PREFIX/dxc"

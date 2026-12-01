@@ -114,7 +114,9 @@ case "${1:-}" in
     version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
     if [[ ! -f "$runtime" ]]; then
       mkdir -p build/tools
-      curl -sSfL -o "$runtime" \
+      # shellcheck source=../download.sh
+      . scripts/download.sh
+      download "$runtime" \
         "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_RELEASE/runtime-x86_64"
     fi
     [[ "$(sha256sum "$runtime" | cut -d' ' -f1)" == "$RUNTIME_SHA256" ]] ||

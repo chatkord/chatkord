@@ -77,6 +77,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The pinned runtime, fetched once per pin rather than at every release; linux.sh checks its digest either way.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/tools/appimage-runtime-*
+          key: package-appimage-runtime-${{ hashFiles('scripts/package/linux.sh') }}
       - name: Build the AppImage in the builder
         run: CHATKORD_BUILDER="${BUILDER%:*}" scripts/package/linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -107,6 +112,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/windows-build
+        with:
+          release: "true"
+      # The pinned Inno Setup's installer, fetched once per pin rather than at every release: the installer, which
+      # windows.sh checks by its digest before it runs it, never the installed folder, which nothing checks.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/tools/innosetup-*.exe
+          key: package-inno-${{ hashFiles('scripts/package/windows.sh') }}
       - name: Build the setup
         run: scripts/package/windows.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

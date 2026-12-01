@@ -3,20 +3,33 @@
 import { ScrollThumb } from "scroll_area.slint";
 
 /// The rows placed in it, all built, one under another, scrolled by the wheel, a finger or our thin thumb at the right
-/// edge while they overflow. Which rows exist and the space for those that do not is the screen's to say, so the list's
-/// height is the one it is given. A list shorter than the view stands at its top, or with `rests-on-end` at its
-/// bottom.
+/// edge while they overflow. Which rows exist and the space for those that do not is the screen's to say. A list
+/// shorter than the view stands at its top, or with `rests-on-end` at its bottom.
+///
+/// Slint builds a row given to it a pass of change handlers after it is given, and until then lays the others out
+/// wrongly. So how tall the rows are is taken only when the screen says they are all built (`accept`): what scrolls,
+/// the thumb and the screen's own arithmetic never see a height the rows only pass through.
 export component RowList inherits Rectangle {
     /// A list shorter than the view stands at its bottom.
     in property <bool> rests-on-end;
     /// Where the rows are, 0 at their top and negative as they scroll down.
     in-out property <length> content-y <=> view.content-y;
-    /// How tall the rows are.
-    out property <length> content-height: view.content-height;
+    /// How tall the rows were when last accepted: what scrolls.
+    out property <length> content-height;
+    /// How tall the rows are laid out now.
+    out property <length> laid-height: rows.preferred-height;
     /// How tall the view is.
     out property <length> visible-height: root.height;
     /// The person moved the rows: by the wheel, a finger or the thumb.
     callback flicked();
+    /// The rows are all built: they are as tall as they are laid out.
+    public function accept() {
+        content-height = rows.preferred-height;
+    }
+    /// Puts the rows at `y`, as near it as they scroll: past either end, the wheel would spring them back.
+    public function move-to(y: length) {
+        view.content-y = clamp(y, min(0px, view.height - view.content-height), 0px);
+    }
     clip: true;
 
     // Set as the rows are measured, not bound: the rows' height is the layout's own outcome.
@@ -40,7 +53,7 @@ export component RowList inherits Rectangle {
         width: parent.width;
         height: parent.height - self.y;
         content-width: self.width;
-        content-height: rows.preferred-height;
+        content-height: root.content-height;
         // A pointer's drag is a row's or a selection's, as on every desktop; a finger's still scrolls.
         mouse-drag-pan-enabled: false;
         flicked => {
@@ -48,7 +61,7 @@ export component RowList inherits Rectangle {
         }
         rows := VerticalLayout {
             width: parent.content-width;
-            height: parent.content-height;
+            height: self.preferred-height;
             @children
         }
     }

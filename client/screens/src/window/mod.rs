@@ -99,6 +99,21 @@ fn levels(message: &Message) -> bool {
     matches!(message, Message::At(_, place::Message::Call(place::CallMessage::Room(crate::RoomEvent::Levels(_)))))
 }
 
+/// Whether `message` is a list saying where it is or how tall a row is, which its place says left what is drawn as
+/// it was where it did.
+fn reporting(message: &Message) -> bool {
+    use place::DiscussionMessage::{Measured, Scrolled};
+    matches!(
+        message,
+        Message::At(
+            _,
+            place::Message::Discussion(Scrolled { .. } | Measured { .. })
+                | place::Message::Thread(Scrolled { .. } | Measured { .. })
+                | place::Message::CallChat(Scrolled { .. } | Measured { .. })
+        )
+    )
+}
+
 /// Whether `message` is only a list saying where it is, how tall a row is, or that the person moved it: what its
 /// rows show stays.
 fn placing(message: &Message) -> bool {
@@ -211,9 +226,9 @@ impl Window {
                     place::Message::Page(place::PageMessage::Settings(_) | place::PageMessage::OpenAccount)
                 )
         );
-        // Only a call's levels may leave what is drawn as it was, and their place says whether they did; every other
-        // message is drawn, wherever it is routed.
-        if !levels(&message) {
+        // A call's levels and a list's reports may leave what is drawn as it was, and their place says whether they
+        // did; every other message is drawn, wherever it is routed.
+        if !levels(&message) && !reporting(&message) {
             self.times.revision.moved();
             if !placing(&message) {
                 self.times.rows.moved();

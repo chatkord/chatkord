@@ -203,12 +203,49 @@ impl Heights {
         overscan: f32,
         kept: &[RowKey],
     ) -> Window {
-        let window = self.window(rows, from_end, height, overscan);
-        let held = rows.iter().enumerate().filter(|(_, row)| kept.contains(row)).map(|(at, _)| at);
-        let (Some(low), Some(high)) = (held.clone().min(), held.max()) else { return window };
-        let (first, end) = (window.first.min(low), window.end.max(high + 1));
+        self.widened(rows, self.window(rows, from_end, height, overscan), kept)
+    }
+
+    /// [`Heights::window_keeping`], which leaves `stood`, the rows built until now, built while they reach `margin`
+    /// pixels past the view each side and reach no further than a view moving inside them leaves them: a view moving inside them builds nothing,
+    /// and a row at their edge is not built and let go by turns.
+    #[expect(clippy::too_many_arguments, reason = "where the view is, how far round it to build, and what stands")]
+    pub fn window_standing(
+        &self,
+        rows: &[RowKey],
+        from_end: f32,
+        height: f32,
+        overscan: f32,
+        margin: f32,
+        stood: Option<std::ops::Range<usize>>,
+        kept: &[RowKey],
+    ) -> Window {
+        let stands = stood.filter(|stood| stood.start < stood.end && stood.end <= rows.len()).and_then(|stood| {
+            let window = self.spanning(rows, stood.start, stood.end);
+            let top = (self.total(rows) - height - from_end).max(0.0);
+            let reaches = (window.first == 0 || window.before <= top - margin)
+                && (window.end == rows.len() || window.after <= from_end - margin);
+            let edge = |at: usize| rows.get(at).map_or(0.0, |row| self.height(row));
+            // As far as rows built `overscan` round a view reach once it has moved until `margin` is left.
+            let far = 2.0 * overscan - margin;
+            let tight = window.before + edge(window.first) >= top - far
+                && window.after + edge(window.end - 1) >= from_end - far;
+            (reaches && tight).then_some(window)
+        });
+        self.widened(rows, stands.unwrap_or_else(|| self.window(rows, from_end, height, overscan)), kept)
+    }
+
+    /// The window of the rows `first..end` and the room the rest take.
+    fn spanning(&self, rows: &[RowKey], first: usize, end: usize) -> Window {
         let sum = |range: &[RowKey]| range.iter().map(|row| self.height(row)).sum();
         Window { first, end, before: rows.get(..first).map_or(0.0, sum), after: rows.get(end..).map_or(0.0, sum) }
+    }
+
+    /// `window` reaching every row of `kept` too.
+    fn widened(&self, rows: &[RowKey], window: Window, kept: &[RowKey]) -> Window {
+        let held = rows.iter().enumerate().filter(|(_, row)| kept.contains(row)).map(|(at, _)| at);
+        let (Some(low), Some(high)) = (held.clone().min(), held.max()) else { return window };
+        self.spanning(rows, window.first.min(low), window.end.max(high + 1))
     }
 }
 

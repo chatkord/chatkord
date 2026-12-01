@@ -29,6 +29,8 @@ export enum TimelineRow {
     root,
     /// The line saying older messages are read.
     loading,
+    /// The row after the last, which shows nothing.
+    foot,
 }
 
 /// A reaction on a message.
@@ -89,6 +91,8 @@ export struct LinkCardView {
 
 /// A row of the list, as Rust says it: every word said.
 export struct MessageRowView {
+    /// What the list knows the row by, wherever it stands among the rows built.
+    key: string,
     /// What the row is.
     kind: TimelineRow,
     /// The day, with `TimelineRow.day`.

@@ -8,7 +8,7 @@ use super::keyed::Keyed;
 use super::place_held::{Colouring, author_colouring, author_picture};
 use crate::flow;
 use crate::picture::Painted;
-use crate::{AttachmentView, MessageRowView, ReactionView};
+use crate::{AttachmentView, MessageRowView, ReactionView, TimelineRow};
 use proto::files::{AttachmentName, FileId};
 use screens::chat::{Author, MessageId, ReactionEmoji, Row, RowKey};
 use screens::{Discussion, Pane, PickFor, Place, Quoted, Revision, TimelineStanding, Window};
@@ -28,6 +28,8 @@ pub(super) enum ListKey {
     Loading,
     /// A row of the discussion.
     Row(RowKey),
+    /// The row after the last, which shows nothing: built last, it is how the list knows its rows are all built.
+    Foot,
 }
 
 /// The models of a row's lists, kept for as long as the row is held so its view stays equal while nothing changed.
@@ -259,6 +261,14 @@ pub(super) struct Rows {
     pub(super) made: u64,
 }
 
+/// What the list knows `row` by.
+pub(super) fn named(row: &RowKey) -> slint::SharedString {
+    match row {
+        RowKey::Day(day) => slint::format!("d{day}"),
+        RowKey::Message(place) => slint::format!("m{place}"),
+    }
+}
+
 impl Rows {
     pub(super) fn new() -> Rows {
         Rows {
@@ -291,9 +301,9 @@ impl Rows {
         self.window
     }
 
-    /// Where `row` stands among the rows built, if it is one.
-    pub(super) fn built_at(&self, row: &RowKey) -> Option<usize> {
-        self.keys.get(self.window.first..self.window.end)?.iter().position(|built| built == row)
+    /// The row built that the list knows by `name`.
+    pub(super) fn keyed(&self, name: &str) -> Option<RowKey> {
+        self.keys.get(self.window.first..self.window.end)?.iter().find(|built| named(built) == name).cloned()
     }
 
     /// Shows the window of `open`'s rows under `heads`, what stands over them, each row built by `build` only where
@@ -373,6 +383,8 @@ impl Rows {
         }
         self.nested.retain(|key, _| self.built.contains_key(&ListKey::Row(key.clone())));
         self.holds = holds;
+        let foot = MessageRowView { kind: TimelineRow::Foot, key: "foot".into(), ..MessageRowView::default() };
+        listed.push((ListKey::Foot, foot));
         self.list.set(listed);
     }
 
@@ -431,13 +443,14 @@ impl Rows {
         };
         let key = row.key();
         let nested = self.nested.entry(key.clone()).or_insert_with(Nested::new);
-        let mut hold = RowHold { key: Some(key), ..RowHold::default() };
+        let mut hold = RowHold { key: Some(key.clone()), ..RowHold::default() };
         let mark = {
             let mut pictures = held.pictures.borrow_mut();
             pictures.withhold(!near);
             pictures.mark()
         };
-        let view = build(row, opened, nested, &mut hold);
+        let mut view = build(row, opened, nested, &mut hold);
+        view.key = named(&key);
         let painted = {
             let mut pictures = held.pictures.borrow_mut();
             pictures.withhold(false);

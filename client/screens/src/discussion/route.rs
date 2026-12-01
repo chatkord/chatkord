@@ -93,6 +93,16 @@ impl Place {
                 let shown = self.pane_showing(timeline).unwrap_or(pane);
                 self.on_pane(shown, message, at)
             }
+            // A list saying where it is or how tall a row is: drawn only where that changed what its view is given.
+            DiscussionMessage::Scrolled { .. } | DiscussionMessage::Measured { .. } => {
+                let placed = |place: &Place| place.in_pane(pane).map(Discussion::placed);
+                let before = placed(self);
+                let todo = self.on_pane(pane, message, at);
+                if placed(self) == before {
+                    *told = Some(Told::Unseen);
+                }
+                todo
+            }
             other => self.on_pane(pane, other, at),
         }
     }

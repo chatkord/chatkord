@@ -507,6 +507,7 @@ fn message_row(
     .collect::<Vec<_>>()
     .join(", ");
     MessageRowView {
+        key: SharedString::default(),
         kind: TimelineRow::Message,
         day: SharedString::default(),
         new_mark: if opened == Opened::New { phrase(words, Phrase::NewMark) } else { SharedString::default() },
@@ -780,25 +781,24 @@ fn list_state(
 /// last put it; set apart from the rows so a scroll changes only what reads it.
 fn list_place(open: &Discussion, hold: &Hold, zoom: f32) -> ListPlace {
     let built = hold.timeline.window();
-    let (anchor, foot) = match open.scroll() {
-        Scroll::Newest => (None, false),
-        Scroll::Foot(row) => (hold.timeline.built_at(row), true),
-        Scroll::At { row, .. } => (hold.timeline.built_at(row), false),
+    let (put_key, put_foot, put_offset) = match open.put_at() {
+        Scroll::Newest => (SharedString::default(), false, 0.0),
+        Scroll::Foot(row) => (super::place_rows::named(row), true, 0.0),
+        Scroll::At { row, offset } => (super::place_rows::named(row), false, *offset),
     };
-    let offset = match open.put_at() {
-        Scroll::At { offset, .. } => *offset,
-        Scroll::Newest | Scroll::Foot(_) => 0.0,
-    };
+    let (anchor, anchor_foot) =
+        open.anchor().map_or_else(Default::default, |(row, foot)| (super::place_rows::named(row), foot));
     ListPlace {
         moved: counter(open.moved()),
+        put_newest: *open.put_at() == Scroll::Newest,
+        put_key,
+        put_foot,
+        put_offset: put_offset * zoom,
         put_from_end: open.put_from_end() * zoom,
+        anchor,
+        anchor_foot,
         before: built.before * zoom,
         after: built.after * zoom,
-        follows: *open.scroll() == Scroll::Newest,
-        anchors: anchor.is_some(),
-        anchor: anchor.and_then(|row| i32::try_from(row).ok()).unwrap_or_default(),
-        foot,
-        offset: offset * zoom,
     }
 }
 
@@ -1553,8 +1553,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         said_in(&sent, &kept, slot, DiscussionMessage::Scrolled { from_end, viewport });
     });
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_measured(move |slot, index, height| {
-        let Some(row) = row_of(&kept, slot, index, |_, _, row| row.key.clone()) else { return };
+    global.on_measured(move |slot, key, height| {
+        let Some(row) = at(&kept, slot, |_, _, hold| hold.timeline.keyed(&key)) else { return };
         let height = super::unzoomed(height, kept.zoom.get());
         said_in(&sent, &kept, slot, DiscussionMessage::Measured { row, height });
     });

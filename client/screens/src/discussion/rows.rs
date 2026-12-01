@@ -7,6 +7,19 @@ use crate::place::ops;
 /// Pixels of rows built above and below the view, so a scroll shows them before they are measured.
 const OVERSCAN: f32 = 600.0;
 
+/// The rows built stand until the view comes this close to their edge.
+const STANDS: f32 = OVERSCAN / 2.0;
+
+/// What a list's view is given that where the list says it is can change: a report that leaves it as it was is not
+/// drawn.
+#[derive(Debug, PartialEq)]
+struct Placing {
+    window: chat::Window,
+    anchor: Option<(RowKey, bool)>,
+    pictured: std::ops::Range<usize>,
+    reading: Option<End>,
+}
+
 /// A row's height until one is measured: a one-line message.
 pub(super) const FIRST_GUESS: f32 = 44.0;
 
@@ -49,6 +62,58 @@ impl Discussion {
         self.heights.retain(&self.keys);
         self.follow_scroll();
         self.selection_checked();
+        self.stand();
+    }
+
+    /// The rows built are those the window names now, until the view nears their edge.
+    fn stand(&mut self) {
+        let built = self.window_keeping(&self.keys, &[]);
+        self.stood = self.keys.get(built.first).cloned().zip(self.keys.get(built.end.wrapping_sub(1)).cloned());
+    }
+
+    fn window_keeping(&self, rows: &[RowKey], kept: &[RowKey]) -> chat::Window {
+        let stood = self.stood.as_ref().and_then(|(first, last)| {
+            let first = rows.iter().position(|row| row == first)?;
+            let last = rows.get(first..)?.iter().position(|row| row == last)? + first;
+            Some(first..last + 1)
+        });
+        self.heights.window_standing(rows, self.from_end, self.viewport, OVERSCAN, STANDS, stood, kept)
+    }
+
+    fn placing(&self) -> Placing {
+        Placing {
+            window: self.window(&self.keys),
+            anchor: self.anchor().map(|(row, foot)| (row.clone(), foot)),
+            pictured: self.pictured(&self.keys),
+            reading: self.reading,
+        }
+    }
+
+    /// A report from the list is taken by `take`; whether it changed what the list's view is given is counted.
+    fn reported(&mut self, take: impl FnOnce(&mut Discussion) -> Vec<Ask>) -> Vec<Ask> {
+        let before = self.placing();
+        let asked = take(self);
+        self.stand();
+        if self.placing() != before {
+            self.placed += 1;
+        }
+        asked
+    }
+
+    /// How many reports from the list changed what its view is given.
+    pub(crate) fn placed(&self) -> u64 {
+        self.placed
+    }
+
+    /// The row the list keeps where it stands on screen as rows above it are built, measured or let go, and whether by
+    /// its foot: the row in view, the newest at the end, by its top so one that arrives pushes nothing up in a list
+    /// the person has just moved away; none while no row is held.
+    pub fn anchor(&self) -> Option<(&RowKey, bool)> {
+        match &self.scroll {
+            Scroll::Newest => self.keys.last().map(|row| (row, false)),
+            Scroll::Foot(row) => Some((row, true)),
+            Scroll::At { row, .. } => Some((row, false)),
+        }
     }
 
     /// The distance at which the row in view is where it was, which the list comes to by keeping that row in place; a
@@ -79,6 +144,7 @@ impl Discussion {
         self.moved += 1;
         self.put_from_end = self.from_end;
         self.put_at = self.scroll.clone();
+        self.stand();
     }
 
     /// The list's rows, oldest first. A thread's replies follow its root, so the day of the first is said only when
@@ -97,7 +163,7 @@ impl Discussion {
     /// Which of `rows`, the list's rows in order, to build for where the list is: those round its view, and those
     /// holding a selection, which stay built so the selection outlives a scroll.
     pub fn window(&self, rows: &[RowKey]) -> chat::Window {
-        self.heights.window_keeping(rows, self.from_end, self.viewport, OVERSCAN, &self.selected_rows())
+        self.window_keeping(rows, &self.selected_rows())
     }
 
     /// How far the view's bottom is above the list's end: where the list is, as it last said or the model put it.
@@ -186,25 +252,29 @@ impl Discussion {
 /// as it was, it is the list holding its place through a resize and moves nothing; a list holding no row yet says
 /// nothing of where it was left.
 pub(super) fn scrolled(open: &mut Discussion, from_end: f32, viewport: f32) -> Vec<Ask> {
-    open.viewport = viewport.max(1.0);
-    let from_end = from_end.max(0.0);
-    if (from_end - open.reported).abs() >= 0.5 {
-        open.reported = from_end;
-        open.from_end = from_end;
-        if !open.keys.is_empty() {
-            open.scroll = open.heights.scroll(&open.keys, from_end);
+    open.reported(|open| {
+        open.viewport = viewport.max(1.0);
+        let from_end = from_end.max(0.0);
+        if (from_end - open.reported).abs() >= 0.5 {
+            open.reported = from_end;
+            open.from_end = from_end;
+            if !open.keys.is_empty() {
+                open.scroll = open.heights.scroll(&open.keys, from_end);
+            }
         }
-    }
-    open.read_more().into_iter().collect()
+        open.read_more().into_iter().collect()
+    })
 }
 
 /// A row was laid out at `height`: the list keeps the row in view where it was, so only where that leaves the list is
 /// followed.
 pub(super) fn row_measured(open: &mut Discussion, row: RowKey, height: f32) -> Vec<Ask> {
-    if open.heights.measured(row, height) {
-        open.follow_scroll();
-    }
-    open.read_more().into_iter().collect()
+    open.reported(|open| {
+        if open.heights.measured(row, height) {
+            open.follow_scroll();
+        }
+        open.read_more().into_iter().collect()
+    })
 }
 
 #[cfg(test)]
@@ -390,6 +460,27 @@ lines"
         let newest = open(&window).window(&keys);
         assert_eq!(newest.end, keys.len());
         assert!(newest.first > built.first, "a scroll to the end moves the rows built");
+    }
+
+    /// The list saying where it is or how tall a row is, where that leaves what its view is given as it was, is not
+    /// drawn, and the rows built stand until the view nears their edge.
+    #[test]
+    fn a_report_that_changes_nothing_is_not_drawn_and_the_rows_built_stand() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = scrolled_up(&clock);
+        tell(&mut window, &clock, owls, scrolled(1_005.0, 300.0));
+        let keys: Vec<chat::RowKey> = open(&window).rows().iter().map(chat::Row::key).collect();
+        let (drawn, built) = (window.revision(), open(&window).window(&keys));
+        tell(&mut window, &clock, owls, scrolled(1_005.2, 300.0));
+        tell(&mut window, &clock, owls, scrolled(1_015.0, 300.0));
+        let row = chat::RowKey::Message(30);
+        tell(&mut window, &clock, owls, discussion(place::DiscussionMessage::Measured { row, height: 40.2 }));
+        assert_eq!(window.revision(), drawn, "the same row in view, the same rows built: nothing to draw");
+        tell(&mut window, &clock, owls, scrolled(1_200.0, 300.0));
+        assert_eq!(open(&window).window(&keys), built, "200 pixels on, the rows built still reach past the view");
+        assert_ne!(window.revision(), drawn, "another row holds the view: drawn");
+        tell(&mut window, &clock, owls, scrolled(1_500.0, 300.0));
+        assert_ne!(open(&window).window(&keys), built, "near their edge, the rows built move");
     }
 
     /// A jump to a message held puts the list at it, a jump to one not held reads around it and puts the list there

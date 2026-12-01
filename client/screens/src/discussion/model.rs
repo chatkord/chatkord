@@ -204,6 +204,10 @@ pub struct Discussion {
     pub(super) moved: u64,
     /// The view's height, as the list last said.
     pub(super) viewport: f32,
+    /// The first and last of the rows built, which stand until the view nears their edge.
+    pub(super) stood: Option<(RowKey, RowKey)>,
+    /// How many reports from the list changed what its view is given.
+    pub(super) placed: u64,
     /// A page is asked at this end and not yet answered.
     pub(super) reading: Option<End>,
     /// The read marks sent for it.
@@ -277,6 +281,8 @@ impl Discussion {
             put_at: Scroll::Newest,
             moved: 0,
             viewport: super::rows::FIRST_VIEWPORT,
+            stood: None,
+            placed: 0,
             reading: None,
             marked: super::reading::Marked::default(),
             pins: None,

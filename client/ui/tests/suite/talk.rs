@@ -691,6 +691,24 @@ fn list_bounds(drawn: &Drawn) -> (f32, f32) {
 /// as the host's loop does while the wheel's animation runs, and checks at every frame that each message still shown
 /// moved the way the wheel went, never back; the places shown at the end.
 fn wheeled(drawn: &mut Drawn, steps: usize, delta: f32) -> Vec<(u64, f32)> {
+    wheeled_late(drawn, steps, delta, 0)
+}
+
+/// [`wheeled`], the model hearing what the window said `lag` frames after it was said, one message a turn, as a host
+/// whose loop hands the window's words on a later turn does.
+fn wheeled_late(drawn: &mut Drawn, steps: usize, delta: f32, lag: usize) -> Vec<(u64, f32)> {
+    wheeled_while(drawn, steps, delta, lag, |_, _| {})
+}
+
+/// [`wheeled_late`], `meanwhile` run on the third frame of each step, as the server tells something mid-scroll.
+fn wheeled_while(
+    drawn: &mut Drawn,
+    steps: usize,
+    delta: f32,
+    lag: usize,
+    mut meanwhile: impl FnMut(&mut Drawn, usize),
+) -> Vec<(u64, f32)> {
+    let mut late: std::collections::VecDeque<Vec<WindowMessage>> = std::iter::repeat_with(Vec::new).take(lag).collect();
     let (top, bottom) = list_bounds(drawn);
     let at = LogicalPosition::new(400.0, (top + bottom) / 2.0);
     let mut before = shown_at(drawn);
@@ -699,6 +717,9 @@ fn wheeled(drawn: &mut Drawn, steps: usize, delta: f32) -> Vec<(u64, f32)> {
         ui::headless::wheeled(drawn.shown.component(), at, delta);
         for frame in 0..200 {
             ui::headless::wait(FRAME);
+            if frame == 2 {
+                meanwhile(drawn, step);
+            }
             drop(drawn.draw());
             let seen = shown_at(drawn);
             for (place, y) in &seen {
@@ -711,18 +732,35 @@ fn wheeled(drawn: &mut Drawn, steps: usize, delta: f32) -> Vec<(u64, f32)> {
                 }
             }
             before = seen;
-            let told = said(drawn);
+            late.push_back(said(drawn));
+            let told = late.pop_front().unwrap_or_default();
             // The wheel's own animation runs on for a while after the notch: every frame of it is checked.
-            if told.is_empty() && FRAME * frame > std::time::Duration::from_millis(250) {
+            if late.iter().all(Vec::is_empty)
+                && told.is_empty()
+                && FRAME * frame > std::time::Duration::from_millis(250)
+            {
                 break;
             }
             for message in told {
                 drop(drawn.window.update(message, now()));
+                drawn.shown.show(&drawn.window);
             }
-            drawn.shown.show(&drawn.window);
         }
     }
     before
+}
+
+/// A host hands the window's words to the model a turn or more after they were said: a list wheeled up from its end
+/// while the model still holds it there goes only the way the wheel goes.
+#[test]
+fn a_list_wheeled_while_the_model_is_a_turn_behind_goes_only_the_way_the_wheel_goes() {
+    for lag in 1..=3 {
+        let (mut drawn, _) = channel_of(400, mixed_body);
+        let up = wheeled_late(&mut drawn, 12, 60.0, lag);
+        assert!(up.iter().all(|(place, _)| *place < 400), "{lag} frames behind, twelve notches leave the end: {up:?}");
+        let down = wheeled_late(&mut drawn, 30, -60.0, lag);
+        assert_eq!(down.last().map(|(place, _)| *place), Some(400), "{lag} frames behind, back down: {down:?}");
+    }
 }
 
 /// A message of a long channel: some one line, some three, some wrapped over several.
@@ -762,6 +800,54 @@ fn channel_of(count: u64, body: fn(u64) -> String) -> (Drawn, PlaceId) {
     let page = chat::Page { messages, older: false, newer: false, revision: count };
     tell(&mut window, owls, harness::first_page(page));
     (drawn(window, WINDOW), owls)
+}
+
+/// Messages arriving while the list is wheeled away from its end leave every row in view going the wheel's way, and
+/// the list where the wheel took it, not back at its end.
+#[test]
+fn messages_arriving_mid_scroll_leave_the_rows_in_view_to_the_wheel() {
+    let (mut drawn, owls) = channel_of(400, mixed_body);
+    let up = wheeled_while(&mut drawn, 12, 60.0, 2, |drawn, step| {
+        let place = 401 + step as u64;
+        tell(&mut drawn.window, owls, harness::told(told_by(place, place, "ada", &mixed_body(place))));
+        drawn.shown.show(&drawn.window);
+    });
+    assert!(up.iter().all(|(place, _)| *place < 400), "twelve notches leave the end as twelve arrive: {up:?}");
+}
+
+/// A list wheeled and left alone comes to rest: the window stops drawing and says nothing more, on a monitor of any
+/// scale, so a host's loop sleeps.
+#[test]
+fn a_list_left_alone_after_a_scroll_comes_to_rest_at_every_scale() {
+    for scale in [1.0, 1.25, 1.5, 1.75] {
+        let (mut window, owls) = harness::chatting(&clock());
+        window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
+        tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
+        let messages = (1..=400).map(|place| told_by(place, place, "ada", &mixed_body(place))).collect();
+        tell(
+            &mut window,
+            owls,
+            harness::first_page(chat::Page { messages, older: false, newer: false, revision: 400 }),
+        );
+        let mut drawn = Drawn::scaled(window, Scheme::Dark, WINDOW, scale);
+        settle(&mut drawn);
+        drop(said(&drawn));
+        let at_end = shown_at(&drawn);
+        let up = wheeled_late(&mut drawn, 6, 60.0, 2);
+        assert!(up.last().map(|last| last.1) > at_end.last().map(|last| last.1 + 300.0), "at {scale}: {up:?}");
+        let down = wheeled_late(&mut drawn, 3, -60.0, 2);
+        let mut frames = 0;
+        while !drawn.rests() {
+            frames += 1;
+            assert!(frames < 30, "at {scale}, the window is still at work {frames} frames after the wheel stopped");
+            ui::headless::wait(FRAME);
+            for message in said(&drawn) {
+                drop(drawn.window.update(message, now()));
+                drawn.shown.show(&drawn.window);
+            }
+        }
+        assert_eq!(shown_at(&drawn), down, "at {scale}, at rest the rows stand where the wheel left them");
+    }
 }
 
 /// A long channel of rows of many heights: the wheel moves it only the way the wheel goes, up and back down, and at

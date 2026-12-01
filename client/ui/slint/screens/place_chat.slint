@@ -251,25 +251,26 @@ export struct ComposerView {
 /// The messages of a pane, and where the model puts the list.
 /// Where a pane's list is, apart from what its rows show, so a scroll changes only what reads it.
 export struct ListPlace {
-    /// Counts the model's moves of the list; a change puts it by the row it holds the view by, else `put-from-end`
-    /// above its end.
+    /// Counts the model's moves of the list: each is made once, to the newest end or by the row `put-key`.
     moved: int,
-    /// How far above the end of the rows the model put the list's view bottom.
+    /// The model put the list at its newest end, which it then follows.
+    put-newest: bool,
+    /// The row the model put the list by, and whether by its foot at the view's bottom, else its top `put-offset`
+    /// above it.
+    put-key: string,
+    put-foot: bool,
+    put-offset: length,
+    /// How far above the end of the rows that puts the view's bottom, as near as the model knows before that row
+    /// is laid out.
     put-from-end: length,
+    /// The row that keeps its place on screen while rows above it are built, measured or let go, and whether by its
+    /// foot; empty while none is held.
+    anchor: string,
+    anchor-foot: bool,
     /// The room the rows not built above those that are take.
     before: length,
     /// The room the rows not built below those that are take.
     after: length,
-    /// The list is at its newest end and stays there as rows come.
-    follows: bool,
-    /// Whether the model holds the view by a row built, and which: that row keeps its place on screen while rows
-    /// above it are built, measured or let go.
-    anchors: bool,
-    anchor: int,
-    /// Whether the view's bottom is at that row's foot, which stays there as the row is measured.
-    foot: bool,
-    /// Where the model last put the list by that row: its top this far above the view's bottom.
-    offset: length,
 }
 
 export struct ListState {
@@ -493,7 +494,7 @@ export global Chat {
     /// Where the list is: how far above the end of the rows the view's bottom is, and how tall the view is.
     callback scrolled(slot: DiscussionSlot, from-end: length, viewport: length);
     /// A row, by its place among the rows built, was laid out this tall.
-    callback measured(slot: DiscussionSlot, index: int, height: length);
+    callback measured(slot: DiscussionSlot, key: string, height: length);
     /// The person moved the list.
     callback flicked(slot: DiscussionSlot);
     callback author(slot: DiscussionSlot, index: int);
@@ -623,10 +624,14 @@ component TypingDots inherits Rectangle {
     }
 }
 
-/// The list of a pane: the rows the model says to build, between the room it says the rest take. It decides nothing:
-/// it puts the view where the model puts it, keeps the row the model holds the view by where it stands on screen, as
-/// rows above it are built, measured or let go, stays at the end while the model says it follows, and says where it is
-/// and how tall each row is.
+/// The list of a pane: the rows the model says to build, between the room it says the rest take. Where it is from one
+/// frame to the next is its own: it stays at its end until the person moves it away, and keeps the row the model names
+/// where it stands on screen as rows above it are built, measured or let go. The model puts it somewhere once each
+/// time it says so, and hears where the list came to rest and how tall each row is.
+///
+/// Slint runs change handlers once before it builds the rows it was given, their places wrong until it has: a row
+/// acts only while it stands where the model has it (`current`), and the list only on heights taken once the row
+/// after the last does.
 component MessageList inherits Rectangle {
     in property <DiscussionSlot> slot;
     in property <ListState> list;
@@ -635,35 +640,77 @@ component MessageList inherits Rectangle {
     in property <length> side;
     property <int> which: list.which;
     property <int> moved: place.moved;
-    /// The model's move the list was last put by; a move not yet made waits on the row it puts the list by.
+    /// The model's move the list was last put by; a move to a row waits on that row to be laid out.
     property <int> placed: -1;
+    /// At its newest end, where it stays as rows come, until the person moves it away.
+    property <bool> follows: true;
+    property <length> content-y: view.content-y;
     property <length> content-height: view.content-height;
+    /// Where the rows were when the list last looked: found elsewhere, the person moved them.
+    property <length> looked;
+    /// How far the row that holds the view moved since: the rows are moved back by it once their height is taken.
+    property <length> owed;
     property <length> from-end: max(0px, view.content-height - view.visible-height + view.content-y);
+    property <length> said-end: -1px;
+    property <length> said-height: -1px;
 
-    function put(away: length) {
-        view.content-y = min(0px, view.visible-height - view.content-height + away);
+    // Run by whatever changed, in any order, once the rows are as tall as was taken: the rows are moved back by what
+    // the row holding the view moved, a list the person moved is at its end or not, and one at its end is kept there.
+    function settle() {
+        if view.laid-height != view.content-height {
+            return;
+        }
+        if view.content-y != looked {
+            view.content-y -= owed;
+            follows = from-end < 1px;
+        } else if !follows {
+            view.content-y -= owed;
+        }
+        owed = 0;
+        view.move-to(follows ? view.visible-height - view.content-height : view.content-y);
+        looked = view.content-y;
+        say.running = true;
     }
-    // A list put by a row is put by that row as it is built or told so, which this leaves in place once it has.
     function restore() {
-        if place.follows || !place.anchors {
-            put(place.follows ? 0px : place.put-from-end);
+        owed = 0;
+        if place.put-newest {
+            follows = true;
             placed = place.moved;
         } else if placed != place.moved {
-            put(place.put-from-end);
+            follows = false;
+            view.content-y = min(0px, view.visible-height - view.content-height + place.put-from-end);
+        }
+        looked = view.content-y;
+        settle();
+    }
+    /// The row the model put the list by stands at `top` and is `tall`: the list is put there, once.
+    function hold(top: length, tall: length) {
+        owed = 0;
+        follows = false;
+        view.content-y = min(0px, view.visible-height - top - (place.put-foot ? tall : place.put-offset));
+        looked = view.content-y;
+        placed = place.moved;
+        settle();
+    }
+    /// The row that holds the view moved by `by`.
+    function shift(by: length) {
+        owed += by;
+        settle();
+    }
+    // Said a turn after the rows came to rest, so the model never hears a place they only passed through.
+    say := Timer {
+        interval: 0;
+        running: false;
+        triggered => {
+            self.running = false;
+            if abs((from-end - said-end) / 1px) >= 0.5 || view.visible-height != said-height {
+                said-end = from-end;
+                said-height = view.visible-height;
+                Chat.scrolled(slot, from-end, view.visible-height);
+            }
         }
     }
-    /// The row the model holds the view by stands at `top` and is `tall`: the view is put where the model holds it.
-    function hold(top: length, tall: length) {
-        view.content-y = min(0px, view.visible-height - top - (place.foot ? tall : place.offset));
-        placed = place.moved;
-    }
-    function said() {
-        Chat.scrolled(slot, from-end, view.visible-height);
-    }
 
-    init => {
-        restore();
-    }
     changed which => {
         placed = -1;
         restore();
@@ -671,17 +718,14 @@ component MessageList inherits Rectangle {
     changed moved => {
         restore();
     }
-    // Rows built or measured at the end keep a list that follows at its end.
-    changed content-height => {
-        if place.follows {
-            put(0px);
-        }
+    changed content-y => {
+        settle();
     }
-    changed from-end => {
-        said();
+    changed content-height => {
+        settle();
     }
     changed height => {
-        said();
+        settle();
     }
 
     view := RowList {
@@ -689,6 +733,8 @@ component MessageList inherits Rectangle {
         height: parent.height;
         rests-on-end: list.rests-on-end;
         flicked => {
+            // The person's hand is over a put not yet made.
+            root.placed = place.moved;
             Chat.flicked(slot);
         }
         for head in list.heads: VerticalLayout {
@@ -730,42 +776,42 @@ component MessageList inherits Rectangle {
             height: place.before;
         }
         for row[index] in list.rows: VerticalLayout {
-            // A row whose neighbours came or went is told its new place a round after its box is laid out by it: until
-            // then its box is another row's, so what it says of its place waits until it shows its own.
-            property <bool> current: list.rows[index] == row;
-            property <bool> holds-view: current && !place.follows && place.anchors && index == place.anchor;
-            property <bool> due: holds-view && root.placed != place.moved;
-            // Where the row stood and how tall it was when last seen, whichever row holds the view: a row that comes to
-            // hold it in the round its place changes cancels that change, and no other row does.
+            // Slint tells a row its new place among the rows only as it builds those given it; until then the row is
+            // laid out as another, so what it says of itself waits.
+            property <bool> current: list.rows[index].key == row.key;
+            property <bool> due: self.current && root.placed != place.moved && !place.put-newest && row.key == place.put-key;
+            // Where the row stood and how tall it was when last seen, whichever row holds the view: the one that
+            // holds it says how far it moved, and no other does.
             property <length> was-y;
             property <length> was-height;
-            function seen() {
-                if !self.current {
-                    return;
-                }
-                if self.holds-view {
-                    view.content-y -= self.y - self.was-y + (place.foot ? self.height - self.was-height : 0px);
-                }
-                if self.height != self.was-height {
-                    Chat.measured(slot, index, self.height);
-                }
+            property <length> told: -1px;
+            function stands() {
                 self.was-y = self.y;
                 self.was-height = self.height;
             }
-            // A change callback is silent on the first value, which a row built at its height never changes from.
+            function seen() {
+                if !self.current || row.kind == TimelineRow.foot {
+                    return;
+                }
+                if row.key == place.anchor {
+                    root.shift(self.y - self.was-y + (place.anchor-foot ? self.height - self.was-height : 0px));
+                }
+                stands();
+                if abs((self.height - self.told) / 1px) >= 0.5 {
+                    self.told = self.height;
+                    Chat.measured(slot, row.key, self.height);
+                }
+            }
             init => {
-                self.was-y = self.y;
-                self.was-height = self.height;
+                stands();
                 if self.due {
                     root.hold(self.y, self.height);
                 }
-                Chat.measured(slot, index, self.height);
             }
             changed due => {
                 if self.due {
                     root.hold(self.y, self.height);
-                    self.was-y = self.y;
-                    self.was-height = self.height;
+                    stands();
                 }
             }
             changed current => {
@@ -776,6 +822,29 @@ component MessageList inherits Rectangle {
             }
             changed height => {
                 self.seen();
+            }
+            // The row after the last: standing where the model has it, every row before it is built, and the rows
+            // are as tall as they are laid out.
+            if row.kind == TimelineRow.foot: Rectangle {
+                property <bool> built: current;
+                property <length> laid: view.laid-height;
+                height: 0px;
+                init => {
+                    if self.built {
+                        view.accept();
+                        root.restore();
+                    }
+                }
+                changed built => {
+                    if self.built {
+                        view.accept();
+                    }
+                }
+                changed laid => {
+                    if self.built {
+                        view.accept();
+                    }
+                }
             }
             if row.kind == TimelineRow.day: VerticalLayout {
                 padding-top: Size.day-line-above;

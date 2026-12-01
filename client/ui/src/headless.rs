@@ -87,6 +87,8 @@ pub struct Drawn {
     /// What shows it.
     pub shown: crate::Shown,
     size: PhysicalSize,
+    /// The frame's size in the pixels it is drawn in: `size` at the window's scale.
+    drawn: PhysicalSize,
     adapter: Rc<MinimalSoftwareWindow>,
     out: Rc<MinimalSoftwareWindow>,
     said: Rc<RefCell<Vec<WindowMessage>>>,
@@ -95,7 +97,12 @@ pub struct Drawn {
 impl Drawn {
     /// `window` shown in `scheme` at the default accent, contrast and zoom, with motion reduced so a frame is still,
     /// in a window of `size` logical pixels at a scale of one.
-    pub fn new(mut window: Window, scheme: Scheme, size: PhysicalSize) -> Drawn {
+    pub fn new(window: Window, scheme: Scheme, size: PhysicalSize) -> Drawn {
+        Drawn::scaled(window, scheme, size, 1.0)
+    }
+
+    /// [`Drawn::new`] on a monitor that draws a logical pixel as `scale` of its own.
+    pub fn scaled(mut window: Window, scheme: Scheme, size: PhysicalSize, scale: f32) -> Drawn {
         start();
         WINDOWS.with(|all| all.borrow_mut().clear());
         let said = Rc::new(RefCell::new(Vec::new()));
@@ -103,7 +110,9 @@ impl Drawn {
         let send: crate::Send = Rc::new(move |message| heard.borrow_mut().push(message));
         let shown = crate::Shown::new(&send).unwrap();
         let (adapter, out) = WINDOWS.with(|all| (all.borrow()[0].clone(), all.borrow()[1].clone()));
-        adapter.set_size(size);
+        let drawn = size.to_logical(1.0).to_physical(scale);
+        adapter.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: scale });
+        adapter.set_size(drawn);
         shown.look(Look {
             scheme,
             accent: Accent::DEFAULT,
@@ -115,10 +124,10 @@ impl Drawn {
         // Up before what it shows, as a host's window is: what opens with the state is placed in a laid-out window.
         shown.component().show().unwrap();
         shown.show(&window);
-        Drawn { window, shown, size, adapter, out, said }
+        Drawn { window, shown, size, drawn, adapter, out, said }
     }
 
-    /// The window's size, in logical pixels at the scale of one it is drawn at.
+    /// The window's size, in logical pixels.
     pub fn size(&self) -> PhysicalSize {
         self.size
     }
@@ -130,7 +139,21 @@ impl Drawn {
 
     /// One frame: timers run, the window laid out and drawn.
     pub fn draw(&self) -> Vec<Rgb8Pixel> {
-        render(&self.adapter, self.size)
+        render(&self.adapter, self.drawn)
+    }
+
+    /// Whether the window is at rest: with its timers run it has nothing to draw and nothing to say, and no animation
+    /// or timer of no delay waits on the next turn, so a host's loop would sleep.
+    pub fn rests(&self) -> bool {
+        slint::platform::update_timers_and_animations();
+        let mut pixels = vec![Rgb8Pixel::default(); (self.drawn.width * self.drawn.height) as usize];
+        let drew = self.adapter.draw_if_needed(|renderer| {
+            renderer.render(&mut pixels, self.drawn.width as usize);
+        });
+        !drew
+            && self.said.borrow().is_empty()
+            && slint::platform::duration_until_next_timer_update() != Some(std::time::Duration::ZERO)
+            && !self.shown.component().window().has_active_animations()
     }
 
     /// Fails unless the window as it stands now is the reference image `name` ([`crate::refs::assert`]).

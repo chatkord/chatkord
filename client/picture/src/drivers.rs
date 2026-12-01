@@ -550,12 +550,11 @@ mod tests {
     const SELECTED: &str = "both_icd.x86_64.json,radeon_icd.x86_64.json";
 
     /// A folder of manifests and a stand-in for `/sys/class/drm`, taken away when dropped.
-    struct Machine(PathBuf);
+    struct Machine(tier::Scratch);
 
     impl Machine {
         fn new(name: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("picture-drivers-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
+            let root = tier::Scratch::new(&format!("picture-drivers-{name}"));
             std::fs::create_dir_all(root.join("icd.d")).unwrap();
             for manifest in [AMD, NOUVEAU, SOFTWARE, BOTH, "notes.txt"] {
                 std::fs::write(root.join("icd.d").join(manifest), "{}").unwrap();
@@ -595,12 +594,6 @@ mod tests {
 
         fn selecting(&self) -> Option<String> {
             self.world().selecting()
-        }
-    }
-
-    impl Drop for Machine {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 

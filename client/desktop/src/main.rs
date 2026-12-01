@@ -62,6 +62,21 @@ impl std::fmt::Display for Unforgotten {
     }
 }
 
+/// A setup an earlier update kept is still open while it ends, so it is removed on a thread of its own, retrying.
+#[cfg(windows)]
+fn sweep_setup() {
+    const PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+    const MOST: u32 = 30;
+    let sweeping = std::thread::Builder::new().name("sweep-setup".into()).spawn(|| {
+        if update::sweep(PAUSE, MOST).is_err() {
+            report::note!(warn, "the setup an earlier update kept was not removed");
+        }
+    });
+    if sweeping.is_err() {
+        report::note!(warn, "the setup an earlier update kept was not looked for");
+    }
+}
+
 /// Takes away the tokens, cache and folder, refused while a window runs.
 fn forget(platform: &Platform) -> Result<(), Unforgotten> {
     match platform::instance::claim(platform, None) {
@@ -72,6 +87,9 @@ fn forget(platform: &Platform) -> Result<(), Unforgotten> {
 }
 
 fn main() -> ExitCode {
+    // The AppImage runtime leaves descriptors open that a package started after an update would inherit.
+    #[cfg(target_os = "linux")]
+    platform::descriptors::children_inherit_nothing();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     if let Some(helped) = picture::run_hidden(&args).or_else(|| media::run_hidden(&args)) {
         return helped;
@@ -153,6 +171,8 @@ fn main() -> ExitCode {
     if swept > 0 {
         report::note!(info, "a killed run's partial files were taken away", files = swept);
     }
+    #[cfg(windows)]
+    sweep_setup();
     if platform::launcher::keep(&platform).is_err() {
         report::note!(warn, "the launcher was not told which program this window is");
     }

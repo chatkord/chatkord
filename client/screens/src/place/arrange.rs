@@ -15,6 +15,24 @@ pub enum ListKey {
     Channel(ChannelId),
 }
 
+impl ListKey {
+    /// The key as a view carries it, opaque: the kind of row, then its id.
+    pub fn spelled(&self) -> String {
+        match self {
+            Self::Category(id) => format!("category:{}", id.as_str()),
+            Self::Channel(id) => format!("channel:{}", id.as_str()),
+        }
+    }
+
+    /// The key a view's `spelled` one names; none for any other text.
+    pub fn parse(spelled: &str) -> Option<Self> {
+        if let Some(id) = spelled.strip_prefix("category:") {
+            return CategoryId::parse(id).map(Self::Category);
+        }
+        ChannelId::parse(spelled.strip_prefix("channel:")?).map(Self::Channel)
+    }
+}
+
 /// A move of the list as the server takes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListMove {
@@ -353,6 +371,17 @@ mod tests {
 
     fn category_id(id: &str) -> CategoryId {
         CategoryId::parse(id).unwrap()
+    }
+
+    #[test]
+    fn a_key_spelled_for_a_view_parses_back_to_itself_and_nothing_else_does() {
+        let keys = [ListKey::Category(category_id("chat")), ListKey::Channel(channel_id("chat"))];
+        for key in keys.clone() {
+            assert_eq!(ListKey::parse(&key.spelled()), Some(key));
+        }
+        assert_ne!(keys[0].spelled(), keys[1].spelled(), "a category and a channel of one id differ");
+        assert_eq!(ListKey::parse("chat"), None);
+        assert_eq!(ListKey::parse("channel:"), None);
     }
 
     /// The canvas's list: Chat with #general; Hangouts with #clips and Lounge; Projects with #game-night and #staff;

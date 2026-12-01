@@ -507,14 +507,11 @@ mod tests {
     const NODE_B: &str = "/dev/dri/renderD129";
 
     /// A stand-in for `/sys/class/drm`, taken away when dropped.
-    struct Machine(PathBuf);
+    struct Machine(tier::Scratch);
 
     impl Machine {
         fn new(name: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("media-drivers-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(&root).unwrap();
-            Self(root)
+            Self(tier::Scratch::new(&format!("media-drivers-{name}")))
         }
 
         fn node(&self, node: &str, vendor: &str, device: &str, status: &str) {
@@ -527,12 +524,6 @@ mod tests {
 
         fn sysfs(&self) -> String {
             self.0.to_str().unwrap().to_string()
-        }
-    }
-
-    impl Drop for Machine {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 

@@ -100,17 +100,11 @@ pub async fn keep(platform: &Platform, picks: EmojiPicks) -> Result<(), Unavaila
 mod tests {
     use super::*;
     use crate::state::{kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-emoji-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     #[test]
     fn picks_read_back_as_written_and_the_default_writes_nothing() {
-        let folder = scratch("round");
+        let folder = Scratch::new("emoji-round");
         let owl = EmojiId::parse("owlwave").unwrap();
         let recent = [ReactionEmoji::Unicode("🎲".to_owned()), ReactionEmoji::Custom(owl)];
         for tone in emoji::TONES {
@@ -120,16 +114,14 @@ mod tests {
         }
         write_kept_in(&folder, &Held::of(&EmojiPicks::default())).unwrap();
         assert_eq!(kept_text_in::<Held>(&folder), "{}");
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn an_entry_this_build_cannot_read_is_passed_over_and_leaves_the_rest() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("emoji-odd");
         raw_kept_in::<Held>(&folder, r#"{"recent":[{"unicode":"no"},7,{"custom":""},{"unicode":"🎲"}],"tone":"blue"}"#)
             .unwrap();
         let picks = read_kept_in::<Held>(&folder).picks();
         assert_eq!(picks, EmojiPicks::new([ReactionEmoji::Unicode("🎲".to_owned())], SkinTone::Default));
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }

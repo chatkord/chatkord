@@ -111,6 +111,7 @@ pub(super) fn view(window: &Window, place: &Place, frame: &Frame, models: &Model
                 RoleMark::Lock
             },
             chosen: chosen == Some(&role.id),
+            key: said(role.id.as_str()),
         }),
     );
     *models.ids.borrow_mut() = list.iter().map(|role| role.id.clone()).collect();
@@ -224,8 +225,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Move(moved)));
         }
     });
-    let kept = held.clone();
-    global.on_drag_data(move |index| reorder::drag_data(&kept.settings.roles.ids.borrow(), index));
+    global.on_drag_data(|key| reorder::drag_data(RoleId::parse(&key)));
     let kept = held.clone();
     global.on_may_drop(move |data, index, below| {
         let roles = &kept.settings.roles;

@@ -270,12 +270,7 @@ impl Write for &Late {
 mod tests {
     use super::*;
     use std::time::Duration;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-logs-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     fn at(seconds: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(seconds)
@@ -283,7 +278,7 @@ mod tests {
 
     #[test]
     fn the_newest_five_runs_are_kept() {
-        let folder = scratch("keep");
+        let folder = Scratch::new("logs-keep");
         for run in 0..7u32 {
             open_in(&folder, at(1_000 + u64::from(run)), run).unwrap();
         }
@@ -292,25 +287,26 @@ mod tests {
         left.sort();
         assert_eq!(left.len(), KEEP);
         assert!(left[0].ends_with("-2.log") && left[4].ends_with("-6.log"), "the oldest two went: {left:?}");
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn a_run_that_ended_cleanly_is_told_from_one_that_did_not_by_its_mark() {
-        let folder = scratch("clean");
+        let folder = Scratch::new("logs-clean");
         open_in(&folder, at(10), 1).unwrap().exit.mark();
         let crashed = open_in(&folder, at(20), 2).unwrap();
         assert!(crashed.earlier.as_ref().is_some_and(Earlier::ended_cleanly), "the run before it marked its exit");
         drop(crashed);
         let after = open_in(&folder, at(30), 3).unwrap();
         assert!(after.earlier.as_ref().is_some_and(|earlier| !earlier.ended_cleanly()), "the unmarked run crashed");
-        assert!(open_in(&scratch("first"), at(1), 1).unwrap().earlier.is_none(), "a first run has none to offer");
-        fs::remove_dir_all(&folder).unwrap();
+        assert!(
+            open_in(&Scratch::new("logs-first"), at(1), 1).unwrap().earlier.is_none(),
+            "a first run has none to offer"
+        );
     }
 
     #[test]
     fn a_run_that_panicked_is_offered_its_report_though_it_exited_cleanly() {
-        let folder = scratch("fault");
+        let folder = Scratch::new("logs-fault");
         let panicked = open_in(&folder, at(10), 1).unwrap();
         panicked.fault.mark();
         panicked.exit.mark();
@@ -319,12 +315,11 @@ mod tests {
         next.exit.mark();
         let after = open_in(&folder, at(30), 3).unwrap();
         assert!(after.earlier.as_ref().is_some_and(Earlier::ended_cleanly), "a run without a fault is clean");
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn a_log_pruned_takes_its_mark_with_it() {
-        let folder = scratch("marks");
+        let folder = Scratch::new("logs-marks");
         for run in 0..7u32 {
             let opened = open_in(&folder, at(1_000 + u64::from(run)), run).unwrap();
             opened.exit.mark();
@@ -341,12 +336,11 @@ mod tests {
             (KEEP, KEEP, KEEP),
             "a mark for each log kept, none for one gone"
         );
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn a_run_past_its_cap_writes_no_more_and_says_so_once() {
-        let folder = scratch("cap");
+        let folder = Scratch::new("logs-cap");
         let mut log = open_in(&folder, at(5), 1).unwrap().log;
         let mut line = vec![b'x'; 1024 * 1024 - 1];
         line.push(b'\n');
@@ -356,12 +350,11 @@ mod tests {
         let written = fs::read(folder.join(format!("{:020}-1.log", 5))).unwrap();
         assert_eq!(written.len() as u64, CAP + FULL.len() as u64, "eight lines, then the one that says so");
         assert!(written.ends_with(FULL));
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn the_newest_earlier_log_is_found_before_this_runs_is_made_and_read_back() {
-        let folder = scratch("previous");
+        let folder = Scratch::new("logs-previous");
         assert!(open_in(&folder, at(5), 3).unwrap().earlier.is_none(), "no earlier run, no section");
         let note = |number: u32| {
             format!("2026-11-17T10:42:02.123456Z  INFO shell: a share started report.note=true number={number}\n")
@@ -373,30 +366,27 @@ mod tests {
         let read = opened.earlier.expect("the newest earlier log").read_now().expect("it reads");
         assert_eq!((read.lines().len(), read.refused()), (2, 1));
         assert!(read.lines()[0].as_str().ends_with("number=2"), "{:?}", read.lines());
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
     fn a_log_longer_than_the_read_is_read_from_its_last_whole_line() {
-        let folder = scratch("tail");
+        let folder = Scratch::new("logs-tail");
         fs::create_dir_all(&folder).unwrap();
         let note = "2026-11-17T10:42:02.123456Z  INFO shell: a share started report.note=true number=1\n";
         let many = report::READ_BACK / note.len() + 5;
         fs::write(folder.join(format!("{:020}-1.log", 10)), note.repeat(many)).unwrap();
         let read = read_previous(&folder).expect("the log");
         assert_eq!((read.lines().len(), read.refused()), (report::KEPT, 0), "a cut first line is skipped, not refused");
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[cfg(unix)]
     #[test]
     fn a_log_is_read_by_its_owner_alone() {
         use std::os::unix::fs::PermissionsExt;
-        let folder = scratch("mode");
+        let folder = Scratch::new("logs-mode");
         open_in(&folder, at(9), 3).unwrap();
         let mode = fs::metadata(folder.join(format!("{:020}-3.log", 9))).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

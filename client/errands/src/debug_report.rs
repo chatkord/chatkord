@@ -31,11 +31,9 @@ mod tests {
     fn the_file_holds_the_text_shown_byte_for_byte() {
         let text = "Chatkord debug report: client\n  theme: dark\n  caf\u{e9}: \u{2713}\n".to_owned();
         let download = Download::of_text("chatkord-client-report-1.txt".into(), &text);
-        let folder = std::env::temp_dir().join(format!("chatkord-errands-report-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = tier::Scratch::new("errands-report");
         let path = folder.join(&download.name);
         write(&path, &download).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

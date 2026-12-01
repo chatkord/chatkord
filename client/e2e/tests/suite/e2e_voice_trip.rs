@@ -242,7 +242,8 @@ mod lab {
                     .expect("bo watches ada's camera");
             }
 
-            let file = std::env::temp_dir().join(format!("chatkord_trip_{}.wav", std::process::id()));
+            let folder = tier::Scratch::new("trip");
+            let file = folder.join("trip.wav");
             let recorder = record(&file, &sound.source, &sound.sink);
             sound.pulse(EVERY, BURST);
             let mut looks = crate::common::looks::Looks::every(MIX_LOOKS);
@@ -281,7 +282,6 @@ mod lab {
             let _ = ada.kill();
             let _ = ada.wait();
             let recorded = samples(&std::fs::read(&file).unwrap_or_default());
-            let _ = std::fs::remove_file(&file);
             let trips = trips(&recorded);
             let said = onsets(recorded.iter().step_by(2).copied()).len();
             assert!(said > 0, "the bursts said into the microphone were recorded");

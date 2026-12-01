@@ -381,19 +381,12 @@ fn write_in(folder: &Path, remembered: &Remembered) -> Result<(), Unavailable> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tier::Scratch;
 
     const ADA: &str = "ada";
 
     fn at(host: &str) -> ServerUrl {
         ServerUrl::parse(&format!("wss://{host}/v1")).unwrap()
-    }
-
-    /// A folder of the test's own, emptied first: never the folder a person's client uses.
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("chatkord-state-{}-{}", name, std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::create_dir_all(&dir);
-        dir
     }
 
     /// The servers' section written as `body`, as another build or a person would.
@@ -418,7 +411,7 @@ mod tests {
 
     #[test]
     fn a_trusted_key_is_kept_with_its_row_replaced_dropped_and_forgotten_with_it() {
-        let dir = scratch("pin");
+        let dir = Scratch::new("state-pin");
         change_in(&dir, |r| r.greeted(at("lan.example.invalid"), ServerIdentity::default())).unwrap();
         change_in(&dir, |r| row_for(&mut r.rows, at("lan.example.invalid")).pin = Some(pin(1))).unwrap();
         change_in(&dir, |r| r.signed_in(at("lan.example.invalid"), ADA.into())).unwrap();
@@ -432,20 +425,18 @@ mod tests {
         change_in(&dir, |r| r.forgot(&at("lan.example.invalid"))).unwrap();
         change_in(&dir, |r| r.greeted(at("lan.example.invalid"), ServerIdentity::default())).unwrap();
         assert_eq!(read_in(&dir).rows[0].pin, None, "a server added again is asked about again");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_kept_pin_of_another_shape_is_no_pin_and_the_row_stays() {
-        let dir = scratch("pin-shape");
+        let dir = Scratch::new("state-pin-shape");
         leave(&dir, r#"{"servers":[{"url":"wss://lan.example.invalid/v1","identity":"ada","pin":"B41C 9E07"}]}"#);
         assert_eq!(read_in(&dir).rows, [row("lan.example.invalid", None, Some(ADA))]);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn rows_read_back_as_written_and_hold_no_secret() {
-        let dir = scratch("rows");
+        let dir = Scratch::new("state-rows");
         let rows =
             [row("chat.example.invalid", Some("Night Owls"), Some(ADA)), row("books.example.invalid", None, None)];
         write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
@@ -457,12 +448,11 @@ mod tests {
              {\"url\":\"wss://books.example.invalid/v1\"}]}"
             ),
         );
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_file_of_another_shape_or_a_row_that_is_no_address_is_nothing() {
-        let dir = scratch("shapes");
+        let dir = Scratch::new("state-shapes");
         assert!(read_in(&dir).rows.is_empty(), "a first run");
         leave(&dir, "{\"servers\":\"wss://example.invalid/v1\"}");
         assert!(read_in(&dir).rows.is_empty(), "a list of another shape");
@@ -470,12 +460,11 @@ mod tests {
         assert_eq!(read_in(&dir).rows, [row("example.invalid", None, None)], "an empty name is no name");
         leave(&dir, "{\"servers\":[{\"url\":\"wss://example.invalid/v1\",\"name\":\"S\",\"colour\":\"plaid\"}]}");
         assert_eq!(read_in(&dir).rows, [row("example.invalid", Some("S"), None)], "a colour of another shape is none");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_colour_is_kept_in_its_one_spelling_beside_the_name() {
-        let dir = scratch("colour");
+        let dir = Scratch::new("state-colour");
         let blue = Colour::parse("#3d7fd6").ok();
         let rows = [Row { colour: blue, ..row("chat.example.invalid", Some("Night Owls"), None) }];
         write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
@@ -484,12 +473,11 @@ mod tests {
         let plaid = r#"{"servers":[{"url":"wss://chat.example.invalid/v1","name":"Night Owls","colour":"plaid"}]}"#;
         leave(&dir, plaid);
         assert_eq!(read_in(&dir).rows, [row("chat.example.invalid", Some("Night Owls"), None)], "only the colour goes");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_picture_is_kept_by_its_id_and_one_of_another_shape_is_none() {
-        let dir = scratch("picture");
+        let dir = Scratch::new("state-picture");
         let id = FileId::parse("0fa1000000000000000000000000ff10").ok();
         let rows = [Row { picture: id, ..row("chat.example.invalid", Some("Night Owls"), None) }];
         write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
@@ -497,13 +485,12 @@ mod tests {
         assert!(kept_text_in::<File>(&dir).contains("\"picture\":\"0fa1000000000000000000000000ff10\""));
         leave(&dir, r#"{"servers":[{"url":"wss://chat.example.invalid/v1","picture":"../../etc/passwd"}]}"#);
         assert_eq!(read_in(&dir).rows, [row("chat.example.invalid", None, None)], "only the picture goes");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn greeting_a_server_again_keeps_its_account_and_its_place() {
         // Servers stay in the order they were added: a greeting or a sign-in moves nothing.
-        let dir = scratch("greet-keeps");
+        let dir = Scratch::new("state-greet-keeps");
         let named = |name: &str| ServerIdentity { name: Some(name.into()), colour: None, picture: None };
         change_in(&dir, |r| r.greeted(at("books.example.invalid"), named("Book club"))).unwrap();
         change_in(&dir, |r| r.signed_in(at("chat.example.invalid"), ADA.into())).unwrap();
@@ -516,12 +503,11 @@ mod tests {
                 row("chat.example.invalid", Some("Night Owls"), Some(ADA)),
             ],
         );
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn the_open_server_is_kept_until_it_is_forgotten_and_a_sign_out_keeps_the_row() {
-        let dir = scratch("open-forget");
+        let dir = Scratch::new("state-open-forget");
         change_in(&dir, |r| r.signed_in(at("chat.example.invalid"), ADA.into())).unwrap();
         change_in(&dir, |r| r.signed_in(at("books.example.invalid"), ADA.into())).unwrap();
         assert_eq!(read_in(&dir).open, None);
@@ -536,13 +522,12 @@ mod tests {
         change_in(&dir, |r| r.forgot(&at("books.example.invalid"))).unwrap();
         assert_eq!(read_in(&dir).rows, [row("chat.example.invalid", None, None)]);
         assert_eq!(read_in(&dir).open, None, "a forgotten server is not opened");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn servers_remembered_at_once_from_many_threads_are_all_kept() {
         // Servers reconnecting together each remember themselves.
-        let dir = scratch("together");
+        let dir = Scratch::new("state-together");
         let hosts: Vec<String> = (0..32).map(|n| format!("s{n}.example.invalid")).collect();
         std::thread::scope(|scope| {
             for host in &hosts {
@@ -560,12 +545,11 @@ mod tests {
         let mut wanted: Vec<String> = hosts.iter().map(|host| at(host).as_str().to_string()).collect();
         wanted.sort();
         assert_eq!(kept, wanted);
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_file_that_does_not_parse_is_set_aside_not_written_over() {
-        let dir = scratch("unreadable");
+        let dir = Scratch::new("state-unreadable");
         let half = "{\"servers\":[{\"url\":\"wss://chat.exam";
         let file = kept_in(&dir).file();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -578,7 +562,6 @@ mod tests {
         assert_eq!(read_in(&dir).rows, [row("books.example.invalid", None, None)]);
         let aside = file.with_file_name(format!("{}.unreadable", crate::kept::FILE));
         assert_eq!(std::fs::read_to_string(aside).unwrap(), half, "nothing is lost");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

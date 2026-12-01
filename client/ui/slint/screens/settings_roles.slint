@@ -40,6 +40,8 @@ export struct RoleRowView {
     mark: RoleMark,
     /// The one chosen now.
     chosen: bool,
+    /// What a drag of it carries: its id, as Rust spells it.
+    key: string,
 }
 
 /// A word of the chosen role.
@@ -119,8 +121,8 @@ export global RolesSheet {
     callback chose(index: int);
     /// A role moved from one place to another by Alt and an arrow key.
     callback moved(source: int, target: int);
-    /// What a drag of the role at `index` carries.
-    pure callback drag-data(index: int) -> data-transfer;
+    /// What a drag of the role with the id `key` carries.
+    pure callback drag-data(key: string) -> data-transfer;
     /// Whether what `data` carries may be dropped just above the role at `index`, or just below it where `below`.
     pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
     /// Dropped there.
@@ -225,7 +227,7 @@ component RoleItem inherits DropArea {
             height: parent.height;
             enabled: root.role.mark == RoleMark.grip;
             allow-move: true;
-            data: RolesSheet.drag-data(root.index);
+            data: RolesSheet.drag-data(root.role.key);
             RoleRow {
                 width: parent.width;
                 height: parent.height;

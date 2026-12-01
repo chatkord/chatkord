@@ -1,6 +1,7 @@
-//! The rows of a pane's list, every one the discussion holds, of which Slint builds only those near the view. A row's
-//! view is built again only once what it is built from changed; a list that only says where it is moves the pictures
-//! round its view and builds nothing else, and only the rows near the view name their pictures.
+//! The rows of a pane's list: of those the discussion holds, only the window the model says to build, under what
+//! stands over them. A row's view is built again only once what it is built from changed; a list that only says where
+//! it is moves the pictures round its view and builds nothing else, and only the rows near the view name their
+//! pictures.
 
 use super::Held;
 use super::keyed::Keyed;
@@ -236,9 +237,11 @@ impl Opened {
 
 /// The rows of one pane's list.
 pub(super) struct Rows {
-    /// What Slint reads.
+    /// What Slint reads of the rows in the window.
     pub(super) list: Rc<Keyed<ListKey, MessageRowView>>,
-    /// What each row holds, by its place in the list.
+    /// What stands over the rows.
+    pub(super) heads: Rc<Keyed<ListKey, MessageRowView>>,
+    /// What each row of the window holds, by its place in the list.
     pub(super) holds: Vec<RowHold>,
     built: HashMap<ListKey, Built>,
     nested: HashMap<RowKey, Nested>,
@@ -246,8 +249,10 @@ pub(super) struct Rows {
     seen: Option<Revision>,
     /// The discussion's rows, in order, as last built.
     keys: Vec<RowKey>,
-    /// What stands over them.
-    heads: Vec<ListKey>,
+    /// What stands over them, by key.
+    head_keys: Vec<ListKey>,
+    /// Which of the rows are built, and the space the rest make up either side.
+    window: screens::chat::Window,
     /// The discussion's rows whose pictures show, by their place among them.
     near: Range<usize>,
     /// How many row views were built: what a list only saying where it is must not add to.
@@ -258,13 +263,15 @@ impl Rows {
     pub(super) fn new() -> Rows {
         Rows {
             list: Rc::new(Keyed::default()),
+            heads: Rc::new(Keyed::default()),
             holds: Vec::new(),
             built: HashMap::new(),
             nested: HashMap::new(),
             context: None,
             seen: None,
             keys: Vec::new(),
-            heads: Vec::new(),
+            head_keys: Vec::new(),
+            window: screens::chat::Window::default(),
             near: 0..0,
             made: 0,
         }
@@ -276,10 +283,21 @@ impl Rows {
         *self = Rows::new();
         self.made = made;
         self.list.set(Vec::new());
+        self.heads.set(Vec::new());
     }
 
-    /// Shows `open`'s rows under `heads`, what stands over them, each row built by `build` only where what it is
-    /// built from changed; while the window's rows stand where they did, only where the list is is followed.
+    /// The rows built and the space the rest make up either side, as last shown.
+    pub(super) fn window(&self) -> screens::chat::Window {
+        self.window
+    }
+
+    /// Where `row` stands among the rows built, if it is one.
+    pub(super) fn built_at(&self, row: &RowKey) -> Option<usize> {
+        self.keys.get(self.window.first..self.window.end)?.iter().position(|built| built == row)
+    }
+
+    /// Shows the window of `open`'s rows under `heads`, what stands over them, each row built by `build` only where
+    /// what it is built from changed; while the rows built stand where they did, only where the list is is followed.
     #[expect(clippy::too_many_arguments, reason = "the rows of one pane, from the window, the place and the pane")]
     pub(super) fn show(
         &mut self,
@@ -299,36 +317,43 @@ impl Rows {
         }
         let head_keys: Vec<ListKey> = heads.iter().map(|(key, _)| key.clone()).collect();
         let revision = window.rows_revision();
-        if self.seen == Some(revision) && head_keys == self.heads {
+        let rows = (self.seen != Some(revision)).then(|| open.rows());
+        if let Some(rows) = &rows {
+            self.seen = Some(revision);
+            self.keys = rows.iter().map(Row::key).collect();
+        }
+        let wanted = open.window(&self.keys);
+        let stands = rows.is_none()
+            && head_keys == self.head_keys
+            && (wanted.first, wanted.end) == (self.window.first, self.window.end);
+        self.window = wanted;
+        if stands {
             self.follow(place, open, heads, held, build);
         } else {
-            self.seen = Some(revision);
-            self.rebuild(place, open, heads, held, build);
+            let rows = rows.unwrap_or_else(|| open.rows());
+            self.rebuild(place, open, &rows, heads, held, build);
         }
     }
 
-    /// Every row looked at again, each built anew only where what it is built from changed.
+    /// The rows in the window looked at again, each built anew only where what it is built from changed.
     fn rebuild(
         &mut self,
         place: &Place,
         open: &Discussion,
+        rows: &[Row<'_>],
         heads: Vec<(ListKey, MessageRowView)>,
         held: &Held,
         build: &mut Build<'_>,
     ) {
-        let rows = open.rows();
-        self.keys = rows.iter().map(Row::key).collect();
         self.near = open.pictured(&self.keys);
         let first_unread = open.first_unread(place.me());
-        self.heads = heads.iter().map(|(key, _)| key.clone()).collect();
-        let mut listed = Vec::with_capacity(heads.len() + rows.len());
-        let mut holds = Vec::with_capacity(heads.len() + rows.len());
-        for (key, view) in heads {
-            listed.push((key, view));
-            holds.push(RowHold::default());
-        }
+        self.head_keys = heads.iter().map(|(key, _)| key.clone()).collect();
+        self.heads.set(heads);
+        let shown = rows.get(self.window.first..self.window.end).unwrap_or_default();
+        let mut listed = Vec::with_capacity(shown.len());
+        let mut holds = Vec::with_capacity(shown.len());
         let mut old = std::mem::take(&mut self.built);
-        for (at, row) in rows.iter().enumerate() {
+        for (at, row) in (self.window.first..).zip(shown) {
             let opened = Opened::of(&self.keys, at, first_unread);
             let facts = facts(place, open, row, opened, self.near.contains(&at));
             let key = ListKey::Row(row.key());
@@ -361,14 +386,14 @@ impl Rows {
         held: &Held,
         build: &mut Build<'_>,
     ) {
-        let offset = heads.len();
         for (at, (_, view)) in heads.into_iter().enumerate() {
-            self.list.set_row(at, view);
+            self.heads.set_row(at, view);
         }
         let near = open.pictured(&self.keys);
         let first_unread = open.first_unread(place.me());
+        let standing = self.window.first..self.window.end;
         let (low, high) = (near.start.min(self.near.start), near.end.max(self.near.end));
-        for at in low..high {
+        for at in (low..high).filter(|at| standing.contains(at)) {
             let (was, is) = (self.near.contains(&at), near.contains(&at));
             let Some(key) = self.keys.get(at).cloned() else { continue };
             let list_key = ListKey::Row(key.clone());
@@ -387,12 +412,13 @@ impl Rows {
             let row = Row::Message { message, starts_run };
             let opened = Opened::of(&self.keys, at, first_unread);
             let facts = facts(place, open, &row, opened, is);
-            let built = self.make(&row, opened, facts, held, build);
-            self.list.set_row(offset + at, built.view.clone());
-            if let Some(hold) = self.holds.get_mut(offset + at) {
-                *hold = built.hold.clone();
+            let made = self.make(&row, opened, facts, held, build);
+            let listed = at - standing.start;
+            self.list.set_row(listed, made.view.clone());
+            if let Some(hold) = self.holds.get_mut(listed) {
+                *hold = made.hold.clone();
             }
-            self.built.insert(list_key, built);
+            self.built.insert(list_key, made);
         }
         self.near = near;
     }

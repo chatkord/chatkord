@@ -736,10 +736,29 @@ fn long_body(place: u64) -> String {
 
 /// #general holding its first `count` messages, all there is, shown.
 fn long_channel(count: u64) -> (Drawn, PlaceId) {
+    channel_of(count, long_body)
+}
+
+/// A message of a channel of mixed rows: most a line or two, one in eight as tall as a link's preview card.
+fn mixed_body(place: u64) -> String {
+    if place.is_multiple_of(8) {
+        format!(
+            "line {place:04}{}",
+            "
+more"
+                .repeat(28)
+        )
+    } else {
+        format!("line {place:04}")
+    }
+}
+
+/// #general holding its first `count` messages, each said as `body` says, all there is, shown.
+fn channel_of(count: u64, body: fn(u64) -> String) -> (Drawn, PlaceId) {
     let (mut window, owls) = harness::chatting(&clock());
     window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
     tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
-    let messages = (1..=count).map(|place| told_by(place, place, "ada", &long_body(place))).collect();
+    let messages = (1..=count).map(|place| told_by(place, place, "ada", &body(place))).collect();
     let page = chat::Page { messages, older: false, newer: false, revision: count };
     tell(&mut window, owls, harness::first_page(page));
     (drawn(window, WINDOW), owls)
@@ -794,6 +813,40 @@ fn a_jump_puts_the_message_in_view_and_the_end_is_no_longer_followed() {
     assert!(shown_at(&drawn).iter().any(|(place, _)| *place == 20), "a message arriving leaves the list where it was");
 }
 
+/// A channel read from its newest end, scrolled up while its older page is read: the page comes in above, the line
+/// saying it is read goes, and the messages in view stay where they were.
+#[test]
+fn an_older_page_read_above_leaves_the_messages_in_view_where_they_were() {
+    let (mut window, owls) = harness::chatting(&clock());
+    window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
+    tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
+    let page = |places: std::ops::RangeInclusive<u64>, older| chat::Page {
+        messages: places.map(|place| told_by(place, place, "ada", &long_body(place))).collect(),
+        older,
+        newer: false,
+        revision: 400,
+    };
+    tell(&mut window, owls, harness::first_page(page(371..=400, true)));
+    let mut drawn = drawn(window, WINDOW);
+    let reading = |drawn: &Drawn| drawn.window.places()[0].discussion().is_some_and(screens::Discussion::reading_older);
+    assert!(reading(&drawn), "a page of thirty asks for the one before it at once");
+    let before = wheeled(&mut drawn, 3, 60.0);
+    let held = drawn.window.places()[0].discussion().map(|open| open.scroll().clone());
+    assert!(matches!(held, Some(chat::Scroll::At { .. })), "three notches leave the end: {held:?}");
+    let older = DiscussionMessage::Page {
+        timeline: harness::general_timeline(),
+        end: Some(chat::End::Older),
+        page: Ok(page(271..=370, false)),
+    };
+    say(&mut drawn, owls, harness::discussion(older));
+    assert!(!reading(&drawn), "the page is read");
+    let after = shown_at(&drawn);
+    for (place, was) in &before {
+        let now = after.iter().find(|(one, _)| one == place).map(|(_, y)| *y);
+        assert!(now.is_some_and(|y| (y - was).abs() < 0.5), "message {place} was at {was}, is at {now:?}: {after:?}");
+    }
+}
+
 /// A word selected in a message stays selected when the message is scrolled out of view, its row let go, and back.
 #[test]
 fn a_selection_outlives_its_row_scrolled_away_and_back() {
@@ -824,6 +877,40 @@ fn a_selection_outlives_its_row_scrolled_away_and_back() {
     wheel(&mut drawn, -300.0);
     assert!(shows(&drawn, TEXT, "line 0199"), "back in view");
     assert!(selected(&drawn).is_some(), "and still selected");
+}
+
+/// The height of the open list's scroll thumb, which is as tall as the share of the list in view.
+fn thumb(drawn: &Drawn) -> f32 {
+    let (top, bottom) = list_bounds(drawn);
+    i_slint_backend_testing::ElementHandle::find_by_element_id(drawn.shown.component(), "ScrollThumb::thumb")
+        .map(|thumb| (thumb.absolute_position().y, thumb.size().height))
+        .find(|(y, height)| *height > 0.0 && *y >= top - 0.5 && *y < bottom)
+        .map_or(0.0, |(_, height)| height)
+}
+
+/// A channel of short rows and rows as tall as a link's preview, wheeled up from its end: every row stays where the
+/// wheel puts it, the thumb keeps its size but for what a row measured for the first time tells of the rest, and a
+/// notch builds only the rows that come near the view.
+#[test]
+fn a_channel_of_mixed_rows_scrolls_with_a_steady_thumb_building_only_what_comes_near() {
+    let (mut drawn, _) = channel_of(400, mixed_body);
+    let first = thumb(&drawn);
+    assert!(first > 0.0, "a list of 400 rows has a thumb");
+    let before = drawn.shown.rows_made();
+    let mut sizes = vec![first];
+    for _ in 0..60 {
+        wheeled(&mut drawn, 1, 60.0);
+        sizes.push(thumb(&drawn));
+    }
+    let built = drawn.shown.rows_made() - before;
+    let shown = shown_at(&drawn);
+    assert!(shown.iter().all(|(place, _)| *place < 380), "sixty notches leave the end: {shown:?}");
+    let steps: Vec<f32> = sizes.windows(2).map(|pair| (pair[1] - pair[0]).abs() / pair[0]).collect();
+    let most = steps.iter().copied().fold(0.0, f32::max);
+    let whole = (sizes.iter().copied().fold(0.0, f32::max) - sizes.iter().copied().fold(f32::MAX, f32::min)) / first;
+    assert!(most <= 0.05, "a notch changed the thumb by {:.1} %: {sizes:?}", most * 100.0);
+    assert!(whole <= 0.15, "the thumb changed by {:.1} % in all: {sizes:?}", whole * 100.0);
+    assert!(built < 120, "sixty notches built {built} rows");
 }
 
 /// A scroll builds no row again but those coming near the view or going from it, whose pictures come or go.

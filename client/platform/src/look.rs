@@ -234,17 +234,11 @@ pub async fn keep(platform: &Platform, look: Look) -> Result<(), Unavailable> {
 mod tests {
     use super::*;
     use crate::state::{kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-look-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     #[test]
     fn every_look_reads_back_as_written_and_the_default_writes_nothing() {
-        let folder = scratch("round");
+        let folder = Scratch::new("look-round");
         for theme in [Preference::System, Preference::Light, Preference::Dark] {
             for contrast in Contrast::ALL {
                 for zoom in Zoom::all() {
@@ -292,7 +286,7 @@ mod tests {
 
     #[test]
     fn a_message_size_or_gap_off_its_ladder_is_its_default_and_leaves_the_other() {
-        let folder = scratch("messages");
+        let folder = Scratch::new("look-messages");
         raw_kept_in::<Held>(&folder, r#"{"text_size":"24","run_gap":"0"}"#).unwrap();
         let read = read_kept_in::<Held>(&folder).look().messages;
         assert_eq!((read.size.px(), read.gap.px()), (24, 0));
@@ -305,7 +299,7 @@ mod tests {
 
     #[test]
     fn a_members_width_out_of_its_range_is_held_to_it_and_an_unknown_word_leaves_the_column_open() {
-        let folder = scratch("members");
+        let folder = Scratch::new("look-members");
         for (word, kept) in [("300", 300), ("9000", 360), ("12", 200), ("wide", 240)] {
             raw_kept_in::<Held>(&folder, format!(r#"{{"members":"closed","members_width":"{word}"}}"#)).unwrap();
             let read = read_kept_in::<Held>(&folder).look().members;
@@ -317,7 +311,7 @@ mod tests {
 
     #[test]
     fn a_word_this_build_does_not_know_is_that_fields_default_and_leaves_the_others() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("look-odd");
         raw_kept_in::<Held>(&folder, r#"{"theme":"dark","grain":"plaid","contrast":7}"#).unwrap();
         let read = read_kept_in::<Held>(&folder).look();
         assert_eq!(read, Look { theme: Preference::Dark, ..Look::default() });
@@ -331,7 +325,7 @@ mod tests {
 
     #[test]
     fn a_pane_width_out_of_its_range_is_held_to_it_and_one_not_a_number_is_its_least() {
-        let folder = scratch("pane");
+        let folder = Scratch::new("look-pane");
         for (word, kept) in [("300", 300), ("9000", 400), ("12", 248), ("-5", 248), ("wide", 248), ("NaN", 248)] {
             let file = format!(r#"{{"theme":"dark","pane":"{word}"}}"#);
             raw_kept_in::<Held>(&folder, file).unwrap();

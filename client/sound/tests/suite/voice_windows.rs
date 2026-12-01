@@ -143,8 +143,9 @@ fn heard_from_first(sound: &Loopback, settle: Duration, span: Duration) -> (Dura
 }
 
 /// Thirty seconds of the tone as a WAV file, for a player that is not ours.
-fn tone_file() -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("chatkord-voice-tone-{}.wav", std::process::id()));
+fn tone_file() -> (tier::Scratch, std::path::PathBuf) {
+    let scratch = tier::Scratch::new("voice-tone");
+    let path = scratch.join("tone.wav");
     let bytes = RATE * 30 * 4;
     let mut wav = Vec::new();
     for part in [&b"RIFF"[..], &(36 + bytes).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes()] {
@@ -162,7 +163,7 @@ fn tone_file() -> std::path::PathBuf {
         }
     }
     std::fs::write(&path, wav).expect("the tone is written");
-    path
+    (scratch, path)
 }
 
 /// Another application playing `file` on the default output as any player does, ended when dropped.
@@ -317,7 +318,7 @@ mod lab {
         if lowers_nothing() {
             return skipped("Windows is set to lower nothing during a call (Sound, Communications)");
         }
-        let file = tone_file();
+        let (_scratch, file) = tone_file();
         let application = Application::play(&file);
         let sound = Loopback::of(application.0.id());
         let alone = strength(&heard_from_first(&sound, Duration::from_millis(500), Duration::from_millis(1_500)).1);
@@ -338,7 +339,6 @@ mod lab {
         }
         let beside = strength(&beside);
         drop((microphone, speaker, voiced, sound, application));
-        let _ = std::fs::remove_file(&file);
         println!("the application's tone at {alone:.0} alone and {beside:.0} beside a call, of {LEVEL}");
         assert!(alone > LEVEL / 2.0, "the application was heard alone: {alone:.0}");
         assert!(beside > alone * 0.9, "and as loud beside a call: {beside:.0} of {alone:.0}");

@@ -95,16 +95,10 @@ pub fn running(_pid: u32) -> bool {
 mod tests {
     use super::*;
     use std::time::Duration;
+    use tier::Scratch;
 
     const DEAD: u32 = 4_000_000_001;
     const ALIVE: u32 = 7;
-
-    fn scratch(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("chatkord-partial-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
 
     fn lives(pid: u32) -> bool {
         pid == ALIVE
@@ -132,7 +126,7 @@ mod tests {
 
     #[test]
     fn a_sweep_takes_away_a_dead_runs_partial_files_and_leaves_the_rest() {
-        let dir = scratch("sweep");
+        let dir = Scratch::new("partial-sweep");
         let (dead, alive, whole) =
             (dir.join(format!("a.{DEAD}.part")), dir.join(format!("a.{ALIVE}.part")), dir.join("a"));
         for file in [&dead, &alive, &whole] {
@@ -140,12 +134,11 @@ mod tests {
         }
         assert_eq!(sweep(&dir, SUFFIX, lives, SystemTime::now()), 1);
         assert_eq!((dead.exists(), alive.exists(), whole.exists()), (false, true, true));
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn a_start_sweeps_the_kept_file_and_the_cache_of_a_dead_runs_partials() {
-        let dir = scratch("owners");
+        let dir = Scratch::new("partial-owners");
         let platform = Platform::default().config_in(dir.join("config")).cache_in(dir.join("cache"));
         let kept = dir.join("config").join(crate::state::FOLDER);
         let files = dir.join("cache").join(crate::state::FOLDER).join("files");
@@ -161,7 +154,6 @@ mod tests {
             [kept_dead.exists(), kept_alive.exists(), file_dead.exists(), file_alive.exists()],
             [false, true, false, true]
         );
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

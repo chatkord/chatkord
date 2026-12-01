@@ -23,7 +23,7 @@ mod lab {
     fn closed_once_shown(which: Which) {
         tier::lab();
         let home = Home::new("rm");
-        let exe = own_copy(&home);
+        let (_copy, exe) = own_copy(&format!("rm-window-{which:?}"));
         let mut window = start_from(&exe, &home);
         let shown = shown(&mut window, which).is_some();
 

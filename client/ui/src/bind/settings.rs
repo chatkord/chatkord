@@ -12,7 +12,7 @@ mod invites;
 mod members;
 mod notifications;
 mod overview;
-mod reorder;
+pub(super) mod reorder;
 mod roles;
 mod server_about;
 mod shared;

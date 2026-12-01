@@ -309,7 +309,7 @@ impl Place {
         }
         // The timeline is read around the message as it opens: where it was left is where it is read from.
         self.held.entry(Compose::Timeline(found.timeline.clone())).or_default().scroll =
-            Scroll::At(RowKey::Message(place));
+            Scroll::Foot(RowKey::Message(place));
         let zone = self.zone.clone();
         todo.extend(match found.home {
             Home::Timeline => self.open_timeline(&found.timeline, zone),

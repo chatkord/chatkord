@@ -480,16 +480,11 @@ mod run_key {
 mod tests {
     use super::*;
     use crate::state::{kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-startup-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     #[test]
     fn the_autostart_entry_is_the_setting_written_and_removed_and_a_hidden_one_is_off() {
-        let config = scratch("entry");
+        let config = Scratch::new("startup-entry");
         let program = Program::Executable(PathBuf::from("/opt/chat kord/chatkord"));
         assert_eq!(at_sign_in(&config), AtSignIn::Not, "none there");
         set_at_sign_in(&config, AtSignIn::Opens, &program).unwrap();
@@ -549,7 +544,7 @@ mod tests {
 
     #[test]
     fn a_marked_autostart_entry_follows_its_file_and_no_other_is_touched() {
-        let config = scratch("follow");
+        let config = Scratch::new("startup-follow");
         let (old, new) = (Path::new("/home/x/Old.AppImage"), Path::new("/home/x/Applications/New.AppImage"));
         follow(&config, new).unwrap();
         assert!(!entry_path(&config).exists(), "none there stays none");
@@ -570,7 +565,7 @@ mod tests {
     #[test]
     fn an_autostart_entry_that_follows_its_file_is_a_new_file_its_folder_shows() {
         use std::os::unix::fs::MetadataExt;
-        let config = scratch("renamed");
+        let config = Scratch::new("startup-renamed");
         set_at_sign_in(&config, AtSignIn::Opens, &Program::Image(PathBuf::from("/home/x/Old.AppImage"))).unwrap();
         let was = std::fs::metadata(entry_path(&config)).unwrap().ino();
         follow(&config, Path::new("/home/x/Applications/New.AppImage")).unwrap();
@@ -579,7 +574,7 @@ mod tests {
 
     #[test]
     fn the_choices_read_back_as_written_and_the_defaults_are_written_as_nothing() {
-        let folder = scratch("kept");
+        let folder = Scratch::new("startup-kept");
         write_kept_in(&folder, &Kept::default()).unwrap();
         assert_eq!(kept_text_in::<Kept>(&folder), "{}");
         let kept = Kept { starts_in: StartsIn::Tray, close_to: CloseTo::Quit };

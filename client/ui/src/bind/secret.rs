@@ -4,6 +4,7 @@
 
 use super::said::{phrase, said};
 use crate::SecretView;
+use proto::rules::MAX_PASSWORD_BYTES;
 use slint::SharedString;
 use terms::Secret;
 use words::{Phrase, Words};
@@ -36,12 +37,16 @@ pub(super) fn view(
 
 /// `before` with the characters of a key's or a paste's `text` a password holds added, up to its first line break;
 /// none for a key that types none (an arrow, a function key, which Slint sends as a private-use character, or a
-/// control).
+/// control). None too where the password would pass `MAX_PASSWORD_BYTES` bytes: the text is refused whole, never cut.
 pub(super) fn typed(before: &Secret, text: &str) -> Option<Secret> {
     let line = text.split(['\n', '\r']).next().unwrap_or_default();
     let mut added = line.chars().filter(|c| !c.is_control() && !('\u{E000}'..='\u{F8FF}').contains(c)).peekable();
     added.peek()?;
     let before = before.expose();
+    let adds: usize = added.clone().map(char::len_utf8).sum();
+    if before.len() + adds > MAX_PASSWORD_BYTES {
+        return None;
+    }
     // Made as large as it will be, so no smaller copy of the password is left behind unzeroed.
     let mut whole = String::with_capacity(before.len() + line.len());
     whole.push_str(before);
@@ -69,5 +74,16 @@ mod tests {
         let after = typed(&before, "cd\r\nnot this").map(|secret| secret.expose().to_owned());
         assert_eq!(after.as_deref(), Some("abcd"));
         assert!(typed(&before, "\nonly later lines").is_none(), "an empty first line types nothing");
+    }
+
+    #[test]
+    fn text_that_would_pass_the_bound_adds_nothing_and_text_at_it_is_taken() {
+        let before = Secret::new("a".repeat(MAX_PASSWORD_BYTES - 2));
+        let at = typed(&before, "bc").map(|secret| secret.expose().len());
+        assert_eq!(at, Some(MAX_PASSWORD_BYTES), "exactly at the bound is taken");
+        assert!(typed(&before, "bcd").is_none(), "one byte past is refused");
+        assert!(typed(&before, "b\u{e9}").is_none(), "a character of two bytes that crosses it is refused whole");
+        let paste = "x".repeat(MAX_PASSWORD_BYTES);
+        assert!(typed(&Secret::new("a".to_owned()), &paste).is_none(), "a paste crossing it is refused whole");
     }
 }

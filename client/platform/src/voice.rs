@@ -269,13 +269,7 @@ pub async fn keep_next_call(platform: &Platform, muted: bool, deafened: bool) ->
 mod tests {
     use super::*;
     use crate::state::{json_sorted, kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-voice-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     fn held(folder: &std::path::Path) -> Choice {
         read_kept_in::<Choice>(folder).tidied()
@@ -283,13 +277,13 @@ mod tests {
 
     #[test]
     fn nothing_chosen_is_the_default_devices_and_a_call_started_unmuted() {
-        let folder = scratch("none");
+        let folder = Scratch::new("voice-none");
         assert_eq!(held(&folder), Choice::default());
     }
 
     #[test]
     fn a_choice_reads_back_as_written_and_holds_nothing_else() {
-        let folder = scratch("written");
+        let folder = Scratch::new("voice-written");
         let choice = Choice {
             microphone: Some(Picked { id: "usb-desk".into(), label: "Desk microphone".into() }),
             speaker: None,
@@ -312,7 +306,7 @@ mod tests {
 
     #[test]
     fn a_device_kept_by_name_alone_is_forgotten_and_the_rest_is_kept() {
-        let folder = scratch("by-name");
+        let folder = Scratch::new("voice-by-name");
         write_kept_in(&folder, &Choice::default()).unwrap();
         raw_kept_in::<Choice>(&folder, r#"{"microphone":"Desk","muted":true}"#).unwrap();
         assert_eq!(held(&folder), Choice { muted: true, ..Choice::default() });
@@ -320,7 +314,7 @@ mod tests {
 
     #[test]
     fn the_window_s_sounds_are_on_unless_the_file_says_off() {
-        let folder = scratch("sounds");
+        let folder = Scratch::new("voice-sounds");
         write_kept_in(&folder, &Choice::default()).unwrap();
         let text = kept_text_in::<Choice>(&folder);
         assert_eq!(text, "{}", "on is written as nothing");
@@ -332,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_message_s_sound_is_on_unless_the_file_says_off() {
-        let folder = scratch("message-sounds");
+        let folder = Scratch::new("voice-message-sounds");
         write_kept_in(&folder, &Choice::default()).unwrap();
         assert_eq!(kept_text_in::<Choice>(&folder), "{}", "on is written as nothing");
         for (word, sounds) in
@@ -347,7 +341,7 @@ mod tests {
 
     #[test]
     fn popups_are_on_unless_the_file_says_off() {
-        let folder = scratch("alerts");
+        let folder = Scratch::new("voice-alerts");
         write_kept_in(&folder, &Choice::default()).unwrap();
         assert_eq!(kept_text_in::<Choice>(&folder), "{}", "on and off are written as nothing");
         for (word, popups) in [(r#""off""#, Popups::Off), (r#""loud""#, Popups::On), ("7", Popups::On)] {
@@ -358,7 +352,7 @@ mod tests {
 
     #[test]
     fn a_do_not_disturb_an_earlier_build_kept_here_is_read_as_gone_and_the_next_keep_drops_it() {
-        let folder = scratch("quiet-gone");
+        let folder = Scratch::new("voice-quiet-gone");
         write_kept_in(&folder, &Choice::default()).unwrap();
         raw_kept_in::<Choice>(&folder, r#"{"muted":true,"do_not_disturb":{"for":"one_hour","until":1763038800}}"#)
             .unwrap();
@@ -370,7 +364,7 @@ mod tests {
 
     #[test]
     fn a_file_of_another_shape_or_an_empty_id_is_the_default() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("voice-odd");
         raw_kept_in::<Choice>(&folder, "[1, 2]").unwrap();
         assert_eq!(held(&folder), Choice::default());
         let empty = Picked { id: String::new(), label: "Desk".into() };
@@ -380,7 +374,7 @@ mod tests {
 
     #[test]
     fn choosing_one_thing_keeps_the_others() {
-        let folder = scratch("keeps");
+        let folder = Scratch::new("voice-keeps");
         let headphones = Picked { id: "usb-headphones".into(), label: "Headphones".into() };
         let mut choice = Choice { speaker: Some(headphones), ..Choice::default() };
         write_kept_in(&folder, &choice).unwrap();
@@ -393,7 +387,7 @@ mod tests {
 
     #[test]
     fn processing_keeps_what_differs_and_a_setting_of_another_shape_or_range_is_its_default() {
-        let folder = scratch("processing");
+        let folder = Scratch::new("voice-processing");
         let kept = VoiceProcessing {
             echo: EchoCancellation::Off,
             suppression: Suppression::Standard,

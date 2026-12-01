@@ -175,9 +175,8 @@ mod tests {
     #[test]
     fn every_line_the_file_layer_writes_for_a_note_reads_back_as_a_note() {
         static FILE: Late = Late::new();
-        let root = std::env::temp_dir().join(format!("chatkord-logging-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let platform = platform::Platform::default().logs_in(root.clone());
+        let root = tier::Scratch::new("logging");
+        let platform = platform::Platform::default().logs_in(root.to_path_buf());
         let opened = platform::logs::open(&platform, std::time::SystemTime::now(), std::process::id()).unwrap();
         FILE.start(opened.log);
         let subscriber = tracing_subscriber::registry().with(file_layer(|| &FILE));
@@ -190,7 +189,6 @@ mod tests {
         });
         let folder = folder_holding_a_log(&root).expect("the log file of this run");
         let read = platform::logs::read_previous(&folder).expect("the file reads back");
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!((read.lines().len(), read.refused()), (5, 0), "{read:?}");
     }
 
@@ -203,9 +201,8 @@ mod tests {
     #[test]
     fn a_note_from_any_crate_reaches_the_file() {
         static FILE: Late = Late::new();
-        let root = std::env::temp_dir().join(format!("chatkord-any-crate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let platform = platform::Platform::default().logs_in(root.clone());
+        let root = tier::Scratch::new("any-crate");
+        let platform = platform::Platform::default().logs_in(root.to_path_buf());
         let opened = platform::logs::open(&platform, std::time::SystemTime::now(), std::process::id()).unwrap();
         FILE.start(opened.log);
         let subscriber = tracing_subscriber::registry().with(file_layer(|| &FILE));
@@ -216,7 +213,6 @@ mod tests {
         let folder = folder_holding_a_log(&root).expect("the log file of this run");
         let text =
             std::fs::read_to_string(std::fs::read_dir(&folder).unwrap().flatten().next().unwrap().path()).unwrap();
-        let _ = std::fs::remove_dir_all(&root);
         assert!(text.contains("sound::voice") && text.contains("a device was lost"), "{text}");
         assert!(!text.contains("hyper") && !text.contains("below INFO"), "{text}");
     }

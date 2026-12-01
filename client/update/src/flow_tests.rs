@@ -199,6 +199,34 @@ async fn the_package_put_in_place_starts_as_a_new_run_under_the_running_name() {
     assert_eq!(std::fs::read_to_string(&started).unwrap(), stage.target().file().to_str().unwrap());
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_package_started_inherits_no_descriptor_the_runtime_left_open() {
+    use rustix::io::{FdFlags, fcntl_dupfd_cloexec, fcntl_setfd};
+    use std::os::fd::{AsFd, AsRawFd};
+    let script = b"#!/bin/sh
+ls /proc/$$/fd > \"$(dirname \"$0\")/fds\"
+";
+    let stage = Stage::new(NEWER, packaged(script)).await;
+    stage.feed.route(&format!("/download/{FILE}"), Reply::Bytes(script.to_vec()));
+    place(stage.fetch().await.unwrap()).await.unwrap();
+    // The runtime's handle to the old mount, high among the descriptors and open without the mark.
+    let file = std::fs::File::open(stage.placed()).unwrap();
+    let mount = fcntl_dupfd_cloexec(file.as_fd(), 1023).expect("a descriptor as high as 1023");
+    fcntl_setfd(&mount, FdFlags::empty()).unwrap();
+    platform::descriptors::children_inherit_nothing();
+    stage.target().start().unwrap();
+    let fds = stage.directory.path().join("fds");
+    let mut waited = Duration::ZERO;
+    while std::fs::read(&fds).map_or(true, |said| said.is_empty()) && waited < Duration::from_secs(5) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        waited += Duration::from_millis(10);
+    }
+    let said = std::fs::read_to_string(&fds).unwrap();
+    assert!(!said.is_empty(), "the started package listed its descriptors");
+    assert!(!said.lines().any(|fd| fd == mount.as_raw_fd().to_string()), "it held the old mount: {said}");
+}
+
 #[tokio::test]
 async fn a_release_redirected_to_another_host_is_followed_there() {
     let stage = Stage::new(NEWER, packaged(NEW)).await;

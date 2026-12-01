@@ -1,7 +1,10 @@
 //! Which machine a test needs: the tier is the module the test is in (`server`, `lab`), and a test nextest ran
 //! outside that tier's group fails, so one nobody placed cannot pass unseen. Outside nextest nothing is checked.
 #![forbid(unsafe_code)]
-#![allow(clippy::panic, reason = "a test harness: a test in the wrong tier fails")]
+#![allow(clippy::panic, clippy::expect_used, reason = "a test harness: a test that cannot be set up fails")]
+
+mod scratch;
+pub use scratch::Scratch;
 
 use std::fmt::Display;
 

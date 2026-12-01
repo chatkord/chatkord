@@ -198,17 +198,12 @@ fn remove_in(data: &Path) -> Result<(), Unavailable> {
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
+    use tier::Scratch;
     use zbus::zvariant::Value;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-launcher-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
 
     #[test]
     fn an_appimage_keeps_its_entry_and_icons_following_its_file_and_forget_takes_them() {
-        let data = scratch("kept");
+        let data = Scratch::new("launcher-kept");
         keep_in(&data, Path::new("/home/x/Applications/Chatkord.AppImage")).unwrap();
         let entry = std::fs::read_to_string(entry_path(&data)).unwrap();
         assert!(entry.contains("Exec=\"/home/x/Applications/Chatkord.AppImage\"\n"), "{entry}");
@@ -236,7 +231,7 @@ mod tests {
     #[test]
     fn an_entry_that_follows_its_file_is_a_new_file_its_folder_shows() {
         use std::os::unix::fs::MetadataExt;
-        let data = scratch("renamed");
+        let data = Scratch::new("launcher-renamed");
         keep_in(&data, Path::new("/home/x/Old.AppImage")).unwrap();
         let was = std::fs::metadata(entry_path(&data)).unwrap().ino();
         keep_in(&data, Path::new("/home/x/Applications/Chatkord.AppImage")).unwrap();
@@ -256,7 +251,7 @@ mod tests {
 
     #[test]
     fn an_entry_something_else_made_is_neither_replaced_nor_removed() {
-        let data = scratch("another");
+        let data = Scratch::new("launcher-another");
         let path = entry_path(&data);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "[Desktop Entry]\nExec=/usr/bin/chatkord\n").unwrap();

@@ -7,10 +7,11 @@ use i_slint_backend_testing::AccessibleRole;
 use proto::rules::{Grant, Place};
 use screens::channel_settings::Message as Channels;
 use screens::harness::{self, ADMIN_PLACE, role_entry};
-use screens::{Moved, Page, PageMessage, PlaceMessage, RolesMessage, Window, WindowMessage};
+use screens::{ListKey, Moved, Page, PageMessage, PlaceMessage, RolesMessage, Window, WindowMessage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
+use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString};
 use terms::RoleId;
+use ui::ChannelsSheet;
 use ui::headless::Drawn;
 
 use crate::common::{Found, SIZE, chord, control, focus_on, key, said, settle};
@@ -197,12 +198,19 @@ fn alt_and_an_arrow_move_the_focused_role_one_place_where_it_may_go_and_nothing_
 
 /// The channels page of the server whose owner orders its channels, its first channel chosen as it opens.
 fn channels_ordered() -> Drawn {
+    owned(Some(Page::Channels))
+}
+
+/// The server whose owner orders its channels, open at its settings `page`, or at the list beside the stage.
+fn owned(page: Option<Page>) -> Drawn {
     let mut window: Window = listed(voices());
     let id = first(&window);
     let grants = Grant::ALL.into_iter().collect();
     tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Standing { place: Place::OWNER, grants }));
     window.update(WindowMessage::Open(id), crate::common::now());
-    tell(&mut window, id, PlaceMessage::Page(PageMessage::Settings(Page::Channels)));
+    if let Some(page) = page {
+        tell(&mut window, id, PlaceMessage::Page(PageMessage::Settings(page)));
+    }
     let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(SIZE.width, 2600));
     settle(&mut drawn);
     drawn
@@ -224,6 +232,24 @@ fn a_press_on_a_channels_grip_that_hardly_moves_chooses_its_channel() {
 }
 
 #[test]
+fn a_role_dragged_after_a_reorder_moves_the_role_dragged() {
+    let mut drawn = ordered();
+    let from = grip(&row(&drawn, "Regulars"));
+    dragged(&drawn, from, &[LogicalPosition::new(from.x, from.y + 20.0), over(&row(&drawn, "Admin"), false)]);
+    let told = said(&drawn);
+    for message in told {
+        drawn.window.update(message, crate::common::now());
+    }
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    assert_eq!(
+        drag_to(&drawn, "Admin", over(&row(&drawn, "Regulars"), false)),
+        [moved(ADMIN, Some(REGULARS))],
+        "Admin stands where Moderators did, and is the role moved"
+    );
+}
+
+#[test]
 fn a_role_held_over_a_gap_is_the_reference() {
     crate::components::row_of("reorder-dragging", |scheme| {
         let drawn = ordered_in(scheme);
@@ -239,12 +265,81 @@ fn a_role_held_over_a_gap_is_the_reference() {
     });
 }
 
+/// The moves of channels and categories among what the window said.
+fn lobby_moves(said: &[WindowMessage]) -> Vec<Moved<ListKey>> {
+    said.iter()
+        .filter_map(|message| match message {
+            WindowMessage::At(_, PlaceMessage::Lobby(screens::LobbyMessage::Move(moved))) => Some(moved.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The moves of channels and categories the window asked for since it was last read.
 fn channel_moves(drawn: &Drawn) -> usize {
-    said(drawn)
-        .into_iter()
-        .filter(|message| matches!(message, WindowMessage::At(_, PlaceMessage::Lobby(screens::LobbyMessage::Move(_)))))
-        .count()
+    lobby_moves(&said(drawn)).len()
+}
+
+/// The row named `name` dragged from its middle to the upper half of the row named `onto`, then what the window said
+/// given to the model, which shows the move at once, the server's answer taking it, and the window shown again.
+fn dragged_above(drawn: &mut Drawn, name: &str, onto: &str) -> Vec<Moved<ListKey>> {
+    let from = row(drawn, name).centre;
+    let target = over(&row(drawn, onto), false);
+    dragged(drawn, from, &[LogicalPosition::new(from.x, from.y + 20.0), target]);
+    let told = said(drawn);
+    for message in told.iter().cloned() {
+        let place = match &message {
+            WindowMessage::At(place, PlaceMessage::Lobby(screens::LobbyMessage::Move(_))) => Some(*place),
+            _ => None,
+        };
+        drawn.window.update(message, crate::common::now());
+        if let Some(place) = place {
+            let taken = PlaceMessage::Lobby(screens::LobbyMessage::Moved(Ok(())));
+            drawn.window.update(WindowMessage::At(place, taken), crate::common::now());
+        }
+    }
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+    lobby_moves(&told)
+}
+
+/// Lounge dragged above Booth, then Booth, which stands where Lounge did, above Lounge: each drag moves the row
+/// dragged, not the one that stood at its place before.
+fn each_drag_after_a_reorder_moves_the_row_it_took(mut drawn: Drawn) {
+    let (booth, lounge) = (ListKey::Channel(harness::channel_id("a")), ListKey::Channel(harness::channel_id("b")));
+    assert_eq!(
+        dragged_above(&mut drawn, "Lounge", "Booth"),
+        [Moved { key: lounge.clone(), before: Some(booth.clone()) }],
+        "the first drag"
+    );
+    assert_eq!(
+        dragged_above(&mut drawn, "Booth", "Lounge"),
+        [Moved { key: booth, before: Some(lounge) }],
+        "the row now where Lounge stood before"
+    );
+}
+
+#[test]
+fn a_channel_dragged_after_a_reorder_moves_the_channel_dragged() {
+    each_drag_after_a_reorder_moves_the_row_it_took(channels_ordered());
+}
+
+#[test]
+fn a_channel_of_the_pane_dragged_after_a_reorder_moves_the_channel_dragged() {
+    each_drag_after_a_reorder_moves_the_row_it_took(owned(None));
+}
+
+#[test]
+fn a_channel_stands_in_under_its_category_and_a_category_does_not() {
+    let drawn = channels_ordered();
+    let view = drawn.shown.component().global::<ChannelsSheet<'_>>().get_view();
+    let inset: Vec<(String, bool)> =
+        view.entries.iter().map(|entry| (entry.name.to_string(), entry.inset)).take(3).collect();
+    assert_eq!(
+        inset,
+        [("Chat".to_owned(), false), ("Booth".to_owned(), true), ("Lounge".to_owned(), true)],
+        "the category at the edge, its channels in a step"
+    );
 }
 
 #[test]

@@ -72,16 +72,12 @@ fn read(file: &std::path::Path) -> Result<Notices, NotRead> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-notices-{name}-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a scratch folder");
-        folder.join(NOTICES)
-    }
+    use tier::Scratch;
 
     #[test]
     fn a_written_file_is_read_and_one_past_the_bound_is_refused_unread() {
-        let file = scratch("read");
+        let folder = Scratch::new("notices-read");
+        let file = folder.join(NOTICES);
         let written =
             r#"{"groups": [{"name": "MIT", "what": "1 Rust package: serde", "licence": "MIT", "text": "t"}]}"#;
         std::fs::write(&file, written).expect("written");

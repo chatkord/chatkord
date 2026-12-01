@@ -25,11 +25,6 @@ impl<K: Clone + Eq + Hash, T: Clone + PartialEq> Keyed<K, T> {
         self.rows.borrow().get(at).map(|(key, _)| key.clone())
     }
 
-    /// Where the row known by `key` stands.
-    pub(crate) fn position(&self, key: &K) -> Option<usize> {
-        self.rows.borrow().iter().position(|(held, _)| held == key)
-    }
-
     /// Row `at` as it is now, told to Slint only if it changed.
     pub(crate) fn set_row(&self, at: usize, row: T) {
         let changed = match self.rows.borrow_mut().get_mut(at) {

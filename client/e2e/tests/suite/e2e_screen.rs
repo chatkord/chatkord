@@ -174,7 +174,8 @@ async fn recorded_from_the_command_line(
     )
     .await
     .expect("registered");
-    let path = std::env::temp_dir().join(format!("chatkord-watch-{}.{extension}", std::process::id()));
+    let folder = tier::Scratch::new("watch");
+    let path = folder.join(format!("watch.{extension}"));
     let trust = Trust::system();
     let platform = Platform::default();
     let watching = run(
@@ -204,7 +205,6 @@ async fn recorded_from_the_command_line(
     feeding.abort();
 
     let bytes = std::fs::read(&path).expect("the file was written");
-    let _ = std::fs::remove_file(&path);
     let said = said.lock().expect("a lock").clone();
     Some((bytes, said))
 }

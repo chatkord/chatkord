@@ -415,8 +415,7 @@ mod server {
         let invite: &'static str = Box::leak(invites[0].clone().into_boxed_str());
         register(&server, ADA, owner, "Ada").await;
         register(&server, GRACE, invite, "Grace").await;
-        let folder = std::env::temp_dir().join(format!("chatkord-cli-picture-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = tier::Scratch::new("cli-picture");
         let photo = folder.join("owl.png");
         image::RgbaImage::from_pixel(600, 400, image::Rgba([40, 90, 200, 255])).save(&photo).unwrap();
         let text = folder.join("owl.txt");
@@ -459,7 +458,6 @@ mod server {
 
         run(set(ADA, None), &mut Scripted::default(), &Platform::default(), &Trust::system()).await.expect("taken off");
         assert_eq!(greeted().await, None, "and the next greeting names none");
-        let _ = std::fs::remove_dir_all(folder);
     }
 
     /// `act` done on `server` as `identity`, asked nothing, and what the person was told.

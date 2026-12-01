@@ -6,7 +6,6 @@
 #![allow(clippy::expect_used, clippy::panic, reason = "a test harness: a server that does not start fails the test")]
 
 mod control;
-mod folder;
 mod forward;
 mod impair;
 mod line;
@@ -26,7 +25,6 @@ pub mod relay_process {
 #[cfg(unix)]
 pub use undo::Undo;
 
-use folder::Folder;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::PathBuf;
@@ -86,7 +84,7 @@ pub struct Server {
     /// Closed to end the server: the container's shell then stops it, and `--rm` removes the container. A test
     /// binary that dies closes it too, so its server never outlives it.
     stdin: Option<ChildStdin>,
-    dir: Folder,
+    dir: tier::Scratch,
     port: u16,
 }
 
@@ -152,7 +150,7 @@ impl Server {
     async fn start_on(tag: &str, invites: usize, limits: &[(Limit, u32)], media: &str) -> (Self, Vec<String>) {
         tier::server();
         let name = named(tag);
-        let dir = Folder::make(std::env::temp_dir().join(&name));
+        let dir = tier::Scratch::new(&format!("server-{tag}")).keep_on_panic();
         let limited: String = limits.iter().map(|(limit, value)| format!("{}={value} ", limit.variable())).collect();
         let script = format!(
             "chatkord-server create-category {CATEGORY} >/dev/null || exit 1
@@ -167,11 +165,11 @@ impl Server {
             .args(["--name", &name, "--entrypoint", "sh", &image(), "-c", &script])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(std::fs::File::create(dir.path().join("runtime.log")).expect("a log file"))
+            .stderr(std::fs::File::create(dir.join("runtime.log")).expect("a log file"))
             .spawn()
             .expect("the container runtime started");
         let said = child.stdout.take().expect("its output");
-        let mut log = std::fs::File::create(dir.path().join("server.log")).expect("a log file");
+        let mut log = std::fs::File::create(dir.join("server.log")).expect("a log file");
         let (tell, told) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(said).lines().map_while(Result::ok) {
@@ -187,7 +185,7 @@ impl Server {
         });
         let stdin = child.stdin.take();
         let mut server = Self { name, child, stdin, dir, port: 0 };
-        let log = server.dir.path().join("server.log");
+        let log = server.dir.join("server.log");
         let heard = tokio::task::spawn_blocking(move || {
             let mut codes = Vec::new();
             loop {

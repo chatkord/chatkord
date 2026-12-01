@@ -58,17 +58,11 @@ pub async fn keep(platform: &Platform, language: Option<Language>) -> Result<(),
 mod tests {
     use super::*;
     use crate::state::{kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-language-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     #[test]
     fn every_carried_language_reads_back_as_kept_and_matching_the_system_writes_nothing() {
-        let folder = scratch("round");
+        let folder = Scratch::new("language-round");
         for language in Language::all() {
             write_kept_in(&folder, &Held::of(Some(language))).unwrap();
             assert_eq!(read_kept_in::<Held>(&folder).language(), Some(language));
@@ -80,7 +74,7 @@ mod tests {
 
     #[test]
     fn a_tag_this_build_carries_no_catalog_for_or_not_a_tag_is_the_systems_languages() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("language-odd");
         for settings in
             [r#"{"chosen":"xx-XX"}"#, r#"{"chosen":"en-US"}"#, r#"{"chosen":"not a tag"}"#, r#"{"chosen":7}"#]
         {

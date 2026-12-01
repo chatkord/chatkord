@@ -619,13 +619,6 @@ mod tests {
         assert_eq!(partial, Path::new("/tmp").join(name));
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("chatkord-link-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     #[tokio::test]
     async fn an_upload_is_posted_signed_in_with_its_kind_and_answered_with_the_id() {
         let (url, seen) = serve(201, ID.into()).await;
@@ -806,7 +799,7 @@ mod tests {
     #[tokio::test]
     async fn the_progress_rises_by_each_chunk_as_it_is_handed_to_the_body() {
         use futures_util::StreamExt as _;
-        let dir = scratch("chunks");
+        let dir = tier::Scratch::new("link-chunks");
         let path = dir.join("sent.bin");
         let size = 3 * CHUNK + 5;
         std::fs::write(&path, vec![7u8; size]).unwrap();
@@ -826,7 +819,7 @@ mod tests {
     async fn an_attachment_is_streamed_from_its_file_named_and_its_progress_told() {
         let served = serve_as(201, ID.into(), Answering::default()).await;
         let lane = Lane::new(served.url.clone(), Trust::system(), FileLimits::default());
-        let dir = scratch("upload");
+        let dir = tier::Scratch::new("link-upload");
         let path = dir.join("sent.bin");
         let sent: Vec<u8> = (0..3 * CHUNK + 5).map(|at| u8::try_from(at % 251).unwrap()).collect();
         std::fs::write(&path, &sent).unwrap();
@@ -849,14 +842,13 @@ mod tests {
         let (method, target, _, _) = seen.head.clone().unwrap();
         assert_eq!((method, target), (Method::POST, "/v1/files?kind=attachment&name=a%20b+%CE%AC.bin".to_string()));
         assert_eq!(seen.body, sent);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
     async fn an_upload_s_name_goes_with_an_attachment_alone() {
         let (url, seen) = serve(201, ID.into()).await;
         let lane = Lane::new(url, Trust::system(), FileLimits::default());
-        let dir = scratch("names");
+        let dir = tier::Scratch::new("link-names");
         let path = dir.join("sent.bin");
         std::fs::write(&path, b"bytes").unwrap();
         let name = AttachmentName::parse("sent.bin").unwrap();
@@ -869,7 +861,6 @@ mod tests {
         let missing = lane.upload_path(&token, FileKind::Attachment, Some(&name), &gone, watch::channel(0).0).await;
         assert_eq!(missing, Err(PathError::Disk(io::ErrorKind::NotFound)));
         assert!(seen.lock().unwrap().head.is_none(), "nothing reached the server");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
@@ -879,21 +870,20 @@ mod tests {
             serve_as(refusal.status(), Vec::new(), Answering { early: true, close: true, ..Answering::default() })
                 .await;
         let lane = Lane::new(served.url, Trust::system(), FileLimits::default());
-        let dir = scratch("early");
+        let dir = tier::Scratch::new("link-early");
         let path = dir.join("large.bin");
         std::fs::write(&path, vec![0u8; 16 * 1024 * 1024]).unwrap();
         let name = AttachmentName::parse("large.bin").unwrap();
         let kind = FileKind::Attachment;
         let failed = lane.upload_path(&token(), kind, Some(&name), &path, watch::channel(0).0).await;
         assert_eq!(failed, Err(PathError::File(FileError::Refused { kind, refusal })));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
     async fn an_attachment_past_the_servers_greeted_most_is_refused_before_anything_is_sent() {
         let (url, seen) = serve(201, ID.into()).await;
         let lane = Lane::new(url, Trust::system(), FileLimits { attachment: Some(4), account: None });
-        let dir = scratch("server-most");
+        let dir = tier::Scratch::new("link-server-most");
         let (at_most, over) = (dir.join("four.bin"), dir.join("five.bin"));
         std::fs::write(&at_most, b"four").unwrap();
         std::fs::write(&over, b"five!").unwrap();
@@ -904,13 +894,12 @@ mod tests {
         assert!(seen.lock().unwrap().head.is_none(), "nothing reached the server");
         let taken = lane.upload_path(&token(), kind, Some(&name), &at_most, watch::channel(0).0).await;
         assert!(taken.is_ok(), "at its most: {taken:?}");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
     async fn a_download_is_written_to_its_path_and_one_past_its_bound_leaves_nothing() {
         let kind = FileKind::Emoji;
-        let (dir, id) = (scratch("download"), FileId::parse(ID).unwrap());
+        let (dir, id) = (tier::Scratch::new("link-download"), FileId::parse(ID).unwrap());
         let path = dir.join("kept.png");
         let (url, _) = serve(200, b"emoji".to_vec()).await;
         assert_eq!(
@@ -927,6 +916,5 @@ mod tests {
             assert_eq!(failed, Err(PathError::File(FileError::Reach(LinkError::Malformed))), "chunked: {chunked}");
             assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing left behind, chunked: {chunked}");
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

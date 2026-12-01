@@ -54,34 +54,26 @@ pub async fn keep(platform: &Platform, auto_update: AutoUpdate) -> Result<(), Un
 mod tests {
     use super::*;
     use crate::state::{kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-auto-update-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     #[test]
     fn the_switch_reads_back_as_kept_and_on_writes_nothing() {
-        let folder = scratch("round");
+        let folder = Scratch::new("auto-update-round");
         write_kept_in(&folder, &Held::of(AutoUpdate::Off)).unwrap();
         assert_eq!(read_kept_in::<Held>(&folder).auto_update(), AutoUpdate::Off);
         write_kept_in(&folder, &Held::of(AutoUpdate::On)).unwrap();
         assert_eq!(kept_text_in::<Held>(&folder), "{}");
         assert_eq!(read_kept_in::<Held>(&folder).auto_update(), AutoUpdate::On);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_word_this_build_does_not_know_is_on_as_the_switch_starts() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("auto-update-odd");
         for settings in [r#"{"automatic":"sometimes"}"#, r#"{"automatic":7}"#, "{}"] {
             raw_kept_in::<Held>(&folder, settings).unwrap();
             assert_eq!(read_kept_in::<Held>(&folder).auto_update(), AutoUpdate::On, "{settings}");
         }
         raw_kept_in::<Held>(&folder, r#"{"automatic":"off"}"#).unwrap();
         assert_eq!(read_kept_in::<Held>(&folder).auto_update(), AutoUpdate::Off);
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }

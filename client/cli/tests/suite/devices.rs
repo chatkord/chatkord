@@ -8,12 +8,12 @@ use common::Scripted;
 use link::Trust;
 use platform::{Platform, voice};
 
-use tier::skipped;
+use tier::{Scratch, skipped};
 
-fn keep(name: &str) -> Platform {
-    let folder = std::env::temp_dir().join(format!("chatkord-devices-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    Platform::default().config_in(folder)
+fn keep(name: &str) -> (Scratch, Platform) {
+    let folder = Scratch::new(&format!("devices-{name}"));
+    let platform = Platform::default().config_in(folder.to_path_buf());
+    (folder, platform)
 }
 
 async fn command(platform: &Platform, command: Command, person: &mut Scripted) -> Result<(), String> {
@@ -25,7 +25,7 @@ mod lab {
 
     #[tokio::test]
     async fn a_device_this_machine_does_not_have_is_refused_and_not_kept() {
-        let platform = keep("missing");
+        let (_folder, platform) = keep("missing");
         let mut person = Scripted::default();
         let refused = command(&platform, Command::UseMicrophone(Some("No such microphone".into())), &mut person).await;
         match refused {
@@ -47,7 +47,7 @@ mod lab {
 
     #[tokio::test]
     async fn a_listed_device_is_kept_marked_in_the_list_and_the_default_takes_it_back() {
-        let platform = keep("listed");
+        let (_folder, platform) = keep("listed");
         let mut person = Scripted::default();
         if let Err(sentence) = command(&platform, Command::Devices, &mut person).await {
             return skipped(&sentence);
@@ -72,7 +72,7 @@ mod lab {
 
     #[tokio::test]
     async fn the_system_default_is_listed_as_default_chosen_by_no_name_and_never_kept_by_the_modules_own() {
-        let platform = keep("default");
+        let (_folder, platform) = keep("default");
         let mut person = Scripted::default();
         if let Err(sentence) = command(&platform, Command::Devices, &mut person).await {
             return skipped(&sentence);

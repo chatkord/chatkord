@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn only_a_gpu_the_kernel_put_to_sleep_is_asleep() {
-        let root = std::env::temp_dir().join(format!("picture-asleep-{}", std::process::id()));
+        let root = tier::Scratch::new("picture-asleep");
         for (node, status) in
             [("renderD128", Some("suspended\n")), ("renderD129", Some("active\n")), ("renderD130", None)]
         {
@@ -443,7 +443,6 @@ mod tests {
         std::fs::create_dir_all(root.join("card0/device/power")).unwrap();
         std::fs::write(root.join("card0/device/power/runtime_status"), "suspended\n").unwrap();
         let asleep = Asleep::read(root.to_str().unwrap());
-        std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             asleep,
             Asleep(vec!["/dev/dri/renderD128".into()]),

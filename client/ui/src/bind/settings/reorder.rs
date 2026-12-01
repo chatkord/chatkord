@@ -4,11 +4,12 @@ use screens::Moved;
 use slint::DataTransfer;
 use std::rc::Rc;
 
-/// What a drag of the row at `index` of `keys` carries: its key, so the row a drop lands beside knows which came.
-pub(super) fn drag_data<K: Clone + 'static>(keys: &[K], index: i32) -> DataTransfer {
+/// What a drag of the row `key` names carries: that key, so the row a drop lands beside knows which came; nothing for
+/// a row that has none.
+pub(in crate::bind) fn drag_data<K: 'static>(key: Option<K>) -> DataTransfer {
     let mut data = DataTransfer::default();
-    if let Some(key) = usize::try_from(index).ok().and_then(|at| keys.get(at)) {
-        data.set_user_data(Rc::new(key.clone()));
+    if let Some(key) = key {
+        data.set_user_data(Rc::new(key));
     }
     data
 }
@@ -38,17 +39,17 @@ mod tests {
 
     #[test]
     fn a_drop_moves_the_row_carried_before_the_one_under_the_gap_and_never_onto_itself() {
-        let ada = drag_data(&KEYS, 0);
+        let ada = drag_data(Some("ada"));
         let moved = dropped(&KEYS, &ada, 2, true).expect("below the last row");
         assert_eq!((moved.key, moved.before), ("ada", None), "last");
         let moved = dropped(&KEYS, &ada, 2, false).expect("above the last row");
         assert_eq!((moved.key, moved.before), ("ada", Some("grace")));
         assert!(dropped(&KEYS, &ada, 0, true).is_none(), "below itself is where it stands");
         assert!(dropped(&KEYS, &ada, 1, false).is_none(), "above the next row too");
-        let grace = drag_data(&KEYS, 2);
+        let grace = drag_data(Some("grace"));
         let moved = dropped(&KEYS, &grace, 0, false).expect("above the first row");
         assert_eq!((moved.key, moved.before), ("grace", Some("ada")));
-        assert!(dropped(&KEYS, &drag_data(&KEYS, 3), 0, false).is_none(), "a drag of no row carries none");
+        assert!(dropped(&KEYS, &drag_data::<&str>(None), 0, false).is_none(), "a drag of no row carries none");
         assert!(dropped(&KEYS, &ada, 3, false).is_none(), "nor lands past the list");
     }
 }

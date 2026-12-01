@@ -90,13 +90,7 @@ pub async fn keep(platform: &Platform, quality: ShareQuality) -> Result<(), Unav
 mod tests {
     use super::*;
     use crate::state::{json_sorted, kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-share-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     fn held(folder: &std::path::Path) -> ShareQuality {
         read_kept_in::<Held>(folder).quality()
@@ -108,12 +102,12 @@ mod tests {
 
     #[test]
     fn nothing_kept_is_the_defaults() {
-        assert_eq!(held(&scratch("none")), ShareQuality::default());
+        assert_eq!(held(&Scratch::new("share-none")), ShareQuality::default());
     }
 
     #[test]
     fn a_choice_reads_back_as_written_in_plain_words() {
-        let folder = scratch("written");
+        let folder = Scratch::new("share-written");
         let quality = ShareQuality {
             resolution: Resolution::P1080,
             frame_rate: FrameRate::TwentyFour,
@@ -136,7 +130,7 @@ mod tests {
 
     #[test]
     fn an_encoder_kept_by_an_earlier_build_is_let_go_and_the_rest_kept() {
-        let folder = scratch("encoder");
+        let folder = Scratch::new("share-encoder");
         written(&folder, r#"{"frame_rate":30,"codec":"av1","encoder":{"via":"SVT-AV1","on":"processor"}}"#);
         let quality = held(&folder);
         assert_eq!(
@@ -150,7 +144,7 @@ mod tests {
 
     #[test]
     fn h264_picked_is_kept_as_picked_and_none_picked_is_written_as_nothing() {
-        let folder = scratch("picked");
+        let folder = Scratch::new("share-picked");
         let picked = ShareQuality { codec: Some(Codec::H264), ..ShareQuality::default() };
         write_kept_in(&folder, &Held::of(&picked)).unwrap();
         assert_eq!(kept_text_in::<Held>(&folder), r#"{"codec":"h264"}"#);
@@ -161,7 +155,7 @@ mod tests {
 
     #[test]
     fn a_word_this_build_does_not_know_is_that_fields_default_alone() {
-        let folder = scratch("unknown");
+        let folder = Scratch::new("share-unknown");
         written(
             &folder,
             r#"{"short_side":900,"frame_rate":120,"ceiling_kbits":"lots","codec":"vp9","screen_sound":"no"}"#,
@@ -181,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_custom_ceiling_reads_back_in_kbits() {
-        let folder = scratch("custom");
+        let folder = Scratch::new("share-custom");
         let kbits = Kbits::new(2_500).expect("a step in the bounds");
         let quality = ShareQuality { ceiling: Ceiling::Custom(kbits), ..ShareQuality::default() };
         write_kept_in(&folder, &Held::of(&quality)).unwrap();

@@ -380,16 +380,11 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("chatkord-instance-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
+    use tier::Scratch;
 
     #[test]
     fn a_second_run_asks_the_first_to_come_forward_and_does_not_start() {
-        let here = scratch("second");
+        let here = Scratch::new("instance-second");
         let mut first = claim_in(&here, None).expect("the first run claims");
         let (told, heard) = mpsc::channel();
         first
@@ -403,12 +398,11 @@ mod tests {
         assert_eq!(told, None, "a run launched without a token hands none over");
         drop(first);
         claim_in(&here, None).expect("once the first is gone, a new run claims");
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     #[test]
     fn a_knock_the_running_window_never_answers_is_said_unanswered() {
-        let here = scratch("unanswered");
+        let here = Scratch::new("instance-unanswered");
         let mut first = claim_in(&here, None).expect("the first run claims");
         let (told, heard) = mpsc::channel();
         first
@@ -420,12 +414,11 @@ mod tests {
             .expect("answering");
         assert_eq!(claim_in(&here, None).unwrap_err(), Elsewhere::Unanswered);
         assert!(heard.recv_timeout(Duration::from_secs(5)).is_ok(), "the request itself was read");
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     #[test]
     fn a_later_run_hands_the_first_its_activation_token() {
-        let here = scratch("token");
+        let here = Scratch::new("instance-token");
         let mut first = claim_in(&here, None).expect("the first run claims");
         let (told, heard) = mpsc::channel();
         first
@@ -438,33 +431,30 @@ mod tests {
         assert_eq!(claim_in(&here, Some(&token)).unwrap_err(), Elsewhere::Told);
         let told = heard.recv_timeout(Duration::from_secs(5)).expect("the first run was asked to come forward");
         assert_eq!(told, Some(token), "the first run takes the focus with the later run's token");
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     #[test]
     fn a_run_handed_over_to_claims_the_window_though_the_first_still_answers() {
-        let here = scratch("handed");
+        let here = Scratch::new("instance-handed");
         let mut first = claim_in(&here, None).expect("the first run claims");
         first.answer(|_, reply| reply.done()).expect("answering");
         let next = first.hand_over(|| claim_in(&here, None));
         assert!(next.is_ok(), "the next run knocked instead: {next:?}");
         drop(next);
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     #[test]
     fn a_socket_left_by_a_run_that_is_gone_does_not_stop_the_next() {
-        let here = scratch("left");
+        let here = Scratch::new("instance-left");
         private_folder(&here).unwrap();
         std::fs::write(here.join(KNOCK), b"").unwrap();
         claim_in(&here, None).expect("a stale socket file is not a run");
-        let _ = std::fs::remove_dir_all(&here);
     }
 
     #[test]
     fn only_the_one_request_is_answered() {
         use std::io::Write;
-        let here = scratch("request");
+        let here = Scratch::new("instance-request");
         let mut first = claim_in(&here, None).expect("claimed");
         let (told, heard) = mpsc::channel();
         first
@@ -486,6 +476,5 @@ mod tests {
             stream.write_all(said).unwrap();
         }
         assert!(heard.recv_timeout(Duration::from_millis(500)).is_err(), "nothing but the request comes forward");
-        let _ = std::fs::remove_dir_all(&here);
     }
 }

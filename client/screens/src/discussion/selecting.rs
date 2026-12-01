@@ -174,6 +174,11 @@ impl Discussion {
         }
     }
 
+    /// The row holding the selection, which the list builds wherever it is scrolled, so the selection outlives it.
+    pub(super) fn selected_rows(&self) -> Vec<RowKey> {
+        self.selecting.held.iter().map(|held| held.row.clone()).collect()
+    }
+
     /// The timeline changed: the selection goes where its message is no longer held or its body is not the one it was
     /// made in.
     pub(super) fn selection_checked(&mut self) {

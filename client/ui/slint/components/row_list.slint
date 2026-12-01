@@ -1,0 +1,65 @@
+// A list of rows of any height that builds every row it is given and never guesses how tall the rest are.
+
+import { ScrollThumb } from "scroll_area.slint";
+
+/// The rows placed in it, all built, one under another, scrolled by the wheel, a finger or our thin thumb at the right
+/// edge while they overflow. Which rows exist and the space for those that do not is the screen's to say, so the list's
+/// height is the one it is given. A list shorter than the view stands at its top, or with `rests-on-end` at its
+/// bottom.
+export component RowList inherits Rectangle {
+    /// A list shorter than the view stands at its bottom.
+    in property <bool> rests-on-end;
+    /// Where the rows are, 0 at their top and negative as they scroll down.
+    in-out property <length> content-y <=> view.content-y;
+    /// How tall the rows are.
+    out property <length> content-height: view.content-height;
+    /// How tall the view is.
+    out property <length> visible-height: root.height;
+    /// The person moved the rows: by the wheel, a finger or the thumb.
+    callback flicked();
+    clip: true;
+
+    // Set as the rows are measured, not bound: the rows' height is the layout's own outcome.
+    property <length> room;
+    function stand() {
+        room = rests-on-end ? max(0px, root.height - view.content-height) : 0;
+    }
+    init => {
+        stand();
+    }
+    changed content-height => {
+        stand();
+    }
+    changed height => {
+        stand();
+    }
+
+    view := Flickable {
+        x: 0;
+        y: root.room;
+        width: parent.width;
+        height: parent.height - self.y;
+        content-width: self.width;
+        content-height: rows.preferred-height;
+        // A pointer's drag is a row's or a selection's, as on every desktop; a finger's still scrolls.
+        mouse-drag-pan-enabled: false;
+        flicked => {
+            root.flicked();
+        }
+        rows := VerticalLayout {
+            width: parent.content-width;
+            height: parent.content-height;
+            @children
+        }
+    }
+
+    if view.content-height > view.height: ScrollThumb {
+        width: parent.width;
+        height: view.height;
+        content-height: view.content-height;
+        content-y <=> view.content-y;
+        dragged => {
+            root.flicked();
+        }
+    }
+}

@@ -459,8 +459,9 @@ mod tests {
     }
 
     /// Thirty seconds of a player's tone, at [`APART_HZ`] in both channels, as a WAV file.
-    fn tone_file() -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("chatkord-tone-{}.wav", std::process::id()));
+    fn tone_file() -> (tier::Scratch, std::path::PathBuf) {
+        let scratch = tier::Scratch::new("tone");
+        let path = scratch.join("tone.wav");
         let frames = RATE * 30;
         let bytes = frames * 4;
         let mut wav = Vec::new();
@@ -481,7 +482,7 @@ mod tests {
             wav.extend_from_slice(&sample.to_le_bytes());
         }
         std::fs::write(&path, wav).expect("the tone is written");
-        path
+        (scratch, path)
     }
 
     /// A player of a file that Windows' management service starts, as any application on the desktop is, so it is
@@ -564,7 +565,7 @@ mod tests {
             if !has_output() {
                 return skipped("no sound output to play a tone on");
             }
-            let file = tone_file();
+            let (_scratch, file) = tone_file();
             let Some(player) = Apart::start(&file) else {
                 return skipped("Windows' management service would not start a player apart from this test");
             };
@@ -588,7 +589,6 @@ mod tests {
             };
             let included = strength(&heard(tree), APART_HZ);
             drop(player);
-            let _ = std::fs::remove_file(&file);
             assert!(included > LEVEL / 2.0, "the application's tone is heard through its tree: {included:.1}");
         }
 
@@ -603,7 +603,7 @@ mod tests {
             if !has_output() {
                 return skipped("no sound output to play a tone on");
             }
-            let file = tone_file();
+            let (_scratch, file) = tone_file();
             let Some(player) = Apart::start(&file) else {
                 return skipped("Windows' management service would not start a player apart from this test");
             };
@@ -635,7 +635,6 @@ mod tests {
             let heard = heard_so_far.load(Ordering::Relaxed);
             drop(sound);
             drop(player);
-            let _ = std::fs::remove_file(&file);
             let pushed = late + CHUNKING;
             eprintln!("first heard {start:?} after the loopback opened; {heard} chunks in 3 s");
             eprintln!("handed over at most {late:?} after capture: pushed at most {pushed:?} after it");

@@ -15,6 +15,8 @@ mod system;
 
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) use system::setup_name;
+#[cfg(target_os = "windows")]
+pub use system::sweep;
 
 use crate::error::UpdateError;
 use crate::fetch::Fetched;

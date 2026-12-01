@@ -113,14 +113,9 @@ fn write_in(folder: &Path, id: FileId, bytes: &[u8]) -> Result<(), Unavailable> 
 mod tests {
     use super::*;
     use proto::files::PICTURE_SIDE;
+    use tier::Scratch;
 
     const ID: &str = "0fa1000000000000000000000000ff10";
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("chatkord-cache-{}-{}", name, std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
-    }
 
     fn png(side: u32) -> Vec<u8> {
         let picture = image::RgbaImage::from_pixel(side, side, image::Rgba([120, 30, 60, 255]));
@@ -131,7 +126,7 @@ mod tests {
 
     #[test]
     fn a_kept_picture_reads_back_whole_and_a_spoiled_one_is_taken_away() {
-        let dir = scratch("round");
+        let dir = Scratch::new("cache-round");
         let id = FileId::parse(ID).unwrap();
         assert_eq!(picture_in(&dir, id), None, "nothing kept yet");
         write_in(&dir, id, &png(PICTURE_SIDE)).unwrap();
@@ -142,13 +137,12 @@ mod tests {
         std::fs::write(path_in(&dir, id), b"not a picture").unwrap();
         assert_eq!(picture_in(&dir, id), None, "a file that no longer reads is not shown");
         assert!(!path_in(&dir, id).exists(), "and is taken away, to be fetched again");
-        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn only_a_picture_the_server_makes_is_kept() {
-        let dir = scratch("keep");
-        let platform = Platform::default().cache_in(dir.clone());
+        let dir = Scratch::new("cache-keep");
+        let platform = Platform::default().cache_in(dir.to_path_buf());
         let id = FileId::parse(ID).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         runtime.block_on(async {
@@ -159,6 +153,5 @@ mod tests {
             forget(&platform, id).await;
             assert_eq!(picture(&platform, id).await, None, "forgotten");
         });
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -99,16 +99,17 @@ fn levels(message: &Message) -> bool {
     matches!(message, Message::At(_, place::Message::Call(place::CallMessage::Room(crate::RoomEvent::Levels(_)))))
 }
 
-/// Whether `message` is only a list saying where it is or that the person moved it: what its rows show stays.
+/// Whether `message` is only a list saying where it is, how tall a row is, or that the person moved it: what its
+/// rows show stays.
 fn placing(message: &Message) -> bool {
-    use place::DiscussionMessage::{Flicked, Scrolled};
+    use place::DiscussionMessage::{Flicked, Measured, Scrolled};
     matches!(
         message,
         Message::At(
             _,
-            place::Message::Discussion(Scrolled { .. } | Flicked)
-                | place::Message::Thread(Scrolled { .. } | Flicked)
-                | place::Message::CallChat(Scrolled { .. } | Flicked)
+            place::Message::Discussion(Scrolled { .. } | Measured { .. } | Flicked)
+                | place::Message::Thread(Scrolled { .. } | Measured { .. } | Flicked)
+                | place::Message::CallChat(Scrolled { .. } | Measured { .. } | Flicked)
                 | place::Message::Roster(_)
         )
     )

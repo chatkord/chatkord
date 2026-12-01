@@ -212,10 +212,12 @@ async fn chosen_files() -> Result<Vec<std::path::PathBuf>, Unavailable> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tier::Scratch;
 
     #[test]
     fn a_file_is_read_to_one_byte_past_the_bound_and_no_further() {
-        let path = std::env::temp_dir().join(format!("chatkord-pick-{}", std::process::id()));
+        let scratch = Scratch::new("pick");
+        let path = scratch.join("file");
         std::fs::write(&path, vec![7u8; 100]).unwrap();
         assert_eq!(read_bounded(&path, 200).unwrap().len(), 100, "a small file whole");
         assert_eq!(read_bounded(&path, 10).unwrap().len(), 11, "one past, so it is known as too big");

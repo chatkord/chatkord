@@ -34,6 +34,7 @@ tokio-rustls = { workspace = true, features = ["ring", "tls12"] }
 testing = []
 
 [dev-dependencies]
+tier = { path = "../tier" }
 hyper = { workspace = true, features = ["server", "http1"] }
 # A test server's self-signed certificate, the version the server's lock has.
 rcgen = { workspace = true, features = ["crypto", "ring"] }

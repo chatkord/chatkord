@@ -4,8 +4,10 @@
 
 use super::Target;
 use crate::error::UpdateError;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 use tempfile::TempPath;
 
 /// The uninstaller Inno Setup writes beside what it installed: a run without one is not from the setup's install.
@@ -53,6 +55,45 @@ pub(super) fn replace(file: TempPath, target: &Target) -> Result<(), UpdateError
     file.persist(setup(target)).map_err(|failed| UpdateError::of_disk(&failed.error))
 }
 
+/// Removes the setup an earlier update kept, which the next run has no use for: the setup may still be ending, so a
+/// removal it holds up is tried again after `pause`, at most `most` times in all. A setup already gone is removed; one
+/// written again meanwhile, by an update fetched since, is left to run.
+pub fn sweep(pause: Duration, most: u32) -> std::io::Result<()> {
+    removed(&std::env::temp_dir().join(setup_name()), pause, most)
+}
+
+/// `kept` removed, waiting `pause` after each attempt a running setup refuses, up to `most` attempts, while it is
+/// the file it was at the first.
+fn removed(kept: &Path, pause: Duration, most: u32) -> std::io::Result<()> {
+    let written = |kept: &Path| std::fs::metadata(kept).and_then(|kept| kept.modified());
+    let first = match written(kept) {
+        Err(failed) if failed.kind() == ErrorKind::NotFound => return Ok(()),
+        first => first?,
+    };
+    let mut attempt = 1;
+    loop {
+        if written(kept).is_ok_and(|now| now != first) {
+            return Ok(());
+        }
+        match std::fs::remove_file(kept) {
+            Err(failed) if failed.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(failed) if attempt < most && in_use(&failed) => {
+                attempt += 1;
+                std::thread::sleep(pause);
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Whether a removal failed because the file is open elsewhere: access denied or a sharing violation.
+fn in_use(failed: &std::io::Error) -> bool {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    failed.kind() == ErrorKind::PermissionDenied
+        || matches!(failed.raw_os_error(), Some(ACCESS_DENIED | SHARING_VIOLATION))
+}
+
 /// The setup at `setup` run as [`SETUP_ARGUMENTS`] say, with no input.
 fn command(setup: &Path) -> Command {
     let mut command = Command::new(setup);
@@ -97,6 +138,63 @@ mod tests {
         assert_eq!(command.get_program(), OsStr::new(r"C:\Temp\chatkord-setup.exe"));
         let arguments: Vec<&OsStr> = command.get_args().collect();
         assert_eq!(arguments, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/update"]);
+    }
+
+    #[test]
+    fn a_kept_setup_is_gone_after_the_sweep_and_none_kept_is_no_failure() {
+        let directory = tempfile::tempdir().unwrap();
+        let kept = directory.path().join(setup_name());
+        std::fs::write(&kept, b"an update's setup").unwrap();
+        removed(&kept, Duration::from_millis(1), 1).unwrap();
+        assert!(!kept.exists());
+        removed(&kept, Duration::from_millis(1), 1).unwrap();
+    }
+
+    #[test]
+    fn a_setup_written_again_while_the_last_one_ends_is_left_to_run() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let kept = directory.path().join(setup_name());
+        std::fs::write(&kept, b"the last update's setup").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).write(true).share_mode(1).open(&kept).unwrap();
+        let sweeping = {
+            let kept = kept.clone();
+            std::thread::spawn(move || removed(&kept, Duration::from_millis(10), 500))
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        held.set_modified(std::time::SystemTime::now() + Duration::from_secs(60)).unwrap();
+        drop(held);
+        assert!(sweeping.join().unwrap().is_ok());
+        assert!(kept.exists(), "the setup an update fetched since is kept");
+    }
+
+    #[test]
+    fn a_setup_still_open_is_removed_once_it_is_let_go() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let kept = directory.path().join("setup.exe");
+        std::fs::write(&kept, b"a setup that is ending").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&kept).unwrap();
+        let sweeping = {
+            let kept = kept.clone();
+            std::thread::spawn(move || removed(&kept, Duration::from_millis(10), 500))
+        };
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(kept.exists(), "a setup that is open is not removed");
+        drop(held);
+        assert!(sweeping.join().unwrap().is_ok());
+        assert!(!kept.exists());
+    }
+
+    #[test]
+    fn a_setup_that_stays_open_is_given_up_on_after_the_most_attempts() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let kept = directory.path().join("setup.exe");
+        std::fs::write(&kept, b"a setup that never ends").unwrap();
+        let _held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&kept).unwrap();
+        assert!(removed(&kept, Duration::from_millis(1), 3).is_err());
+        assert!(kept.exists());
     }
 
     #[tokio::test]

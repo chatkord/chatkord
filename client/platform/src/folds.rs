@@ -60,16 +60,10 @@ pub async fn forget(platform: &Platform, server: ServerUrl) -> Result<(), Unavai
 mod tests {
     use super::*;
     use crate::state::{json_sorted, kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
+    use tier::Scratch;
 
     const OWLS: &str = "wss://chat.example.invalid/v1";
     const BOOKS: &str = "wss://books.example.invalid/v1";
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-folds-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
 
     fn ids(ids: &[&str]) -> BTreeSet<CategoryId> {
         ids.iter().filter_map(|id| CategoryId::parse(id)).collect()
@@ -77,7 +71,7 @@ mod tests {
 
     #[test]
     fn folds_kept_read_back_at_their_server_alone_and_none_folded_leaves_the_file() {
-        let folder = scratch("kept");
+        let folder = Scratch::new("folds-kept");
         let mut held = Held::default();
         keep_in(&mut held, OWLS, &ids(&["projects", "hangouts"]));
         write_kept_in(&folder, &held).unwrap();
@@ -95,7 +89,7 @@ mod tests {
 
     #[test]
     fn an_empty_id_or_another_shape_is_passed_over_and_leaves_the_rest() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("folds-odd");
         let odd = r#"{"wss://chat.example.invalid/v1":["","games"],"wss://books.example.invalid/v1":[""]}"#;
         raw_kept_in::<Held>(&folder, odd).unwrap();
         let read = folds(read_kept_in(&folder));

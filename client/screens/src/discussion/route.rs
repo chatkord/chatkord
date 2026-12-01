@@ -215,6 +215,7 @@ impl Place {
             message,
             DiscussionMessage::Menu(_)
                 | DiscussionMessage::Scrolled { .. }
+                | DiscussionMessage::Measured { .. }
                 | DiscussionMessage::Told { .. }
                 | DiscussionMessage::Withdrawn { .. }
                 | DiscussionMessage::Quoted { .. }
@@ -246,7 +247,8 @@ impl Place {
             DiscussionMessage::CaughtUp { timeline, changes } if open.shows(&timeline) => {
                 caught_up(open, timeline, changes)?
             }
-            DiscussionMessage::Scrolled { above, below, row } => scrolled(open, above, below, row),
+            DiscussionMessage::Scrolled { from_end, viewport } => scrolled(open, from_end, viewport),
+            DiscussionMessage::Measured { row, height } => row_measured(open, row, height),
             DiscussionMessage::Flicked => Vec::new(),
             DiscussionMessage::JumpToPresent | DiscussionMessage::Retry => reload(open)?,
             DiscussionMessage::Jump(place) => jump_to(open, place),

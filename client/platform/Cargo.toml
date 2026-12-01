@@ -48,6 +48,8 @@ url = "2.5.8"
 raw-window-handle = "0.6.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# `fcntl_setfd` on a descriptor (`descriptors`): close-on-exec, which a child started later does not inherit.
+rustix = { workspace = true, features = ["std"] }
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
 # The portal's FileChooser (`pick`, `save`), its OpenURI that hands a web link to the browser (`open`), and its
 # Inhibit monitor that tells the session's end (`session`).

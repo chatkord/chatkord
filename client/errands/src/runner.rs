@@ -707,9 +707,8 @@ mod tests {
 
     #[test]
     fn a_keep_is_written_to_its_section() {
-        let folder = std::env::temp_dir().join(format!("chatkord-errands-keep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        let platform = platform::Platform::default().config_in(folder.clone());
+        let folder = tier::Scratch::new("errands-keep");
+        let platform = platform::Platform::default().config_in(folder.to_path_buf());
         let (mut runner, _inbox) =
             runner(Builder::new_current_thread().enable_all().build().unwrap(), platform.clone());
         let look = choices::Look { contrast: design::Contrast::More, ..choices::Look::default() };
@@ -724,15 +723,13 @@ mod tests {
             })
             .await
         });
-        let _ = std::fs::remove_dir_all(&folder);
         assert!(kept.is_ok(), "the look was not kept where the next run reads it");
     }
 
     #[test]
     fn a_run_after_one_that_left_no_mark_says_it_ended_badly() {
-        let folder = std::env::temp_dir().join(format!("chatkord-errands-exit-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        let platform = platform::Platform::default().logs_in(folder.clone());
+        let folder = tier::Scratch::new("errands-exit");
+        let platform = platform::Platform::default().logs_in(folder.to_path_buf());
         let at = |seconds| std::time::UNIX_EPOCH + Duration::from_secs(seconds);
         let open = |seconds, pid| platform::logs::open(&platform, at(seconds), pid).unwrap();
         open(1, 1).exit.mark();
@@ -750,7 +747,6 @@ mod tests {
         runner.part();
         let next = open(4, 4);
         assert!(next.earlier.is_some_and(|earlier| earlier.ended_cleanly()), "a run that parted is marked clean");
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

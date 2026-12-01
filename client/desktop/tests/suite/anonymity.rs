@@ -186,9 +186,7 @@ fn earlier_run() -> EarlierRun {
         format!("{time}  INFO app::run: a share started report.note=true owner={OWNER}"),
         format!("{DISPLAY_NAME} said {MESSAGE} on {HOST}"),
     ];
-    let folder = std::env::temp_dir().join(format!("chatkord-anonymity-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = tier::Scratch::new("anonymity");
     let mut lines = vec![note];
     lines.extend(by_shape);
     lines.extend(tampered.iter().cloned());
@@ -196,7 +194,6 @@ fn earlier_run() -> EarlierRun {
     let text = lines.join("\n") + "\n" + &half;
     std::fs::write(folder.join("00000000000000000001-1.log"), text).unwrap();
     let read = platform::logs::read_previous(&folder).expect("the earlier run's log");
-    std::fs::remove_dir_all(&folder).unwrap();
     EarlierRun {
         previous: read,
         refused: tampered.len() + 1,
@@ -362,11 +359,8 @@ fn an_earlier_runs_log_adds_only_the_notes_it_holds_and_counts_the_rest() {
 
 #[test]
 fn a_report_without_an_earlier_run_has_no_section_for_it() {
-    let folder = std::env::temp_dir().join(format!("chatkord-anonymity-none-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = tier::Scratch::new("anonymity-none");
     let previous = platform::logs::read_previous(&folder);
-    std::fs::remove_dir_all(&folder).unwrap();
     assert!(previous.is_none());
     let (_, text) = report_with(previous);
     assert!(!text.contains("Previous run"), "{text}");

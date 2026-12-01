@@ -97,17 +97,11 @@ pub async fn forget(platform: &Platform, server: ServerUrl) -> Result<(), Unavai
 mod tests {
     use super::*;
     use crate::state::{json_sorted, kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
+    use tier::Scratch;
 
     const OWLS: &str = "wss://chat.example.invalid/v1";
     const BOOKS: &str = "wss://books.example.invalid/v1";
     const BO: &str = "bo";
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-volume-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
 
     fn bo() -> MemberId {
         MemberId::parse(BO).unwrap()
@@ -119,7 +113,7 @@ mod tests {
 
     #[test]
     fn a_volume_kept_reads_back_at_its_server_alone_and_a_full_one_leaves_the_file() {
-        let folder = scratch("kept");
+        let folder = Scratch::new("volume-kept");
         let mut held = Held::default();
         keep_in(&mut held, OWLS, &bo(), Audio::Voice, percent(40));
         keep_in(&mut held, OWLS, &bo(), Audio::Share, percent(0));
@@ -139,7 +133,7 @@ mod tests {
 
     #[test]
     fn a_percent_over_full_or_of_another_shape_is_full_and_leaves_the_rest() {
-        let folder = scratch("odd");
+        let folder = Scratch::new("volume-odd");
         let odd =
             r#"{"wss://chat.example.invalid/v1":{"bo":{"voice":101,"share":30},"cy":{"voice":"loud","share":-1}}}"#;
         raw_kept_in::<Held>(&folder, odd).unwrap();

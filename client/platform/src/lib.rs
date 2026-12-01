@@ -8,6 +8,8 @@ pub mod auto_update;
 pub mod awake;
 pub mod cache;
 pub mod camera;
+#[cfg(target_os = "linux")]
+pub mod descriptors;
 mod device;
 pub mod emoji;
 pub mod event_target;

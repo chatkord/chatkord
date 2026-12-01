@@ -21,7 +21,7 @@ pub(super) fn page_read(open: &mut Discussion, end: Option<End>, page: Result<ch
             open.history = History::Ready(timeline);
             open.reading = None;
             open.rows_changed();
-            open.first_page_read();
+            open.put();
         }
         (None, Err(failed)) => {
             open.history = History::Failed(failed);
@@ -117,10 +117,11 @@ pub(super) fn reload(open: &mut Discussion) -> ControlFlow<Vec<Ask>, Vec<Ask>> {
 pub(super) fn jump_to(open: &mut Discussion, place: u64) -> Vec<Ask> {
     open.pins = None;
     if open.timeline().is_some_and(|timeline| timeline.at(place).is_some()) {
-        open.put(Scroll::At(RowKey::Message(place)));
+        open.put_on(RowKey::Message(place));
         Vec::new()
     } else {
-        open.scroll = Scroll::At(RowKey::Message(place));
+        open.scroll = Scroll::Foot(RowKey::Message(place));
+        open.keys.clear();
         open.history = History::Loading { early: Vec::new() };
         open.reading = None;
         open.first_page().into_iter().collect()

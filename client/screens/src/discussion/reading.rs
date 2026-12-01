@@ -59,8 +59,7 @@ impl Discussion {
     /// Whether its list shows its newest message: at its end, where it opens until it says otherwise, the newest held
     /// being the newest there is.
     fn at_newest(&self) -> bool {
-        self.scrolled_up().is_none_or(|below| below <= super::rows::AT_END)
-            && self.timeline().is_some_and(|timeline| !timeline.newer())
+        self.scrolled_up() <= super::rows::AT_END && self.timeline().is_some_and(|timeline| !timeline.newer())
     }
 
     /// The read mark its timeline is due, while it is in view at its newest: none when it is marked already, or a mark

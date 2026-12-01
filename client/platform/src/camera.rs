@@ -65,13 +65,7 @@ pub async fn keep(platform: &Platform, settings: CameraSettings) -> Result<(), U
 mod tests {
     use super::*;
     use crate::state::{json_sorted, kept_text_in, raw_kept_in, read_kept_in, write_kept_in};
-    use std::path::PathBuf;
-
-    fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("chatkord-camera-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
-    }
+    use tier::Scratch;
 
     fn held(folder: &std::path::Path) -> CameraSettings {
         read_kept_in::<Held>(folder).settings()
@@ -83,13 +77,13 @@ mod tests {
 
     #[test]
     fn nothing_kept_is_the_defaults() {
-        assert_eq!(held(&scratch("none")), CameraSettings::default());
+        assert_eq!(held(&Scratch::new("camera-none")), CameraSettings::default());
         assert_eq!(CameraSettings::default().ask(), choices::CameraAsk::default(), "the first camera at 720p30");
     }
 
     #[test]
     fn a_choice_reads_back_as_written_in_plain_words() {
-        let folder = scratch("written");
+        let folder = Scratch::new("camera-written");
         let settings = CameraSettings {
             device: Some(Picked { id: "usb-camera".into(), label: "USB camera".into() }),
             resolution: CameraResolution::P1080,
@@ -111,7 +105,7 @@ mod tests {
 
     #[test]
     fn a_file_holding_a_key_this_build_does_not_know_loads_and_is_written_without_it() {
-        let folder = scratch("old-key");
+        let folder = Scratch::new("camera-old-key");
         written(&folder, r#"{"resolution":1080,"mirror":false,"start_paused":true}"#);
         let settings = held(&folder);
         assert_eq!(
@@ -124,7 +118,7 @@ mod tests {
 
     #[test]
     fn a_word_this_build_does_not_know_is_that_field_s_default_alone() {
-        let folder = scratch("unknown");
+        let folder = Scratch::new("camera-unknown");
         written(&folder, r#"{"device":"USB camera","resolution":2160,"frame_rate":"fast","mirror":"no"}"#);
         assert_eq!(held(&folder), CameraSettings::default());
         written(&folder, r#"{"device":{"id":"","label":"Old"},"resolution":480}"#);

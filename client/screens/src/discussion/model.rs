@@ -185,14 +185,25 @@ pub struct Discussion {
     /// The text selected inside one message.
     pub(super) selecting: super::selecting::Selecting,
     pub(super) zone: TimeZone,
-    /// Where the list is, by the row at the bottom of its view.
+    /// The measured heights of its rows, from which the rows to build and where the list is are known.
+    pub(super) heights: chat::Heights,
+    /// What each row of the timeline is known by, oldest first, made when the timeline changes.
+    pub(super) keys: Vec<RowKey>,
+    /// Where the list is, by the row in view.
     pub(super) scroll: Scroll,
-    /// Where the model last put the list.
-    pub(super) put: Scroll,
+    /// How far the view's bottom is above the list's end: as the list last said, or where `scroll` puts it once rows
+    /// below it changed.
+    pub(super) from_end: f32,
+    /// The distance the list last said: said again, it is the list holding its place through a resize, never a scroll.
+    pub(super) reported: f32,
+    /// Where the model last put the list, as a distance from its end.
+    pub(super) put_from_end: f32,
+    /// Where the model last put the list, by a row.
+    pub(super) put_at: Scroll,
     /// How many times the model put the list somewhere, rather than following where the list said it was.
     pub(super) moved: u64,
-    /// How much of the list stands over and under its view, as it last said; none before it said.
-    pub(super) viewed: Option<super::rows::Viewed>,
+    /// The view's height, as the list last said.
+    pub(super) viewport: f32,
     /// A page is asked at this end and not yet answered.
     pub(super) reading: Option<End>,
     /// The read marks sent for it.
@@ -257,10 +268,15 @@ impl Discussion {
             menu: None,
             selecting: super::selecting::Selecting::default(),
             zone,
-            put: scroll.clone(),
+            heights: chat::Heights::new(super::rows::FIRST_GUESS),
+            keys: Vec::new(),
             scroll,
+            from_end: 0.0,
+            reported: 0.0,
+            put_from_end: 0.0,
+            put_at: Scroll::Newest,
             moved: 0,
-            viewed: None,
+            viewport: super::rows::FIRST_VIEWPORT,
             reading: None,
             marked: super::reading::Marked::default(),
             pins: None,

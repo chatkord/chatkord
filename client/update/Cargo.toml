@@ -44,6 +44,11 @@ rustls = { workspace = true, features = ["ring", "std"] }
 tokio-rustls = { workspace = true, features = ["ring"] }
 tokio = { workspace = true, features = ["rt", "macros", "time", "net", "fs", "io-util", "test-util"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The descriptors a spawned package must not inherit, and a test's own one left open for it to find.
+platform = { path = "../platform" }
+rustix = { workspace = true, features = ["std"] }
+
 [build-dependencies]
 # The file this channel's public key is in.
 channel = { path = "../channel" }

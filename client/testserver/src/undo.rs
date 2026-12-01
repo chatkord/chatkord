@@ -78,9 +78,8 @@ mod tests {
 
     #[test]
     fn a_step_is_undone_when_its_test_is_killed_and_when_it_is_dropped() {
-        let dir = std::env::temp_dir();
-        let killed = dir.join(format!("undo-killed-{}", std::process::id()));
-        let _ = std::fs::remove_file(&killed);
+        let dir = tier::Scratch::new("undo");
+        let killed = dir.join("killed");
         let mut child = Command::new(std::env::current_exe().expect("this test"))
             .args(["--exact", "undo::tests::a_process_that_is_killed_with_its_step_taken", "--ignored", "--nocapture"])
             .env(MARK, &killed)
@@ -98,15 +97,11 @@ mod tests {
         child.wait().expect("reaped");
         assert!(marked(&killed, Duration::from_secs(5)), "a killed test's step is undone");
 
-        let dropped = dir.join(format!("undo-dropped-{}", std::process::id()));
-        let _ = std::fs::remove_file(&dropped);
+        let dropped = dir.join("dropped");
         drop(Undo::new("touch", &[dropped.to_str().expect("a path")]).expect("a shell"));
         assert!(dropped.exists(), "dropped, the step is undone at once");
-        let forgotten = dir.join(format!("undo-forgotten-{}", std::process::id()));
+        let forgotten = dir.join("forgotten");
         Undo::new("touch", &[forgotten.to_str().expect("a path")]).expect("a shell").forget();
         assert!(!marked(&forgotten, Duration::from_millis(200)), "a forgotten step is not undone");
-        for made in [killed, dropped] {
-            let _ = std::fs::remove_file(made);
-        }
     }
 }

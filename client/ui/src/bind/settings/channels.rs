@@ -154,32 +154,42 @@ fn entries(list: &ChannelList, settings: &ChannelSettings, words: &Words, models
     let (chosen, chosen_category) = (settings.chosen(), settings.chosen_category());
     let private = phrase(words, Phrase::PrivateMark);
     let ordered = list.in_order();
-    crate::bind::rows(
-        &models.entries,
-        ordered.iter().map(|entry| match entry {
-            ListEntry::Category(category) => ChannelEntryView {
-                name: said(&category.name),
-                mark: ChannelMark::Category,
-                chosen: chosen_category == Some(&category.id),
-                private_label: SharedString::default(),
-                movable: true,
-            },
-            ListEntry::Text(text) => ChannelEntryView {
-                name: said(&text.name),
-                mark: mark_of(Kind::Text, list.sight(&text.id) == Sight::Private),
-                chosen: chosen == Some(&text.id),
-                private_label: private.clone(),
-                movable: true,
-            },
-            ListEntry::Voice(voice) => ChannelEntryView {
-                name: said(&voice.name),
-                mark: mark_of(Kind::Voice, list.sight(&voice.id) == Sight::Private),
-                chosen: chosen == Some(&voice.id),
-                private_label: private.clone(),
-                movable: true,
-            },
-        }),
-    );
+    let views: Vec<ChannelEntryView> = ordered
+        .iter()
+        .map(|entry| {
+            let key = said(entry.key().spelled());
+            match entry {
+                ListEntry::Category(category) => ChannelEntryView {
+                    name: said(&category.name),
+                    mark: ChannelMark::Category,
+                    chosen: chosen_category == Some(&category.id),
+                    private_label: SharedString::default(),
+                    movable: true,
+                    key,
+                    inset: false,
+                },
+                ListEntry::Text(text) => ChannelEntryView {
+                    name: said(&text.name),
+                    mark: mark_of(Kind::Text, list.sight(&text.id) == Sight::Private),
+                    chosen: chosen == Some(&text.id),
+                    private_label: private.clone(),
+                    movable: true,
+                    key,
+                    inset: true,
+                },
+                ListEntry::Voice(voice) => ChannelEntryView {
+                    name: said(&voice.name),
+                    mark: mark_of(Kind::Voice, list.sight(&voice.id) == Sight::Private),
+                    chosen: chosen == Some(&voice.id),
+                    private_label: private.clone(),
+                    movable: true,
+                    key,
+                    inset: true,
+                },
+            }
+        })
+        .collect();
+    crate::bind::rows(&models.entries, views);
     *models.keys.borrow_mut() = ordered.iter().map(ListEntry::key).collect();
 }
 
@@ -409,8 +419,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             sent(WindowMessage::At(id, PlaceMessage::Lobby(LobbyMessage::Move(Moved { key, before }))));
         }
     });
-    let kept = held.clone();
-    global.on_drag_data(move |index| reorder::drag_data(&kept.settings.channels.keys.borrow(), index));
+    global.on_drag_data(|key| reorder::drag_data(ListKey::parse(&key)));
     let kept = held.clone();
     global.on_may_drop(move |data, index, below| {
         reorder::dropped(&kept.settings.channels.keys.borrow(), &data, index, below).is_some()

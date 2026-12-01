@@ -19,18 +19,15 @@ pub(crate) const ENDED: Duration = Duration::from_secs(10);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// A folder of the test's own for the window's settings and logs, removed when dropped.
-pub(crate) struct Home(PathBuf);
+pub(crate) struct Home(tier::Scratch);
 
 impl Home {
     pub(crate) fn new(test: &str) -> Self {
-        let home = std::env::temp_dir().join(format!("chatkord-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
-        Self(home)
+        Self(tier::Scratch::new(test))
     }
 
     pub(crate) fn path(&self) -> &Path {
-        &self.0
+        self.0.path()
     }
 
     /// Chooses, as Settings › Startup does, that closing the window quits rather than going to the tray.
@@ -42,12 +39,6 @@ impl Home {
             br#"{"startup":{"format":1,"settings":{"close_to":"quit"}}}"#,
         )
         .unwrap();
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -81,12 +72,14 @@ pub(crate) fn start(home: &Home) -> Running {
     start_from(Path::new(env!("CARGO_BIN_EXE_chatkord")), home)
 }
 
-/// A copy of the window's program in `home`: Restart Manager closes every process of the file it is given, so a test
-/// of it closes only its own window, never another test's.
-pub(crate) fn own_copy(home: &Home) -> PathBuf {
-    let copy = home.path().join("chatkord-window.exe");
+/// A copy of the window's program, in a folder of `test`'s own: Restart Manager closes every process of the file it
+/// is given, so a test of it closes only its own window, and the copy keeps one path, as Windows records a program's
+/// notification-area icon by it.
+pub(crate) fn own_copy(test: &str) -> (tier::Scratch, PathBuf) {
+    let folder = tier::Scratch::fixed(test);
+    let copy = folder.join("chatkord-window.exe");
     std::fs::copy(env!("CARGO_BIN_EXE_chatkord"), &copy).unwrap();
-    copy
+    (folder, copy)
 }
 
 /// The window from the program at `exe`, its settings under `home`.
@@ -105,7 +98,7 @@ pub(crate) fn start_from(exe: &Path, home: &Home) -> Running {
 }
 
 /// Which of a process's visible top-level windows a test waits for.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
     /// The largest with a title: the main window.
     Main,

@@ -12,9 +12,9 @@ use crate::flow;
 use crate::picture::Painted;
 use crate::{
     AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, DiscussionSlot,
-    DiscussionView, HeaderKind, HeaderView, LinkCardView, ListState, MessageRowView, PendingKind, PendingView,
-    PickerCellView, PickerTabKind, PickerTabView, PickerView, PinCardView, PinsView, PreviewBarView, ReactionView,
-    ReplyView, Send, TimelineRow, ViewerView,
+    DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MessageRowView, PendingKind,
+    PendingView, PickerCellView, PickerTabKind, PickerTabView, PickerView, PinCardView, PinsView, PreviewBarView,
+    ReactionView, ReplyView, Send, TimelineRow, ViewerView,
 };
 use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, Group, SkinTone, TONES};
@@ -24,7 +24,7 @@ use screens::{
     PickerMessage, PickerSection, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, SearchMessage, TalkMessage, Title,
     Typers, Upload, Window, WindowMessage,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Sentence, Words};
 
@@ -699,7 +699,7 @@ fn brief_row(
     }
 }
 
-/// The list of the pane: every row, under what stands over them.
+/// The list of the pane: the window of its rows to build, under what stands over them.
 fn list_state(
     window: &Window,
     place: &Place,
@@ -738,11 +738,6 @@ fn list_state(
         }
     };
     hold.timeline.show(window, place, open, pane, heads, held, &mut build);
-    let list = &hold.timeline.list;
-    let put_row = match open.put_at() {
-        Scroll::Newest => list.row_count().checked_sub(1),
-        Scroll::At(key) => list.position(&ListKey::Row(key.clone())),
-    };
     let person = person_of(place, open);
     let palette = palette(held);
     let title = called(&place.title(open), words);
@@ -766,10 +761,6 @@ fn list_state(
     ListState {
         which: hold.which.1,
         new_label: phrase(words, Phrase::NewMessages),
-        moved: counter(open.moved()),
-        puts_row: put_row.is_some(),
-        put_row: put_row.and_then(|row| i32::try_from(row).ok()).unwrap_or_default(),
-        follows: *open.scroll() == Scroll::Newest,
         rests_on_end: !matches!(open.owner, Owner::Thread { .. }),
         replies,
         welcome,
@@ -780,7 +771,34 @@ fn list_state(
         loading: if open.reading_older() { phrase(words, Phrase::LoadingOlder) } else { SharedString::default() },
         size_factor: look.messages.size.size(design::TypeStyle::Message) / design::TypeStyle::Message.size(),
         gap: look.messages.gap.space() * zoom,
+        heads: ModelRc::from(hold.timeline.heads.clone()),
         rows: ModelRc::from(hold.timeline.list.clone()),
+    }
+}
+
+/// Where the list of the pane is: the rows it holds the view by, the room the rows not built take, and where the model
+/// last put it; set apart from the rows so a scroll changes only what reads it.
+fn list_place(open: &Discussion, hold: &Hold, zoom: f32) -> ListPlace {
+    let built = hold.timeline.window();
+    let (anchor, foot) = match open.scroll() {
+        Scroll::Newest => (None, false),
+        Scroll::Foot(row) => (hold.timeline.built_at(row), true),
+        Scroll::At { row, .. } => (hold.timeline.built_at(row), false),
+    };
+    let offset = match open.put_at() {
+        Scroll::At { offset, .. } => *offset,
+        Scroll::Newest | Scroll::Foot(_) => 0.0,
+    };
+    ListPlace {
+        moved: counter(open.moved()),
+        put_from_end: open.put_from_end() * zoom,
+        before: built.before * zoom,
+        after: built.after * zoom,
+        follows: *open.scroll() == Scroll::Newest,
+        anchors: anchor.is_some(),
+        anchor: anchor.and_then(|row| i32::try_from(row).ok()).unwrap_or_default(),
+        foot,
+        offset: offset * zoom,
     }
 }
 
@@ -1385,7 +1403,7 @@ fn viewer(window: &Window, place: &Place, open: &Discussion, hold: &mut Hold, he
     }
 }
 
-/// The view of one pane.
+/// The view of one pane, and where its list is.
 fn pane_view(
     window: &Window,
     place: &Place,
@@ -1394,19 +1412,20 @@ fn pane_view(
     around: Around,
     hold: &mut Hold,
     held: &Held,
-) -> DiscussionView {
+) -> (DiscussionView, ListPlace) {
     let Some(open) = open else {
         hold.clear();
-        return DiscussionView::default();
+        return (DiscussionView::default(), ListPlace::default());
     };
     hold.place = Some(place.id());
     let header = header(window, place, open, pane, around, hold, held);
     let list = list_state(window, place, open, pane, hold, held);
+    let list_place = list_place(open, hold, held.zoom.get());
     let composer = composer(window, place, open, pane, hold, held);
     let picker = picker(window, place, open, hold, held);
     let pins = pins(window, place, open, pane, hold, held);
     let viewer = viewer(window, place, open, hold, held);
-    DiscussionView {
+    let view = DiscussionView {
         shown: true,
         header,
         list,
@@ -1428,7 +1447,8 @@ fn pane_view(
                 Pane::CallChat => around.call_chat_width,
             },
         ) * held.zoom.get(),
-    }
+    };
+    (view, list_place)
 }
 
 /// Sets every pane of `window`.
@@ -1442,11 +1462,16 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
         super::update(&global.get_content(), DiscussionView::default(), |now| global.set_content(now));
         super::update(&global.get_thread(), DiscussionView::default(), |now| global.set_thread(now));
         super::update(&global.get_call_chat(), DiscussionView::default(), |now| global.set_call_chat(now));
+        super::update(&global.get_content_place(), ListPlace::default(), |now| global.set_content_place(now));
+        super::update(&global.get_thread_place(), ListPlace::default(), |now| global.set_thread_place(now));
+        super::update(&global.get_call_chat_place(), ListPlace::default(), |now| global.set_call_chat_place(now));
         return;
     };
-    let content = pane_view(window, place, place.discussion(), Pane::Content, around, &mut kept.content, held);
-    let thread = pane_view(window, place, place.thread(), Pane::Thread, around, &mut kept.thread, held);
-    let call_chat = pane_view(window, place, place.call_chat(), Pane::CallChat, around, &mut kept.call_chat, held);
+    let (content, content_place) =
+        pane_view(window, place, place.discussion(), Pane::Content, around, &mut kept.content, held);
+    let (thread, thread_place) = pane_view(window, place, place.thread(), Pane::Thread, around, &mut kept.thread, held);
+    let (call_chat, call_chat_place) =
+        pane_view(window, place, place.call_chat(), Pane::CallChat, around, &mut kept.call_chat, held);
     kept.next_tone = {
         let tone = window.emoji_picks().tone;
         let at = TONES.iter().position(|each| *each == tone).unwrap_or(0);
@@ -1455,6 +1480,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
     super::update(&global.get_content(), content, |now| global.set_content(now));
     super::update(&global.get_thread(), thread, |now| global.set_thread(now));
     super::update(&global.get_call_chat(), call_chat, |now| global.set_call_chat(now));
+    super::update(&global.get_content_place(), content_place, |now| global.set_content_place(now));
+    super::update(&global.get_thread_place(), thread_place, |now| global.set_thread_place(now));
+    super::update(&global.get_call_chat_place(), call_chat_place, |now| global.set_call_chat_place(now));
 }
 
 /// The server and pane `slot` is of, and what is held for its rows.
@@ -1519,11 +1547,16 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_pins(move |slot| said_in(&sent, &kept, slot, DiscussionMessage::TogglePins));
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_scrolled(move |slot, above, below, row| {
+    global.on_scrolled(move |slot, from_end, viewport| {
         let zoom = kept.zoom.get();
-        let (above, below) = (super::unzoomed(above, zoom), super::unzoomed(below, zoom));
-        let row = row_of(&kept, slot, row, |_, _, row| row.key.clone());
-        said_in(&sent, &kept, slot, DiscussionMessage::Scrolled { above, below, row });
+        let (from_end, viewport) = (super::unzoomed(from_end, zoom), super::unzoomed(viewport, zoom));
+        said_in(&sent, &kept, slot, DiscussionMessage::Scrolled { from_end, viewport });
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_measured(move |slot, index, height| {
+        let Some(row) = row_of(&kept, slot, index, |_, _, row| row.key.clone()) else { return };
+        let height = super::unzoomed(height, kept.zoom.get());
+        said_in(&sent, &kept, slot, DiscussionMessage::Measured { row, height });
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_flicked(move |slot| said_in(&sent, &kept, slot, DiscussionMessage::Flicked));

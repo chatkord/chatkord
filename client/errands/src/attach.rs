@@ -107,8 +107,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_picture_on_disk_is_read_for_its_tile_and_any_other_file_is_not() {
-        let dir = std::env::temp_dir().join(format!("chatkord-attach-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = tier::Scratch::new("attach");
         let (picture, other) = (dir.join("one.png"), dir.join("notes.txt"));
         std::fs::write(&picture, ONE_PIXEL).unwrap();
         std::fs::write(&other, b"not a picture at all").unwrap();
@@ -116,6 +115,5 @@ mod tests {
         assert_eq!(read, Some((1, 1)));
         assert!(picture_of(other).await.is_none());
         assert!(picture_of(dir.join("gone.png")).await.is_none());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

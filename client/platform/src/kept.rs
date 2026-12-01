@@ -156,6 +156,7 @@ mod tests {
     use serde::Deserialize;
     use serde_json::json;
     use std::collections::BTreeMap;
+    use tier::Scratch;
 
     #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
     struct Look {
@@ -175,13 +176,6 @@ mod tests {
         const FORMAT: u32 = 1;
     }
 
-    /// A folder of the test's own, emptied first: never the folder a person's client uses.
-    fn scratch(name: &str) -> Kept {
-        let dir = std::env::temp_dir().join(format!("chatkord-kept-{}-{}", name, std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Kept::in_folder(dir)
-    }
-
     fn written(kept: &Kept, whole: &Value) {
         std::fs::create_dir_all(&kept.folder).expect("folder");
         std::fs::write(kept.file(), whole.to_string()).expect("written");
@@ -198,14 +192,16 @@ mod tests {
 
     #[test]
     fn a_section_never_kept_reads_as_its_defaults_and_reading_writes_nothing() {
-        let kept = scratch("empty");
+        let folder = Scratch::new("kept-empty");
+        let kept = Kept::in_folder(folder.to_path_buf());
         assert_eq!(kept.read::<Look>(), Look::default());
         assert!(!kept.file().exists());
     }
 
     #[test]
     fn a_section_is_written_with_its_format_beside_its_settings() {
-        let kept = scratch("format");
+        let folder = Scratch::new("kept-format");
+        let kept = Kept::in_folder(folder.to_path_buf());
         kept.change(|look: &mut Look| look.zoom = 125).expect("kept");
         assert_eq!(on_disk(&kept), json!({"look": {"format": 1, "settings": {"zoom": 125}}}));
         assert_eq!(kept.read::<Look>(), Look { zoom: 125 });
@@ -213,7 +209,8 @@ mod tests {
 
     #[test]
     fn an_edit_of_one_section_keeps_the_others() {
-        let kept = scratch("others");
+        let folder = Scratch::new("kept-others");
+        let kept = Kept::in_folder(folder.to_path_buf());
         let window = json!({"format": 1, "settings": {"x": 3}});
         written(&kept, &json!({"window": window, "look": {"format": 1, "settings": {"zoom": 90}}}));
         kept.change(|look: &mut Look| look.zoom = 125).expect("kept");
@@ -222,7 +219,8 @@ mod tests {
 
     #[test]
     fn a_newer_format_is_read_as_far_as_it_reads_and_written_back_in_this_one() {
-        let kept = scratch("newer");
+        let folder = Scratch::new("kept-newer");
+        let kept = Kept::in_folder(folder.to_path_buf());
         written(&kept, &json!({"look": {"format": 2, "settings": {"zoom": 80, "grain": "fine"}}}));
         assert_eq!(kept.read::<Look>(), Look { zoom: 80 });
         kept.change(|look: &mut Look| look.zoom = 90).expect("kept");
@@ -231,7 +229,8 @@ mod tests {
 
     #[test]
     fn a_section_naming_no_format_is_set_aside_once_and_starts_from_its_defaults() {
-        let kept = scratch("no-format");
+        let folder = Scratch::new("kept-no-format");
+        let kept = Kept::in_folder(folder.to_path_buf());
         written(&kept, &json!({"look": {"zoom": 90}}));
         assert_eq!(kept.read::<Look>(), Look::default(), "a section with no format is none");
         kept.change(|look: &mut Look| look.zoom = 110).expect("kept");
@@ -244,7 +243,8 @@ mod tests {
 
     #[test]
     fn a_bad_section_resets_alone_and_is_set_aside() {
-        let kept = scratch("bad-section");
+        let folder = Scratch::new("kept-bad-section");
+        let kept = Kept::in_folder(folder.to_path_buf());
         let window = json!({"format": 1, "settings": {"x": 3}});
         let bad = json!({"format": 1, "settings": {"zoom": "huge"}});
         written(&kept, &json!({"window": window, "look": bad}));
@@ -256,7 +256,8 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_json_object_is_set_aside_whole() {
-        let kept = scratch("bad-file");
+        let folder = Scratch::new("kept-bad-file");
+        let kept = Kept::in_folder(folder.to_path_buf());
         std::fs::create_dir_all(&kept.folder).expect("folder");
         let half = r#"{"look": {"format": 1, "settings": {"zoom": 9"#;
         std::fs::write(kept.file(), half).expect("written");
@@ -267,7 +268,8 @@ mod tests {
 
     #[test]
     fn edits_from_many_threads_take_turns() {
-        let kept = scratch("turns");
+        let folder = Scratch::new("kept-turns");
+        let kept = Kept::in_folder(folder.to_path_buf());
         std::thread::scope(|scope| {
             for n in 0..32u32 {
                 let kept = &kept;

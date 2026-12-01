@@ -114,6 +114,8 @@ export struct PaneRowView {
     inset: bool,
     /// Whether a drag may move it.
     movable: bool,
+    /// What a drag of it carries: its key, as Rust spells it; empty for a row that never moves.
+    key: string,
     /// Whether a category follows another, which leaves a gap above it.
     spaced: bool,
     /// A voice channel's people.
@@ -195,8 +197,8 @@ export global Pane {
     callback seat-pressed(index: int, seat: int);
     /// Their menu asked for.
     callback seat-menu(index: int, seat: int);
-    /// What a drag of the row at `index` carries.
-    pure callback drag-data(index: int) -> data-transfer;
+    /// What a drag of the row with the key `key` carries.
+    pure callback drag-data(key: string) -> data-transfer;
     /// Whether what `data` carries may be dropped just above the row at `index`, or just below it where `below`.
     pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
     /// Dropped there.
@@ -406,7 +408,7 @@ component Block inherits DropArea {
     DragArea {
         enabled: item.movable;
         allow-move: true;
-        data: Pane.drag-data(index);
+        data: Pane.drag-data(item.key);
         FocusScope {
             focus-on-click: false;
             focus-on-tab-navigation: false;

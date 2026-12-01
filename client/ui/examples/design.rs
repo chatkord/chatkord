@@ -1467,7 +1467,7 @@ fn scrolled_back(window: &mut Window, owls: PlaceId) {
     let read =
         screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
     at(window, owls, PlaceMessage::Discussion(read));
-    let scrolled = screens::DiscussionMessage::Scrolled { above: 300.0, below: 900.0, row: None };
+    let scrolled = screens::DiscussionMessage::Scrolled { from_end: 900.0, viewport: 600.0 };
     at(window, owls, PlaceMessage::Discussion(scrolled));
 }
 

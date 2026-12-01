@@ -43,6 +43,10 @@ export struct ChannelEntryView {
     private-label: string,
     /// Whether it can be moved, which its grip shows.
     movable: bool,
+    /// What a drag of it carries: its key, as Rust spells it.
+    key: string,
+    /// Whether it stands in from the edge, a channel under a category.
+    inset: bool,
 }
 
 /// Which the editor holds.
@@ -166,8 +170,8 @@ export global ChannelsSheet {
     callback did(did: ChannelsDid);
     callback chose(index: int);
     callback moved(source: int, target: int);
-    /// What a drag of the row at `index` carries.
-    pure callback drag-data(index: int) -> data-transfer;
+    /// What a drag of the row with the key `key` carries.
+    pure callback drag-data(key: string) -> data-transfer;
     /// Whether what `data` carries may be dropped just above the row at `index`, or just below it where `below`.
     pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
     /// Dropped there.
@@ -202,6 +206,7 @@ component EntryRow inherits ListRow {
     kind: entry.chosen ? RowKind.chosen : RowKind.plain;
     selected: entry.chosen;
     label: entry.name;
+    inset: entry.inset ? Size.space-s + Size.space-m : Size.space-s;
     row-height: entry.mark == ChannelMark.category ? Size.settings-heading-row-height : Size.settings-row-height;
     if entry.movable: Icon {
         source: Icons.grip-vertical;
@@ -270,7 +275,7 @@ component EntryItem inherits DropArea {
             height: parent.height;
             enabled: root.entry.movable;
             allow-move: true;
-            data: ChannelsSheet.drag-data(root.index);
+            data: ChannelsSheet.drag-data(root.entry.key);
             EntryRow {
                 width: parent.width;
                 height: parent.height;

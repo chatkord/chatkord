@@ -5,9 +5,10 @@
 #define Name GetEnv("CHANNEL_PRODUCT")
 #define Pkg GetEnv("CHANNEL_FILE")
 #define AppUserModelId GetEnv("CHANNEL_APP_USER_MODEL_ID")
+#define Id GetEnv("CHANNEL_ID")
 ; Inno reads a doubled brace as one, so the GUID's own brace is written twice.
 #define SetupId "{" + GetEnv("CHANNEL_SETUP_ID")
-#if Name == "" || Pkg == "" || AppUserModelId == "" || SetupId == "{"
+#if Name == "" || Id == "" || Pkg == "" || AppUserModelId == "" || SetupId == "{"
   #error The channel's names are exported by scripts/package/windows.sh
 #endif
 #ifndef Version
@@ -67,6 +68,10 @@ Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Exe}"; AppUserModelID: "{#App
 ; whether or not the person's settings go too, so Windows never starts a program that is gone; never created here.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "{#Name}"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueName: "{#Name}"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
+
+[UninstallDelete]
+; The setup an update fetched and kept in the user's temporary directory (update's `place::windows`).
+Type: files; Name: "{%TEMP}\{#Id}-setup.exe"
 
 [Run]
 Filename: "{app}\{#Exe}"; Description: "Open {#Name}"; Flags: nowait postinstall skipifsilent

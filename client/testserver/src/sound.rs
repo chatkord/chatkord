@@ -120,6 +120,8 @@ pub struct Virtual<'lab> {
     pub source: String,
     modules: Vec<String>,
     pipe: PathBuf,
+    /// Holds the pipe and what the speaker is recorded to, last to go.
+    folder: tier::Scratch,
     speaking: Arc<AtomicBool>,
     writer: Option<thread::JoinHandle<()>>,
 }
@@ -127,8 +129,8 @@ pub struct Virtual<'lab> {
 impl<'lab> Virtual<'lab> {
     fn make(lab: &'lab Lab, test: &str) -> Option<Self> {
         let id = format!("{}_{test}", std::process::id());
-        let pipe = std::env::temp_dir().join(format!("chatkord_probe_{id}.pipe"));
-        let _ = std::fs::remove_file(&pipe);
+        let folder = tier::Scratch::new(&format!("probe-{id}"));
+        let pipe = folder.join("probe.pipe");
         let (microphone, speaker) = (format!("ChatkordProbeMic{id}"), format!("ChatkordProbeSpeaker{id}"));
         let (sink, source) = (format!("chatkord_probe_speaker_{id}"), format!("chatkord_probe_mic_{id}"));
         let mut modules = Vec::new();
@@ -163,6 +165,7 @@ impl<'lab> Virtual<'lab> {
                         source,
                         modules,
                         pipe,
+                        folder,
                         speaking: Arc::default(),
                         writer: None,
                     };
@@ -179,6 +182,7 @@ impl<'lab> Virtual<'lab> {
             source,
             modules,
             pipe,
+            folder,
             speaking: Arc::default(),
             writer: None,
         })
@@ -224,8 +228,7 @@ impl<'lab> Virtual<'lab> {
     /// Records what the speaker is sent, once the recorder is taking samples (within `within`), so a sound asked
     /// for after this is not missed while the recorder connects.
     pub async fn record(&self, within: Duration) -> Option<Recording> {
-        let file = std::env::temp_dir().join(format!("{}.wav", self.sink));
-        let _ = std::fs::remove_file(&file);
+        let file = self.folder.join("speaker.wav");
         let child = Command::new("pw-record")
             // Without the property the recorder takes the default microphone, not what the speaker is sent.
             .args(["-P", "{ stream.capture.sink=true }"])
@@ -259,7 +262,6 @@ impl Drop for Virtual<'_> {
         for module in self.modules.iter().rev() {
             let _ = pactl(&["unload-module", module]);
         }
-        let _ = std::fs::remove_file(&self.pipe);
     }
 }
 

@@ -34,6 +34,10 @@ slint = { workspace = true, features = ["backend-winit-wayland", "backend-winit-
 # The command line, which this binary is when given its words.
 cli = { path = "../cli" }
 
+[target.'cfg(windows)'.dependencies]
+# The setup an earlier update kept, taken away once this window runs.
+update = { path = "../update" }
+
 # The executable's own icon and name (what Explorer and Task Manager show), compiled into its resources; the name
 # is the channel's product. No `toml`: nothing is read from the manifest.
 [target.'cfg(windows)'.build-dependencies]

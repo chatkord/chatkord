@@ -105,8 +105,7 @@ mod tests {
         for not in ["/dev/dri/renderD", "/dev/dri/card0", "/dev/dri/renderD12a", "renderD128"] {
             assert!(!is_render_node(not), "{not}");
         }
-        let root = std::env::temp_dir().join(format!("media-startup-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = tier::Scratch::new("media-startup");
         for (node, status) in
             [("renderD128", Some("suspended\n")), ("renderD129", Some("active\n")), ("renderD130", None)]
         {
@@ -121,21 +120,18 @@ mod tests {
             render_nodes(root.to_str().unwrap()).filter(asleep).map(|entry| node_path(&entry)).collect();
         sleeping.sort();
         let listed = render_nodes(root.to_str().unwrap()).count();
-        std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(sleeping, ["/dev/dri/renderD128"], "awake, unmanaged and card nodes are not asleep");
         assert_eq!(listed, 3, "a card node is no render node");
     }
 
     #[test]
     fn a_kept_file_is_whole_and_leaves_nothing_beside_it() {
-        let folder = std::env::temp_dir().join(format!("media-startup-kept-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = tier::Scratch::new("media-startup-kept");
         let file = folder.join("state/kept.txt");
         keep(&file, "an earlier text").unwrap();
         keep(&file, "the text").unwrap();
         let text = std::fs::read_to_string(&file).unwrap();
         let beside = std::fs::read_dir(file.parent().unwrap()).unwrap().count();
-        std::fs::remove_dir_all(&folder).unwrap();
         assert_eq!((text.as_str(), beside), ("the text", 1));
     }
 }

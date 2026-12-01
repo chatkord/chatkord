@@ -110,12 +110,10 @@ mod tests {
 
     #[test]
     fn a_placement_reads_back_as_kept_and_another_shape_is_none() {
-        let folder = std::env::temp_dir().join(format!("chatkord-window-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = tier::Scratch::new("window");
         write_kept_in(&folder, &Held { main: Some(on_beside()) }).unwrap();
         assert_eq!(read_kept_in::<Held>(&folder).main, Some(on_beside()));
         raw_kept_in::<Held>(&folder, r#"{"main":"elsewhere"}"#).unwrap();
         assert_eq!(read_kept_in::<Held>(&folder).main, None, "a file of another shape is none, not a failure");
-        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

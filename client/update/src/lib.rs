@@ -38,5 +38,7 @@ pub use fetch::{Fetched, Offer, Progress, check, fetch};
 pub use key::{SIGNATURE_BYTES, SigningKey, SigningKeyRefused, VerifyingKey};
 pub use manifest::{MANIFEST_FILE, MAX_MANIFEST_BYTES, Manifest, SIGNATURE_FILE, Signed};
 pub use package::{Digest, MAX_FILE_NAME, MAX_PACKAGE_BYTES, Package, PackageName, PackageRefused, Platform};
+#[cfg(target_os = "windows")]
+pub use place::sweep;
 pub use place::{Target, place};
 pub use version::{Version, VersionRefused};

@@ -37,15 +37,19 @@ pub enum DiscussionMessage {
         /// The changes, whether to read the channel again instead, and its revision now.
         changes: Result<Caught, LinkError>,
     },
-    /// Where the list is: `above` pixels of it over its view, `below` under it, and the row at the view's bottom,
-    /// which a list holding none has not.
+    /// Where the list is: the view's bottom `from_end` pixels above the end of the rows, in a view `viewport` tall.
     Scrolled {
-        /// Pixels over the view's top.
-        above: f32,
         /// Pixels under the view's bottom.
-        below: f32,
-        /// The row at the view's bottom.
-        row: Option<RowKey>,
+        from_end: f32,
+        /// The view's height.
+        viewport: f32,
+    },
+    /// A row was laid out at this height, which the list builds only the rows near its view by.
+    Measured {
+        /// The row.
+        row: RowKey,
+        /// Its height in pixels.
+        height: f32,
     },
     /// The person moved the list.
     Flicked,

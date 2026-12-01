@@ -159,6 +159,7 @@ fn plain(kind: PaneKind) -> PaneRowView {
         has_menu: false,
         inset: false,
         movable: false,
+        key: SharedString::default(),
         spaced: false,
         seats: ModelRc::default(),
     }
@@ -477,6 +478,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
             kept.rows.clear();
             for (index, Built { mut view, seats, row }) in built.into_iter().enumerate() {
                 view.movable = row.at.and_then(|at| movable.get(at).copied()).unwrap_or(false);
+                if view.movable {
+                    let key = row.at.and_then(|at| kept.order.as_ref()?.keys.get(at));
+                    view.key = key.map(|key| said(key.spelled())).unwrap_or_default();
+                }
                 if let Some(model) = kept.seats.get(index).filter(|_| !seats.is_empty()) {
                     super::rows(model, seats);
                     view.seats = ModelRc::from(model.clone());
@@ -584,19 +589,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             sent(WindowMessage::Person(id, user_id, PersonFrom::Seat));
         }
     });
-    let kept = held.clone();
-    global.on_drag_data(move |index| {
-        let pane = kept.placed.pane.borrow();
-        let key = usize::try_from(index)
-            .ok()
-            .and_then(|at| pane.rows.get(at)?.at)
-            .and_then(|at| pane.order.as_ref()?.keys.get(at).cloned());
-        let mut data = DataTransfer::default();
-        if let Some(key) = key {
-            data.set_user_data(Rc::new(key));
-        }
-        data
-    });
+    global.on_drag_data(|key| super::settings::reorder::drag_data(ListKey::parse(&key)));
     let kept = held.clone();
     global.on_may_drop(move |data, index, below| {
         carried(&data).is_some_and(|key| drop_at(&kept, &key, index, below).is_some())

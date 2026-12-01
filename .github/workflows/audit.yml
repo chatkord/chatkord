@@ -52,7 +52,7 @@ jobs:
           key: audit-webrtc-${{ hashFiles('scripts/deps/webrtc.sh', 'patches/webrtc/*.patch') }}
       - if: startsWith(matrix.manifest, 'client/')
         run: ./scripts/deps/webrtc.sh
-      - uses: EmbarkStudios/cargo-deny-action@70f81531115945ba6eb6b941ec9d39d063438eb9 # v2.1.2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           manifest-path: ${{ matrix.manifest }}
           command: check

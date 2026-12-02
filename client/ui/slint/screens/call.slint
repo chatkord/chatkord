@@ -16,9 +16,8 @@ import { CallLayer, Tones } from "call_layers.slint";
 import { Column, Frame, FrameShape } from "frame.slint";
 import { BarEnd, FoldedEnd } from "bar.slint";
 import { MenuHost, MenuOrigin } from "menus.slint";
-import { Later } from "../components/later.slint";
 
-export { Call, CallPanel, CallLayer }
+export { Call, CallPanel, CallLayer, CallDid, OverShows }
 
 /// A call that is over, said in the middle of its place: what happened, and the ways on, of which the way back to the
 /// channels is always one.
@@ -183,77 +182,41 @@ export component CallContent inherits Rectangle {
         }
     }
 
-    // What is open over the page: a press outside it, or Escape, closes it. On Slint's popup, so closing gives the
-    // focus back to what had it.
+    // What is open over the call, drawn in the call itself so that only the call is held back: the model owns which,
+    // and a press on the call outside the panel closes it. A press anywhere else in the window is its own control's, and
+    // the pointer over the call still reaches it, so the bar shows and its hover follows.
     property <bool> over-open: over != OverShows.none;
-    Later {
-        done => {
-            if over-open {
-                layer.show();
-            }
+    if over-open: TouchArea {
+        clicked => {
+            Call.did(CallDid.close-over);
         }
     }
-    changed over-open => {
-        if over-open {
-            layer.show();
-        } else {
-            layer.close();
-        }
+    if over == OverShows.devices: DevicesPanel {
+        room-width: root.width - 2 * Size.space-l;
+        room-height: bar-top - Size.space-s - Size.space-l;
+        x: max(Size.space-l, (root.width - self.width) / 2);
+        y: bar-top - Size.space-s - self.height;
     }
-    Rectangle {
-        layer := PopupWindow {
-            x: 0;
-            y: 0;
-            width: root.width;
-            height: root.height;
-            // The model closes it: Escape and a press outside are its to hear.
-            close-policy: no-auto-close;
-            forward-focus: keys;
-            keys := FocusScope {
-                width: root.width;
-                height: root.height;
-                key-pressed(event) => {
-                    if event.text == Key.Escape {
-                        Call.did(CallDid.close-over);
-                        return accept;
-                    }
-                    reject
-                }
-                TouchArea {
-                    clicked => {
-                        Call.did(CallDid.close-over);
-                    }
-                }
-                if over == OverShows.devices: DevicesPanel {
-                    room-width: parent.width - 2 * Size.space-l;
-                    room-height: bar-top - Size.space-s - Size.space-l;
-                    x: max(Size.space-l, (parent.width - self.width) / 2);
-                    y: bar-top - Size.space-s - self.height;
-                }
-                if over == OverShows.share: SharePanel {
-                    x: max(Size.space-l, (parent.width - self.width) / 2);
-                    y: bar-top - Size.space-s - self.height;
-                }
-                if over == OverShows.audio: AudioPanel {
-                    width: panel-width;
-                    x: panel-x;
-                    y: head + Size.space-s;
-                }
-                if over == OverShows.view: OptionsPanel {
-                    width: panel-width;
-                    x: panel-x;
-                    y: head + Size.space-s;
-                }
-                if over == OverShows.picture || over == OverShows.own-picture || over == OverShows.own-camera: InfoPanel {
-                    x: max(Size.space-l, stage.about-right - Size.about-end-inset - self.width);
-                    y: min(bar-top - Size.about-bar-gap - self.height,
-                        head + stage.about-top + Size.about-hang);
-                }
-                if over == OverShows.share-sound: SoundPanel {
-                    x: max(Size.space-l, parent.width - self.width - Size.space-l - Size.space-s);
-                    y: head + Size.space-l;
-                }
-            }
-        }
+    if over == OverShows.share: SharePanel {
+        x: max(Size.space-l, (root.width - self.width) / 2);
+        y: bar-top - Size.space-s - self.height;
+    }
+    if over == OverShows.audio: AudioPanel {
+        width: panel-width;
+        x: panel-x;
+        y: head + Size.space-s;
+    }
+    if over == OverShows.view: OptionsPanel {
+        width: panel-width;
+        x: panel-x;
+        y: head + Size.space-s;
+    }
+    if over == OverShows.picture || over == OverShows.own-picture || over == OverShows.own-camera: InfoPanel {
+        x: max(Size.space-l, stage.about-right - Size.about-end-inset - self.width);
+        y: min(bar-top - Size.about-bar-gap - self.height, head + stage.about-top + Size.about-hang);
+    }
+    if over == OverShows.share-sound: SoundPanel {
+        x: max(Size.space-l, root.width - self.width - Size.space-l - Size.space-s);
+        y: head + Size.space-l;
     }
 }

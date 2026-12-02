@@ -1006,6 +1006,40 @@ fn voice_options_open_from_the_call_header_and_send_each_switch() {
     assert_eq!(picked, [choices::ViewPick::People, choices::ViewPick::Controls, choices::ViewPick::OwnShare]);
 }
 
+/// A panel open over the call holds back only the call: its own button, pressed again, says its toggle; the members
+/// toggle beside it still takes its press; a press on the call beside the panel, or Escape, closes it.
+#[test]
+fn a_calls_open_panel_holds_back_only_the_call() {
+    use screens::CallMessage::{AudioControls, CloseOver, ViewMenu};
+    let toggled = |sent: &[WindowMessage], again: &screens::CallMessage| {
+        matches!(sent, [WindowMessage::At(_, PlaceMessage::Call(said))]
+            if std::mem::discriminant(said) == std::mem::discriminant(again))
+    };
+    let hide = word(Phrase::HideMembers);
+    for (name, opened, toggle) in
+        [("Voice options", view_menu as fn() -> Window, ViewMenu), ("Audio controls", audio_open, AudioControls)]
+    {
+        let drawn = shown(opened());
+        let sent = pressed(&drawn, BUTTON, name);
+        assert!(toggled(&sent, &toggle), "{name} pressed again: {sent:?}");
+
+        let drawn = shown(opened());
+        let sent = pressed(&drawn, BUTTON, &hide);
+        assert!(matches!(&sent[..], [WindowMessage::ToggleMembers]), "{name} open, the members toggle: {sent:?}");
+
+        let drawn = shown(opened());
+        let panel = control(&drawn, DIALOG, name);
+        click(&drawn, LogicalPosition::new(panel.at.x - 40.0, panel.centre.y));
+        let sent = said(&drawn);
+        assert!(toggled(&sent, &CloseOver), "{name} open, a press on the call beside it: {sent:?}");
+
+        let drawn = shown(opened());
+        key(&drawn, Key::Escape);
+        let sent = said(&drawn);
+        assert!(toggled(&sent, &CloseOver), "{name} open, Escape: {sent:?}");
+    }
+}
+
 /// Whether the call bar's Leave, on the stage past the rail and the pane, is offered with the pointer at `at`.
 fn leave_offered(drawn: &mut Drawn, at: LogicalPosition) -> bool {
     hover(drawn, at);

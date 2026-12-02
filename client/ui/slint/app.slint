@@ -16,7 +16,7 @@ import { Bar, BarRegion, SearchLayer } from "screens/bar.slint";
 import { Place, PlaceContent } from "screens/place.slint";
 import { Chat, ChatPane, DiscussionSlot } from "screens/place_chat.slint";
 import { Members, MembersColumn } from "screens/members.slint";
-import { Call, CallContent, CallPanel, CallLayer } from "screens/call.slint";
+import { Call, CallContent, CallPanel, CallLayer, CallDid, OverShows } from "screens/call.slint";
 import { PopOutWindow, PopOut } from "screens/pop_out.slint";
 import { CallChat, CallChatColumn } from "screens/call_chat.slint";
 import { Settings, SettingsContent, VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, ChannelsSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet } from "screens/settings.slint";
@@ -266,10 +266,15 @@ export component AppWindow inherits Window {
             Opening.saw(event);
             reject
         }
-        // Escape closes what is over the content beside it: the folded frame's drawer, or a column over the content.
+        // Escape closes what is over the content beside it: what hangs over the call, the folded frame's drawer, or a
+        // column over the content.
         key-pressed(event) => {
             if event.text != Key.Escape {
                 return reject;
+            }
+            if Frame.view.content == ContentShows.call && Call.view.over != OverShows.none {
+                Call.did(CallDid.close-over);
+                return accept;
             }
             if Frame.view.drawer {
                 Frame.close-drawer();

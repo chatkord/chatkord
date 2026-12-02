@@ -8,8 +8,8 @@ use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidt
 use design::{
     BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
     MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PREVIEW_COLUMN_LEAST,
-    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_NAV_WIDTH, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST,
-    THREAD_WIDTH, TILE_LEAST,
+    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH,
+    TILE_LEAST,
 };
 
 /// The room the window gives its frame, in logical pixels after the zoom.
@@ -113,6 +113,8 @@ pub enum Drawer {
 /// The frame at one room: its shape, whether its drawer shows, and how wide the pane and the content are drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
+    /// The room the frame was made for: the whole window.
+    pub room: Room,
     /// What shows beside the content.
     pub shape: Shape,
     /// Open only while the frame is folded.
@@ -141,10 +143,11 @@ pub const DOCKS_FROM: f32 = RAIL + PANE_LEAST + BORDER_WIDTH + CONTENT_LEAST;
 /// The narrowest room the rail stays beside the content in.
 pub const RAIL_FROM: f32 = RAIL + CONTENT_LEAST;
 
-/// The narrowest room settings keep their list of pages beside the open page in: where a page has its whole column
-/// between its gutters. Narrower, the list and a page take turns, as a phone's settings do, so no box is squeezed.
-pub const SETTINGS_BESIDE_FROM: f32 =
-    SETTINGS_NAV_WIDTH + BORDER_WIDTH + 2.0 * SettingsShown::Beside.gutter() + DEVICE_COLUMN_WIDTH;
+/// The window width settings keep their list beside a page from; narrower, the list and a page take turns.
+pub const SETTINGS_BESIDE_FROM: f32 = 640.0;
+
+/// The widest the settings card stands.
+const SETTINGS_CARD_MOST: f32 = 1400.0;
 
 /// What settings show, decided by their room and, folded, by where the person is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,12 +161,51 @@ pub enum SettingsShown {
 }
 
 impl SettingsShown {
-    /// The room on either side of a settings page: less where the page is shown alone.
-    pub const fn gutter(self) -> f32 {
+    /// The room on either side of a settings page's column in a window `width` wide: fixed where the list or the page
+    /// is shown alone, growing with the window beside the list.
+    pub fn gutter(self, width: f32) -> f32 {
         match self {
-            SettingsShown::Page => Space::L.px(),
-            SettingsShown::Beside | SettingsShown::List => Space::Xxl.px() + Space::Xs.px(),
+            SettingsShown::Page | SettingsShown::List => Space::L.px(),
+            SettingsShown::Beside => (0.03 * width).clamp(Space::L.px(), Space::Xl.px()),
         }
+    }
+}
+
+/// The card settings are drawn in over the window, in logical pixels before the zoom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingsCard {
+    /// Its left edge in the window.
+    pub x: f32,
+    /// Its top edge.
+    pub y: f32,
+    /// Its width.
+    pub width: f32,
+    /// Its height.
+    pub height: f32,
+}
+
+impl SettingsCard {
+    /// The card in `room`: the whole window where the list and a page take turns, else floating with margins that
+    /// grow in three steps with the window, at most [`SETTINGS_CARD_MOST`] wide and then centred.
+    pub fn of(room: Room) -> SettingsCard {
+        let (w, h) = (room.width, room.height);
+        if w < SETTINGS_BESIDE_FROM {
+            return SettingsCard { x: 0.0, y: 0.0, width: w, height: h };
+        }
+        let (x, y) = if w >= 1024.0 {
+            ((0.06 * w).clamp(32.0, 96.0), (0.025 * h).clamp(16.0, 32.0))
+        } else if w >= 768.0 {
+            ((0.04 * w).clamp(24.0, 64.0), (0.02 * h).clamp(12.0, 24.0))
+        } else {
+            ((0.02 * w).clamp(12.0, 24.0), (0.015 * h).clamp(8.0, 16.0))
+        };
+        let width = (w - 2.0 * x).min(SETTINGS_CARD_MOST);
+        SettingsCard { x: (w - width) / 2.0, y, width, height: h - 2.0 * y }
+    }
+
+    /// The list's width beside a page: a quarter of the card within bounds.
+    pub fn nav(&self) -> f32 {
+        (0.24 * self.width).clamp(252.0, 320.0)
     }
 }
 
@@ -255,6 +297,7 @@ impl Frame {
                 let pane = pane.map(|pane| pane.px().min(pane_most));
                 let content = room.width - RAIL - pane.map_or(0.0, |pane| pane + BORDER_WIDTH);
                 Frame {
+                    room,
                     shape,
                     drawer: Drawer::Shut,
                     pane,
@@ -268,7 +311,7 @@ impl Frame {
             Shape::PaneDrawer | Shape::Drawer => {
                 let content = if shape == Shape::Drawer { room.width } else { room.width - RAIL };
                 let pane = pane.map(|pane| pane.px().min(room.width - RAIL - HIT_TARGET).max(PANE_LEAST));
-                Frame { shape, drawer, pane, content, pane_most, members: None, call_chat: None, top: 0.0 }
+                Frame { room, shape, drawer, pane, content, pane_most, members: None, call_chat: None, top: 0.0 }
             }
         };
         match members {
@@ -356,21 +399,20 @@ impl Frame {
         }
     }
 
-    /// The room settings take: the pane's and the content's while docked, else the content's.
-    pub fn settings_room(&self) -> f32 {
-        match self.shape {
-            Shape::Docked => self.pane.map_or(0.0, |pane| pane + BORDER_WIDTH) + self.content,
-            Shape::PaneDrawer | Shape::Drawer => self.content,
-        }
+    /// The card settings are drawn in.
+    pub fn settings_card(&self) -> SettingsCard {
+        SettingsCard::of(self.room)
+    }
+
+    /// The list's width beside a page, where `shown` has it there.
+    pub fn settings_nav(&self, shown: SettingsShown) -> Option<f32> {
+        (shown == SettingsShown::Beside).then(|| self.settings_card().nav())
     }
 
     /// The room a settings page's content has, between its gutters, as `shown` lays settings out.
     pub fn settings_page(&self, shown: SettingsShown) -> f32 {
-        let list = match shown {
-            SettingsShown::Beside => SETTINGS_NAV_WIDTH + BORDER_WIDTH,
-            SettingsShown::List | SettingsShown::Page => 0.0,
-        };
-        self.settings_room() - list - 2.0 * shown.gutter()
+        let list = self.settings_nav(shown).map_or(0.0, |nav| nav + BORDER_WIDTH);
+        self.settings_card().width - list - 2.0 * shown.gutter(self.room.width)
     }
 
     /// Whether a settings page shown as `shown` keeps a search beside the choice of what it lists, as the members
@@ -503,41 +545,91 @@ mod tests {
         assert!(!Frame::of(room(500.0), Some(PaneWidth::LEAST), Drawer::Shut, None).drawer_open());
     }
 
-    #[test]
-    fn settings_keep_their_list_beside_the_page_while_a_whole_column_fits_beside_it() {
-        let beside = RAIL + SETTINGS_BESIDE_FROM;
-        let at_least = Frame::of(room(beside), Some(PaneWidth::LEAST), Drawer::Shut, None);
-        assert_eq!(at_least.settings_page(SettingsShown::Beside), DEVICE_COLUMN_WIDTH, "a page keeps its whole column");
-        for width in
-            [WINDOW_LEAST.0, RAIL_FROM - 1.0, RAIL_FROM, DOCKS_FROM - 1.0, DOCKS_FROM, beside - 1.0, beside, 1280.0]
-        {
-            let frame = Frame::of(room(width), Some(PaneWidth::MOST), Drawer::Shut, None);
-            let rail = if frame.shape == Shape::Drawer { 0.0 } else { RAIL };
-            assert_eq!(frame.settings_room(), width - rail, "{width}: the room beside the rail");
-        }
-        assert!(
-            Frame::of(room(RAIL + SETTINGS_BESIDE_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).settings_room()
-                >= SETTINGS_BESIDE_FROM
-        );
-        assert!(
-            Frame::of(room(RAIL + SETTINGS_BESIDE_FROM - 1.0), Some(PaneWidth::LEAST), Drawer::Shut, None)
-                .settings_room()
-                < SETTINGS_BESIDE_FROM
-        );
+    fn near(got: f32, want: f32) {
+        assert!((got - want).abs() < 0.01, "{got} is not {want}");
+    }
+
+    fn window(width: f32, height: f32) -> Frame {
+        Frame::of(Room { width, height }, Some(PaneWidth::LEAST), Drawer::Shut, None)
     }
 
     #[test]
-    fn a_settings_page_s_room_is_the_settings_less_the_list_beside_it_and_its_gutters() {
-        let frame = Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, None);
-        assert_eq!(
+    fn the_settings_card_floats_in_its_margins_and_its_list_is_a_quarter_of_it() {
+        let frame = window(1280.0, 768.0);
+        let card = frame.settings_card();
+        near(card.x, 76.8);
+        near(card.y, 19.2);
+        near(card.width, 1126.4);
+        near(card.height, 729.6);
+        near(frame.settings_nav(SettingsShown::Beside).unwrap_or_default(), 270.336);
+        assert_eq!(frame.settings_nav(SettingsShown::Page), None, "a folded page has no list beside it");
+    }
+
+    #[test]
+    fn the_settings_card_stops_at_its_widest_and_is_centred_there() {
+        let card = window(2400.0, 900.0).settings_card();
+        near(card.width, 1400.0);
+        near(card.x, 500.0);
+        near(card.y, 22.5);
+        near(card.height, 855.0);
+        near(card.nav(), 320.0);
+        near(window(700.0, 800.0).settings_card().nav(), 252.0);
+    }
+
+    #[test]
+    fn settings_fold_into_a_whole_window_card_below_the_beside_width_and_sit_beside_from_it() {
+        // Fluxer's phone layout ends at 640.
+        let card = window(639.0, 700.0).settings_card();
+        assert_eq!((card.x, card.y, card.width, card.height), (0.0, 0.0, 639.0, 700.0));
+        let beside = window(640.0, 700.0).settings_card();
+        assert!(beside.x > 0.0 && beside.width < 640.0, "floating from the beside width: {beside:?}");
+    }
+
+    #[test]
+    fn the_settings_card_margins_grow_in_three_steps_with_the_window() {
+        let margins = |width: f32| {
+            let card = window(width, 800.0).settings_card();
+            (card.x, card.y)
+        };
+        let steps = [
+            (700.0, (14.0, 12.0)),
+            (767.0, (15.34, 12.0)),
+            (768.0, (30.72, 16.0)),
+            (1023.0, (40.92, 16.0)),
+            (1024.0, (61.44, 20.0)),
+            (1100.0, (66.0, 20.0)),
+        ];
+        for (width, (x, y)) in steps {
+            let (got_x, got_y) = margins(width);
+            near(got_x, x);
+            near(got_y, y);
+        }
+    }
+
+    #[test]
+    fn a_settings_page_s_room_is_the_card_less_the_list_beside_it_and_its_gutters() {
+        let frame = window(1280.0, 768.0);
+        let card = frame.settings_card();
+        let nav = card.nav();
+        near(
             frame.settings_page(SettingsShown::Beside),
-            1280.0 - RAIL - SETTINGS_NAV_WIDTH - BORDER_WIDTH - 2.0 * SettingsShown::Beside.gutter()
+            card.width - nav - BORDER_WIDTH - 2.0 * SettingsShown::Beside.gutter(1280.0),
         );
         assert!(frame.settings_page(SettingsShown::Beside) >= ROLES_BESIDE_FROM, "the canvas's window");
-        let narrow = Frame::of(room(WINDOW_LEAST.0), None, Drawer::Shut, None);
-        assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter());
+        let narrow = window(WINDOW_LEAST.0, 600.0);
+        assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
         assert!(narrow.settings_page(SettingsShown::Page) < ROLES_BESIDE_FROM);
         assert!(frame.search_beside(SettingsShown::Beside) && !narrow.search_beside(SettingsShown::Page));
+    }
+
+    #[test]
+    fn the_gutter_is_fixed_where_a_page_is_alone_and_grows_with_the_window_beside_the_list() {
+        for shown in [SettingsShown::List, SettingsShown::Page] {
+            assert_eq!(shown.gutter(2000.0), Space::L.px());
+        }
+        near(SettingsShown::Beside.gutter(640.0), 19.2);
+        assert_eq!(SettingsShown::Beside.gutter(100.0), Space::L.px());
+        assert_eq!(SettingsShown::Beside.gutter(2400.0), Space::Xl.px());
     }
 
     fn members(shown: MembersShown, over: MembersOver, call: Option<usize>) -> Option<MembersAsk> {

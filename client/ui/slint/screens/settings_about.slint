@@ -10,7 +10,7 @@ import { ListRow } from "../components/list_row.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { SettingRow } from "../components/forms/form_row.slint";
 import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 
 /// A fact of a build: its name and its value.
 export struct FactView {
@@ -84,10 +84,9 @@ export enum AboutDid {
     download-report,
 }
 
-component Facts inherits SettingCard {
+component Facts inherits SettingGroup {
     in property <[FactView]> facts;
     for fact[index] in facts: VerticalLayout {
-        if index > 0: RowRule { }
         SettingRow {
             title: fact.name;
             Label {
@@ -108,6 +107,7 @@ export component AboutPage inherits PageStack {
     callback notice-toggled(index: int);
 
     Section {
+        first: true;
         heading: view.client-heading;
         note: view.free;
         Facts {
@@ -122,7 +122,7 @@ export component AboutPage inherits PageStack {
     }
     Section {
         heading: view.updates-heading;
-        SettingCard {
+        SettingGroup {
             SettingRow {
                 title: view.updates.line;
                 news: true;
@@ -135,7 +135,6 @@ export component AboutPage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             SwitchRow {
                 title: view.updates.automatic-label;
                 note: view.updates.automatic-note;
@@ -149,7 +148,7 @@ export component AboutPage inherits PageStack {
     }
     Section {
         heading: view.report-heading;
-        SettingCard {
+        SettingGroup {
             SettingRow {
                 title: view.report-title;
                 note: view.report-line;
@@ -170,9 +169,8 @@ export component AboutPage inherits PageStack {
         QuietLine {
             text: view.built-body;
         }
-        if view.notices.length > 0: SettingCard {
+        if view.notices.length > 0: SettingGroup {
             for notice[index] in view.notices: VerticalLayout {
-                if index > 0: RowRule { }
                 ListRow {
                     label: notice.name + ", " + notice.what + ", " + notice.licence;
                     row-height: Size.control-height;

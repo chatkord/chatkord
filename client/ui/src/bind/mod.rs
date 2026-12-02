@@ -96,6 +96,7 @@ pub(crate) fn room(window: &slint::Window, zoom: f32) -> Room {
 /// Shows `window` on `ui`, every screen in turn.
 pub(crate) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let room = room(ui.window(), held.zoom.get());
+    settings::behind(window, ui, held);
     held.pictures.borrow_mut().begin();
     frame::show(window, ui, room, held);
     door::show(window, ui, room, held);

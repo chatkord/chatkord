@@ -34,31 +34,30 @@ export component SettingRow inherits HorizontalLayout {
     in property <bool> news;
     /// Whether its note is a refusal: in the danger colour, and read out at once.
     in property <bool> refused;
-    padding-left: Size.row-inset;
-    padding-right: Size.row-inset;
-    padding-top: Size.space-m;
-    padding-bottom: Size.space-m;
-    spacing: Size.space-m;
+    padding-top: Size.space-xs;
+    padding-bottom: Size.space-xs;
+    min-height: Size.settings-row-height;
+    spacing: Size.space-l;
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: Size.space-xxs;
         if !root.news: Label {
             text: root.title;
-            look: Type.body-strong;
+            look: Type.row-title;
             color: root.danger ? Colors.status-danger-text : Colors.content-primary;
             accessible-role: none;
         }
         if root.news: Label {
             text: root.title;
-            look: Type.body-strong;
+            look: Type.row-title;
             color: root.danger ? Colors.status-danger-text : Colors.content-primary;
             accessible-live-region: AccessibleLiveness.polite;
         }
         // Read as text: the note says what the control's own name does not.
         if root.note != "": Label {
             text: root.note;
-            look: Type.small;
+            look: Type.row-note;
             color: root.refused ? Colors.status-danger-text : Colors.content-secondary;
             accessible-live-region: root.refused ? AccessibleLiveness.assertive : AccessibleLiveness.off;
         }
@@ -69,20 +68,16 @@ export component SettingRow inherits HorizontalLayout {
     }
 }
 
-/// What stands in a row of a box (`@children`) that is none of the others: set in the box's row inset.
+/// What stands in a row of a settings page or a box (`@children`) that is none of the others.
 export component RowInset inherits VerticalLayout {
-    padding-left: Size.row-inset;
-    padding-right: Size.row-inset;
-    padding-top: Size.space-m;
-    padding-bottom: Size.space-m;
+    padding-top: Size.space-xs;
+    padding-bottom: Size.space-xs;
 }
 
-/// A field of a box: its name above it, what is said beside the name and under the field, set in the box's row inset.
+/// A field of a settings page or a box: its name above it, what is said beside the name and under the field.
 export component FieldRow inherits NamedField {
-    padding-left: Size.row-inset;
-    padding-right: Size.row-inset;
-    padding-top: Size.space-m;
-    padding-bottom: Size.space-m;
+    padding-top: Size.space-xs;
+    padding-bottom: Size.space-xs;
 }
 
 /// A row of a box that folds more open: its name, and a chevron at the end that points down while it is open.

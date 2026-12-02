@@ -57,8 +57,6 @@ export struct RailView {
     has-gear: bool,
     /// The gear's name.
     gear: string,
-    /// Whether the settings it opens are shown now.
-    gear-current: bool,
 }
 
 /// The rail's view, and what a person does in it.
@@ -226,8 +224,6 @@ component RailButton inherits RailGap {
     in property <image> glyph;
     /// Whether it is the dashed add tile.
     in property <bool> dashed;
-    /// The one chosen: the gear while settings are shown.
-    in property <bool> current;
     /// Pressed.
     callback pressed();
 
@@ -244,7 +240,7 @@ component RailButton inherits RailGap {
         width: Size.avatar-rail;
         height: Size.avatar-rail;
         border-radius: Size.rail-radius;
-        background: current || touch.has-hover ? Colors.surface-hover : transparent;
+        background: touch.has-hover ? Colors.surface-hover : transparent;
         if dashed: Image {
             source: Shapes.dashed-tile;
             colorize: Colors.border-strong;
@@ -255,7 +251,7 @@ component RailButton inherits RailGap {
         Icon {
             source: glyph;
             size: dashed ? Size.icon-s : Size.icon-m;
-            tint: current ? Colors.content-primary : Colors.content-secondary;
+            tint: Colors.content-secondary;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
@@ -326,7 +322,6 @@ export component RailRegion inherits Rectangle {
         if Rail.view.has-gear: RailButton {
             label: Rail.view.gear;
             glyph: Icons.settings;
-            current: Rail.view.gear-current;
             pressed => {
                 Rail.settings();
             }

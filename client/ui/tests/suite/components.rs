@@ -313,7 +313,10 @@ fn settings_say_their_pages_in_groups_and_send_what_is_pressed() {
 
 #[test]
 fn a_settings_section_says_its_heading_and_its_rows_send_what_is_pressed() {
-    let drawn = shown(voice_settings());
+    // Tall enough that the speaker's section, under the microphone's, shows unscrolled.
+    let mut drawn =
+        Drawn::new(voice_settings(), design::Scheme::Dark, slint::PhysicalSize::new(crate::common::SIZE.width, 1600));
+    drawn.settle(crate::common::now);
     let heading = &all(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::Speaker))[0];
     let play = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::PlayTestSound));
     assert!(
@@ -1157,8 +1160,10 @@ fn the_settings_groups_are_the_reference() {
 
 /// A switch's row: its words before it and the switch, `switch` the switch.
 fn switch_row(drawn: &Drawn, switch: &Found) -> ui::refs::Frame {
-    let right = switch.at.x + switch.size.width + 8.0;
-    cropped(drawn, &boxed(switch, right - 440.0, switch.at.y - 16.0, 440.0, switch.size.height + 40.0), 0.0)
+    let column = control(drawn, AccessibleRole::Text, "Voice processing");
+    let across =
+        boxed(switch, column.at.x - 8.0, switch.at.y - 16.0, column.size.width + 16.0, switch.size.height + 40.0);
+    cropped(drawn, &across, 0.0)
 }
 
 #[test]
@@ -1173,6 +1178,12 @@ fn a_switch_off_and_on_is_the_reference() {
         };
         vec![echo(choices::EchoCancellation::Off), echo(choices::EchoCancellation::On)]
     });
+}
+
+/// A 40 high strip across the voice page's column through `on`, so a row's control shows whole however wide the column.
+fn whole_row(drawn: &Drawn, on: &Found) -> Found {
+    let column = control(drawn, AccessibleRole::Text, "Voice processing");
+    boxed(on, column.at.x - 8.0, on.centre.y - 20.0, column.size.width + 16.0, 40.0)
 }
 
 #[test]
@@ -1190,7 +1201,7 @@ fn a_slider_at_each_end_and_between_is_the_reference() {
                     scheme,
                 );
                 let slider = control(&drawn, AccessibleRole::Slider, "Microphone volume");
-                cropped(&drawn, &boxed(&slider, slider.at.x - 8.0, slider.centre.y - 20.0, 432.0, 40.0), 0.0)
+                cropped(&drawn, &whole_row(&drawn, &slider), 0.0)
             })
             .collect()
     });
@@ -1206,8 +1217,7 @@ fn a_level_bar_at_each_end_and_between_is_the_reference() {
                 let _ = window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(db)), now());
                 let drawn = tall_in(window, scheme);
                 let test = control(&drawn, AccessibleRole::Button, "Test");
-                let right = test.at.x + test.size.width + 8.0;
-                cropped(&drawn, &boxed(&test, right - 432.0, test.centre.y - 20.0, 432.0, 40.0), 0.0)
+                cropped(&drawn, &whole_row(&drawn, &test), 0.0)
             })
             .collect()
     });

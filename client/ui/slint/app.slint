@@ -54,7 +54,20 @@ component Desk inherits Rectangle {
     property <bool> settings: Frame.view.content == ContentShows.settings;
     background: Colors.surface-base;
 
-    HorizontalLayout {
+    // Settings float over a still picture of the window, under the scrim: none of the live regions is built meanwhile.
+    if settings: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Settings.behind;
+        image-fit: cover;
+    }
+    if settings: Rectangle {
+        background: Colors.dialog-scrim;
+        TouchArea { }
+    }
+    if settings: SettingsContent { }
+
+    if !settings: HorizontalLayout {
         if Frame.view.rail: RailRegion {
             width: Size.rail-width;
         }
@@ -65,10 +78,10 @@ component Desk inherits Rectangle {
             }
             if Frame.view.bar: Divider { }
             HorizontalLayout {
-                if Frame.view.pane && !settings: PaneRegion {
+                if Frame.view.pane: PaneRegion {
                     width: Frame.view.pane-width;
                 }
-                if Frame.view.pane && !settings: VerticalDivider { }
+                if Frame.view.pane: VerticalDivider { }
                 if Frame.view.content == ContentShows.nothing: Rectangle {
                     horizontal-stretch: 1;
                 }
@@ -79,9 +92,6 @@ component Desk inherits Rectangle {
                     horizontal-stretch: 1;
                 }
                 if Frame.view.content == ContentShows.door-panel: DoorPanel {
-                    horizontal-stretch: 1;
-                }
-                if settings: SettingsContent {
                     horizontal-stretch: 1;
                 }
                 if Frame.view.call-chat == Column.docked: VerticalDivider { }
@@ -101,7 +111,7 @@ component Desk inherits Rectangle {
 
     // Each docked column's grip over the rule on its edge, under the bar: after the columns, so the Tab key reaches it
     // after them.
-    if Frame.view.pane && !settings: Splitter {
+    if !settings && Frame.view.pane: Splitter {
         x: (Frame.view.rail ? Size.rail-width + Size.border-width : 0) + Frame.view.pane-width
             + (Size.border-width - self.width) / 2;
         y: Frame.view.top;
@@ -118,7 +128,7 @@ component Desk inherits Rectangle {
             Frame.split(Split.pane, pick);
         }
     }
-    if Frame.view.call-chat == Column.docked: Splitter {
+    if !settings && Frame.view.call-chat == Column.docked: Splitter {
         x: parent.width - (Frame.view.members == Column.docked ? Frame.view.members-width + Size.border-width : 0)
             - Frame.view.call-chat-width - Size.border-width + (Size.border-width - self.width) / 2;
         y: Frame.view.top;
@@ -135,7 +145,7 @@ component Desk inherits Rectangle {
             Frame.split(Split.call-chat, pick);
         }
     }
-    if Frame.view.members == Column.docked: Splitter {
+    if !settings && Frame.view.members == Column.docked: Splitter {
         x: parent.width - Frame.view.members-width - Size.border-width + (Size.border-width - self.width) / 2;
         y: Frame.view.top;
         height: parent.height - Frame.view.top;
@@ -152,15 +162,15 @@ component Desk inherits Rectangle {
         }
     }
 
-    FloatingCard { }
+    if !settings: FloatingCard { }
 
     // Folded, the rail and the pane open as one drawer over the content: the rail where it was, or back at the edge.
-    if Frame.view.drawer: Scrim {
+    if !settings && Frame.view.drawer: Scrim {
         pressed => {
             Frame.close-drawer();
         }
     }
-    if Frame.view.drawer: HorizontalLayout {
+    if !settings && Frame.view.drawer: HorizontalLayout {
         alignment: start;
         if Frame.view.shape == FrameShape.drawer: RailRegion {
             width: Size.rail-width;
@@ -176,25 +186,25 @@ component Desk inherits Rectangle {
 
     // Where it cannot dock, the members column opens over the content at the window's other edge; so does a call's
     // chat, over the call.
-    if Frame.view.members == Column.over: Scrim {
+    if !settings && Frame.view.members == Column.over: Scrim {
         y: Frame.view.over-top;
         height: parent.height - Frame.view.over-top;
         pressed => {
             Frame.close-members();
         }
     }
-    if Frame.view.members == Column.over: MembersColumn {
+    if !settings && Frame.view.members == Column.over: MembersColumn {
         x: parent.width - self.width;
         y: Frame.view.over-top;
         width: Frame.view.members-width;
         height: parent.height - Frame.view.over-top;
     }
-    if Frame.view.call-chat == Column.over: Scrim {
+    if !settings && Frame.view.call-chat == Column.over: Scrim {
         pressed => {
             Frame.close-call-chat();
         }
     }
-    if Frame.view.call-chat == Column.over: CallChatColumn {
+    if !settings && Frame.view.call-chat == Column.over: CallChatColumn {
         x: parent.width - self.width;
         width: Frame.view.call-chat-width;
         ChatPane {

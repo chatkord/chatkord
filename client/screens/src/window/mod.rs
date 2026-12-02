@@ -65,6 +65,7 @@ mod person;
 mod places;
 mod remembered;
 mod seen;
+mod settings_list;
 mod tray;
 mod updates;
 
@@ -78,7 +79,7 @@ pub(crate) use clipboard::Copied;
 use clipboard::Copying;
 pub use clock::Revision;
 pub use debug_report::ReportDialog;
-pub use device_page::{DevicePage, Gear};
+pub use device_page::DevicePage;
 pub use dialog::{Asking, DeletingEmoji, DeletingMessage, Dialog, DialogMessage};
 pub(crate) use dialog::{Confirming, Next};
 pub use drop::DropTarget;
@@ -93,6 +94,7 @@ pub use notices::Origin;
 pub use person::{AdminPart, PersonCard, PersonFrom, PersonOpen, RoleBadge};
 pub use places::{Adding, ArrivalNote};
 pub use seen::{FullView, PoppedOut};
+pub use settings_list::{SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle};
 
 /// Whether `message` is a call's levels, heard ten times a second, which say themselves whether they changed a tile.
 fn levels(message: &Message) -> bool {

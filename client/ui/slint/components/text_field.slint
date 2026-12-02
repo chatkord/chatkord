@@ -41,6 +41,8 @@ export component TextField {
     in property <bool> invalid;
     /// Whether it can be typed in.
     in property <bool> enabled: true;
+    /// Whether it shows its text without taking edits: the text can be selected and copied.
+    in property <bool> read-only;
     /// The type it is set in.
     in property <TypeLook> look: Type.body;
     /// Room kept at its end for a control drawn over it.
@@ -74,6 +76,7 @@ export component TextField {
     accessible-value: input.text;
     accessible-placeholder-text: placeholder;
     accessible-enabled: enabled;
+    accessible-read-only: read-only;
     // As Slint's own LineEdit: what an assistive tool sets is typed.
     accessible-action-set-value(value) => {
         input.text = value;
@@ -148,6 +151,7 @@ export component TextField {
             }
             input := TextInput {
                 enabled: root.enabled;
+                read-only: root.read-only;
                 color: drawn.text;
                 font-size: look.size;
                 font-weight: look.weight;

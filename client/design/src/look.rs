@@ -311,7 +311,7 @@ listed! {
     pub enum PillKind {
         /// On a track: the chosen one raised in the inset surface with the accent's text.
         Choice,
-        /// In a page list: the current one on the accent's tint.
+        /// In a page list: the current one on the pressed surface, never strong.
         Page,
         /// On a track of what to do to something, the choice that takes it away: chosen, on the danger tint in the
         /// danger text.
@@ -324,7 +324,7 @@ listed! {
 }
 
 /// The look of a pill, chosen (or current) or not, in an interaction. One not chosen is quiet until the pointer is
-/// on it; a chosen one is told by weight as well as by its fill.
+/// on it; a chosen one is told by weight as well as by its fill, but for a list's current page, by its fill alone.
 pub const fn pill(kind: PillKind, chosen: bool, interaction: Interaction) -> RowLook {
     let quiet = Role::Content(Content::Secondary);
     let primary = Role::Content(Content::Primary);
@@ -333,9 +333,7 @@ pub const fn pill(kind: PillKind, chosen: bool, interaction: Interaction) -> Row
         (PillKind::Choice, true, Interaction::Idle | Interaction::Loading) => {
             RowLook { fill: surface(Surface::Inset), text: Role::Accent(AccentRole::Text), strong: true }
         }
-        (PillKind::Page, true, Interaction::Idle | Interaction::Loading) => {
-            RowLook { fill: Some(Role::Accent(AccentRole::Tint)), text: primary, strong: true }
-        }
+        (PillKind::Page, true, _) => RowLook { fill: surface(Surface::Pressed), text: primary, strong: false },
         (PillKind::Denied, true, Interaction::Idle | Interaction::Loading) => RowLook {
             fill: Some(Role::Status(Status::Danger, StatusRole::Tint)),
             text: Role::Status(Status::Danger, StatusRole::Text),
@@ -353,7 +351,7 @@ pub const fn pill(kind: PillKind, chosen: bool, interaction: Interaction) -> Row
         (PillKind::Choice, true, Interaction::Hover) => {
             RowLook { fill: surface(Surface::Hover), text: Role::Accent(AccentRole::Text), strong: true }
         }
-        (PillKind::Page | PillKind::Kept, true, Interaction::Hover) => {
+        (PillKind::Kept, true, Interaction::Hover) => {
             RowLook { fill: surface(Surface::Hover), text: primary, strong: true }
         }
         (PillKind::Denied, true, Interaction::Hover) => RowLook {
@@ -388,18 +386,17 @@ pub struct SwitchLook {
 /// still reads as on.
 pub const DISABLED_ALPHA: u8 = 115;
 
-/// A switch, on or off: on is the accent's fill with its own text colour for the knob, off the strong edge colour with
-/// the window's surface for the knob, so the knob is found on the track in both and the two are told apart by colour as
-/// well as by where the knob is.
+/// A switch, on or off: on is the accent's fill, off the strong edge colour, and the knob is the accent's own text
+/// colour on both, so the knob is found on the track and the two are told apart by colour as well as by where it is.
 pub const fn switch(on: bool, interaction: Interaction) -> SwitchLook {
     let hovered = matches!(interaction, Interaction::Hover | Interaction::Pressed);
     let alpha = if matches!(interaction, Interaction::Disabled) { DISABLED_ALPHA } else { u8::MAX };
     let (track, knob) = match (on, hovered) {
         (true, false) => (Role::Accent(AccentRole::Fill), Role::Accent(AccentRole::OnFill)),
         (true, true) => (Role::Accent(AccentRole::FillHover), Role::Accent(AccentRole::OnFill)),
-        (false, false) => (Role::Border(Border::Strong), Role::Surface(Surface::Base)),
+        (false, false) => (Role::Border(Border::Strong), Role::Accent(AccentRole::OnFill)),
         // A step stronger under the pointer or the keyboard's focus.
-        (false, true) => (Role::Content(Content::Secondary), Role::Surface(Surface::Base)),
+        (false, true) => (Role::Content(Content::Secondary), Role::Accent(AccentRole::OnFill)),
     };
     SwitchLook { track, knob, alpha }
 }

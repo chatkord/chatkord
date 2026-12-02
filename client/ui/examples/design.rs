@@ -656,6 +656,8 @@ const SCREENS: &[Screen] = &[
     Screen { name: "settings.appearance.language", make: appearance_language },
     Screen { name: "settings.appearance.messages", make: appearance_messages },
     Screen { name: "settings.notifications", make: notifications },
+    Screen { name: "settings.notifications.narrow", make: notifications },
+    Screen { name: "settings.server.overview", make: || server_overview(false, None) },
     Screen { name: "settings.startup", make: startup },
     Screen { name: "settings.startup.held", make: startup_held },
     Screen { name: "settings.about", make: || about(None) },

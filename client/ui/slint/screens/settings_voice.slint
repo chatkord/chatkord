@@ -16,7 +16,7 @@ import { FieldRow, RowInset } from "../components/forms/form_row.slint";
 import { LevelMeter } from "../components/forms/level_meter.slint";
 import { OptionRows, OptionView } from "../components/forms/option_list.slint";
 import { PageHeading, PageStack, QuietLine, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 import { Well } from "../components/well.slint";
 import { MenuChoice } from "../components/menu.slint";
 
@@ -194,16 +194,21 @@ component Preview inherits Well {
 
 /// The page.
 export component VoicePage inherits PageStack {
-    for notice[index] in VoiceSheet.view.notices: Callout {
-        view: notice;
-        dismissed => {
-            VoiceSheet.notice-dismissed(index);
+    if VoiceSheet.view.notices.length > 0: VerticalLayout {
+        spacing: Size.space-l + Size.space-xs;
+        padding-bottom: Size.space-xl;
+        for notice[index] in VoiceSheet.view.notices: Callout {
+            view: notice;
+            dismissed => {
+                VoiceSheet.notice-dismissed(index);
+            }
         }
     }
 
     Section {
+        first: true;
         heading: VoiceSheet.view.microphone-heading;
-        SettingCard {
+        SettingGroup {
             if VoiceSheet.view.meter.failed == "": RowInset {
                 spacing: Size.space-xs;
                 HorizontalLayout {
@@ -236,7 +241,6 @@ export component VoicePage inherits PageStack {
                     text: VoiceSheet.view.meter.hint;
                 }
             }
-            if VoiceSheet.view.meter.failed == "": RowRule { }
             OptionRows {
                 options: VoiceSheet.view.microphones;
                 picked(index) => {
@@ -251,7 +255,7 @@ export component VoicePage inherits PageStack {
 
     Section {
         heading: VoiceSheet.view.processing-heading;
-        SettingCard {
+        SettingGroup {
             SwitchRow {
                 title: VoiceSheet.view.echo-label;
                 note: VoiceSheet.view.echo-note;
@@ -260,7 +264,6 @@ export component VoicePage inherits PageStack {
                     VoiceSheet.did(VoiceDid.echo);
                 }
             }
-            RowRule { }
             FieldRow {
                 name: VoiceSheet.view.suppression-label;
                 hint: VoiceSheet.view.suppression-note;
@@ -272,7 +275,6 @@ export component VoicePage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             SwitchRow {
                 title: VoiceSheet.view.gain-label;
                 note: VoiceSheet.view.gain-note;
@@ -281,7 +283,6 @@ export component VoicePage inherits PageStack {
                     VoiceSheet.did(VoiceDid.automatic-gain);
                 }
             }
-            RowRule { }
             RowInset {
                 spacing: Size.space-xs;
                 Label {
@@ -304,7 +305,6 @@ export component VoicePage inherits PageStack {
                     text: VoiceSheet.view.volume-note;
                 }
             }
-            RowRule { }
             SwitchRow {
                 title: VoiceSheet.view.gate-label;
                 note: VoiceSheet.view.gate-note;
@@ -349,8 +349,11 @@ export component VoicePage inherits PageStack {
     Section {
         HorizontalLayout {
             spacing: Size.space-s;
+            // With the room the section keeps between what it holds, the room under a section's title.
+            padding-bottom: Size.space-xs;
             PageHeading {
                 text: VoiceSheet.view.speaker-heading;
+                look: Type.page-header;
                 horizontal-stretch: 1;
             }
             Button {
@@ -362,7 +365,7 @@ export component VoicePage inherits PageStack {
                 }
             }
         }
-        SettingCard {
+        SettingGroup {
             OptionRows {
                 options: VoiceSheet.view.speakers;
                 picked(index) => {
@@ -374,14 +377,13 @@ export component VoicePage inherits PageStack {
 
     Section {
         heading: VoiceSheet.view.camera-heading;
-        SettingCard {
+        SettingGroup {
             OptionRows {
                 options: VoiceSheet.view.cameras;
                 picked(index) => {
                     VoiceSheet.camera-picked(index);
                 }
             }
-            if VoiceSheet.view.cameras.length > 0: RowRule { }
             FieldRow {
                 name: VoiceSheet.view.resolution-label;
                 ChoiceTrack {
@@ -392,7 +394,6 @@ export component VoicePage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             FieldRow {
                 name: VoiceSheet.view.rate-label;
                 ChoiceTrack {
@@ -403,7 +404,6 @@ export component VoicePage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             RowInset {
                 spacing: Size.space-s;
                 Preview {
@@ -421,7 +421,6 @@ export component VoicePage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             SwitchRow {
                 title: VoiceSheet.view.mirror-label;
                 on: VoiceSheet.view.mirror;

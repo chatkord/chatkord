@@ -260,7 +260,7 @@ impl Window {
     /// What settings show in `frame`: the list beside the page where both fit, else the list or the page, as the person
     /// last went.
     pub fn settings_shown(&self, frame: &Frame) -> SettingsShown {
-        match (frame.settings_room() >= SETTINGS_BESIDE_FROM, self.layout.settings) {
+        match (frame.room.width >= SETTINGS_BESIDE_FROM, self.layout.settings) {
             (true, _) => SettingsShown::Beside,
             (false, Folded::List) => SettingsShown::List,
             (false, Folded::Page) => SettingsShown::Page,
@@ -383,13 +383,11 @@ mod tests {
         let clock = Clock(Instant::now());
         let window = two_signed_in(&clock);
         let room = |width: f32| Room { width, height: 800.0 };
-        let page = |width: f32| window.frame(room(width)).settings_page(SettingsShown::Beside);
-        // Past the widths that fold the frame, a wider window widens the page between its gutters by as much.
-        let wide = 1600.0;
-        let from = PREVIEW_BESIDE_FROM + (wide - page(wide));
-        assert_eq!(page(from), PREVIEW_BESIDE_FROM);
         let at = |width: f32| window.preview_shown(&window.frame(room(width)));
-        assert_eq!(at(from), PreviewShown::Beside);
+        let from = (640..2000).map(|width| width as f32).find(|width| at(*width) == PreviewShown::Beside);
+        let from = from.expect("a window that keeps the preview beside the choices");
+        let page = |width: f32| window.frame(room(width)).settings_page(SettingsShown::Beside);
+        assert!(page(from) >= PREVIEW_BESIDE_FROM);
         assert_eq!(at(from + 200.0), PreviewShown::Beside);
         assert_eq!(at(from - 1.0), PreviewShown::Under);
         assert_eq!(at(NARROW.width), PreviewShown::Under);

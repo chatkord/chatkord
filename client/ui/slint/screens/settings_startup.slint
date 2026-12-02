@@ -1,7 +1,7 @@
 // Settings › Startup and window: whether Chatkord opens at sign-in, where, and what closing the window does.
 
 import { Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 
 /// Settings › Startup and window, as Rust says it.
 export struct StartupView {
@@ -31,8 +31,9 @@ export enum StartupDid {
 export component StartupPage inherits Section {
     in property <StartupView> view;
     callback did(what: StartupDid);
+    first: true;
     note: view.no-tray;
-    SettingCard {
+    SettingGroup {
         SwitchRow {
             title: view.at-sign-in-label;
             on: view.at-sign-in;
@@ -40,7 +41,6 @@ export component StartupPage inherits Section {
                 root.did(StartupDid.at-sign-in);
             }
         }
-        RowRule { }
         SwitchRow {
             title: view.starts-label;
             on: view.starts-in-tray;
@@ -49,7 +49,6 @@ export component StartupPage inherits Section {
                 root.did(StartupDid.starts-in);
             }
         }
-        RowRule { }
         SwitchRow {
             title: view.close-label;
             note: view.close-note;

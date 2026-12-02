@@ -1,0 +1,15 @@
+// The line a dragged row shows where it would land.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// Fills the row it is over and draws the line at its top edge, or at its bottom edge where `below`.
+export component DropLine inherits Rectangle {
+    /// Whether it would land below the row, not above it.
+    in property <bool> below;
+    Rectangle {
+        y: (root.below ? root.height : 0) - self.height / 2;
+        height: Size.drag-line;
+        border-radius: self.height / 2;
+        background: Colors.accent-fill;
+    }
+}

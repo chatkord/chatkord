@@ -86,13 +86,11 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let mut kept = held.placed.rail.borrow_mut();
     kept.ids = window.places().iter().map(screens::Place::id).collect();
     super::rows(&kept.items, tiles);
-    let gear = window.gear();
     let view = RailView {
         items: ModelRc::from(kept.items.clone()),
         add: phrase(words, Phrase::AddTitle),
-        has_gear: gear.is_some(),
+        has_gear: window.gear(),
         gear: phrase(words, Phrase::SettingsLabel),
-        gear_current: gear.is_some_and(|gear| gear.current),
     };
     let global = ui.global::<Rail<'_>>();
     super::update(&global.get_view(), view, |now| global.set_view(now));

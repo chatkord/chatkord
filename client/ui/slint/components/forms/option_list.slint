@@ -2,7 +2,6 @@
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { RowKind } from "@tokens/looks.slint";
-import { Divider } from "../divider.slint";
 import { Label } from "../label.slint";
 import { ListRow } from "../list_row.slint";
 import { FormCard } from "../panel.slint";
@@ -50,7 +49,6 @@ export component OptionRow inherits ListRow {
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: option.ticked;
-    inset: Size.row-inset;
     HorizontalLayout {
         spacing: Size.space-s + Size.space-xxs;
         cross-axis-alignment: center;
@@ -81,20 +79,16 @@ export component OptionRow inherits ListRow {
     }
 }
 
-/// Devices one under another, a rule between them, each inset as a box's rows are; pressing one is `picked` with its
-/// place in `options`.
+/// Devices one under another; pressing one is `picked` with its place in `options`.
 export component OptionRows inherits VerticalLayout {
     /// Every device, in order.
     in property <[OptionView]> options;
     /// A device pressed.
     callback picked(index: int);
-    for option[index] in root.options: VerticalLayout {
-        if index > 0: Divider { }
-        OptionRow {
-            option: option;
-            clicked => {
-                root.picked(index);
-            }
+    for option[index] in root.options: OptionRow {
+        option: option;
+        clicked => {
+            root.picked(index);
         }
     }
 }
@@ -107,6 +101,9 @@ export component OptionList inherits FormCard {
     /// A device pressed.
     callback picked(index: int);
     VerticalLayout {
+        // A row's own inset is a list row's; the box's rows stand in by its row inset.
+        padding-left: Size.row-inset - Size.space-s;
+        padding-right: Size.row-inset - Size.space-s;
         @children
         OptionRows {
             options: root.options;

@@ -195,7 +195,9 @@ fn every_row_look_meets_the_contrast_its_parts_must() {
     assert!(chosen.strong && !plain.strong && chosen.fill.is_some() && plain.fill.is_none());
     for kind in PillKind::ALL {
         let (plain, chosen) = (pill(kind, false, Interaction::Idle), pill(kind, true, Interaction::Idle));
-        assert!(chosen.strong && !plain.strong && chosen.fill.is_some() && plain.fill.is_none(), "{kind:?}");
+        // The current page of a list is told by its fill alone, as the canvas draws it.
+        assert_eq!(chosen.strong, kind != PillKind::Page, "{kind:?}");
+        assert!(!plain.strong && chosen.fill.is_some() && plain.fill.is_none(), "{kind:?}");
     }
 }
 
@@ -278,7 +280,8 @@ fn every_control_looks_different_hovered() {
         assert_ne!(design::call_button(control, Idle), design::call_button(control, Hover), "{control:?}");
     }
     for selected in [false, true] {
-        for kind in PillKind::ALL {
+        // The current page keeps its fill under the pointer; its list shows the keyboard's focus with a ring.
+        for kind in PillKind::ALL.into_iter().filter(|kind| !(selected && *kind == PillKind::Page)) {
             assert_ne!(design::pill(kind, selected, Idle), design::pill(kind, selected, Hover), "{kind:?} {selected}");
         }
         assert_ne!(design::row(selected, Idle), design::row(selected, Hover), "row {selected}");

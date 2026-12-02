@@ -116,7 +116,6 @@ fn the_add_tile_and_the_gear_are_the_references() {
     };
     row_of("rail-add", |scheme| cut(&drawn_in(listed(voices()), scheme), &add));
     row_of("rail-gear-idle", |scheme| cut(&drawn_in(listed(voices()), scheme), &gear));
-    row_of("rail-gear-current", |scheme| cut(&drawn_in(crate::components::voice_settings(), scheme), &gear));
 }
 
 #[test]

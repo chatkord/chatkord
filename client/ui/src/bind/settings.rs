@@ -23,7 +23,10 @@ mod webhooks;
 use super::Held;
 use crate::{AppWindow, CalloutView, NavGroup, NavItem, Send, Settings, SettingsPage, SettingsShown, SettingsView};
 use screens::frame::{Room, SettingsShown as Shown};
-use screens::{DevicePage, Page, PageMessage, Place, PlaceId, PlaceMessage, Subject, Window, WindowMessage};
+use screens::{
+    DevicePage, Page, PageMessage, Place, PlaceId, PlaceMessage, SettingsHeading, SettingsTarget, SettingsTitle,
+    Subject, Window, WindowMessage,
+};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -34,8 +37,10 @@ use words::{Phrase, Words};
 pub(super) struct Kept {
     nav: Rc<VecModel<NavGroup>>,
     pages: RefCell<Vec<Rc<VecModel<NavItem>>>>,
-    acts: RefCell<Vec<WindowMessage>>,
+    acts: RefCell<Vec<Option<WindowMessage>>>,
     close: RefCell<Option<WindowMessage>>,
+    /// Whether settings were open at the last show, which is when the picture behind them was taken.
+    behind: Cell<bool>,
     /// The server whose page is open.
     place: Cell<Option<PlaceId>>,
     /// What the heading line's action, the one beside it and its Back send.
@@ -65,6 +70,7 @@ impl Kept {
             pages: RefCell::new(Vec::new()),
             acts: RefCell::new(Vec::new()),
             close: RefCell::new(None),
+            behind: Cell::new(false),
             place: Cell::new(None),
             action: RefCell::new(None),
             also: RefCell::new(None),
@@ -91,43 +97,6 @@ pub(in crate::bind) use shared::{
     colour_picker as shared_colour_picker, pick as shared_pick, picture_row as shared_picture_row,
 };
 
-/// Which settings are open.
-enum Open {
-    Device(DevicePage),
-    Account,
-    Server(Page),
-}
-
-fn open(window: &Window) -> Option<Open> {
-    if let Some(page) = window.device() {
-        return Some(Open::Device(page));
-    }
-    let place = window.open()?;
-    if place.account().is_some() {
-        Some(Open::Account)
-    } else {
-        place.settings().map(|settings| Open::Server(settings.page()))
-    }
-}
-
-/// A page of the list, with what pressing it sends.
-struct Row {
-    item: NavItem,
-    act: WindowMessage,
-}
-
-impl Row {
-    fn page(label: SharedString, current: bool, act: WindowMessage) -> Row {
-        Row { item: NavItem { label, current }, act }
-    }
-}
-
-/// A group of the list's pages under its heading, none where the list's name names it.
-struct Group {
-    heading: Option<SharedString>,
-    rows: Vec<Row>,
-}
-
 /// What a page of a server's settings is called.
 const fn name(page: Page) -> Phrase {
     match page {
@@ -142,75 +111,64 @@ const fn name(page: Page) -> Phrase {
     }
 }
 
-/// The list's name and groups. A server's settings list its own pages under its name; the person's own list the
-/// account under the server's name while signed in, then this device's pages.
-fn nav(window: &Window, open: &Open, words: &Words) -> (SharedString, Vec<Group>) {
-    let signed = window.open().filter(|place| place.signed_in());
-    if let (Open::Server(_), Some(place)) = (open, signed) {
-        let rows = place
-            .pages()
-            .into_iter()
-            .map(|page| {
-                Row::page(
-                    phrase(words, name(page)),
-                    matches!(open, Open::Server(now) if *now == page),
-                    WindowMessage::At(place.id(), PlaceMessage::Page(PageMessage::Settings(page))),
-                )
-            })
-            .collect();
-        return (said(place.server().shown()), vec![Group { heading: None, rows }]);
+/// The icon's page in Slint for `target`.
+const fn icon(target: SettingsTarget) -> SettingsPage {
+    match target {
+        SettingsTarget::Device(DevicePage::Appearance) => SettingsPage::Appearance,
+        SettingsTarget::Device(DevicePage::VoiceAndVideo) => SettingsPage::Voice,
+        SettingsTarget::Device(DevicePage::Notifications) => SettingsPage::Notifications,
+        SettingsTarget::Device(DevicePage::Startup) => SettingsPage::Startup,
+        SettingsTarget::Device(DevicePage::AboutChatkord) => SettingsPage::About,
+        SettingsTarget::Account => SettingsPage::Account,
+        SettingsTarget::Server(Page::Overview) => SettingsPage::Overview,
+        SettingsTarget::Server(Page::Roles) => SettingsPage::Roles,
+        SettingsTarget::Server(Page::Channels) => SettingsPage::Channels,
+        SettingsTarget::Server(Page::Emoji) => SettingsPage::Emoji,
+        SettingsTarget::Server(Page::Webhooks) => SettingsPage::Webhooks,
+        SettingsTarget::Server(Page::Invites) => SettingsPage::Invites,
+        SettingsTarget::Server(Page::Members) => SettingsPage::Members,
+        SettingsTarget::Server(Page::About) => SettingsPage::ServerAbout,
     }
-    let mut groups = Vec::new();
-    if let Some(place) = signed {
-        let account = Row::page(
-            phrase(words, Phrase::Account),
-            matches!(open, Open::Account),
-            WindowMessage::At(place.id(), PlaceMessage::Page(PageMessage::OpenAccount)),
-        );
-        groups.push(Group { heading: Some(said(place.server().shown())), rows: vec![account] });
-    }
-    let device = |page: DevicePage, name: Phrase| {
-        Row::page(
-            phrase(words, name),
-            matches!(open, Open::Device(now) if *now == page),
-            WindowMessage::OpenDevice(page),
-        )
-    };
-    let mut rows = vec![
-        device(DevicePage::Appearance, Phrase::Appearance),
-        device(DevicePage::VoiceAndVideo, Phrase::VoiceAndVideo),
-        device(DevicePage::Notifications, Phrase::Notifications),
-    ];
-    if window.startup().is_some() {
-        rows.push(device(DevicePage::Startup, Phrase::StartupAndWindow));
-    }
-    rows.push(device(DevicePage::AboutChatkord, Phrase::About));
-    groups.push(Group { heading: Some(phrase(words, Phrase::ThisDevice)), rows });
-    (phrase(words, Phrase::SettingsLabel), groups)
+}
+
+/// What pressing the list's `target` sends.
+fn act(window: &Window, target: SettingsTarget) -> Option<WindowMessage> {
+    Some(match target {
+        SettingsTarget::Device(page) => WindowMessage::OpenDevice(page),
+        SettingsTarget::Account => WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::OpenAccount)),
+        SettingsTarget::Server(page) => {
+            WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::Settings(page)))
+        }
+    })
+}
+
+/// The open server's name, which the list is titled or a group headed by.
+fn server_name(window: &Window) -> SharedString {
+    window.open().map(|place| said(place.server().shown())).unwrap_or_default()
 }
 
 /// What the page open is named, on its heading line.
-fn heading(open: &Open, words: &Words) -> SharedString {
+fn heading(open: &SettingsTarget, words: &Words) -> SharedString {
     match open {
-        Open::Device(DevicePage::Appearance) => phrase(words, Phrase::Appearance),
-        Open::Device(DevicePage::VoiceAndVideo) => phrase(words, Phrase::VoiceAndVideo),
-        Open::Device(DevicePage::Notifications) => phrase(words, Phrase::Notifications),
-        Open::Device(DevicePage::Startup) => phrase(words, Phrase::StartupAndWindow),
-        Open::Device(DevicePage::AboutChatkord) => phrase(words, Phrase::About),
-        Open::Account => phrase(words, Phrase::Account),
-        Open::Server(page) => phrase(words, name(*page)),
+        SettingsTarget::Device(DevicePage::Appearance) => phrase(words, Phrase::Appearance),
+        SettingsTarget::Device(DevicePage::VoiceAndVideo) => phrase(words, Phrase::VoiceAndVideo),
+        SettingsTarget::Device(DevicePage::Notifications) => phrase(words, Phrase::Notifications),
+        SettingsTarget::Device(DevicePage::Startup) => phrase(words, Phrase::StartupAndWindow),
+        SettingsTarget::Device(DevicePage::AboutChatkord) => phrase(words, Phrase::About),
+        SettingsTarget::Account => phrase(words, Phrase::Account),
+        SettingsTarget::Server(page) => phrase(words, name(*page)),
     }
 }
 
 /// The message that leaves the settings.
-fn leave(window: &Window, open: &Open) -> Option<WindowMessage> {
+fn leave(window: &Window, open: &SettingsTarget) -> Option<WindowMessage> {
     match open {
-        Open::Device(_) => Some(WindowMessage::CloseDevice),
-        Open::Account => {
+        SettingsTarget::Device(_) => Some(WindowMessage::CloseDevice),
+        SettingsTarget::Account => {
             let id = window.open()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseAccount)))
         }
-        Open::Server(_) => {
+        SettingsTarget::Server(_) => {
             let id = window.open()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseSettings)))
         }
@@ -230,16 +188,8 @@ fn chrome(window: &Window, place: &Place, page: Page, frame: &screens::frame::Fr
     }
 }
 
-/// Sets the page of the open server's settings into `view` and onto its own global.
-fn server_page(
-    window: &Window,
-    ui: &AppWindow,
-    place: &Place,
-    page: Page,
-    frame: &screens::frame::Frame,
-    view: &mut SettingsView,
-    held: &Held,
-) {
+/// Sets the page of the open server's settings onto its own global.
+fn server_page(window: &Window, ui: &AppWindow, place: &Place, page: Page, frame: &screens::frame::Frame, held: &Held) {
     let kept = &held.settings;
     let Some(settings) = place.settings() else { return };
     macro_rules! set {
@@ -251,43 +201,50 @@ fn server_page(
     }
     match page {
         Page::Overview => {
-            view.page = SettingsPage::Overview;
             if let Some(open) = settings.overview() {
                 set!(OverviewSheet, overview::view(window, place, open, &kept.overview, held));
             }
         }
         Page::Roles => {
-            view.page = SettingsPage::Roles;
             set!(RolesSheet, roles::view(window, place, frame, &kept.roles));
         }
         Page::Channels => {
-            view.page = SettingsPage::Channels;
             set!(ChannelsSheet, channels::view(window, place, frame, &kept.channels, held));
         }
         Page::Emoji => {
-            view.page = SettingsPage::Emoji;
             set!(EmojiSheet, emoji::view(window, place, settings, &kept.emoji, held));
         }
         Page::Webhooks => {
-            view.page = SettingsPage::Webhooks;
             if let Some(open) = settings.webhooks() {
                 set!(WebhooksSheet, webhooks::view(window, place, open, &kept.webhooks, held));
             }
         }
         Page::Invites => {
-            view.page = SettingsPage::Invites;
             set!(InvitesSheet, invites::view(window, place, settings, &kept.invites));
         }
         Page::Members => {
-            view.page = SettingsPage::Members;
             let beside = frame.search_beside(window.settings_shown(frame));
             set!(MembersSheet, members::view(window, place, settings, beside, &kept.members, held));
         }
         Page::About => {
-            view.page = SettingsPage::ServerAbout;
             set!(ServerAboutSheet, server_about::view(window, place, settings, &kept.server_about));
         }
     }
+}
+
+/// Keeps the picture drawn behind the settings card: the window as it stands when settings open, taken before this
+/// show changes anything, and dropped when they close. A snapshot that cannot be taken leaves the scrim over the ground.
+pub(super) fn behind(window: &Window, ui: &AppWindow, held: &Held) {
+    let open = window.settings_target().is_some();
+    if open == held.settings.behind.replace(open) {
+        return;
+    }
+    let image = if open {
+        ui.window().take_snapshot().map(slint::Image::from_rgba8).unwrap_or_default()
+    } else {
+        slint::Image::default()
+    };
+    ui.global::<Settings<'_>>().set_behind(image);
 }
 
 /// Sets the settings of `window` in `room`.
@@ -295,24 +252,36 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     let global = ui.global::<Settings<'_>>();
     let words = window.words();
     let kept = &held.settings;
-    let Some(open) = open(window) else {
+    let (Some(open), Some(list)) = (window.settings_target(), window.settings_list()) else {
         super::update(&global.get_view(), SettingsView::default(), |now| global.set_view(now));
         return;
     };
-    let (title, groups) = nav(window, &open, words);
+    let title = match list.title {
+        SettingsTitle::Server => server_name(window),
+        SettingsTitle::Settings => phrase(words, Phrase::SettingsLabel),
+    };
     let mut acts = Vec::new();
     let mut pages = kept.pages.borrow_mut();
-    let mut shown_groups = Vec::with_capacity(groups.len());
-    for (at, group) in groups.into_iter().enumerate() {
+    let mut shown_groups = Vec::with_capacity(list.groups.len());
+    for (at, group) in list.groups.iter().enumerate() {
         if pages.len() <= at {
             pages.push(Rc::new(VecModel::default()));
         }
         let first = i32::try_from(acts.len()).unwrap_or(i32::MAX);
-        let (items, sent): (Vec<_>, Vec<_>) = group.rows.into_iter().map(|row| (row.item, row.act)).unzip();
+        let mut items = Vec::with_capacity(group.items.len());
+        for item in &group.items {
+            items.push(NavItem { label: heading(&item.target, words), current: item.current, page: icon(item.target) });
+            acts.push(act(window, item.target));
+        }
         super::rows(&pages[at], items);
-        acts.extend(sent);
         shown_groups.push(NavGroup {
-            heading: group.heading.unwrap_or_default(),
+            heading: group
+                .heading
+                .map(|heading| match heading {
+                    SettingsHeading::Server => server_name(window),
+                    SettingsHeading::ThisDevice => phrase(words, Phrase::ThisDevice),
+                })
+                .unwrap_or_default(),
             pages: ModelRc::from(pages[at].clone()),
             first,
         });
@@ -329,64 +298,63 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         Shown::Page => SettingsShown::Page,
     };
     let zoom = held.zoom.get();
+    let card = frame.settings_card();
     kept.place.set(window.open().map(Place::id));
     let mut view = SettingsView {
         shown,
-        page: SettingsPage::Appearance,
+        page: icon(open),
         title,
         heading: heading(&open, words),
-        close: phrase(words, Phrase::Close),
         close_name: phrase(
             words,
-            if matches!(open, Open::Server(_)) { Phrase::CloseServerSettings } else { Phrase::CloseSettings },
+            if matches!(open, SettingsTarget::Server(_)) { Phrase::CloseServerSettings } else { Phrase::CloseSettings },
         ),
         back: phrase(words, Phrase::SettingsBack),
         nav: ModelRc::from(kept.nav.clone()),
-        gutter: decided.gutter() * zoom,
+        gutter: decided.gutter(frame.room.width) * zoom,
+        card_x: card.x * zoom,
+        card_y: card.y * zoom,
+        card_width: card.width * zoom,
+        card_height: card.height * zoom,
+        nav_width: frame.settings_nav(decided).unwrap_or_default() * zoom,
         notices: ModelRc::from(kept.notices.clone()),
         ..SettingsView::default()
     };
     let (mut action, mut also, mut back) = (None, None, None);
     let mut notices = Vec::new();
     view.wide = match open {
-        Open::Device(page) => page.measure(),
-        Open::Account => screens::Measure::Column,
-        Open::Server(page) => page.measure(),
+        SettingsTarget::Device(page) => page.measure(),
+        SettingsTarget::Account => screens::Measure::Column,
+        SettingsTarget::Server(page) => page.measure(),
     } == screens::Measure::Wide;
     match open {
-        Open::Device(DevicePage::Appearance) => {
-            view.page = SettingsPage::Appearance;
+        SettingsTarget::Device(DevicePage::Appearance) => {
             view.appearance = appearance::view(window, &frame, &kept.appearance, held, zoom);
         }
-        Open::Device(DevicePage::VoiceAndVideo) => {
-            view.page = SettingsPage::Voice;
+        SettingsTarget::Device(DevicePage::VoiceAndVideo) => {
             let sheet = ui.global::<crate::VoiceSheet<'_>>();
             super::update(&sheet.get_view(), voice::view(window, &kept.voice, held), |now| sheet.set_view(now));
         }
-        Open::Device(DevicePage::Notifications) => {
-            view.page = SettingsPage::Notifications;
+        SettingsTarget::Device(DevicePage::Notifications) => {
             view.notifications = notifications::view(window);
         }
-        Open::Device(DevicePage::Startup) => {
-            view.page = SettingsPage::Startup;
+        SettingsTarget::Device(DevicePage::Startup) => {
             if let Some(startup) = window.startup() {
                 view.startup = startup::view(startup, words);
             }
         }
-        Open::Device(DevicePage::AboutChatkord) => {
-            view.page = SettingsPage::About;
+        SettingsTarget::Device(DevicePage::AboutChatkord) => {
             view.about = about::view(window, &kept.about);
         }
-        Open::Account => {
-            view.page = SettingsPage::Account;
+        SettingsTarget::Account => {
             if let Some((place, open)) = window.open().and_then(|place| place.account().map(|open| (place, open))) {
                 let sheet = ui.global::<crate::AccountSheet<'_>>();
                 super::update(&sheet.get_view(), account::view(window, place, open, held), |now| sheet.set_view(now));
             }
         }
-        Open::Server(page) => {
+        SettingsTarget::Server(page) => {
             if let Some(place) = window.open() {
-                server_page(window, ui, place, page, &frame, &mut view, held);
+                server_page(window, ui, place, page, &frame, held);
                 let made = chrome(window, place, page, &frame);
                 if let Some(made) = made.action {
                     view.action = made.label;
@@ -422,7 +390,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<Settings<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
     global.on_nav(move |index| {
-        let message = usize::try_from(index).ok().and_then(|at| kept.settings.acts.borrow().get(at).cloned());
+        let message = usize::try_from(index).ok().and_then(|at| kept.settings.acts.borrow().get(at).cloned().flatten());
         if let Some(message) = message {
             sent(message);
         }

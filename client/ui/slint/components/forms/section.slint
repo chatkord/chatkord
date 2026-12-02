@@ -1,6 +1,7 @@
-// A page's section: its heading, its box and its note under the box.
+// A page's section: its heading, what it holds and its note under that.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Divider } from "../divider.slint";
 import { Label } from "../label.slint";
 import { SectionHeading } from "../section_heading.slint";
 
@@ -16,29 +17,61 @@ export component QuietLine inherits Label {
     color: Colors.content-secondary;
 }
 
-/// What a settings page holds, its sections one under another.
+/// What a settings page holds, its sections one under another; each section carries its own room.
 export component PageStack inherits VerticalLayout {
-    spacing: Size.space-l + Size.space-xxs;
+    spacing: 0;
 }
 
-/// A heading with what `@children` lays out under it (the box), and its note under that, one gap apart.
+/// A heading with what `@children` lays out under it, a description under the heading and a note under the rows. A
+/// page's section after the first stands under a rule and the room above it, and keeps room below.
 export component Section inherits VerticalLayout {
     /// The heading; empty for none.
     in property <string> heading;
     /// Whether the heading is a small caps one, as an editor's sections have, rather than a page's.
     in property <bool> caps;
-    /// The line under the box; empty for none.
+    /// The page's first section: no rule and no room above it.
+    in property <bool> first;
+    /// The line under the heading; empty for none.
+    in property <string> description;
+    /// The line under the rows; empty for none.
     in property <string> note;
-    spacing: Size.space-s + Size.space-xxs;
-    if root.heading != "" && !root.caps: PageHeading {
+    property <bool> page: !root.caps;
+    spacing: root.caps ? Size.space-s + Size.space-xxs : 0;
+    if root.page && !root.first: Divider { }
+    if root.page && !root.first: Rectangle {
+        height: Size.space-xl;
+    }
+    if root.heading != "" && root.page: Label {
         text: root.heading;
+        look: Type.page-header;
+        accessible-role: AccessibleRole.text;
     }
     if root.heading != "" && root.caps: SectionHeading {
         text: root.heading;
     }
-    @children
+    if root.heading != "" && root.page && root.description != "": VerticalLayout {
+        padding-top: Size.space-xs;
+        Label {
+            text: root.description;
+            look: Type.row-note;
+            color: Colors.content-secondary;
+        }
+    }
+    if root.heading != "" && root.page: Rectangle {
+        height: Size.space-l;
+    }
+    VerticalLayout {
+        spacing: Size.space-s + Size.space-xxs;
+        @children
+    }
+    if root.note != "" && root.page: Rectangle {
+        height: Size.space-s + Size.space-xxs;
+    }
     if root.note != "": QuietLine {
         text: root.note;
+    }
+    if root.page: Rectangle {
+        height: Size.space-xl;
     }
 }
 

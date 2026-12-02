@@ -16,9 +16,10 @@ import { NoteView } from "../components/field_note.slint";
 import { Select } from "../components/select.slint";
 import { TextField } from "../components/text_field.slint";
 import { DisclosureRow, FieldRow, RowInset, SettingRow } from "../components/forms/form_row.slint";
+import { DropLine } from "../components/forms/drop_line.slint";
 import { EditorColumn, ListBox, ListEditor } from "../components/forms/list_editor.slint";
 import { Loads, PageHeading, QuietLine, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard } from "../components/forms/setting_card.slint";
+import { SettingGroup } from "../components/forms/setting_card.slint";
 import { AccessCard, AccessCardView, ListedWhomView } from "../components/forms/access_card.slint";
 import { AddMenuView, AddWhom, VerdictsView, VerdictTrack, WhomMark, WhomView } from "../components/forms/whom.slint";
 
@@ -287,11 +288,8 @@ component EntryItem inherits DropArea {
             }
         }
     }
-    if root.has-drag: Rectangle {
-        y: (below ? parent.height : 0) - self.height / 2;
-        height: Size.drag-line;
-        border-radius: self.height / 2;
-        background: Colors.accent-fill;
+    if root.has-drag: DropLine {
+        below: root.below;
     }
 }
 
@@ -300,7 +298,7 @@ export component ChannelsPage inherits VerticalLayout {
     if ChannelsSheet.view.loads == Loads.failed: Callout {
         view: { shown: true, tone: Tone.danger, title: "", said: ChannelsSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
     }
-    if ChannelsSheet.view.loads == Loads.ready && ChannelsSheet.view.no-categories != "": SettingCard {
+    if ChannelsSheet.view.loads == Loads.ready && ChannelsSheet.view.no-categories != "": SettingGroup {
         RowInset {
             spacing: Size.space-xxs;
             Label {
@@ -341,7 +339,7 @@ export component ChannelsPage inherits VerticalLayout {
                     text: ChannelsSheet.view.title;
                 }
             }
-            SettingCard {
+            SettingGroup {
                 FieldRow {
                     name: ChannelsSheet.view.name-label;
                     note: ChannelsSheet.view.name-note;
@@ -362,7 +360,6 @@ export component ChannelsPage inherits VerticalLayout {
                         }
                     }
                 }
-                if ChannelsSheet.view.editing == ChannelEditing.channel: RowRule { }
                 if ChannelsSheet.view.editing == ChannelEditing.channel: FieldRow {
                     name: ChannelsSheet.view.category-label;
                     Select {
@@ -386,7 +383,7 @@ export component ChannelsPage inherits VerticalLayout {
                 heading: ChannelsSheet.view.access-heading;
                 caps: true;
                 note: ChannelsSheet.view.stay;
-                SettingCard {
+                SettingGroup {
                     AccessCard {
                         access: ChannelsSheet.view.sight-card;
                         menu: ChannelsSheet.view.menu;
@@ -410,7 +407,6 @@ export component ChannelsPage inherits VerticalLayout {
                             ChannelsSheet.add-picked(role, index);
                         }
                     }
-                    if ChannelsSheet.view.has-writing: RowRule { }
                     if ChannelsSheet.view.has-writing: AccessCard {
                         access: ChannelsSheet.view.writing-card;
                         menu: ChannelsSheet.view.menu;
@@ -436,7 +432,7 @@ export component ChannelsPage inherits VerticalLayout {
                     }
                 }
             }
-            if ChannelsSheet.view.editing == ChannelEditing.channel && ChannelsSheet.view.has-access: SettingCard {
+            if ChannelsSheet.view.editing == ChannelEditing.channel && ChannelsSheet.view.has-access: SettingGroup {
                 DisclosureRow {
                     title: ChannelsSheet.view.advanced-label;
                     open: ChannelsSheet.view.advanced-open;
@@ -524,7 +520,7 @@ export component ChannelsPage inherits VerticalLayout {
                 if ChannelsSheet.view.lacks != "": QuietLine {
                     text: ChannelsSheet.view.lacks;
                 }
-                SettingCard {
+                SettingGroup {
                     for row[index] in ChannelsSheet.view.rows: VerticalLayout {
                         if row.heading != "": RowInset {
                             PageHeading {
@@ -532,13 +528,10 @@ export component ChannelsPage inherits VerticalLayout {
                             }
                         }
                         if row.heading == "": VerticalLayout {
-                            if index > 0: RowRule { }
                             HorizontalLayout {
-                                padding-left: Size.row-inset;
-                                padding-right: Size.row-inset;
-                                padding-top: Size.space-m;
-                                padding-bottom: Size.space-m;
-                                spacing: Size.space-m;
+                                padding-top: Size.space-xs;
+                                padding-bottom: Size.space-xs;
+                                spacing: Size.space-l;
                                 VerticalLayout {
                                     horizontal-stretch: 1;
                                     spacing: Size.space-xxs;
@@ -578,7 +571,7 @@ export component ChannelsPage inherits VerticalLayout {
                     }
                 }
             }
-            SettingCard {
+            SettingGroup {
                 SettingRow {
                     title: ChannelsSheet.view.delete;
                     danger: true;

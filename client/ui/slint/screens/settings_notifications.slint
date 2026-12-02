@@ -2,7 +2,7 @@
 
 import { Button, ButtonHeight } from "../components/button.slint";
 import { SettingRow } from "../components/forms/form_row.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 
 /// Settings › Notifications, as Rust says it.
 export struct NotificationsView {
@@ -32,7 +32,7 @@ export enum NotificationsDid {
 }
 
 /// The page.
-export component NotificationsPage inherits SettingCard {
+export component NotificationsPage inherits SettingGroup {
     in property <NotificationsView> view;
     callback did(what: NotificationsDid);
     SwitchRow {
@@ -43,7 +43,6 @@ export component NotificationsPage inherits SettingCard {
             root.did(NotificationsDid.popups);
         }
     }
-    RowRule { }
     SettingRow {
         title: view.quiet-label;
         note: view.quiet-note;
@@ -55,7 +54,6 @@ export component NotificationsPage inherits SettingCard {
             }
         }
     }
-    RowRule { }
     SwitchRow {
         title: view.event-label;
         on: view.event-sounds;
@@ -63,7 +61,6 @@ export component NotificationsPage inherits SettingCard {
             root.did(NotificationsDid.event-sounds);
         }
     }
-    RowRule { }
     SwitchRow {
         title: view.message-label;
         note: view.message-note;

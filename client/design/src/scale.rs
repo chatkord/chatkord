@@ -366,6 +366,14 @@ listed! {
         PageTitle,
         /// A part's heading within a page: About Chatkord's "Built with".
         Subheading,
+        /// A settings card's title and a section's title.
+        PageHeader,
+        /// The same where the card is the whole window.
+        PageHeaderNarrow,
+        /// A settings row's name, a narrow list's row, Back.
+        RowTitle,
+        /// A settings row's note, a section's or a page's description.
+        RowNote,
         /// The initials on a person's tile in a call.
         Display,
         /// The same, alone on it.
@@ -388,13 +396,15 @@ impl TypeStyle {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
             TypeStyle::Stamp => 12.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
-            TypeStyle::Section => 14.0,
+            TypeStyle::Section | TypeStyle::RowTitle | TypeStyle::RowNote => 14.0,
+            TypeStyle::PageHeader => 18.0,
             TypeStyle::Body
             | TypeStyle::BodyStrong
             | TypeStyle::HeaderTitle
             | TypeStyle::PanelTitle
             | TypeStyle::Message
-            | TypeStyle::Author => 16.0,
+            | TypeStyle::Author
+            | TypeStyle::PageHeaderNarrow => 16.0,
             TypeStyle::Subheading => 17.0,
             TypeStyle::Title => 20.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
@@ -408,9 +418,18 @@ impl TypeStyle {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 16.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 18.0,
-            TypeStyle::Section | TypeStyle::Body | TypeStyle::BodyStrong | TypeStyle::PanelTitle => 20.0,
+            TypeStyle::Section
+            | TypeStyle::Body
+            | TypeStyle::BodyStrong
+            | TypeStyle::PanelTitle
+            | TypeStyle::RowTitle
+            | TypeStyle::RowNote => 20.0,
             TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp => 22.0,
-            TypeStyle::HeaderTitle | TypeStyle::Title | TypeStyle::Subheading => 24.0,
+            TypeStyle::HeaderTitle
+            | TypeStyle::Title
+            | TypeStyle::Subheading
+            | TypeStyle::PageHeader
+            | TypeStyle::PageHeaderNarrow => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 28.0,
             TypeStyle::Display => 36.0,
             TypeStyle::DisplayLarge => 50.0,
@@ -426,12 +445,15 @@ impl TypeStyle {
             | TypeStyle::Mono
             | TypeStyle::MonoCaption
             | TypeStyle::Message
-            | TypeStyle::Stamp => Weight::Regular,
-            TypeStyle::Label | TypeStyle::HeaderTitle | TypeStyle::Author => Weight::Medium,
+            | TypeStyle::Stamp
+            | TypeStyle::RowNote => Weight::Regular,
+            TypeStyle::Label | TypeStyle::HeaderTitle | TypeStyle::Author | TypeStyle::RowTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
             | TypeStyle::BodyStrong
             | TypeStyle::PanelTitle
+            | TypeStyle::PageHeader
+            | TypeStyle::PageHeaderNarrow
             | TypeStyle::Section => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -470,6 +492,10 @@ impl TypeStyle {
             | TypeStyle::Heading
             | TypeStyle::PageTitle
             | TypeStyle::Subheading
+            | TypeStyle::PageHeader
+            | TypeStyle::PageHeaderNarrow
+            | TypeStyle::RowTitle
+            | TypeStyle::RowNote
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Face::Sans,
         }
@@ -664,12 +690,24 @@ crate::sized! {
     pub const PANE_HEADER_HEIGHT: f32 = 56.0;
     /// The account strip under the server pane.
     pub const ACCOUNT_STRIP_HEIGHT: f32 = FOOTER_HEIGHT;
-    /// The list of a server's settings pages.
-    pub const SETTINGS_NAV_WIDTH: f32 = 220.0;
+    /// The height of a settings card's header, beside the page's list.
+    pub const SETTINGS_HEADER_HEIGHT: f32 = 60.0;
+    /// The same where the card is the whole window and the header is narrower.
+    pub const SETTINGS_HEADER_NARROW_HEIGHT: f32 = 56.0;
+    /// The button that closes settings, a square.
+    pub const SETTINGS_CLOSE_SIZE: f32 = 34.0;
+    /// The Back button of a page shown alone.
+    pub const SETTINGS_BACK_HEIGHT: f32 = 32.0;
+    /// The icon on a settings list's item.
+    pub const SETTINGS_NAV_ICON: f32 = 16.0;
+    /// The box that icon is centred in, so the words line up whatever the glyph's width.
+    pub const SETTINGS_NAV_ICON_BOX: f32 = 20.0;
+    /// The widest a settings page's column of a form is.
+    pub const SETTINGS_COLUMN_MOST: f32 = 800.0;
     /// A settings page's pill in that list.
     pub const NAV_ITEM_HEIGHT: f32 = 34.0;
     /// A switch's track.
-    pub const SWITCH_WIDTH: f32 = 42.0;
+    pub const SWITCH_WIDTH: f32 = 44.0;
     /// The switch's track height.
     pub const SWITCH_HEIGHT: f32 = 24.0;
     /// The knob on it.
@@ -727,7 +765,7 @@ crate::sized! {
     /// The list of a server's roles or channels on its page, beside the editor of the one chosen.
     pub const ROLE_LIST_WIDTH: f32 = 280.0;
     /// The widest a wide settings page stands: the list of roles or channels, its gap and the editor beside it.
-    pub const SETTINGS_WIDE_MOST: f32 = ROLE_LIST_WIDTH + Space::Xl.px() + SETTINGS_LIST_WIDTH;
+    pub const SETTINGS_WIDE_MOST: f32 = 1040.0;
     /// The side inset of a row in a box: a settings row, a table row, a menu-like row.
     pub const ROW_INSET: f32 = Space::M.px() + Space::Xxs.px();
     /// The emoji table's Added by column: the adder's picture and name.

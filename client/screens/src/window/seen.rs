@@ -38,11 +38,11 @@ impl Window {
     }
 
     /// The floating card in a window of `room`: the pinned share of a call whose view is not shown, unless it was closed
-    /// since that view last was. Its room is the whole window, so it floats over the members column and is dragged
-    /// anywhere in it.
+    /// since that view last was or settings cover the window. Its room is the whole window, so it floats over the
+    /// members column and is dragged anywhere in it.
     pub fn floating(&self, room: Room) -> Option<Floating<'_>> {
         let place = self.places.iter().find(|place| place.calling())?;
-        if self.layout.away == Away::Closed || self.call_shown(place) {
+        if self.layout.away == Away::Closed || self.call_shown(place) || self.page_shown() {
             return None;
         }
         let screen = place.call()?.pinned_share()?;
@@ -491,14 +491,14 @@ mod tests {
         let (mut window, owls, books) = pinned_bo(&clock);
         assert_eq!(floating_at(&window), None, "the call's view shows the screen itself");
         appearance(&mut window, &clock);
-        assert_eq!(floating_at(&window), Some(("bo".into(), HOME)), "a page over the call");
-        let card = window.floating(LARGE).expect("the card");
-        let place::PinnedShare::Someone(screen) = card.screen else { panic!("someone's screen: {card:?}") };
-        assert_eq!((card.place, screen.name), (owls, "Bo"));
+        assert_eq!(floating_at(&window), None, "settings cover the window, the card too");
         window.update(Message::CloseDevice, clock.at());
         assert_eq!(floating_at(&window), None, "the call's view again");
         window.update(Message::Open(books), clock.at());
         assert_eq!(floating_at(&window), Some(("bo".into(), HOME_BESIDE)), "another server open, over its members");
+        let card = window.floating(LARGE).expect("the card");
+        let place::PinnedShare::Someone(screen) = card.screen else { panic!("someone's screen: {card:?}") };
+        assert_eq!((card.place, screen.name), (owls, "Bo"));
         window.update(Message::Open(owls), clock.at());
         assert_eq!(floating_at(&window), None);
     }
@@ -685,12 +685,8 @@ mod tests {
         window.update(Message::Float(FloatMessage::To(600.0, 200.0)), clock.at());
 
         window.update(Message::Open(owls), clock.at());
-        appearance(&mut window, &clock);
-        assert_eq!(
-            floating_at(&window),
-            Some(("bo".into(), (600.0, 200.0))),
-            "the window is its room on a page and beside a server alike"
-        );
+        window.update(Message::Open(books), clock.at());
+        assert_eq!(floating_at(&window), Some(("bo".into(), (600.0, 200.0))), "kept while the call's view showed");
 
         let small = Room { width: 500.0, height: 400.0 };
         window.set_room(small);

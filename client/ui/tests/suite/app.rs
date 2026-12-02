@@ -368,13 +368,14 @@ fn grace_full_screen() -> Window {
     window
 }
 
-/// Grace's screen playing and pinned, with Appearance open over the call: it floats.
+/// Grace's screen playing and pinned, with the other server open: it floats.
 fn grace_floating() -> Window {
     let mut window = watching_grace();
     let id = first(&window);
     let grace = screens::Pinned::Screen(harness::member("grace"));
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(grace)));
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+    let other = window.places()[1].id();
+    let _ = window.update(WindowMessage::Open(other), crate::common::now());
     window
 }
 
@@ -415,7 +416,7 @@ fn grace_pinned(zoomed: bool) -> Window {
 const STREAM: &str = "Grace’s stream";
 
 #[test]
-fn a_pinned_screen_floats_over_a_page_by_the_bottom_right_with_its_three_controls() {
+fn a_pinned_screen_floats_away_from_its_call_by_the_bottom_right_with_its_three_controls() {
     let mut drawn = shown(grace_floating());
     let card = card_of(&drawn, STREAM).expect("the floating card");
     let (width, height) = design::FLOAT_CARD;
@@ -1973,7 +1974,7 @@ fn the_gear_opens_this_devices_settings_from_the_rail() {
     let drawn = shown(window);
     assert!(shows(&drawn, TEXT, "Appearance"), "{:?}", labels(&drawn));
     assert!(!shows(&drawn, RADIO, "Profile"), "no account to show: {:?}", labels(&drawn));
-    assert!(gear_in(&drawn).is_some(), "the gear stays, marked");
+    assert!(gear_in(&drawn).is_none(), "the window behind settings is a still picture: no gear to press");
 }
 
 #[test]
@@ -3113,7 +3114,6 @@ fn a_call_has_no_header_docked_and_a_folded_one_names_the_channel_without_a_coun
 #[test]
 fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it() {
     use screens::frame::{RAIL_FROM, SETTINGS_BESIDE_FROM};
-    let rail = design::RAIL_WIDTH + design::BORDER_WIDTH;
     let back = word(Phrase::SettingsBack);
     let pages: [Made; 8] = [
         ("account", account_page),
@@ -3130,8 +3130,8 @@ fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it(
         // A phone's width, tall enough that every row of a long page is laid out in view.
         PhysicalSize::new(least().width, 2400),
         PhysicalSize::new(RAIL_FROM as u32 - 1, 400),
-        PhysicalSize::new((rail + SETTINGS_BESIDE_FROM) as u32 - 1, 500),
-        PhysicalSize::new((rail + SETTINGS_BESIDE_FROM) as u32, 500),
+        PhysicalSize::new(SETTINGS_BESIDE_FROM as u32 - 1, 500),
+        PhysicalSize::new(SETTINGS_BESIDE_FROM as u32, 500),
         PhysicalSize::new(1280, 800),
     ];
     for (name, make) in pages {
@@ -4264,7 +4264,7 @@ fn the_camera_card_and_the_list_s_camera_mark_are_the_reference_in_both_schemes(
         window
     };
     for scheme in Scheme::ALL {
-        drawn_in(refused(), scheme, PhysicalSize::new(1280, 1700)).matches(&named_in("camera-card", scheme));
+        drawn_in(refused(), scheme, PhysicalSize::new(1280, 2100)).matches(&named_in("camera-card", scheme));
         drawn_in(marked(), scheme, REFERENCE).matches(&named_in("camera-mark", scheme));
     }
 }

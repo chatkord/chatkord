@@ -156,7 +156,7 @@ pub use update::{
 };
 pub use window::{
     Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, Carried, Clicked, DevicePage, Dialog, DialogMessage,
-    DropTarget, Entry, FullView, Gear, LanguageSaid, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom,
+    DropTarget, Entry, FullView, LanguageSaid, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom,
     Message as WindowMessage, NotCopied, Origin, PersonCard, PersonFrom, PersonOpen, Pick, PoppedOut, ReportDialog,
     Revision, RoleBadge, RoleShown, Stated, Window, whole_seconds,
 };
@@ -169,3 +169,4 @@ pub use emoji_settings::{
 };
 pub use window::{DeletingEmoji, DeletingMessage};
 pub use window::{ListSub, SubItem, SubMenuView};
+pub use window::{SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle};

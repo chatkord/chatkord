@@ -5,7 +5,7 @@ import { Button, ButtonHeight } from "../components/button.slint";
 import { Label } from "../components/label.slint";
 import { PageStack, Section } from "../components/forms/section.slint";
 import { SettingRow } from "../components/forms/form_row.slint";
-import { RowRule, SettingCard } from "../components/forms/setting_card.slint";
+import { SettingGroup } from "../components/forms/setting_card.slint";
 import { FactView } from "settings_about.slint";
 
 /// Server settings › About, as Rust says it.
@@ -36,10 +36,10 @@ export global ServerAboutSheet {
 /// The page.
 export component ServerAboutPage inherits PageStack {
     if ServerAboutSheet.view.facts.length > 0: Section {
+        first: true;
         heading: ServerAboutSheet.view.facts-heading;
-        SettingCard {
+        SettingGroup {
             for fact[index] in ServerAboutSheet.view.facts: VerticalLayout {
-                if index > 0: RowRule { }
                 SettingRow {
                     title: fact.name;
                     Label {
@@ -53,8 +53,9 @@ export component ServerAboutPage inherits PageStack {
         }
     }
     if ServerAboutSheet.view.has-report: Section {
+        first: ServerAboutSheet.view.facts.length == 0;
         heading: ServerAboutSheet.view.report-heading;
-        SettingCard {
+        SettingGroup {
             SettingRow {
                 title: ServerAboutSheet.view.report-title;
                 note: ServerAboutSheet.view.report-line;

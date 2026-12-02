@@ -139,9 +139,12 @@ fn a_plain_field_s_value_is_what_it_holds_and_an_empty_one_has_none() {
         empty.element.accessible_value()
     );
     let hint = empty.element.accessible_placeholder_text().unwrap_or_default();
+    // The hint is the username, which its own read-only field holds as its value.
+    let username = WORDS.phrase(Phrase::UsernameLabel);
     assert!(
         everything(&drawn)
             .iter()
+            .filter(|each| each.accessible_label().as_deref() != Some(&*username))
             .all(|each| hint.is_empty() || each.accessible_value().as_deref() != Some(hint.as_str())),
         "the placeholder read as typed text"
     );

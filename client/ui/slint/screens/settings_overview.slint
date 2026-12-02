@@ -11,7 +11,7 @@ import { FieldRow, RowInset } from "../components/forms/form_row.slint";
 import { NamedField } from "../components/forms/named_field.slint";
 import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
 import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 import { Callout, Tone } from "../components/callout.slint";
 
 /// A switch of what the server offers.
@@ -141,8 +141,9 @@ component HostingEntry inherits NamedField {
 /// The page.
 export component OverviewPage inherits PageStack {
     Section {
+        first: true;
         heading: OverviewSheet.view.server-heading;
-        SettingCard {
+        SettingGroup {
             FieldRow {
                 name: OverviewSheet.view.picture-label;
                 PictureRow {
@@ -155,7 +156,6 @@ export component OverviewPage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             FieldRow {
                 name: OverviewSheet.view.name-label;
                 note: OverviewSheet.view.name-note;
@@ -172,7 +172,6 @@ export component OverviewPage inherits PageStack {
                     }
                 }
             }
-            RowRule { }
             ColourRow {
                 view: OverviewSheet.view.colour;
                 acted(act, x, y, text) => {
@@ -184,9 +183,8 @@ export component OverviewPage inherits PageStack {
     Section {
         heading: OverviewSheet.view.features-heading;
         note: OverviewSheet.view.features-note;
-        SettingCard {
+        SettingGroup {
             for feature[index] in OverviewSheet.view.features: VerticalLayout {
-                if index > 0: RowRule { }
                 SwitchRow {
                     title: feature.label;
                     note: feature.note;
@@ -220,7 +218,7 @@ export component OverviewPage inherits PageStack {
                 }
             }
         }
-        if OverviewSheet.view.hosting == HostingShows.ready: SettingCard {
+        if OverviewSheet.view.hosting == HostingShows.ready: SettingGroup {
             RowInset {
                 spacing: Size.space-xs;
                 HostingEntry {
@@ -231,7 +229,6 @@ export component OverviewPage inherits PageStack {
                     note: OverviewSheet.view.address-note;
                 }
             }
-            RowRule { }
             RowInset {
                 spacing: Size.space-m;
                 QuietLine {

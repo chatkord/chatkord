@@ -1,15 +1,22 @@
 // A card of settings rows.
 
-import { Divider } from "../divider.slint";
+import { Size } from "@tokens/tokens.slint";
 import { FormCard } from "../panel.slint";
 import { SettingRow } from "form_row.slint";
 import { Switch } from "../switch.slint";
 
-/// A card whose rows (`@children`) stand one under another.
+/// A card whose rows (`@children`) stand one under another, inset from its sides.
 export component SettingCard inherits FormCard {
     VerticalLayout {
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
         @children
     }
+}
+
+/// A settings page's rows (`@children`), flat, one under another.
+export component SettingGroup inherits VerticalLayout {
+    spacing: Size.space-l + Size.space-xs;
 }
 
 /// A row of a card with a switch at its end.
@@ -29,6 +36,3 @@ export component SwitchRow inherits SettingRow {
         }
     }
 }
-
-/// The hairline between two rows of a card.
-export component RowRule inherits Divider { }

@@ -14,9 +14,10 @@ import { NoteView } from "../components/field_note.slint";
 import { TextField } from "../components/text_field.slint";
 import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
 import { FieldRow, SettingRow } from "../components/forms/form_row.slint";
+import { DropLine } from "../components/forms/drop_line.slint";
 import { EditorColumn, ListBox, ListEditor } from "../components/forms/list_editor.slint";
 import { Loads, PageHeading, QuietLine, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 import { FeatureView } from "settings_overview.slint";
 
 /// What stands beside a role's name in the list.
@@ -239,11 +240,8 @@ component RoleItem inherits DropArea {
             }
         }
     }
-    if root.has-drag: Rectangle {
-        y: (below ? parent.height : 0) - self.height / 2;
-        height: Size.drag-line;
-        border-radius: self.height / 2;
-        background: Colors.accent-fill;
+    if root.has-drag: DropLine {
+        below: root.below;
     }
 }
 
@@ -291,7 +289,7 @@ export component RolesPage inherits VerticalLayout {
             if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.default-note != "": QuietLine {
                 text: RolesSheet.view.default-note;
             }
-            if RolesSheet.view.editing == RoleEditing.open: SettingCard {
+            if RolesSheet.view.editing == RoleEditing.open: SettingGroup {
                 FieldRow {
                     name: RolesSheet.view.name-label;
                     note: RolesSheet.view.name-note;
@@ -312,7 +310,6 @@ export component RolesPage inherits VerticalLayout {
                         }
                     }
                 }
-                RowRule { }
                 ColourRow {
                     view: RolesSheet.view.colour;
                     acted(act, x, y, text) => {
@@ -328,9 +325,8 @@ export component RolesPage inherits VerticalLayout {
                 for group[at] in RolesSheet.view.words: Section {
                     heading: group.heading;
                     caps: true;
-                    SettingCard {
+                    SettingGroup {
                         for word[index] in group.words: VerticalLayout {
-                            if index > 0: RowRule { }
                             SwitchRow {
                                 title: word.label;
                                 note: word.note;
@@ -344,7 +340,7 @@ export component RolesPage inherits VerticalLayout {
                     }
                 }
             }
-            if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.delete != "": SettingCard {
+            if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.delete != "": SettingGroup {
                 SettingRow {
                     title: RolesSheet.view.delete;
                     danger: true;

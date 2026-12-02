@@ -8,11 +8,12 @@ import { Avatar, AvatarView } from "../components/avatar.slint";
 import { MenuChoice } from "../components/menu.slint";
 import { Select } from "../components/select.slint";
 import { Label } from "../components/label.slint";
+import { Elevation, Surface } from "../components/panel.slint";
 import { Stepper } from "../components/forms/stepper.slint";
 import { ChoiceTrack } from "../components/forms/choice_track.slint";
 import { FieldRow } from "../components/forms/form_row.slint";
 import { PageStack, Section } from "../components/forms/section.slint";
-import { RowRule, SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 
 /// One line of the message preview, as Rust says it.
 export struct PreviewLine {
@@ -118,8 +119,9 @@ export component AppearancePage inherits Rectangle {
             col: 0;
             max-width: Size.device-column-width;
             Section {
+                first: true;
                 heading: view.display-heading;
-                SettingCard {
+                SettingGroup {
                     FieldRow {
                         name: view.theme-label;
                         ChoiceTrack {
@@ -130,7 +132,6 @@ export component AppearancePage inherits Rectangle {
                             }
                         }
                     }
-                    RowRule { }
                     FieldRow {
                         name: view.zoom-label;
                         hint: view.zoom-keys;
@@ -159,7 +160,6 @@ export component AppearancePage inherits Rectangle {
                             }
                         }
                     }
-                    RowRule { }
                     SwitchRow {
                         title: view.contrast-label;
                         on: view.contrast;
@@ -167,7 +167,6 @@ export component AppearancePage inherits Rectangle {
                             root.did(AppearanceDid.more-contrast);
                         }
                     }
-                    RowRule { }
                     FieldRow {
                         name: view.language-label;
                         Select {
@@ -191,7 +190,7 @@ export component AppearancePage inherits Rectangle {
             }
             Section {
                 heading: view.messages-heading;
-                SettingCard {
+                SettingGroup {
                     FieldRow {
                         name: view.size-label;
                         hint: view.size-note;
@@ -204,7 +203,6 @@ export component AppearancePage inherits Rectangle {
                             }
                         }
                     }
-                    RowRule { }
                     FieldRow {
                         name: view.gap-label;
                         hint: view.gap-note;
@@ -217,7 +215,6 @@ export component AppearancePage inherits Rectangle {
                             }
                         }
                     }
-                    RowRule { }
                     SwitchRow {
                         title: view.previews-label;
                         note: view.previews-note;
@@ -236,13 +233,12 @@ export component AppearancePage inherits Rectangle {
             max-width: Size.device-column-width;
             alignment: start;
         Section {
+            first: root.beside;
             heading: view.preview-label;
             // The chat's own ground, since it previews the chat.
-            Rectangle {
-                background: Colors.surface-base;
-                border-radius: Size.card-radius;
-                border-width: Size.border-width;
-                border-color: Colors.border-subtle;
+            Surface {
+                elevation: Elevation.flat;
+                edged: true;
                 accessible-role: groupbox;
                 accessible-label: view.preview-label;
                 VerticalLayout {

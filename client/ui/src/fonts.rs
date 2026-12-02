@@ -1,11 +1,12 @@
-//! The bundled typefaces made the ones every screen reaches first: Manrope for words, then Twemoji for emoji, then IBM
-//! Plex Mono for the marks Manrope lacks (a check), before the system's own, so a screen looks the same on every
-//! system and an emoji is drawn in colour. A script they do not cover falls back to the system's.
+//! The bundled typefaces made the ones every screen reaches first: IBM Plex Sans for words, then Twemoji for emoji,
+//! then IBM Plex Mono for the marks Plex Sans lacks (a box-drawing line), before the system's own, so a screen looks
+//! the same on every system and an emoji is drawn in colour. A script they do not cover falls back to the system's.
+//! The `.slint` imports no font: these are the only copies, registered here before the first window.
 
 use slint::fontique_012::fontique::{self, GenericFamily};
 use std::sync::Arc;
 
-const SANS: &[u8] = include_bytes!("../assets/fonts/Manrope.ttf");
+const SANS: &[u8] = include_bytes!("../assets/fonts/IBMPlexSans-Var.ttf");
 const EMOJI: &[u8] = include_bytes!("../assets/fonts/Twemoji.Mozilla.ttf");
 const MONO: &[u8] = include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf");
 
@@ -29,13 +30,14 @@ pub fn install() {
 #[cfg(test)]
 mod tests {
     use super::{EMOJI, MONO, SANS};
+    use design::Face;
     use parley::style::{FontFamily, FontFamilyName, FontWeight};
     use parley::{FontContext, Layout, LayoutContext, StyleProperty};
     use slint::fontique_012::fontique::GenericFamily;
     use std::borrow::Cow;
 
-    /// The fonts as a window has them: the bundled ones installed over this machine's, and the faces the window's
-    /// `.slint` imports registered as it is made; then parley's context over the collection Slint draws from.
+    /// The fonts as a window has them: the bundled ones installed over this machine's; then parley's context over the
+    /// collection Slint draws from.
     fn fonts() -> FontContext {
         i_slint_backend_testing::init_no_event_loop();
         super::install();
@@ -66,7 +68,7 @@ mod tests {
             .flat_map(|line| line.runs().collect::<Vec<_>>())
             .map(|run| {
                 let file = run.font().data.data();
-                [("Manrope", SANS), ("Twemoji", EMOJI), ("IBM Plex Mono", MONO)]
+                [(Face::Sans.family(), SANS), ("Twemoji", EMOJI), (Face::Mono.family(), MONO)]
                     .into_iter()
                     .find(|(_, ours)| *ours == file)
                     .map_or("a system font", |(name, _)| name)
@@ -86,7 +88,7 @@ mod tests {
                 led.into_iter().map(|id| collection.family_name(id).map(str::to_owned)).collect()
             })
             .collect();
-        let (sans, emoji) = (Some("Manrope".to_owned()), Some("Twemoji Mozilla".to_owned()));
+        let (sans, emoji) = (Some(Face::Sans.family().to_owned()), Some(Face::Emoji.family().to_owned()));
         assert_eq!(named[0], [sans.clone(), emoji.clone()], "system-ui");
         assert_eq!(named[1], [sans, emoji.clone()], "sans-serif");
         assert_eq!(named[2].first(), Some(&emoji), "emoji");
@@ -95,26 +97,30 @@ mod tests {
     #[test]
     fn greek_cyrillic_and_code_are_set_in_the_bundled_faces() {
         let mut fonts = fonts();
+        let (sans, mono) = (Face::Sans.family(), Face::Mono.family());
         for words in ["Καλημέρα κόσμε", "Привет, мир", "Ada"] {
-            assert_eq!(faces(&shaped(&mut fonts, words, "Manrope", 400.0)), ["Manrope"], "{words}");
+            assert_eq!(faces(&shaped(&mut fonts, words, sans, 400.0)), [sans], "{words}");
         }
-        assert_eq!(faces(&shaped(&mut fonts, "example.invalid:8443", "IBM Plex Mono", 400.0)), ["IBM Plex Mono"]);
+        assert_eq!(faces(&shaped(&mut fonts, "example.invalid:8443", mono, 400.0)), [mono]);
     }
 
-    /// A mark Manrope lacks is drawn from a bundled face, so it looks the same on every system: never a system font.
+    /// A mark Plex Sans lacks, a box-drawing line, is drawn from a bundled face, so it looks the same on every system:
+    /// never a system font.
     #[test]
-    fn a_check_beside_the_words_is_set_in_a_bundled_face() {
+    fn a_mark_the_words_face_lacks_is_set_in_a_bundled_face() {
+        let (sans, mono) = (Face::Sans.family(), Face::Mono.family());
         let mut fonts = fonts();
-        assert_eq!(faces(&shaped(&mut fonts, "\u{2713} Long enough", "Manrope", 400.0)), ["IBM Plex Mono", "Manrope"]);
+        assert_eq!(faces(&shaped(&mut fonts, "\u{2502} Long enough", sans, 400.0)), [mono, sans]);
     }
 
     /// This machine's own fonts are there too: one that covers an emoji in one colour never draws it first.
     #[test]
     fn an_emoji_is_set_in_the_colour_face_over_this_machines_fonts() {
         let mut fonts = fonts();
-        let line = shaped(&mut fonts, "ok 🙂 👍🏽 👨‍👩‍👧", "Manrope", 400.0);
-        assert_eq!(faces(&line), ["Manrope", "Twemoji", "Manrope", "Twemoji", "Manrope", "Twemoji"]);
-        assert_eq!(faces(&shaped(&mut fonts, "🙂", "Twemoji Mozilla", 400.0)), ["Twemoji"], "a body's emoji run");
+        let sans = Face::Sans.family();
+        let line = shaped(&mut fonts, "ok 🙂 👍🏽 👨‍👩‍👧", sans, 400.0);
+        assert_eq!(faces(&line), [sans, "Twemoji", sans, "Twemoji", sans, "Twemoji"]);
+        assert_eq!(faces(&shaped(&mut fonts, "🙂", Face::Emoji.family(), 400.0)), ["Twemoji"], "a body's emoji run");
     }
 
     /// The bundled set covers every kind of emoji a body sets in it, a flag, a keycap and a symbol made an emoji too,
@@ -123,7 +129,7 @@ mod tests {
     fn a_flag_a_keycap_and_a_symbol_made_an_emoji_are_set_in_the_colour_face() {
         let mut fonts = fonts();
         for emoji in ["\u{1F1EC}\u{1F1F7}", "#\u{FE0F}\u{20E3}", "\u{2764}\u{FE0F}"] {
-            assert_eq!(faces(&shaped(&mut fonts, emoji, "Twemoji Mozilla", 400.0)), ["Twemoji"], "{emoji}");
+            assert_eq!(faces(&shaped(&mut fonts, emoji, Face::Emoji.family(), 400.0)), ["Twemoji"], "{emoji}");
         }
     }
 
@@ -134,7 +140,7 @@ mod tests {
         let mut fonts = fonts();
         let set: Vec<Layout<()>> = design::Weight::ALL
             .iter()
-            .map(|weight| shaped(&mut fonts, "Sign in to the server", "Manrope", f32::from(weight.number())))
+            .map(|weight| shaped(&mut fonts, "Sign in to the server", Face::Sans.family(), f32::from(weight.number())))
             .collect();
         let widths: Vec<f32> = set.iter().map(Layout::full_width).collect();
         assert!(widths.windows(2).all(|pair| pair[0] < pair[1]), "{widths:?}");

@@ -19,6 +19,7 @@ const PLACEHOLDER: &str = "Message #general";
 /// The window showing a channel the person may write in.
 fn channel() -> AppWindow {
     i_slint_backend_testing::init_no_event_loop();
+    ui::fonts::install();
     let app = AppWindow::new().unwrap();
     app.window().set_size(LogicalSize::new(1280.0, 800.0));
     let mut frame = app.global::<Frame<'_>>().get_view();

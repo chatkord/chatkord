@@ -219,7 +219,7 @@ component EntryRow inherits ListRow {
         accessible-label: entry.mark == ChannelMark.text-private || entry.mark == ChannelMark.voice-private ? entry.private-label : "";
     }
     Label {
-        text: entry.mark == ChannelMark.category ? entry.name.to-uppercase() : entry.name;
+        text: entry.name;
         look: entry.mark == ChannelMark.category ? Type.caption-strong : entry.chosen ? Type.body-strong : Type.body;
         color: entry.mark == ChannelMark.category ? Colors.content-secondary : Colors.content-primary;
         wrap: no-wrap;

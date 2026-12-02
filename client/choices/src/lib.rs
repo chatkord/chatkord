@@ -41,7 +41,7 @@ pub use language::LanguageTag;
 pub use look::{Look, LookPick, ZoomPick};
 pub use members::{ColumnWidth, Members, MembersShown, MembersSpan, MembersWidth, Span};
 pub use message_sounds::MessageSounds;
-pub use pane::PaneWidth;
+pub use pane::{PaneSpan, PaneWidth};
 pub use popups::Popups;
 pub use previews::Previews;
 pub use processing::{

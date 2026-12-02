@@ -7,7 +7,7 @@ import { IconButton } from "../components/icon_button.slint";
 import { Label } from "../components/label.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 import { PersonRow } from "../components/person_row.slint";
-import { SectionHeading } from "../components/section_heading.slint";
+import { GroupHeading } from "../components/section_heading.slint";
 import { RowDensity } from "../components/list_row.slint";
 import { ListView } from "../components/list_view.slint";
 import { FaceView } from "../components/place/person_face.slint";
@@ -110,7 +110,7 @@ export component MembersColumn inherits Rectangle {
                     padding-top: line.heading ? Members.view.heading-above : 0;
                     padding-left: line.heading ? Size.space-s : 0;
                     alignment: start;
-                    if line.heading: SectionHeading {
+                    if line.heading: GroupHeading {
                         text: line.text;
                     }
                     // Their popover hangs from the row's top left, a gap out from it.

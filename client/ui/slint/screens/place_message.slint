@@ -220,7 +220,6 @@ export global MessageType {
         {
             size: look.size * factor,
             line-height: round(look.line-height / 1px * factor) * 1px,
-            letter-spacing: look.letter-spacing * factor,
             weight: look.weight,
             family: look.family,
         }
@@ -774,7 +773,7 @@ export component MessageRow inherits Rectangle {
                             }
                             if !reaction.pictured: Text {
                                 text: reaction.glyph;
-                                font-family: "Twemoji Mozilla";
+                                font-family: Type.emoji-family;
                                 font-size: Size.chip-emoji;
                                 vertical-alignment: center;
                                 accessible-role: none;

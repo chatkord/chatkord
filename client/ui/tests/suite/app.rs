@@ -1049,7 +1049,7 @@ fn leave_offered(drawn: &mut Drawn, at: LogicalPosition) -> bool {
 
 /// Whether the call bar's Leave, on the stage past the rail and the pane, is offered now.
 fn leave_shown(drawn: &Drawn) -> bool {
-    let past_the_pane = design::RAIL_WIDTH + design::PANE_LEAST + 2.0 * design::BORDER_WIDTH;
+    let past_the_pane = design::RAIL_WIDTH + design::PANE_WIDTH + 2.0 * design::BORDER_WIDTH;
     all(drawn, BUTTON, &word(Phrase::LeaveTheCall)).iter().any(|found| found.at.x > past_the_pane)
 }
 
@@ -1057,7 +1057,7 @@ fn leave_shown(drawn: &Drawn) -> bool {
 fn a_call_bar_shown_only_while_wanted_comes_with_the_pointer_over_the_call() {
     let (width, height) = (SIZE.width as f32, SIZE.height as f32);
     let on_the_rail = LogicalPosition::new(20.0, height / 2.0);
-    let stage = (design::RAIL_WIDTH + design::PANE_LEAST + width - design::MEMBERS_WIDTH) / 2.0;
+    let stage = (design::RAIL_WIDTH + design::PANE_WIDTH + width - design::MEMBERS_WIDTH) / 2.0;
     let on_the_call = LogicalPosition::new(stage, height / 2.0);
     let mut drawn = shown(call(&["Ada", "Grace"]));
     assert!(leave_offered(&mut drawn, on_the_rail), "always shown by default");
@@ -2164,7 +2164,7 @@ fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels(
     assert!(sent.iter().any(|said| matches!(said, WindowMessage::ListMenu(..))), "{sent:?}");
     assert!(!sent.iter().any(|said| matches!(said, WindowMessage::Menu(_, MenuFrom::Pane))), "the row's alone");
     // Where no row is, the right press is the list's own: what is made there.
-    let empty = LogicalPosition::new(design::RAIL_WIDTH + design::PANE_LEAST / 2.0, SIZE.height as f32 - 160.0);
+    let empty = LogicalPosition::new(design::RAIL_WIDTH + design::PANE_WIDTH / 2.0, SIZE.height as f32 - 160.0);
     right_press(&drawn, empty);
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::Menu(_, MenuFrom::Pane)]), "{sent:?}");
@@ -2650,7 +2650,7 @@ fn adding(typed: Option<&str>) -> Window {
 
 #[test]
 fn a_name_that_does_not_fit_stays_inside_the_pane() {
-    let past_the_pane = design::RAIL_WIDTH + design::PANE_LEAST + 2.0 * design::BORDER_WIDTH;
+    let past_the_pane = design::RAIL_WIDTH + design::PANE_WIDTH + 2.0 * design::BORDER_WIDTH;
     for name in ["x".repeat(300), "Α".repeat(120), "e\u{301}".repeat(100)] {
         let drawn = shown(listed(vec![channel("a", &name)]));
         for found in elements(&drawn, SIZE).iter().filter(|found| named(found) == name) {
@@ -2988,7 +2988,7 @@ fn the_splitter_drags_steps_and_resets_the_pane() {
     let slider = AccessibleRole::Slider;
     let grip = control(&drawn, slider, &splitter);
     let from = grip.centre;
-    let wanted = design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_LEAST + design::BORDER_WIDTH / 2.0;
+    let wanted = design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_WIDTH + design::BORDER_WIDTH / 2.0;
     assert!(near(from.x, wanted), "the grip stands on the pane's edge: {} against {wanted}", from.x);
     let to = LogicalPosition::new(from.x + 60.0, from.y);
     dragged(&drawn, from, &[to]);
@@ -2997,7 +2997,7 @@ fn the_splitter_drags_steps_and_resets_the_pane() {
         matches!(
             &dragged[..],
             [WindowMessage::Pane(PanePick::To(width)), WindowMessage::Pane(PanePick::Let)]
-                if near(*width, design::PANE_LEAST + 60.0)
+                if near(*width, design::PANE_WIDTH + 60.0)
         ),
         "{dragged:?}"
     );

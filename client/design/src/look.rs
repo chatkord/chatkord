@@ -59,17 +59,17 @@ pub struct ButtonLook {
     pub border: Option<Role>,
 }
 
-/// Every button's corners: a pill.
-pub const BUTTON_RADIUS: Radius = Radius::Full;
+/// Every button's corners.
+pub const BUTTON_RADIUS: Radius = Radius::L;
 
 /// The corners of a card or a panel on the window.
-pub const CARD_RADIUS: Radius = Radius::Xl;
+pub const CARD_RADIUS: Radius = Radius::L;
 /// The corners of a person's tile in a call.
-pub const TILE_RADIUS: Radius = Radius::Xl;
+pub const TILE_RADIUS: Radius = Radius::L;
 /// A menu's corners.
 pub const MENU_RADIUS: Radius = Radius::L;
 /// A dialog's corners.
-pub const DIALOG_RADIUS: Radius = Radius::Xxl;
+pub const DIALOG_RADIUS: Radius = Radius::L;
 
 const fn surface(surface: Surface) -> Option<Role> {
     Some(Role::Surface(surface))
@@ -217,10 +217,10 @@ pub struct InputLook {
 }
 
 /// Every text field's corners.
-pub const INPUT_RADIUS: Radius = Radius::M;
+pub const INPUT_RADIUS: Radius = Radius::L;
 
-/// A search field's corners: a pill, as peer apps draw a search apart from a form's fields.
-pub const SEARCH_RADIUS: Radius = Radius::Full;
+/// A search field's corners.
+pub const SEARCH_RADIUS: Radius = Radius::L;
 
 /// The roles the text an input method is composing is drawn with, over the focused field it goes into.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -748,4 +748,4 @@ pub const fn notice_edge(status: Status) -> Role {
 }
 
 /// Every rail item's corners, and a server's picture's: a rounded square, where a person is a circle.
-pub const RAIL_RADIUS: Radius = Radius::L;
+pub const RAIL_RADIUS: Radius = Radius::Xxl;

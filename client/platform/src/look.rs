@@ -242,7 +242,7 @@ mod tests {
         for theme in [Preference::System, Preference::Light, Preference::Dark] {
             for contrast in Contrast::ALL {
                 for zoom in Zoom::all() {
-                    let pane = PaneWidth::new(320.0);
+                    let pane = PaneWidth::MOST;
                     let look = Look { theme, contrast, zoom, pane, ..Look::default() };
                     write_kept_in(&folder, &Held::of(look)).unwrap();
                     assert_eq!(read_kept_in::<Held>(&folder).look(), look);
@@ -300,7 +300,9 @@ mod tests {
     #[test]
     fn a_members_width_out_of_its_range_is_held_to_it_and_an_unknown_word_leaves_the_column_open() {
         let folder = Scratch::new("look-members");
-        for (word, kept) in [("300", 300), ("9000", 360), ("12", 200), ("wide", 240)] {
+        let (least, most, start) =
+            (MembersWidth::LEAST.whole(), MembersWidth::MOST.whole(), MembersWidth::START.whole());
+        for (word, kept) in [("300", 300), ("9000", most), ("12", least), ("wide", start)] {
             raw_kept_in::<Held>(&folder, format!(r#"{{"members":"closed","members_width":"{word}"}}"#)).unwrap();
             let read = read_kept_in::<Held>(&folder).look().members;
             assert_eq!((read.shown, read.width.whole()), (MembersShown::Closed, kept), "{word}");
@@ -324,15 +326,18 @@ mod tests {
     }
 
     #[test]
-    fn a_pane_width_out_of_its_range_is_held_to_it_and_one_not_a_number_is_its_least() {
+    fn a_pane_width_out_of_its_range_is_held_to_it_and_one_not_a_number_is_its_start() {
         let folder = Scratch::new("look-pane");
-        for (word, kept) in [("300", 300), ("9000", 400), ("12", 248), ("-5", 248), ("wide", 248), ("NaN", 248)] {
+        let (least, most, start) = (PaneWidth::LEAST.whole(), PaneWidth::MOST.whole(), PaneWidth::START.whole());
+        for (word, kept) in
+            [("300", 300), ("9000", most), ("12", least), ("-5", least), ("wide", start), ("NaN", start)]
+        {
             let file = format!(r#"{{"theme":"dark","pane":"{word}"}}"#);
             raw_kept_in::<Held>(&folder, file).unwrap();
             let read = read_kept_in::<Held>(&folder).look();
             assert_eq!((read.theme, read.pane.whole()), (Preference::Dark, kept), "{word}");
         }
-        raw_kept_in::<Held>(&folder, r#"{"zoom":"150","pane":320}"#).unwrap();
+        raw_kept_in::<Held>(&folder, r#"{"zoom":"150","pane":300}"#).unwrap();
         let read = read_kept_in::<Held>(&folder).look();
         assert_eq!((read.zoom.percent(), read.pane), (150, PaneWidth::default()), "a number where a word goes");
     }

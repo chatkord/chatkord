@@ -467,7 +467,7 @@ export struct DiscussionView {
     drop: string,
     /// The drop card's title.
     drop-title: string,
-    /// The room either side of its messages and composer, and before its header: the frame decides it.
+    /// The room either side of its messages, and before its header: the frame decides it.
     side: length,
 }
 
@@ -933,6 +933,9 @@ component MessageList inherits Rectangle {
         Rectangle {
             height: place.after;
         }
+        Rectangle {
+            height: Size.typing-line-height;
+        }
     }
 }
 
@@ -1014,7 +1017,7 @@ component Chooser inherits Surface {
                         }
                         if choice.mark == ChooserMark.emoji: Text {
                             text: choice.glyph;
-                            font-family: "Twemoji Mozilla";
+                            font-family: Type.emoji-family;
                             font-size: Size.chooser-glyph;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -1172,12 +1175,7 @@ component PendingStrip inherits Flickable {
 component Bottom inherits VerticalLayout {
     in property <DiscussionSlot> slot;
     in property <ComposerView> composer;
-    /// The room either side of the composer, as the frame decides.
-    in property <length> side;
-    padding-top: Size.space-s;
-    padding-bottom: Size.message-side;
-    padding-left: side;
-    padding-right: side;
+    padding: Size.footer-inset;
     spacing: Size.space-xs;
     if composer.behind != "": Rectangle {
         background: Colors.surface-raised;
@@ -1206,22 +1204,6 @@ component Bottom inherits VerticalLayout {
     }
     for problem in composer.problems: Callout {
         view: { shown: true, tone: Tone.danger, title: "", said: problem, urgent: true, action: "", dismissable: false, dismiss: "" };
-    }
-    Rectangle {
-        height: Type.caption.line-height;
-        if composer.typing != "": HorizontalLayout {
-            spacing: Size.space-xs;
-            VerticalLayout {
-                alignment: center;
-                TypingDots { }
-            }
-            Label {
-                text: composer.typing;
-                look: Type.caption;
-                color: Colors.content-secondary;
-                wrap: no-wrap;
-            }
-        }
     }
     if !composer.writable: Rectangle {
         // Sized by its words: a bare rectangle would take all the room the list leaves.
@@ -1510,7 +1492,7 @@ component Picker inherits Surface {
                 }
                 Text {
                     text: picker.tone;
-                    font-family: "Twemoji Mozilla";
+                    font-family: Type.emoji-family;
                     font-size: Type.body.size;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -1600,7 +1582,7 @@ component Picker inherits Surface {
                         }
                         if !cell.pictured && cell.glyph != "": Text {
                             text: cell.glyph;
-                            font-family: "Twemoji Mozilla";
+                            font-family: Type.emoji-family;
                             font-size: Size.emoji-cell-glyph;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -1878,12 +1860,33 @@ export component ChatPane inherits Rectangle {
                 face: root.view.list.face;
                 pictured: root.view.list.person;
             }
+            // Over the room the list keeps under its last message.
+            if view.composer.typing != "": Rectangle {
+                x: view.side;
+                y: parent.height - self.height;
+                width: parent.width - 2 * view.side;
+                height: Size.typing-line-height;
+                background: Colors.surface-base;
+                HorizontalLayout {
+                    spacing: Size.space-xs;
+                    VerticalLayout {
+                        alignment: center;
+                        TypingDots { }
+                    }
+                    Label {
+                        text: view.composer.typing;
+                        look: Type.caption;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                    }
+                }
+            }
             if view.composer.choosing: Chooser {
                 slot: root.slot;
                 composer: view.composer;
-                x: view.side;
+                x: Size.footer-inset;
                 y: parent.height - self.height;
-                width: min(Size.chooser-width, parent.width - 2 * view.side);
+                width: min(Size.chooser-width, parent.width - 2 * Size.footer-inset);
                 height: min(self.preferred-height, self.max-height, parent.height);
             }
         }
@@ -1892,7 +1895,6 @@ export component ChatPane inherits Rectangle {
             vertical-stretch: 0;
             slot: root.slot;
             composer: view.composer;
-            side: view.side;
         }
     }
     // Each on Slint's popup: Escape or a press outside closes it, Tab stays in it, and closing gives the focus back.
@@ -1915,7 +1917,7 @@ export component ChatPane inherits Rectangle {
             height: min(Size.emoji-picker-height, root.height - 2 * Size.space-xs);
             x: view.picker.for-message
                 ? clamp(Menus.anchor.x - root.absolute-position.x, view.side, root.width - self.width - view.side)
-                : root.width - self.width - view.side;
+                : root.width - self.width - Size.footer-inset;
             y: view.picker.for-message
                 ? (Menus.anchor.y - root.absolute-position.y + self.height + Size.space-xs > root.height
                     ? max(Size.space-xs, Menus.anchor-top - root.absolute-position.y - self.height - Size.space-xs)

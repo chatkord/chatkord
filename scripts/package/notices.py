@@ -148,7 +148,8 @@ def client_groups(folder, windows):
                   f"Built from commit {short('MESA_COMMIT')}. {RECIPE}"),
         ]
     return groups + [
-        group("Manrope and IBM Plex Mono", "The fonts", "OFL-1.1", texts(folder, "Manrope.txt", "IBMPlexMono.txt")),
+        group("IBM Plex Sans and IBM Plex Mono", "The fonts", "OFL-1.1",
+              texts(folder, "IBMPlexSans.txt", "IBMPlexMono.txt")),
         group("Twemoji", "The emoji", "CC-BY-4.0", texts(folder, "Twemoji.txt")),
         group("Lucide", "The icons", "ISC", texts(folder, "Lucide.txt")),
         seclists(texts(folder, "SecLists/*")),

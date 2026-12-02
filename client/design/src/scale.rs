@@ -17,8 +17,6 @@ pub const CHECK_BOX_RADIUS: Radius = Radius::S;
 /// The colour picker's area of saturation and brightness.
 pub const COLOUR_PICKER_AREA: (f32, f32) = (240.0, 150.0);
 
-/// The bar at the open server's edge on the rail.
-pub const RAIL_BAR: (f32, f32) = (4.0, 24.0);
 /// A person's picture wherever it carries their status dot (the members column, a conversation's row, the account
 /// bar): one size, so the picture, the dot and its place on it are the same on every one.
 pub const PRESENCE_PICTURE: AvatarSize = AvatarSize::M;
@@ -130,7 +128,8 @@ impl AvatarSize {
             AvatarSize::S => 24.0,
             AvatarSize::Row => 28.0,
             AvatarSize::M => 32.0,
-            AvatarSize::Rail | AvatarSize::Author => 40.0,
+            AvatarSize::Author => 40.0,
+            AvatarSize::Rail => 44.0,
             AvatarSize::L => 48.0,
             AvatarSize::Profile => 56.0,
             AvatarSize::Tile => 72.0,
@@ -270,11 +269,11 @@ impl Radius {
     pub const fn px(self) -> f32 {
         match self {
             Radius::None => 0.0,
-            Radius::S => 6.0,
-            Radius::M => 10.0,
-            Radius::L => 14.0,
-            Radius::Xl => 16.0,
-            Radius::Xxl => 20.0,
+            Radius::S => 4.0,
+            Radius::M => 6.0,
+            Radius::L => 8.0,
+            Radius::Xl => 12.0,
+            Radius::Xxl => 16.0,
             // Renderers clamp a radius to half the shorter side.
             Radius::Full => 9999.0,
         }
@@ -291,10 +290,8 @@ listed! {
         Medium,
         /// Stressed text and titles.
         SemiBold,
-        /// Between semi-bold and extra-bold.
+        /// Titles, the product's name and the largest initials.
         Bold,
-        /// The product's name and the largest initials.
-        ExtraBold,
     }
 }
 
@@ -306,18 +303,31 @@ impl Weight {
             Weight::Medium => 500,
             Weight::SemiBold => 600,
             Weight::Bold => 700,
-            Weight::ExtraBold => 800,
         }
     }
 }
 
-/// Which typeface a text is set in: the one for words, or the monospaced one for numbers and addresses.
+/// Which typeface a text is set in: the one for words, the monospaced one for numbers and addresses, or the colour
+/// emoji one, which no [`TypeStyle`] names and an emoji run alone is set in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Face {
     /// For words.
     Sans,
     /// Monospaced, for numbers and addresses.
     Mono,
+    /// Colour emoji.
+    Emoji,
+}
+
+impl Face {
+    /// The family name its bundled font file registers, which a text names to be set in it.
+    pub const fn family(self) -> &'static str {
+        match self {
+            Face::Sans => "IBM Plex Sans Var",
+            Face::Mono => "IBM Plex Mono",
+            Face::Emoji => "Twemoji Mozilla",
+        }
+    }
 }
 
 listed! {
@@ -328,7 +338,7 @@ listed! {
         Caption,
         /// A field's note beside its name: "✓ Long enough".
         CaptionStrong,
-        /// The heading over a group of a list of pages or of people: the smallest stressed text, set open.
+        /// The heading over a group of a list of pages or of people.
         Section,
         /// A field's name, above it.
         Label,
@@ -376,16 +386,17 @@ impl TypeStyle {
     pub const fn size(self) -> f32 {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
-            TypeStyle::Stamp | TypeStyle::Section => 11.0,
+            TypeStyle::Stamp => 12.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
+            TypeStyle::Section => 14.0,
             TypeStyle::Body
             | TypeStyle::BodyStrong
             | TypeStyle::HeaderTitle
+            | TypeStyle::PanelTitle
             | TypeStyle::Message
-            | TypeStyle::Author => 14.0,
-            TypeStyle::PanelTitle => 15.0,
+            | TypeStyle::Author => 16.0,
             TypeStyle::Subheading => 17.0,
-            TypeStyle::Title => 18.0,
+            TypeStyle::Title => 20.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
             TypeStyle::Display => 28.0,
             TypeStyle::DisplayLarge => 40.0,
@@ -395,15 +406,11 @@ impl TypeStyle {
     /// The height of one line of it, in logical pixels.
     pub const fn line_height(self) -> f32 {
         match self {
-            TypeStyle::Stamp => 14.0,
-            TypeStyle::Section => 15.0,
-            TypeStyle::Caption | TypeStyle::CaptionStrong => 17.0,
-            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::MonoCaption => {
-                18.0
-            }
-            TypeStyle::Body | TypeStyle::BodyStrong | TypeStyle::HeaderTitle | TypeStyle::PanelTitle => 20.0,
-            TypeStyle::Message | TypeStyle::Author => 21.0,
-            TypeStyle::Title | TypeStyle::Subheading => 24.0,
+            TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 16.0,
+            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 18.0,
+            TypeStyle::Section | TypeStyle::Body | TypeStyle::BodyStrong | TypeStyle::PanelTitle => 20.0,
+            TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp => 22.0,
+            TypeStyle::HeaderTitle | TypeStyle::Title | TypeStyle::Subheading => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 28.0,
             TypeStyle::Display => 36.0,
             TypeStyle::DisplayLarge => 50.0,
@@ -420,26 +427,19 @@ impl TypeStyle {
             | TypeStyle::MonoCaption
             | TypeStyle::Message
             | TypeStyle::Stamp => Weight::Regular,
-            TypeStyle::Label => Weight::Medium,
-            TypeStyle::CaptionStrong | TypeStyle::SmallStrong | TypeStyle::BodyStrong | TypeStyle::Author => {
-                Weight::SemiBold
-            }
-            TypeStyle::Section
-            | TypeStyle::HeaderTitle
+            TypeStyle::Label | TypeStyle::HeaderTitle | TypeStyle::Author => Weight::Medium,
+            TypeStyle::CaptionStrong
+            | TypeStyle::SmallStrong
+            | TypeStyle::BodyStrong
             | TypeStyle::PanelTitle
-            | TypeStyle::Title
+            | TypeStyle::Section => Weight::SemiBold,
+            TypeStyle::Title
             | TypeStyle::Heading
             | TypeStyle::PageTitle
-            | TypeStyle::Subheading => Weight::Bold,
-            TypeStyle::Wordmark | TypeStyle::Display | TypeStyle::DisplayLarge => Weight::ExtraBold,
-        }
-    }
-
-    /// The room between its letters, as a share of its size: the small capitals of a heading are set open to read.
-    pub const fn tracking(self) -> f32 {
-        match self {
-            TypeStyle::Section => 0.06,
-            _ => 0.0,
+            | TypeStyle::Subheading
+            | TypeStyle::Wordmark
+            | TypeStyle::Display
+            | TypeStyle::DisplayLarge => Weight::Bold,
         }
     }
 
@@ -451,9 +451,10 @@ impl TypeStyle {
     /// The typeface it is set in.
     pub const fn face(self) -> Face {
         match self {
-            TypeStyle::Mono | TypeStyle::MonoCaption | TypeStyle::Stamp => Face::Mono,
+            TypeStyle::Mono | TypeStyle::MonoCaption => Face::Mono,
             TypeStyle::Message
             | TypeStyle::Author
+            | TypeStyle::Stamp
             | TypeStyle::Caption
             | TypeStyle::CaptionStrong
             | TypeStyle::Section
@@ -526,7 +527,7 @@ mod tests {
         let spaces = [Space::Xxs, Space::Xs, Space::S, Space::M, Space::L, Space::Xl, Space::Xxl].map(Space::px);
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
-            assert!(style.line_height() >= style.size() * 1.25, "{style:?}");
+            assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge) {
                 assert!(style.line_height() <= HIT_TARGET, "{style:?}: a line fits a target");
             }
@@ -562,8 +563,14 @@ crate::sized! {
     pub const STATUS_DOT: f32 = 8.0;
     /// The room inside a callout's edge.
     pub const CALLOUT_PAD: f32 = Space::M.px();
+    /// The height the user panel and the composer's one-line box share.
+    pub const FOOTER_HEIGHT: f32 = 58.0;
+    /// The room round the composer's box, on every side.
+    pub const FOOTER_INSET: f32 = 6.0;
     /// What a one-line composer takes at the foot of a channel, with its gutters, which a toast floats above.
-    pub const COMPOSER_ROOM: f32 = CONTROL_HEIGHT + 2.0 * Space::L.px() + Space::S.px();
+    pub const COMPOSER_ROOM: f32 = FOOTER_HEIGHT + 2.0 * FOOTER_INSET;
+    /// The room a discussion's list keeps under its last message, where the typing line is drawn over it.
+    pub const TYPING_LINE_HEIGHT: f32 = Space::Xl.px();
     /// The widest a toast grows, so a long sentence wraps rather than crossing a window.
     pub const TOAST_MOST: f32 = 720.0;
     /// The widest a centre panel's column is.
@@ -595,17 +602,19 @@ crate::sized! {
     /// A menu item's height.
     pub const MENU_ITEM_HEIGHT: f32 = 34.0;
     /// The server rail at the window's edge.
-    pub const RAIL_WIDTH: f32 = 60.0;
-    /// The server pane beside the rail at its narrowest, and as it starts: what its account strip's controls need.
+    pub const RAIL_WIDTH: f32 = 72.0;
+    /// The server pane beside the rail at its narrowest: what its account strip's controls need.
     pub const PANE_LEAST: f32 = 248.0;
+    /// The server pane's width before a person drags it.
+    pub const PANE_WIDTH: f32 = 320.0;
     /// The widest the server pane may be dragged.
-    pub const PANE_MOST: f32 = 400.0;
+    pub const PANE_MOST: f32 = 480.0;
     /// The narrowest the content is left beside the rail and a docked pane: narrower, the pane folds into a drawer.
     pub const CONTENT_LEAST: f32 = 360.0;
     /// The search field in the top bar, centred on the bar: as wide as the room allows, up to this.
     pub const SEARCH_FIELD_WIDTH: f32 = 380.0;
     /// The members column beside the content as it starts, and after a reset.
-    pub const MEMBERS_WIDTH: f32 = 240.0;
+    pub const MEMBERS_WIDTH: f32 = 264.0;
     /// The narrowest the members column may be dragged.
     pub const MEMBERS_LEAST: f32 = 200.0;
     /// The widest the members column may be dragged.
@@ -629,8 +638,8 @@ crate::sized! {
     pub const CALL_CHAT_DOT: f32 = 8.0;
     /// The ring of ground round [`CALL_CHAT_DOT`], parting it from the button.
     pub const CALL_CHAT_DOT_RING: f32 = 2.0;
-    /// The room either side of a text channel's messages and composer; [`MESSAGE_SIDE_NARROW`] in a narrow content.
-    pub const MESSAGE_SIDE: f32 = 20.0;
+    /// The room either side of a text channel's messages; [`MESSAGE_SIDE_NARROW`] in a narrow content.
+    pub const MESSAGE_SIDE: f32 = 16.0;
     /// The same, where the content is narrower than [`MESSAGE_SIDE_NARROW_BELOW`].
     pub const MESSAGE_SIDE_NARROW: f32 = 12.0;
     /// The content's width under which a text channel's sides narrow.
@@ -652,9 +661,9 @@ crate::sized! {
     /// How fast a drag held at a list's edge scrolls it, in pixels a second; slower the farther from the edge.
     pub const DRAG_SCROLL: f32 = 600.0;
     /// The pane's header (the server's name) and the content's header.
-    pub const PANE_HEADER_HEIGHT: f32 = 48.0;
+    pub const PANE_HEADER_HEIGHT: f32 = 56.0;
     /// The account strip under the server pane.
-    pub const ACCOUNT_STRIP_HEIGHT: f32 = 52.0;
+    pub const ACCOUNT_STRIP_HEIGHT: f32 = FOOTER_HEIGHT;
     /// The list of a server's settings pages.
     pub const SETTINGS_NAV_WIDTH: f32 = 220.0;
     /// A settings page's pill in that list.
@@ -743,6 +752,12 @@ crate::sized! {
     pub const INLINE_ACTION_HEIGHT: f32 = 30.0;
     /// A panel in the content area: a server's sign-in, its connecting and not-answering notices.
     pub const PANEL_WIDTH: f32 = 380.0;
+    /// A tile of the rail, a server's picture centred in it.
+    pub const RAIL_TILE: f32 = 48.0;
+    /// The room between the rail's tiles.
+    pub const RAIL_GAP: f32 = 6.0;
+    /// The bar's height at the open server's edge on the rail.
+    pub const RAIL_BAR_OPEN: f32 = 40.0;
     /// The bar's height beside an item the pointer, or the keyboard's focus, is on.
     pub const RAIL_BAR_HOVER: f32 = 8.0;
     /// The dot on a server that needs a look.

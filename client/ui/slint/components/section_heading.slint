@@ -1,12 +1,11 @@
-// A section's name in capitals, as the lists of the side pane and every popover are headed.
+// A section's name, as the lists of the side pane and every popover are headed.
 
 import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
 import { Label } from "label.slint";
 
-/// A section's name in capitals, quiet, over the rows or card it names. The text is given as written and drawn in
-/// capitals; a screen reader reads it as written.
-export component SectionHeading inherits VerticalLayout {
-    /// The name, as written.
+/// A list's group named as it was given (a category, a members group), quiet, over the rows it holds.
+export component GroupHeading inherits VerticalLayout {
+    /// The name, drawn and read as written.
     in property <string> text;
     /// The type it is set in.
     in property <TypeLook> look: Type.section;
@@ -14,8 +13,10 @@ export component SectionHeading inherits VerticalLayout {
     in property <TextWrap> wrap: no-wrap;
     /// What happens to a name too long for its room.
     in property <TextOverflow> overflow: elide;
+    /// What it draws, which a heading in capitals sets.
+    in property <string> drawn: root.text;
     Label {
-        text: root.text.to-uppercase();
+        text: root.drawn;
         look: root.look;
         color: Colors.content-secondary;
         wrap: root.wrap;
@@ -23,4 +24,9 @@ export component SectionHeading inherits VerticalLayout {
         accessible-role: AccessibleRole.text;
         accessible-label: root.text;
     }
+}
+
+/// A section's name, quiet, over the rows or card it names: drawn in capitals, read by a screen reader as written.
+export component SectionHeading inherits GroupHeading {
+    drawn: root.text.to-uppercase();
 }

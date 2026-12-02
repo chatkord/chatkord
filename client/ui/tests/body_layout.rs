@@ -14,10 +14,9 @@ use parley::{
     FontContext, InlineBox, InlineBoxKind, Layout, LayoutContext, PositionedLayoutItem, StyleProperty, VerticalAlign,
 };
 use slint::ComponentHandle;
-use slint::fontique_012::fontique::{Blob, GenericFamily};
+use slint::fontique_012::fontique::GenericFamily;
 use slint::platform::WindowEvent;
 use std::borrow::Cow;
-use std::sync::Arc;
 use std::time::Instant;
 
 mod probe {
@@ -41,18 +40,17 @@ mod probe {
     }
 }
 
-const SANS: &str = "Manrope";
-const MONO: &str = "IBM Plex Mono";
-const MONO_FILE: &[u8] = include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf");
+const SANS: &str = design::Face::Sans.family();
+const MONO: &str = design::Face::Mono.family();
+const MESSAGE_SIZE: f32 = design::TypeStyle::Message.size();
+const MESSAGE_LINE: f32 = design::TypeStyle::Message.line_height();
 
-/// The testing backend with the bundled fonts the window installs, and the mono face its `.slint` imports, then
-/// parley's context over the same collection Slint draws from.
+/// The testing backend with the bundled fonts the window installs, then parley's context over the same collection
+/// Slint draws from.
 fn fonts() -> FontContext {
     i_slint_backend_testing::init_no_event_loop();
     ui::fonts::install();
-    let mut collection = slint::fontique_012::shared_collection();
-    collection.register_fonts(Blob::new(Arc::new(MONO_FILE)), None);
-    FontContext { collection, source_cache: Default::default() }
+    FontContext { collection: slint::fontique_012::shared_collection(), source_cache: Default::default() }
 }
 
 /// The families Slint asks for: the one named, then the system's.
@@ -87,23 +85,23 @@ fn advance(
 fn parley_advance_equals_slint_text_width_at_every_scale() {
     let mut fcx = fonts();
     let mut lcx = LayoutContext::<()>::new();
-    // (what it is, text, family, size, weight): the message style is Manrope at 14 px, regular; code is mono.
+    // (what it is, text, family, size, weight): words in the message style, code in the mono one.
     let runs: [(&str, &str, &str, f32, i32); 9] = [
-        ("latin word", "Hello", SANS, 14.0, 400),
-        ("kerning pairs", "AVAWAY To", SANS, 14.0, 400),
+        ("latin word", "Hello", SANS, MESSAGE_SIZE, 400),
+        ("kerning pairs", "AVAWAY To", SANS, MESSAGE_SIZE, 400),
         (
             "long sentence",
             "The quick brown fox jumps over the lazy dog, then waits for the next message to arrive.",
             SANS,
-            14.0,
+            MESSAGE_SIZE,
             400,
         ),
-        ("bold", "Bold words, semi and full", SANS, 14.0, 700),
-        ("semi-bold", "Author Name", SANS, 14.0, 600),
-        ("cjk", "你好,世界。これは日本語です", SANS, 14.0, 400),
-        ("arabic", "مرحبا بالعالم", SANS, 14.0, 400),
-        ("mono", "let value = 42; // code", MONO, 13.0, 400),
-        ("emoji", "ok 😀 done", SANS, 14.0, 400),
+        ("bold", "Bold words, semi and full", SANS, MESSAGE_SIZE, 700),
+        ("semi-bold", "Author Name", SANS, MESSAGE_SIZE, 600),
+        ("cjk", "你好,世界。これは日本語です", SANS, MESSAGE_SIZE, 400),
+        ("arabic", "مرحبا بالعالم", SANS, MESSAGE_SIZE, 400),
+        ("mono", "let value = 42; // code", MONO, design::TypeStyle::Mono.size(), 400),
+        ("emoji", "ok 😀 done", SANS, MESSAGE_SIZE, 400),
     ];
     let window = probe::Probe::new().unwrap();
     window.show().unwrap();
@@ -138,7 +136,7 @@ fn an_emoji_box_puts_the_words_after_it_at_its_end_and_leaves_the_line_as_tall()
     let window = probe::Probe::new().unwrap();
     window.show().unwrap();
     window.set_family(SANS.into());
-    window.set_size(14.0);
+    window.set_size(MESSAGE_SIZE);
     window.set_weight(400);
     let mut failures = Vec::new();
     for scale in [1.0_f32, 1.25, 1.5] {
@@ -148,7 +146,7 @@ fn an_emoji_box_puts_the_words_after_it_at_its_end_and_leaves_the_line_as_tall()
         let lay = |lcx: &mut LayoutContext<()>, fcx: &mut FontContext, emoji: Option<f32>| {
             let mut builder = lcx.ranged_builder(fcx, &text, scale, false);
             builder.push_default(families(SANS));
-            builder.push_default(StyleProperty::FontSize(14.0));
+            builder.push_default(StyleProperty::FontSize(MESSAGE_SIZE));
             if let Some(baseline) = emoji {
                 builder.push_inline_box(InlineBox {
                     id: 0,
@@ -213,7 +211,7 @@ fn isolated_words_measure_as_plain() {
     let window = probe::Probe::new().unwrap();
     window.show().unwrap();
     window.set_family(SANS.into());
-    window.set_size(14.0);
+    window.set_size(MESSAGE_SIZE);
     window.set_weight(400);
     let slint = |run: &str| {
         window.set_run(run.into());
@@ -226,7 +224,7 @@ fn isolated_words_measure_as_plain() {
         let plain = words::without_isolation(&isolated);
         assert_ne!(isolated, plain, "the catalog isolates a right-to-left placeable: {plain}");
         assert_eq!(slint(&isolated), slint(&plain), "{plain}");
-        let mut shaped = |run: &str| advance(&mut lcx, &mut fcx, run, SANS, 14.0, 400.0, 1.0);
+        let mut shaped = |run: &str| advance(&mut lcx, &mut fcx, run, SANS, MESSAGE_SIZE, 400.0, 1.0);
         let (marked, unmarked) = (shaped(&isolated), shaped(&plain));
         assert!((marked - unmarked).abs() < f32::EPSILON, "{plain}: {marked} against {unmarked}");
     }
@@ -257,8 +255,8 @@ fn body(lcx: &mut LayoutContext<()>, fcx: &mut FontContext, seed: usize, length:
     }
     let mut builder = lcx.ranged_builder(fcx, &text, 1.0, false);
     builder.push_default(families(SANS));
-    builder.push_default(StyleProperty::FontSize(14.0));
-    builder.push_default(StyleProperty::LineHeight(parley::style::LineHeight::Absolute(21.0)));
+    builder.push_default(StyleProperty::FontSize(MESSAGE_SIZE));
+    builder.push_default(StyleProperty::LineHeight(parley::style::LineHeight::Absolute(MESSAGE_LINE)));
     if let Some(range) = bold {
         builder.push(StyleProperty::FontWeight(FontWeight::new(700.0)), range.start..range.end.min(text.len()));
     }

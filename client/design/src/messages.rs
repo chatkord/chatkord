@@ -19,8 +19,8 @@ impl Default for MessageSize {
 }
 
 impl MessageSize {
-    /// 14 px: the body's size.
-    pub const DEFAULT: MessageSize = MessageSize(1);
+    /// The step [`TypeStyle::Message`] is set at.
+    pub const DEFAULT: MessageSize = MessageSize(3);
 
     /// Every step, smallest first.
     pub fn all() -> impl Iterator<Item = MessageSize> {
@@ -119,7 +119,8 @@ mod tests {
         for size in MessageSize::all() {
             let px = f32::from(size.px());
             assert_eq!(size.size(TypeStyle::Message), px);
-            assert_eq!(size.line_height(TypeStyle::Message), (px * 1.5).round(), "the default's 14 on 21");
+            let leading = TypeStyle::Message.line_height() / TypeStyle::Message.size();
+            assert_eq!(size.line_height(TypeStyle::Message), (px * leading).round(), "the default's leading");
             assert_eq!(size.size(TypeStyle::Author), px);
             assert!(size.line_height(TypeStyle::Stamp) >= size.size(TypeStyle::Stamp) * 1.25);
             assert_eq!(size.size(TypeStyle::Body), TypeStyle::Body.size());

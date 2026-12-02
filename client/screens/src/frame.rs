@@ -201,7 +201,7 @@ pub fn door_side_by_side(width: f32) -> bool {
     width >= SIDE_BY_SIDE_FROM
 }
 
-/// The room either side of a text channel's messages and composer in `pane` drawn `width` wide.
+/// The room either side of a text channel's messages in `pane` drawn `width` wide.
 pub fn message_side(pane: crate::Pane, width: f32) -> f32 {
     match pane {
         crate::Pane::Thread | crate::Pane::CallChat => Space::L.px(),
@@ -450,21 +450,22 @@ mod tests {
 
     #[test]
     fn the_pane_docks_and_the_rail_stays_exactly_where_their_rooms_add_up() {
-        assert_eq!(DOCKS_FROM, 60.0 + 1.0 + 248.0 + 1.0 + 360.0);
-        assert_eq!(RAIL_FROM, 60.0 + 1.0 + 360.0);
-        for pane in [PaneWidth::LEAST, PaneWidth::new(320.0), PaneWidth::MOST] {
+        for pane in [PaneWidth::LEAST, PaneWidth::default(), PaneWidth::MOST] {
             let at = |width| Frame::of(room(width), Some(pane), Drawer::Shut, None).shape;
             assert_eq!(at(DOCKS_FROM), Shape::Docked, "{pane:?}");
             assert_eq!(at(DOCKS_FROM - 1.0), Shape::PaneDrawer, "{pane:?}");
             assert_eq!(at(RAIL_FROM), Shape::PaneDrawer, "{pane:?}");
             assert_eq!(at(RAIL_FROM - 1.0), Shape::Drawer, "{pane:?}");
+            let docked = Frame::of(room(DOCKS_FROM), Some(pane), Drawer::Shut, None);
+            assert_eq!(docked.pane, Some(PANE_LEAST), "docking squeezes the pane to its least first: {pane:?}");
+            assert_eq!(docked.content, CONTENT_LEAST, "and the content keeps exactly its least: {pane:?}");
         }
     }
 
     #[test]
     fn a_docked_pane_gives_up_width_before_the_content_loses_its_least() {
         for width in [DOCKS_FROM, 700.0, 800.0, 1280.0, 2560.0] {
-            for pane in [PaneWidth::LEAST, PaneWidth::new(320.0), PaneWidth::MOST] {
+            for pane in [PaneWidth::LEAST, PaneWidth::default(), PaneWidth::MOST] {
                 let frame = Frame::of(room(width), Some(pane), Drawer::Shut, None);
                 assert!(frame.content >= CONTENT_LEAST, "{width} {pane:?}: {frame:?}");
                 assert!(
@@ -504,8 +505,9 @@ mod tests {
 
     #[test]
     fn settings_keep_their_list_beside_the_page_while_a_whole_column_fits_beside_it() {
-        assert_eq!(SETTINGS_BESIDE_FROM, 220.0 + 1.0 + 2.0 * 36.0 + 440.0);
         let beside = RAIL + SETTINGS_BESIDE_FROM;
+        let at_least = Frame::of(room(beside), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        assert_eq!(at_least.settings_page(SettingsShown::Beside), DEVICE_COLUMN_WIDTH, "a page keeps its whole column");
         for width in
             [WINDOW_LEAST.0, RAIL_FROM - 1.0, RAIL_FROM, DOCKS_FROM - 1.0, DOCKS_FROM, beside - 1.0, beside, 1280.0]
         {
@@ -527,10 +529,13 @@ mod tests {
     #[test]
     fn a_settings_page_s_room_is_the_settings_less_the_list_beside_it_and_its_gutters() {
         let frame = Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, None);
-        assert_eq!(frame.settings_page(SettingsShown::Beside), 1280.0 - RAIL - 220.0 - 1.0 - 2.0 * 36.0);
+        assert_eq!(
+            frame.settings_page(SettingsShown::Beside),
+            1280.0 - RAIL - SETTINGS_NAV_WIDTH - BORDER_WIDTH - 2.0 * SettingsShown::Beside.gutter()
+        );
         assert!(frame.settings_page(SettingsShown::Beside) >= ROLES_BESIDE_FROM, "the canvas's window");
         let narrow = Frame::of(room(WINDOW_LEAST.0), None, Drawer::Shut, None);
-        assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * 16.0);
+        assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter());
         assert!(narrow.settings_page(SettingsShown::Page) < ROLES_BESIDE_FROM);
         assert!(frame.search_beside(SettingsShown::Beside) && !narrow.search_beside(SettingsShown::Page));
     }
@@ -555,7 +560,7 @@ mod tests {
         let closed = members(MembersShown::Closed, MembersOver::Shut, None);
         assert_eq!(Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, closed).members, None);
         let folded = Frame::of(
-            room(600.0),
+            room(DOCKS_FROM - 1.0),
             Some(PaneWidth::LEAST),
             Drawer::Shut,
             members(MembersShown::Open, MembersOver::Shut, None),
@@ -606,7 +611,7 @@ mod tests {
             Some(MembersColumn::Over(design::CALL_CHAT_LEAST)),
             "over the call once its button opened it"
         );
-        let narrow = Room { width: 670.0, height: 600.0 };
+        let narrow = Room { width: DOCKS_FROM - 1.0, height: 600.0 };
         let folded = Frame::of(narrow, Some(PaneWidth::LEAST), Drawer::Shut, None);
         let over = folded.with_call_chat(narrow, ask(1, MembersOver::Open)).call_chat;
         assert_eq!(over, Some(MembersColumn::Over(design::CALL_CHAT_LEAST)), "a folded frame never docks it");

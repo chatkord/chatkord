@@ -75,9 +75,9 @@ export global Rail {
     callback settings();
 }
 
-/// The room a server's tile takes: its picture and the ring round it.
+/// The room a server's tile takes: its picture, centred.
 component RailGap inherits Rectangle {
-    height: Size.avatar-rail + 4 * Size.ring-width;
+    height: Size.rail-tile;
     width: Size.rail-width;
 }
 
@@ -131,16 +131,17 @@ component RailTile inherits RailGap {
         x: 0;
         y: (parent.height - self.height) / 2;
         width: Size.space-xs;
-        height: item.open ? Size.space-xl : Size.rail-bar-hover;
+        height: item.open ? Size.rail-bar-open : Size.rail-bar-hover;
         border-radius: self.width / 2;
         background: Colors.content-primary;
     }
+    // Past the tile's edge, into the gap between tiles, so the ring stands clear of the picture.
     ring := Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: Size.avatar-rail + 4 * Size.ring-width;
         height: self.width;
-        border-radius: Size.radius-xl;
+        border-radius: Size.rail-radius + 2 * Size.ring-width;
         border-width: item.connecting ? Size.ring-width : 0;
         border-color: Colors.accent-ring;
         picture := Avatar {
@@ -295,12 +296,13 @@ export component RailRegion inherits Rectangle {
     background: Colors.surface-chrome;
     accessible-role: navigation;
     VerticalLayout {
-        padding-bottom: Size.space-xxs;
+        padding-bottom: Size.space-m;
         ScrollArea {
             fill-height: false;
             VerticalLayout {
-                padding-top: Size.space-s;
-                spacing: Size.space-xxs;
+                padding-top: Size.space-m;
+                padding-bottom: Size.rail-gap;
+                spacing: Size.rail-gap;
                 for item[index] in Rail.view.items: RailTile {
                     item: item;
                     at: index;

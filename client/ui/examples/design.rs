@@ -2870,7 +2870,7 @@ fn pointer(state: &str) -> Option<LogicalPosition> {
         // The middle of a screen's own window.
         "voice.popout" => at(whole_size().width / 2.0, whole_size().height / 2.0),
         // The splitter, on the rule after the rail and the pane.
-        "app.pane.handle" => at(design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_LEAST + 0.5, 400.0),
+        "app.pane.handle" => at(design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_WIDTH + 0.5, 400.0),
         // The stage, away from the pinned card's bar: the strip's toggle shows.
         "voice.watch.strip" => at(800.0, 450.0),
         // The floating card, by the bottom right corner.

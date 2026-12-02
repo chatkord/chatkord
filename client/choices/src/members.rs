@@ -60,6 +60,10 @@ pub struct ColumnWidth<S: Span> {
 impl<S: Span> ColumnWidth<S> {
     /// As it starts, and after a reset.
     pub const START: ColumnWidth<S> = ColumnWidth { px: S::START as u16, span: std::marker::PhantomData };
+    /// The narrowest it is kept.
+    pub const LEAST: ColumnWidth<S> = ColumnWidth { px: S::LEAST as u16, span: std::marker::PhantomData };
+    /// The widest it is kept.
+    pub const MOST: ColumnWidth<S> = ColumnWidth { px: S::MOST as u16, span: std::marker::PhantomData };
 
     /// `px` wide, rounded to a whole pixel and held within its range; a value that is not a number is its start.
     pub fn new(px: f32) -> ColumnWidth<S> {
@@ -105,7 +109,7 @@ mod tests {
         assert_eq!(MembersWidth::new(9000.0).px(), MEMBERS_MOST);
         assert_eq!(MembersWidth::new(f32::NAN), MembersWidth::START);
         assert_eq!(MembersWidth::new(300.4).whole(), 300);
-        assert_eq!(Members::default(), Members { shown: MembersShown::Open, width: MembersWidth::new(240.0) });
+        assert_eq!(Members::default(), Members { shown: MembersShown::Open, width: MembersWidth::START });
         assert_eq!(MembersShown::Open.toggled().toggled(), MembersShown::Open);
     }
 }

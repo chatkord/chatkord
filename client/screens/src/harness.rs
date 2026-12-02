@@ -684,7 +684,7 @@ const NOTICES: &str = r#"{"built": {"version": "0.9.0", "from": {"tag": "v0.9.0"
         "text": "The licence’s full text."},
     {"name": "Apache-2.0", "what": "197 Rust packages: wgpu, rustls, prost and more", "licence": "Apache-2.0",
         "text": "The licence’s full text."},
-    {"name": "Manrope and IBM Plex Mono", "what": "The fonts", "licence": "OFL-1.1", "text": "The licence’s full text."},
+    {"name": "IBM Plex Sans and IBM Plex Mono", "what": "The fonts", "licence": "OFL-1.1", "text": "The licence’s full text."},
     {"name": "Twemoji and Lucide", "what": "Emoji and icons",
         "licence": "CC-BY-4.0, ISC", "text": "The licence’s full text."}
 ]}"#;

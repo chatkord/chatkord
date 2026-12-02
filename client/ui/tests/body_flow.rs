@@ -18,7 +18,7 @@ use terms::MemberId;
 
 const ADA: &str = "ada";
 const LINK: &str = "https://example.invalid/a";
-const LINE: f32 = 21.0;
+const LINE: f32 = design::TypeStyle::Message.line_height();
 
 /// `see @Ada and <link> ` and then words enough to fill several lines of a narrow window.
 fn words() -> (String, Vec<Mark>) {

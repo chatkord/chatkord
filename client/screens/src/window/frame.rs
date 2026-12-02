@@ -342,7 +342,7 @@ impl Window {
             PanePick::Let => {}
             PanePick::Narrower => self.pane_to(now - PANE_STEP),
             PanePick::Wider => self.pane_to(now + PANE_STEP),
-            PanePick::Reset => self.voice.look.pane = PaneWidth::LEAST,
+            PanePick::Reset => self.voice.look.pane = PaneWidth::default(),
         }
         vec![Ask::Keep(Keep::Look(self.voice.look))]
     }
@@ -467,9 +467,10 @@ mod tests {
         window.update(Message::CloseChannels, clock.at());
         assert!(!drawer_open(&window, NARROW), "the scrim or Escape");
         window.update(Message::ToggleChannels, clock.at());
-        window.set_room(Room { width: 669.0, ..NARROW });
-        assert!(drawer_open(&window, Room { width: 669.0, ..NARROW }), "still folded");
-        window.set_room(Room { width: 670.0, ..NARROW });
+        let folded = Room { width: crate::frame::DOCKS_FROM - 1.0, ..NARROW };
+        window.set_room(folded);
+        assert!(drawer_open(&window, folded), "still folded");
+        window.set_room(Room { width: crate::frame::DOCKS_FROM, ..NARROW });
         window.set_room(NARROW);
         assert!(!drawer_open(&window, NARROW), "docked once, it does not come back by itself");
     }
@@ -494,7 +495,7 @@ mod tests {
         window.update(Message::Pane(PanePick::Wider), clock.at());
         assert_eq!(window.look().pane.px(), most, "a key at the end holds");
         let reset = window.update(Message::Pane(PanePick::Reset), clock.at());
-        assert_eq!(window.look().pane, PaneWidth::LEAST);
+        assert_eq!(window.look().pane, PaneWidth::default());
         assert!(matches!(&reset[..], [Ask::Keep(Keep::Look(_))]), "{reset:?}");
     }
 

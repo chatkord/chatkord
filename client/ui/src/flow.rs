@@ -987,15 +987,20 @@ mod tests {
     const KEY: &str = "content/1";
     const ADA: &str = "ada";
 
-    fn typed(family: &str, size: f32, line_height: f32) -> Typed {
-        Typed { size, line_height, weight: 400.0, family: family.to_owned() }
+    fn typed(style: design::TypeStyle) -> Typed {
+        Typed {
+            size: style.size(),
+            line_height: style.line_height(),
+            weight: f32::from(style.weight().number()),
+            family: style.face().family().to_owned(),
+        }
     }
 
     fn setting(edited: &str) -> Setting {
         Setting {
-            words: typed("Manrope", 14.0, 21.0),
-            code: typed("IBM Plex Mono", 14.0, 21.0),
-            stamp: typed("IBM Plex Mono", 11.0, 14.0),
+            words: typed(design::TypeStyle::Message),
+            code: typed(design::TypeStyle::Mono),
+            stamp: typed(design::TypeStyle::Stamp),
             edited: edited.to_owned(),
             quote_indent: 16.0,
             code_inset: 12.0,
@@ -1145,7 +1150,12 @@ mod tests {
         assert!(rest.len() > 1, "the quote wraps: {rest:?}");
         for run in rest {
             assert!((run.x - setting.quote_indent).abs() < 0.01, "{run:?}");
-            assert!(run.x + run.width - setting.words.line_height <= 90.0 + 0.01, "{run:?} keeps inside the width");
+            // A line's closing space may hang past the edge, as it is drawn as nothing; its letters may not.
+            let letters = run.text.trim_end();
+            hold("content/letters", flow_of(&Body::plain(letters)), Vec::new(), "", &palette());
+            let alone = laid("content/letters", f32::INFINITY, &setting).unwrap();
+            let advance = alone.runs[0].width - setting.words.line_height;
+            assert!(run.x + advance <= 90.0 + 0.01, "{run:?}: its letters keep inside the width");
         }
         let bars: Vec<_> = pieces.grounds.iter().filter(|ground| ground.backing == Backing::Quote).collect();
         assert_eq!(bars.len(), rest.len(), "one bar a quoted line");

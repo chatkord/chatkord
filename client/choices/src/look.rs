@@ -8,7 +8,8 @@ use crate::pane::PaneWidth;
 use crate::previews::Previews;
 use design::{Contrast, MessageScale, MessageSize, Preference, RunGap, Zoom};
 
-/// What a person picked; the default is the system's scheme, the standard contrast, no zoom and messages at 14 px.
+/// What a person picked; the default is the system's scheme, the standard contrast, no zoom and messages at their
+/// default size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// Light, dark, or the system's scheme.

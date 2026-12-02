@@ -52,7 +52,7 @@ export component ComposerField inherits Rectangle {
         input.text = value;
         root.edited(value);
     }
-    height: clamp(lines + 2 * pad, Size.control-height, Size.composer-rows * Type.body.line-height + 2 * pad);
+    height: clamp(lines + 2 * pad, Size.footer-height, Size.composer-rows * Type.body.line-height + 2 * pad);
 
     changed text => {
         if input.text != text {

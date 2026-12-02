@@ -500,7 +500,6 @@ mod tests {
 
     #[test]
     fn a_stage_is_short_where_a_pinned_card_over_the_strip_would_be_under_its_least() {
-        assert_eq!(Stage::STRIP_FROM, 16.0 + 16.0 + 80.0 + 76.0 + 12.0 + 160.0);
         assert_eq!(Stage::of(Stage::STRIP_FROM), Stage::Tall);
         assert_eq!(Stage::of(Stage::STRIP_FROM - 1.0), Stage::Short);
         let header = design::PANE_HEADER_HEIGHT;

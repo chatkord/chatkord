@@ -1155,9 +1155,9 @@ pub(crate) fn tall() -> PhysicalSize {
     PhysicalSize::new(1280, 1400)
 }
 
-/// The server's owner, holding every word, its channels listed and the toast that said so put away.
-fn owner() -> (Window, PlaceId) {
-    let mut window = listed(voices());
+/// The server's owner, holding every word, its `channels` listed and the toast that said so put away.
+fn owned_with(channels: Vec<screens::Channel>) -> (Window, PlaceId) {
+    let mut window = listed(channels);
     let id = first(&window);
     let grants = proto::rules::Grant::ALL.into_iter().collect();
     tell(
@@ -1167,6 +1167,11 @@ fn owner() -> (Window, PlaceId) {
     );
     window.update(WindowMessage::Open(id), now());
     (window, id)
+}
+
+/// The server's owner, its three voice channels listed.
+fn owner() -> (Window, PlaceId) {
+    owned_with(voices())
 }
 
 /// Server settings › Overview at a server that offers its name and colour, as its owner: the picker open, or a name
@@ -2132,6 +2137,41 @@ fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels(
     let drawn = shown(channel_asked(Some(ChannelAction::Delete)));
     assert!(shows(&drawn, DIALOG, "Delete Lounge?"), "{:?}", labels(&drawn));
     assert!(shows(&drawn, BUTTON, "Delete Lounge"), "{:?}", labels(&drawn));
+}
+
+/// The editor's own blocks beside the list: how tall the name's field is, how far it stands under the heading, and how
+/// far the Delete under it stands from it.
+fn editor_blocks(drawn: &Drawn, heading: &str, field: &str, delete: &str) -> (f32, f32, f32) {
+    let heading = control(drawn, TEXT, heading);
+    let field = control(drawn, FIELD, field);
+    let delete = control(drawn, BUTTON, delete);
+    (field.size.height, field.centre.y - heading.centre.y, delete.centre.y - field.centre.y)
+}
+
+/// The Channels page of `owned_with(channels)` with the category the channels are placed in chosen.
+fn category_page(channels: Vec<screens::Channel>) -> Drawn {
+    let (mut window, id) = owned_with(channels);
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Channels)));
+    // `harness::in_chat` places every channel in the one category.
+    let chat = terms::CategoryId::parse("chat").expect("the category the list places them in");
+    let chosen = screens::channel_settings::Message::ChooseCategory(chat);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Channels(chosen)));
+    shown(window)
+}
+
+/// A category's editor holds two blocks where a channel's holds many, so the list beside it can be the taller side. It
+/// keeps its own heights even then: the same category shows the same field and the same room under it, whether three
+/// channels stand in the list or enough to fill the page.
+#[test]
+fn a_categorys_editor_keeps_its_own_heights_beside_a_long_list() {
+    let (field, under, delete) = editor_blocks(&category_page(voices()), "Chat", "Category name", "Delete category");
+    let many = (0..16).map(|at| channel(&format!("v{at}"), &format!("Voice {at}"))).collect();
+    let drawn = category_page(many);
+    let (long_field, long_under, long_delete) = editor_blocks(&drawn, "Chat", "Category name", "Delete category");
+    assert!(near(long_field, field), "the field {long_field} tall beside a long list, {field} beside a short one");
+    assert!(near(long_under, under), "the field {long_under} under its heading, {under} beside a short list");
+    assert!(near(long_delete, delete), "Delete {long_delete} under the field, {delete} beside a short list");
 }
 
 fn owner_menu() -> Window {

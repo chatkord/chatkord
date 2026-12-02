@@ -4,9 +4,11 @@ import { Size } from "@tokens/tokens.slint";
 import { FormCard } from "../panel.slint";
 import { PageStack } from "section.slint";
 
-/// The list and its editor (`ListBox` and `EditorColumn`) side by side, a gap apart.
+/// The list and its editor (`ListBox` and `EditorColumn`) side by side, a gap apart: each as tall as its own content,
+/// the row as tall as the taller one — a category's few blocks are not stretched down a long list's height.
 export component ListEditor inherits HorizontalLayout {
     spacing: Size.space-xl;
+    cross-axis-alignment: start;
 }
 
 /// The list: a box as tall as its rows (`@children`, one under another, each row its own rule), as wide as the roles'

@@ -8,40 +8,35 @@ use crate::role::{Content, Role, Surface};
 use crate::scheme::Scheme;
 
 listed! {
-    /// One of the six colours another person can be, the same on every device.
+    /// One of the six colours another person can be, the same on every device and in both schemes: Fluxer's, deepened
+    /// until white initials read on each.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Swatch {
-        /// An orange clay.
-        Clay,
+        /// An amber.
+        Amber,
         /// A violet.
         Violet,
         /// A teal.
         Teal,
-        /// An indigo.
+        /// An indigo, the accent's.
         Indigo,
-        /// A rose.
-        Rose,
-        /// A green.
-        Green,
+        /// A blue.
+        Blue,
+        /// A slate grey.
+        Slate,
     }
 }
 
 impl Swatch {
-    /// The avatar's fill, as the design draws it in each scheme.
-    pub const fn fill(self, scheme: Scheme) -> Rgb {
-        match (scheme, self) {
-            (Scheme::Dark, Swatch::Clay) => Rgb::hex(0xA0561B),
-            (Scheme::Dark, Swatch::Violet) => Rgb::hex(0x8A44A8),
-            (Scheme::Dark, Swatch::Teal) => Rgb::hex(0x1F7A6E),
-            (Scheme::Dark, Swatch::Indigo) => Rgb::hex(0x6A4BC4),
-            (Scheme::Dark, Swatch::Rose) => Rgb::hex(0xB23A72),
-            (Scheme::Dark, Swatch::Green) => Rgb::hex(0x2F7D52),
-            (Scheme::Light, Swatch::Clay) => Rgb::hex(0x8F4C14),
-            (Scheme::Light, Swatch::Violet) => Rgb::hex(0x7B3C98),
-            (Scheme::Light, Swatch::Teal) => Rgb::hex(0x1B6E63),
-            (Scheme::Light, Swatch::Indigo) => Rgb::hex(0x5B3FB0),
-            (Scheme::Light, Swatch::Rose) => Rgb::hex(0xA3325F),
-            (Scheme::Light, Swatch::Green) => Rgb::hex(0x2B6E48),
+    /// The avatar's fill.
+    pub const fn fill(self) -> Rgb {
+        match self {
+            Swatch::Amber => Rgb::hex(0xA36800),
+            Swatch::Violet => Rgb::hex(0xA43BF5),
+            Swatch::Teal => Rgb::hex(0x008473),
+            Swatch::Indigo => Rgb::hex(0x4641D9),
+            Swatch::Blue => Rgb::hex(0x186FEE),
+            Swatch::Slate => Rgb::hex(0x6A7282),
         }
     }
 }
@@ -80,7 +75,7 @@ impl Palette {
     pub fn person(&self, colour: PersonColour) -> PersonLook {
         let fill = match colour {
             PersonColour::Picked(rgb) => rgb,
-            PersonColour::Swatch(swatch) => swatch.fill(self.scheme()),
+            PersonColour::Swatch(swatch) => swatch.fill(),
         };
         let base = self.color(Role::Surface(Surface::Base));
         let texts = [Content::Primary, Content::Secondary].map(|content| self.color(Role::Content(content)));

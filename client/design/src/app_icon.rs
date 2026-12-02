@@ -1,11 +1,8 @@
-//! The icon a desktop shows for Chatkord: the brand pane's mark, in the dark ground's colour, on a rounded square of
-//! Chatkord's own accent. One icon for both schemes, because a desktop does not repaint an app's icon with them.
+//! The icon a desktop shows for Chatkord: the brand pane's mark, in black or white, whichever reads on it, on a
+//! rounded square of Chatkord's own accent. One icon for both schemes, as a desktop does not repaint an app's icon.
 
 use crate::accent::Accent;
-use crate::color::Rgb;
-use crate::palette::Palette;
-use crate::role::{Role, Surface};
-use crate::scheme::Scheme;
+use crate::color::{Rgb, readable_on};
 
 /// The icon's parts, in the unit of its side (a side of 1).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,7 +28,7 @@ pub fn app_icon(side: u32) -> AppIcon {
     };
     AppIcon {
         tile: Accent::DEFAULT.seed(),
-        mark: Palette::new(Scheme::Dark, Accent::DEFAULT).color(Role::Surface(Surface::Base)),
+        mark: readable_on(Accent::DEFAULT.seed()),
         corner: 58.0 / 256.0,
         mark_box: 220.8 / 256.0,
         stroke,

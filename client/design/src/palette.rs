@@ -17,30 +17,29 @@ const PRESSED: f64 = 0.10;
 /// What the status colours grow from.
 const fn status_seed(status: Status) -> Rgb {
     match status {
-        Status::Success => Rgb::hex(0x5CD69B),
-        Status::Warning => Rgb::hex(0xFFC857),
-        Status::Danger => Rgb::hex(0xFF7B8A),
-        Status::Info => Rgb::hex(0x3B82F6),
+        Status::Success => Rgb::hex(0x1DAF6B),
+        Status::Warning => Rgb::hex(0xF6BB09),
+        Status::Danger => Rgb::hex(0xEF4343),
+        Status::Info => Rgb::hex(0x6CCFF9),
     }
 }
 
-/// A deeper amber than the warning's, so the glow round someone speaking is a colour nothing else paints.
-const SPEAKING_SEED: Rgb = Rgb::hex(0xE0A100);
+/// The success green: someone speaking is ringed in the colour of being online, as Fluxer and Discord ring them.
+const SPEAKING_SEED: Rgb = Rgb::hex(0x1DAF6B);
 
 /// Laid over a picture under a label. Dark enough that white reads over pure white even when a
 /// renderer mixes in linear light, which lightens a translucent black the most.
 const SCRIM: Rgba = Rgba::new(Rgb::BLACK, 212);
-/// What a dialog shuts the screen away under, in each scheme: the darkest neutral, see-through.
-const DIALOG_SCRIM_DARK: Rgba = Rgba::new(Rgb::new(8, 4, 12), 168);
-const DIALOG_SCRIM_LIGHT: Rgba = Rgba::new(Rgb::new(34, 26, 38), 115);
+/// What a dialog shuts the screen away under, in both schemes: black at 85 %.
+const DIALOG_SCRIM: Rgba = Rgba::new(Rgb::BLACK, 217);
 
 /// A muted or deafened mark on the scrim, as the design draws it.
 const ON_SCRIM_DANGER: Rgb = Rgb::hex(0xFFC8CE);
 /// A control on the scrim: disabled (light, as the scrim over a white picture is a mid grey), and the fills it takes
 /// under the pointer (the canvas's white over a picture, opaque, so text on them holds at every contrast).
-const ON_SCRIM_DISABLED: Rgb = Rgb::hex(0xDAD4DF);
-const SCRIM_HOVER: Rgb = Rgb::hex(0x45404A);
-const SCRIM_PRESSED: Rgb = Rgb::hex(0x554E5B);
+const ON_SCRIM_DISABLED: Rgb = Rgb::hex(0xD7D6DD);
+const SCRIM_HOVER: Rgb = Rgb::hex(0x424149);
+const SCRIM_PRESSED: Rgb = Rgb::hex(0x515058);
 /// White at about half over the black picture ground: the least that meets a control's edge at more contrast too.
 const PICTURE_EDGE: Rgb = Rgb::hex(0x777777);
 
@@ -239,10 +238,7 @@ impl Palette {
 
     /// The layer a dialog lays over the screen it shuts away.
     pub fn dialog_scrim(&self) -> Rgba {
-        match self.scheme {
-            Scheme::Dark => DIALOG_SCRIM_DARK,
-            Scheme::Light => DIALOG_SCRIM_LIGHT,
-        }
+        DIALOG_SCRIM
     }
 
     /// A fill and the text on it: the fill nearest the seed whose best text colour (black or
@@ -327,41 +323,41 @@ fn extreme(scheme: Scheme) -> Rgb {
     }
 }
 
-/// Warm night's neutrals. The window and what floats over it share a colour: height is shown by an
-/// edge and a shadow.
+/// Fluxer's neutrals: a cool grey, dark near HSL hue 258 and light near 220. The side panes sit a step darker than the
+/// chat, and what floats over the window a step lighter than it, as Fluxer draws them.
 const fn surface_color(scheme: Scheme, surface: Surface) -> Rgb {
     match (scheme, surface) {
-        (Scheme::Dark, Surface::Base | Surface::Overlay) => Rgb::hex(0x17121C),
-        (Scheme::Dark, Surface::Raised) => Rgb::hex(0x1F1826),
-        (Scheme::Dark, Surface::Chrome) => Rgb::hex(0x120E16),
-        (Scheme::Dark, Surface::Inset) => Rgb::hex(0x241C2C),
-        (Scheme::Dark, Surface::Hover) => Rgb::hex(0x2E2438),
-        (Scheme::Dark, Surface::Pressed) => Rgb::hex(0x3A2F44),
-        (Scheme::Light, Surface::Base | Surface::Overlay) => Rgb::hex(0xFFF8F3),
-        (Scheme::Light, Surface::Raised) => Rgb::hex(0xF7ECE4),
-        (Scheme::Light, Surface::Chrome) => Rgb::hex(0xF1E3D9),
-        (Scheme::Light, Surface::Inset) => Rgb::hex(0xFFFFFF),
-        (Scheme::Light, Surface::Hover) => Rgb::hex(0xF0DED2),
-        (Scheme::Light, Surface::Pressed) => Rgb::hex(0xE2D0C4),
+        (Scheme::Dark, Surface::Base) => Rgb::hex(0x1E1D23),
+        (Scheme::Dark, Surface::Overlay) => Rgb::hex(0x2A2730),
+        (Scheme::Dark, Surface::Raised | Surface::Chrome) => Rgb::hex(0x1A181E),
+        (Scheme::Dark, Surface::Inset) => Rgb::hex(0x242229),
+        (Scheme::Dark, Surface::Hover) => Rgb::hex(0x35323A),
+        (Scheme::Dark, Surface::Pressed) => Rgb::hex(0x3F3D45),
+        (Scheme::Light, Surface::Base) => Rgb::hex(0xF0F1F3),
+        (Scheme::Light, Surface::Overlay) => Rgb::hex(0xFBFBFC),
+        (Scheme::Light, Surface::Raised | Surface::Chrome) => Rgb::hex(0xEBECEF),
+        (Scheme::Light, Surface::Inset) => Rgb::hex(0xF3F4F5),
+        (Scheme::Light, Surface::Hover) => Rgb::hex(0xE0E1E4),
+        (Scheme::Light, Surface::Pressed) => Rgb::hex(0xD6D7DA),
     }
 }
 
 const fn content_color(scheme: Scheme, content: Content) -> Rgb {
     match (scheme, content) {
-        (Scheme::Dark, Content::Primary) => Rgb::hex(0xF4EEF7),
-        (Scheme::Dark, Content::Secondary) => Rgb::hex(0xB5A8BE),
-        (Scheme::Dark, Content::Disabled) => Rgb::hex(0x958A9E),
-        (Scheme::Light, Content::Primary) => Rgb::hex(0x221A26),
-        (Scheme::Light, Content::Secondary) => Rgb::hex(0x62556A),
-        (Scheme::Light, Content::Disabled) => Rgb::hex(0x75687B),
+        (Scheme::Dark, Content::Primary) => Rgb::hex(0xF4F4F6),
+        (Scheme::Dark, Content::Secondary) => Rgb::hex(0xB0ACBB),
+        (Scheme::Dark, Content::Disabled) => Rgb::hex(0x958FA3),
+        (Scheme::Light, Content::Primary) => Rgb::hex(0x22252A),
+        (Scheme::Light, Content::Secondary) => Rgb::hex(0x4E535F),
+        (Scheme::Light, Content::Disabled) => Rgb::hex(0x777F90),
     }
 }
 
 /// The fill of a button that cannot be used, as the design draws it in each scheme.
 const fn disabled_fill(scheme: Scheme) -> Rgb {
     match scheme {
-        Scheme::Dark => Rgb::hex(0x2A2231),
-        Scheme::Light => Rgb::hex(0xEFE3DA),
+        Scheme::Dark => Rgb::hex(0x24222A),
+        Scheme::Light => Rgb::hex(0xF6F6F8),
     }
 }
 
@@ -373,16 +369,16 @@ fn tint(scheme: Scheme, seed: Rgb) -> Oklch {
 /// The divider, and the seed the strong edge is derived from.
 const fn divider(scheme: Scheme) -> Rgb {
     match scheme {
-        Scheme::Dark => Rgb::hex(0x3E3249),
-        Scheme::Light => Rgb::hex(0xDCC9BD),
+        Scheme::Dark => Rgb::hex(0x38363D),
+        Scheme::Light => Rgb::hex(0xCFD2D6),
     }
 }
 
 /// A destructive button's fill and its text, as the design draws them in each scheme.
 const fn destructive_seeds(scheme: Scheme) -> (Rgb, Rgb) {
     match scheme {
-        Scheme::Dark => (Rgb::hex(0xFF7B8A), Rgb::hex(0x2A0710)),
-        Scheme::Light => (Rgb::hex(0xA82B43), Rgb::WHITE),
+        Scheme::Dark => (Rgb::hex(0xCB3436), Rgb::WHITE),
+        Scheme::Light => (Rgb::hex(0xC23B3D), Rgb::WHITE),
     }
 }
 
@@ -429,7 +425,8 @@ mod tests {
         for scheme in Scheme::ALL {
             let strong = Palette::new(scheme, Accent::DEFAULT).color(Role::Border(Border::Strong)).to_oklch();
             let seed = divider(scheme).to_oklch();
-            assert!(strong.c > 0.01 && (strong.h - seed.h).abs() < 4.0, "{scheme:?}: {strong:?} from {seed:?}");
+            // Near grey, an 8-bit channel's rounding alone turns the hue by several degrees.
+            assert!(strong.c > 0.003 && (strong.h - seed.h).abs() < 12.0, "{scheme:?}: {strong:?} from {seed:?}");
         }
     }
 }

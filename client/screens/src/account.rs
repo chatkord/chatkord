@@ -665,7 +665,7 @@ mod tests {
     #[test]
     fn a_colour_saves_when_its_picker_closes_or_the_page_is_left_and_follows_elsewhere() {
         let blue = Colour::parse("#3D7FD6").expect("blue");
-        let swatch = Colour::parse("#8A44A8").expect("a swatch");
+        let swatch = Colour::parse("#A43BF5").expect("a swatch");
         let mut page = Account::new(ADA, None, Some(Picker::new(None, swatch)));
         assert_eq!(page.colour().map(Picker::picked), Some(swatch), "one who picked none starts on their swatch");
         page.update_colour(colour::Message::Toggle);

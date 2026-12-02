@@ -3,7 +3,6 @@
 
 use crate::listed;
 use crate::role::Surface;
-use crate::scheme::Scheme;
 
 /// The most lines the composer grows to before it scrolls.
 pub const COMPOSER_ROWS: u16 = 8;
@@ -508,13 +507,12 @@ impl Elevation {
         }
     }
 
-    /// A panel shows its height by its surface; what floats over the window shares the window's
-    /// colour, so it casts a shadow in both schemes. A light panel, nearly white, needs one too.
-    pub const fn shadow(self, scheme: Scheme) -> Option<Shadow> {
-        match (scheme, self) {
-            (_, Elevation::Flat) | (Scheme::Dark, Elevation::Raised) => None,
-            (Scheme::Light, Elevation::Raised) => Some(Shadow { offset_y: 1.0, blur: 3.0, alpha: 26 }),
-            (_, Elevation::Overlay) => Some(Shadow { offset_y: 20.0, blur: 48.0, alpha: 89 }),
+    /// The shadow it casts: only what floats off the window, in both schemes; a panel shows its place by its surface
+    /// alone, as Fluxer draws its side panes.
+    pub const fn shadow(self) -> Option<Shadow> {
+        match self {
+            Elevation::Flat | Elevation::Raised => None,
+            Elevation::Overlay => Some(Shadow { offset_y: 20.0, blur: 48.0, alpha: 89 }),
         }
     }
 }

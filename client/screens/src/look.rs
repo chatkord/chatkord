@@ -30,7 +30,7 @@ pub struct PreviewRun {
 pub const PREVIEW: [PreviewRun; 2] = [
     PreviewRun {
         author: Phrase::PreviewFirstAuthor,
-        colour: PersonColour::Swatch(Swatch::Clay),
+        colour: PersonColour::Swatch(Swatch::Amber),
         at: chat::Date::constant(2026, 1, 1).at(20, 58, 0, 0),
         lines: &[Phrase::PreviewFirstLine, Phrase::PreviewSecondLine],
     },

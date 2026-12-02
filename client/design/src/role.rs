@@ -28,8 +28,7 @@ listed! {
 
 impl Surface {
     /// The surfaces a control sits on: what the pointer's fills must be told apart from.
-    /// Not the chrome: nothing on it answers the pointer with a fill (a rail item answers with its own picture), and
-    /// in the light scheme the hover fill would not show on it.
+    /// Not the chrome: nothing on it answers the pointer with a fill (a rail item answers with its own picture).
     pub const GROUNDS: [Surface; 4] = [Surface::Base, Surface::Raised, Surface::Overlay, Surface::Inset];
 }
 

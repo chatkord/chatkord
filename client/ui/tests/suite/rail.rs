@@ -71,7 +71,7 @@ fn the_add_tile_and_the_gear_fill_under_the_pointer_with_no_bar_beside_them_and_
         let inside = Found {
             element: face.element.clone(),
             centre: face.centre,
-            at: LogicalPosition::new(face.at.x + 6.0, face.centre.y - 3.0),
+            at: LogicalPosition::new(face.at.x + 3.0, face.centre.y - 3.0),
             size: slint::LogicalSize::new(6.0, 6.0),
         };
         let filled = |drawn: &Drawn| count_near(&drawn.draw(), &inside, hovered, 2);

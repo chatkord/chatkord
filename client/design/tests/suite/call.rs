@@ -19,7 +19,7 @@ fn picked() -> impl Iterator<Item = PersonColour> {
         [(0.0, 0.5), (0.1, 0.3), (0.15, 0.6), (0.2, 0.8), (0.3, 0.95)]
             .map(move |(chroma, l)| Oklch { l, c: chroma, h: f64::from(hue) }.to_rgb())
     });
-    let hostile = [0x000000, 0xFFFFFF, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0x777777, 0x17121C, 0xFFF8F3].map(Rgb::hex);
+    let hostile = [0x000000, 0xFFFFFF, 0xFFFF00, 0x00FFFF, 0xFF00FF, 0x777777, 0x1E1D23, 0xF0F1F3].map(Rgb::hex);
     swept.chain(hostile).map(PersonColour::Picked).chain(Swatch::ALL.map(PersonColour::Swatch))
 }
 

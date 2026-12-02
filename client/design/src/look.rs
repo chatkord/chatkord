@@ -616,7 +616,7 @@ pub struct AvatarLook {
 }
 
 /// The look of a picture with no colour known. Its disc is told apart from every surface it can sit on: a card
-/// on the inset surface, the chrome, a row under the pointer (the hover fill does not show on the light chrome).
+/// on the inset surface, the chrome, a row under the pointer.
 pub const fn plain_avatar() -> AvatarLook {
     AvatarLook { fill: Role::Surface(Surface::Pressed), text: Role::Content(Content::Primary) }
 }
@@ -633,7 +633,7 @@ pub enum CallControl {
     Failed,
     /// Muted or deafened: a red tint.
     Off,
-    /// Sharing: a coral tint.
+    /// Sharing: the accent's tint.
     Live,
     /// Leave in the call bar: solid red.
     Leave,

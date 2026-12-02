@@ -9,8 +9,8 @@ use crate::color::Rgb;
 pub struct Accent(Rgb);
 
 impl Accent {
-    /// Chatkord's own: the window's accent, and the colour of a server that picked none.
-    pub const DEFAULT: Accent = Accent(Rgb::hex(0xFF8A5B));
+    /// Chatkord's own, Fluxer's indigo: the window's accent, and the colour of a server that picked none.
+    pub const DEFAULT: Accent = Accent(Rgb::hex(0x413CDD));
 
     /// The colour as chosen, before any derivation.
     pub const fn seed(self) -> Rgb {

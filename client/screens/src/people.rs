@@ -45,9 +45,9 @@ pub fn colour_of(user_id: &MemberId, picked: Option<Colour>) -> PersonColour {
     )
 }
 
-/// The colour the profile's picker starts from for one who picked none: their swatch, as the dark scheme fills it.
+/// The colour the profile's picker starts from for one who picked none: their swatch.
 pub(crate) fn unpicked(user_id: &MemberId) -> Colour {
-    let fill = swatch_of(user_id).fill(design::Scheme::Dark);
+    let fill = swatch_of(user_id).fill();
     Colour::new(fill.r, fill.g, fill.b)
 }
 

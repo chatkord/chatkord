@@ -29,10 +29,9 @@ pub struct Look {
     pub motion: MotionPreference,
 }
 
-/// `elevation`'s shadow in `scheme` at `zoom`; a transparent one where it casts none.
-fn shadow(elevation: Elevation, scheme: Scheme, zoom: f32) -> ShadowLook {
-    let Shadow { offset_y, blur, alpha } =
-        elevation.shadow(scheme).unwrap_or(Shadow { offset_y: 0.0, blur: 0.0, alpha: 0 });
+/// `elevation`'s shadow at `zoom`; a transparent one where it casts none.
+fn shadow(elevation: Elevation, zoom: f32) -> ShadowLook {
+    let Shadow { offset_y, blur, alpha } = elevation.shadow().unwrap_or(Shadow { offset_y: 0.0, blur: 0.0, alpha: 0 });
     ShadowLook { offset_y: offset_y * zoom, blur: blur * zoom, color: slint::Color::from_argb_u8(alpha, 0, 0, 0) }
 }
 
@@ -56,8 +55,8 @@ where
     colors.set_dialog_scrim(rgba(palette.dialog_scrim()));
     let zoom = look.zoom.factor();
     let shadows = window.global::<Shadows<'_>>();
-    shadows.set_raised(shadow(Elevation::Raised, look.scheme, zoom));
-    shadows.set_overlay(shadow(Elevation::Overlay, look.scheme, zoom));
+    shadows.set_raised(shadow(Elevation::Raised, zoom));
+    shadows.set_overlay(shadow(Elevation::Overlay, zoom));
     window.global::<Motion<'_>>().set_reduced(look.motion == MotionPreference::Reduced);
     window.global::<Zoom<'_>>().set_factor(zoom);
 }

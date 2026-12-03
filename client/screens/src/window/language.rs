@@ -1,11 +1,11 @@
-//! The language the window is said in: the one chosen in Settings › Appearance, else the first of the system's
+//! The language the window is said in: the one chosen in Settings › Language, else the first of the system's
 //! languages this build carries. What the window keeps to say (a toast, a notice) is a value said through its words,
 //! so a change of language reaches it as it reaches every view.
 
 use super::*;
 use choices::LanguageTag;
 
-/// What a person does to the Language field, wherever it is drawn: Settings › Appearance, or the first-run door,
+/// What a person does to the Language field, wherever it is drawn: Settings › Language, or the first-run door,
 /// whose messages are not the window's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LanguageSaid {
@@ -65,10 +65,19 @@ impl Window {
         Vec::new()
     }
 
-    /// Whether the Language field is on show: on Settings › Appearance, or on the first-run door, which is the
-    /// window while no server is added.
+    /// Whether the Language field is on show: on Settings › Language, among what the settings search lists, or on the
+    /// first-run door, which is the window while no server is added.
     fn language_field_shown(&self) -> bool {
-        self.hardware.device == Some(DevicePage::Appearance) || self.welcome_door().is_some()
+        use crate::settings_catalogue::RowId;
+        let page = crate::SettingsTarget::Device(DevicePage::Language);
+        let found = |found: Found| {
+            found.pages.iter().any(|each| {
+                each.target == page && each.open && each.items.contains(&FoundItem::Row(RowId::InterfaceLanguage))
+            })
+        };
+        self.hardware.device == Some(DevicePage::Language)
+            || self.welcome_door().is_some()
+            || self.settings_found().is_some_and(found)
     }
 
     /// Whether the Language field's menu is open.
@@ -175,12 +184,15 @@ mod tests {
     }
 
     #[test]
-    fn the_language_menu_opens_on_appearance_alone_and_closes_as_any_menu_does_or_by_a_pick() {
+    fn the_language_menu_opens_on_its_page_alone_and_closes_as_any_menu_does_or_by_a_pick() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);
         window.update(Message::LanguageMenu, clock.at());
-        assert!(!window.language_menu_open(), "not while Appearance is not shown");
+        assert!(!window.language_menu_open(), "not while Language is not shown");
         window.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
+        window.update(Message::LanguageMenu, clock.at());
+        assert!(!window.language_menu_open(), "nor on Appearance, where it no longer is");
+        window.update(Message::OpenDevice(DevicePage::Language), clock.at());
         window.update(Message::LanguageMenu, clock.at());
         assert!(window.language_menu_open());
         window.update(Message::LanguageMenu, clock.at());

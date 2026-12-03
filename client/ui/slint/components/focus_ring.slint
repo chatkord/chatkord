@@ -2,15 +2,22 @@
 
 import { Colors, Size } from "@tokens/tokens.slint";
 
-/// The accent ring inside a control's edge, shown while it holds the focus. A pointer control takes no focus from a
-/// press, so the ring comes only from the keyboard.
+/// The keyboard's focus ring: Fluxer's blue, drawn outside the control at its corners plus the ring, shown only from
+/// the keyboard. A parent that clips cuts it.
 export component FocusRing inherits Rectangle {
     /// Whether the ring shows.
     in property <bool> shown;
     /// The corners of the control it rings.
     in property <length> radius;
     background: transparent;
-    border-radius: radius;
-    border-width: shown ? Size.ring-width : 0;
-    border-color: Colors.accent-ring;
+    Rectangle {
+        x: -Size.focus-ring;
+        y: -Size.focus-ring;
+        width: parent.width + 2 * Size.focus-ring;
+        height: parent.height + 2 * Size.focus-ring;
+        background: transparent;
+        border-radius: radius + Size.focus-ring;
+        border-width: shown ? Size.focus-ring : 0;
+        border-color: Colors.focus;
+    }
 }

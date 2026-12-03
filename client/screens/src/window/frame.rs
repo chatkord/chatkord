@@ -1,6 +1,8 @@
 //! How the window is laid out in the room it has: the pane, its drawer and splitter, and settings folded.
 
 use super::*;
+use crate::viewport::{Input, Shape, Viewport};
+use std::time::Instant;
 
 /// Which of folded settings shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +18,10 @@ pub(super) enum Folded {
 pub(super) struct Layout {
     /// The room the window last gave its frame; none until the host first says it.
     pub(super) room: Option<Room>,
+    /// What a person points with, as the host says; a pointer until told.
+    pub(super) input: Input,
+    /// The shape decided at the room last told: what the next room is decided from.
+    pub(super) shape: Shape,
     /// Whether the pane's drawer is over the content while the frame is folded.
     pub(super) drawer: Drawer,
     /// Whether the members column is over the content where it cannot dock.
@@ -34,12 +40,18 @@ pub(super) struct Layout {
     pub(super) told_unseen: Vec<(MemberId, Video)>,
     /// Files are dragged over the window.
     pub(super) dragging: bool,
+    /// The row whose select is open on the person's settings.
+    pub(super) settings_select: Option<crate::settings_catalogue::RowId>,
+    /// Until when the unsaved changes bar flashes.
+    pub(super) unsaved_flash: Option<Instant>,
 }
 
 impl Default for Layout {
     fn default() -> Layout {
         Layout {
             room: None,
+            input: Input::Pointer,
+            shape: Shape::Desktop,
             drawer: Drawer::Shut,
             members_over: MembersOver::Shut,
             call_chat_over: MembersOver::Shut,
@@ -49,6 +61,8 @@ impl Default for Layout {
             shown: true,
             told_unseen: Vec::new(),
             dragging: false,
+            settings_select: None,
+            unsaved_flash: None,
         }
     }
 }
@@ -66,12 +80,27 @@ impl Window {
         Vec::new()
     }
 
+    /// The viewport of `room`: the shape decided from the one at the room last told.
+    pub fn viewport(&self, room: Room) -> Viewport {
+        Viewport::after(self.layout.shape, room, self.layout.input)
+    }
+
+    /// What a person points with on this device, told once at launch and again if the system changes it.
+    pub fn set_input(&mut self, input: Input) {
+        self.layout.input = input;
+        if let Some(room) = self.layout.room {
+            self.set_room(room);
+        }
+    }
+
     /// The room the window gives its frame now, told before each turn. Grown out of a folded shape, the drawer is put
     /// away, and grown to where a column docks, its place over the content, so neither opens again by itself when the
     /// window narrows.
     pub fn set_room(&mut self, room: Room) {
+        let view = self.viewport(room);
         self.layout.room = Some(room);
-        if Frame::shape(room.width) == Shape::Docked {
+        self.layout.shape = view.shape;
+        if Frame::fold(view) == Fold::Docked {
             self.layout.drawer = Drawer::Shut;
         }
         if self.members_dock(room) {
@@ -85,8 +114,8 @@ impl Window {
     /// The frame in `room`: the room the view is drawn in, which the host also told [`Window::set_room`].
     pub fn frame(&self, room: Room) -> Frame {
         let pane = self.open().filter(|place| place.shows_pane()).map(|_| self.voice.look.pane);
-        let frame =
-            Frame::of(room, pane, self.layout.drawer, self.members_ask()).with_call_chat(room, self.call_chat_ask());
+        let frame = Frame::of(self.viewport(room), pane, self.layout.drawer, self.members_ask())
+            .with_call_chat(room, self.call_chat_ask());
         match self.bar(room) {
             Some(_) => frame.under_bar(),
             None => frame,
@@ -97,7 +126,7 @@ impl Window {
     /// discussion, a list or its call shows beside the docked pane. Folded, the bar goes with the pane and each view's
     /// header holds its controls; a page in place of the pane and the content has none.
     pub fn bar(&self, room: Room) -> Option<&Place> {
-        if self.device().is_some() || Frame::shape(room.width) != Shape::Docked {
+        if self.device().is_some() || Frame::fold(self.viewport(room)) != Fold::Docked {
             return None;
         }
         self.open().filter(|place| {
@@ -213,7 +242,7 @@ impl Window {
         let docked =
             self.members_ask().map(|ask| MembersAsk { kept: Members { shown: MembersShown::Open, ..ask.kept }, ..ask });
         let pane = self.open().filter(|place| place.shows_pane()).map(|_| self.voice.look.pane);
-        Frame::of(room, pane, self.layout.drawer, docked).members_dock()
+        Frame::of(self.viewport(room), pane, self.layout.drawer, docked).members_dock()
     }
 
     /// The members column opened where it is closed and closed where it is open.
@@ -257,13 +286,13 @@ impl Window {
         vec![Ask::Keep(Keep::Look(self.voice.look))]
     }
 
-    /// What settings show in `frame`: the list beside the page where both fit, else the list or the page, as the person
-    /// last went.
+    /// What settings show in `frame`: the list beside the page at the desktop shape, else the list or the page, as the
+    /// person last went.
     pub fn settings_shown(&self, frame: &Frame) -> SettingsShown {
-        match (frame.room.width >= SETTINGS_BESIDE_FROM, self.layout.settings) {
-            (true, _) => SettingsShown::Beside,
-            (false, Folded::List) => SettingsShown::List,
-            (false, Folded::Page) => SettingsShown::Page,
+        match (frame.view.shape, self.layout.settings) {
+            (Shape::Desktop, _) => SettingsShown::Beside,
+            (Shape::Mobile, Folded::List) => SettingsShown::List,
+            (Shape::Mobile, Folded::Page) => SettingsShown::Page,
         }
     }
 
@@ -306,7 +335,7 @@ impl Window {
 
     /// Whether the pane is in a drawer in the room last told.
     pub(super) fn folded(&self) -> bool {
-        self.layout.room.is_some_and(|room| Frame::shape(room.width) != Shape::Docked)
+        self.layout.room.is_some_and(|room| Frame::fold(self.viewport(room)) != Fold::Docked)
     }
 
     /// What the content shows: the open server, its panel, the channel of its call, and this device's page over them.
@@ -364,10 +393,11 @@ mod tests {
         let words = proto::rules::Grants::from_words(&["MANAGE_CHANNEL"]);
         let (mut window, owls) = crate::harness::placed_holding(&clock, crate::harness::ADMIN_PLACE, words);
         let page = |message| place::Message::Page(place::PageMessage::Channels(message));
-        let narrow = Frame::of(Room { width: 360.0, height: 800.0 }, None, Drawer::Shut, None);
+        let narrow =
+            Frame::of(Viewport::first(Room { width: 360.0, height: 800.0 }, Input::Pointer), None, Drawer::Shut, None);
         assert_eq!(window.channels_shown(&narrow), None, "no channels page open");
         tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Channels)));
-        let wide = window.frame(WIDE);
+        let wide = window.frame(Room { width: 1440.0, height: 900.0 });
         assert_eq!(window.channels_shown(&wide), Some(Shows::Beside));
         assert_eq!(window.channels_shown(&narrow), Some(Shows::List));
         let general = crate::harness::channel_id(crate::harness::GENERAL);
@@ -425,8 +455,10 @@ mod tests {
         window.set_room(WIDE);
         let (owls, books) = (id(&window, 0), id(&window, 1));
         let page = |message| place::Message::Page(message);
-        let opens =
-            [Message::At(owls, page(place::PageMessage::OpenAccount)), Message::OpenDevice(DevicePage::Appearance)];
+        let opens = [
+            Message::At(owls, page(place::PageMessage::OpenAccount(crate::AccountPage::Account))),
+            Message::OpenDevice(DevicePage::Appearance),
+        ];
         for open in opens {
             window.update(Message::Open(owls), clock.at());
             window.update(open, clock.at());
@@ -436,12 +468,12 @@ mod tests {
             assert_eq!(window.open().unwrap().panel(), Panel::Discussion);
         }
         window.update(Message::Pick(owls, Pick::Settings), clock.at());
-        tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount));
+        tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount(crate::AccountPage::Account)));
         window.update(Message::Rail(books), clock.at());
         assert_eq!(window.open().map(Place::id), Some(books));
         assert_eq!(window.open().unwrap().panel(), Panel::Discussion, "another server opens on its first channel");
         assert_eq!(window.place(owls).unwrap().panel(), Panel::Discussion, "and the one left keeps no page open");
-        tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount));
+        tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount(crate::AccountPage::Account)));
         account_name(&mut window, &clock, books, crate::name_field::Message::Typed("Countess".into()));
         let todo = window.update(Message::Rail(owls), clock.at());
         assert!(
@@ -468,7 +500,7 @@ mod tests {
         let folded = Room { width: crate::frame::DOCKS_FROM - 1.0, ..NARROW };
         window.set_room(folded);
         assert!(drawer_open(&window, folded), "still folded");
-        window.set_room(Room { width: crate::frame::DOCKS_FROM, ..NARROW });
+        window.set_room(Room { width: crate::viewport::DESKTOP_FROM, ..NARROW });
         window.set_room(NARROW);
         assert!(!drawer_open(&window, NARROW), "docked once, it does not come back by itself");
     }
@@ -533,7 +565,12 @@ mod tests {
         window.update(Message::MembersWidth(PanePick::Reset), clock.at());
         assert_eq!(window.look().members.width, MembersWidth::START);
         let owls = id(&window, 0);
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.frame(WIDE).members, None, "a page over the channels shows none");
     }
 
@@ -617,7 +654,12 @@ mod tests {
         assert_eq!(window.bar(WIDE).map(Place::id), Some(owls), "over a text channel");
         assert_eq!(window.frame(WIDE).top, bar);
         assert_eq!((window.bar(NARROW).map(Place::id), window.frame(NARROW).top), (None, 0.0), "folded: none");
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!((window.bar(WIDE).map(Place::id), window.frame(WIDE).top), (None, 0.0), "under a page: none");
         window.update(Message::Rail(owls), clock.at());
         window.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
@@ -625,22 +667,78 @@ mod tests {
     }
 
     #[test]
-    fn folded_settings_show_the_page_picked_and_back_shows_the_list() {
+    fn the_cog_opens_the_list_when_folded_and_a_named_page_opens_the_page() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);
         let owls = id(&window, 0);
-        let narrow = Frame::of(NARROW, Some(PaneWidth::LEAST), Drawer::Shut, None);
-        let wide = Frame::of(WIDE, Some(PaneWidth::LEAST), Drawer::Shut, None);
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
-        assert_eq!(window.settings_shown(&narrow), SettingsShown::Page, "opened from anywhere: the page");
+        let narrow = Frame::of(Viewport::first(NARROW, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let wide = Frame::of(Viewport::first(WIDE, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        window.update(Message::OpenSettings, clock.at());
+        assert_eq!(window.settings_shown(&narrow), SettingsShown::List, "the cog: the list");
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
+        assert_eq!(window.settings_shown(&narrow), SettingsShown::Page, "a named page: the page");
         assert_eq!(window.settings_shown(&wide), SettingsShown::Beside);
         window.update(Message::SettingsList, clock.at());
         assert_eq!(window.settings_shown(&narrow), SettingsShown::List);
         assert_eq!(window.settings_shown(&wide), SettingsShown::Beside, "wide, the list is always beside");
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.settings_shown(&narrow), SettingsShown::Page, "a page picked in the list");
         window.update(Message::SettingsList, clock.at());
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.settings_shown(&narrow), SettingsShown::Page, "the page already open, picked again");
+    }
+
+    #[test]
+    fn settings_keep_their_phone_shape_until_the_window_is_desktop_wide_again() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let owls = id(&window, 0);
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
+        let at = |window: &Window, width: f32| {
+            let room = Room { width, height: 800.0 };
+            window.settings_shown(&window.frame(room))
+        };
+        window.set_room(Room { width: 600.0, height: 800.0 });
+        assert_eq!(at(&window, 700.0), SettingsShown::Page);
+        window.set_room(Room { width: 700.0, height: 800.0 });
+        assert_eq!(at(&window, 700.0), SettingsShown::Page);
+        window.set_room(Room { width: 768.0, height: 800.0 });
+        assert_eq!(at(&window, 768.0), SettingsShown::Beside);
+        window.set_room(Room { width: 700.0, height: 800.0 });
+        assert_eq!(at(&window, 700.0), SettingsShown::Beside);
+        window.set_room(Room { width: 639.0, height: 800.0 });
+        assert_eq!(at(&window, 639.0), SettingsShown::Page);
+    }
+
+    #[test]
+    fn touch_keeps_the_window_mobile_at_any_width() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        window.set_room(WIDE);
+        window.set_input(Input::Touch);
+        assert_eq!(window.viewport(WIDE).shape, Shape::Mobile);
+        assert_eq!(window.frame(WIDE).fold, Fold::Drawer);
+        assert!(window.bar(WIDE).is_none());
+        assert!(window.viewport(WIDE).long_press().is_some());
     }
 }

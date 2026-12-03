@@ -487,6 +487,8 @@ mod tests {
             width: 1600,
             height: 1200,
             thumbnail: Some("0fa1000000000000000000000000ff11".into()),
+            alt: None,
+            spoiler: false,
         }];
         let thumbs = wire::ReactionKey { emoji: Some(wire::reaction_key::Emoji::Unicode("👍".into())) };
         told.reactions = vec![wire::Reaction { emoji: Some(thumbs.clone()), count: 3 }];

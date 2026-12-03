@@ -874,7 +874,12 @@ mod tests {
     fn a_page_closed_by_what_opens_under_it_saves_what_it_holds() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = rolled(&clock, place::Roll::Conversations);
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         crate::harness::account_name(&mut window, &clock, owls, crate::name_field::Message::Typed("Ada L".into()));
         let todo =
             tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(place::Roll::Threads)));

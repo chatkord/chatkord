@@ -36,6 +36,7 @@ impl Kind for Screen {
     type Said = Shared;
 
     const WHAT: &'static str = "the screen";
+    const WATCHERS_TOLD: bool = true;
 
     // Its picture and its sound are two tracks.
     fn send_within() -> Duration {

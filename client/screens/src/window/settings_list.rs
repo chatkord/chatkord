@@ -2,12 +2,16 @@
 //! open, decided here so a front end only turns each name into words.
 
 use super::*;
+use crate::VoiceProbe;
+use crate::settings_catalogue::{CATALOGUE, Group, Needs};
 
 /// A page of settings the window can show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsTarget {
     /// A page of this device's settings.
     Device(DevicePage),
+    /// The open server's profile page.
+    Profile,
     /// The open server's account page.
     Account,
     /// A page of the open server's settings.
@@ -26,10 +30,10 @@ pub enum SettingsTitle {
 /// What a group of the list is headed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsHeading {
-    /// The open server's name, over the account's page.
-    Server,
-    /// This device, over its own pages.
-    ThisDevice,
+    /// The open server's account.
+    YourAccount,
+    /// This device's pages.
+    AppSettings,
 }
 
 /// One page of the list.
@@ -50,6 +54,26 @@ pub struct SettingsGroup {
     pub items: Vec<SettingsItem>,
 }
 
+/// The card above the list that opens the profile.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileCard {
+    /// The display name, else the username.
+    pub name: String,
+    /// Whether the profile is the open page.
+    pub chosen: bool,
+}
+
+/// What the list says of a search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Searching {
+    /// No search is applied.
+    No,
+    /// The pages shown are those the search found.
+    Found,
+    /// The search found no page.
+    NoneFound,
+}
+
 /// The list of settings pages and where the person is in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SettingsList {
@@ -57,25 +81,43 @@ pub struct SettingsList {
     pub title: SettingsTitle,
     /// Its groups, in the order shown.
     pub groups: Vec<SettingsGroup>,
+    /// The profile card, while signed in.
+    pub profile: Option<ProfileCard>,
+    /// Whether signing out is offered.
+    pub sign_out: bool,
+    /// How a search narrows the list.
+    pub searching: Searching,
 }
 
 impl Window {
-    /// The page of settings open now: a page of this device's, the open server's account, or a page of its settings.
+    /// The page of settings open now: a page of this device's, one of the open server's account, or a page of its
+    /// settings.
     pub fn settings_target(&self) -> Option<SettingsTarget> {
         if let Some(page) = self.device() {
             return Some(SettingsTarget::Device(page));
         }
         let place = self.open()?;
-        if place.account().is_some() {
-            Some(SettingsTarget::Account)
+        if let Some(account) = place.account() {
+            Some(account.page().target())
         } else {
             place.settings().map(|settings| SettingsTarget::Server(settings.page()))
         }
     }
 
+    /// Whether what `needs` asks of the window holds.
+    pub(crate) fn offers(&self, needs: Needs) -> bool {
+        match needs {
+            Needs::Always => true,
+            Needs::SignedIn => self.open().is_some_and(Place::signed_in),
+            Needs::Startup => self.startup().is_some(),
+            Needs::Updates => self.update_card().automatic.is_some(),
+            Needs::Room => self.voice_probe().and_then(VoiceProbe::room).is_some(),
+        }
+    }
+
     /// The list of pages beside the open one, none while no settings are open. A server's settings list its own pages
-    /// under its name; the person's own list the account under the server's name while signed in, then this device's
-    /// pages, Startup and window among them only where the system offers it.
+    /// under its name; the person's own list the account while signed in, then this device's pages, the desktop's only
+    /// where the system offers it; a search keeps only the pages it found.
     pub fn settings_list(&self) -> Option<SettingsList> {
         let target = self.settings_target()?;
         let item = |at: SettingsTarget| SettingsItem { target: at, current: at == target };
@@ -85,69 +127,101 @@ impl Window {
             return Some(SettingsList {
                 title: SettingsTitle::Server,
                 groups: vec![SettingsGroup { heading: None, items }],
+                profile: None,
+                sign_out: false,
+                searching: Searching::No,
             });
         }
+        let found = self.settings_found();
+        let kept =
+            |at: SettingsTarget| found.as_ref().is_none_or(|found| found.pages.iter().any(|page| page.target == at));
         let mut groups = Vec::new();
-        if signed.is_some() {
-            groups.push(SettingsGroup {
-                heading: Some(SettingsHeading::Server),
-                items: vec![item(SettingsTarget::Account)],
-            });
+        for group in [Group::YourAccount, Group::AppSettings] {
+            let items: Vec<_> = CATALOGUE
+                .iter()
+                .filter(|page| page.group == Some(group) && self.offers(page.needs) && kept(page.target))
+                .map(|page| item(page.target))
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
+            let heading = match group {
+                Group::YourAccount => SettingsHeading::YourAccount,
+                Group::AppSettings => SettingsHeading::AppSettings,
+            };
+            groups.push(SettingsGroup { heading: Some(heading), items });
         }
-        let mut pages = vec![DevicePage::Appearance, DevicePage::VoiceAndVideo, DevicePage::Notifications];
-        if self.startup().is_some() {
-            pages.push(DevicePage::Startup);
-        }
-        pages.push(DevicePage::AboutChatkord);
-        let items = pages.into_iter().map(|page| item(SettingsTarget::Device(page))).collect();
-        groups.push(SettingsGroup { heading: Some(SettingsHeading::ThisDevice), items });
-        Some(SettingsList { title: SettingsTitle::Settings, groups })
+        let profile = signed.map(|place| ProfileCard {
+            name: place
+                .standing()
+                .and_then(|standing| standing.shown.clone())
+                .or_else(|| place.identity().map(str::to_string))
+                .unwrap_or_default(),
+            chosen: target == SettingsTarget::Profile,
+        });
+        let searching = match &found {
+            None => Searching::No,
+            Some(found) if found.pages.is_empty() => Searching::NoneFound,
+            Some(_) => Searching::Found,
+        };
+        Some(SettingsList { title: SettingsTitle::Settings, groups, sign_out: signed.is_some(), profile, searching })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::AccountPage;
     use crate::harness::{Clock, id, tell, two_signed_in};
     use std::time::Instant;
 
-    fn device_pages(list: &SettingsList) -> Vec<DevicePage> {
-        let last = list.groups.last().map(|group| group.items.as_slice()).unwrap_or_default();
-        last.iter()
-            .filter_map(|item| match item.target {
-                SettingsTarget::Device(page) => Some(page),
-                SettingsTarget::Account | SettingsTarget::Server(_) => None,
-            })
-            .collect()
+    fn targets(list: &SettingsList, group: usize) -> Vec<SettingsTarget> {
+        list.groups[group].items.iter().map(|item| item.target).collect()
+    }
+
+    fn startup() -> Remembered {
+        Remembered { startup: Some(choices::Startup::default()), ..Remembered::default() }
     }
 
     #[test]
-    fn the_signed_in_personal_list_has_the_account_under_the_server_then_this_devices_pages() {
+    fn signed_in_the_list_is_your_account_then_app_settings_in_fluxers_order() {
         let clock = Clock(Instant::now());
-        let mut window = two_signed_in(&clock);
+        let mut window = two_signed_in(&clock).remembering(startup(), std::collections::BTreeMap::new());
         let owls = id(&window, 0);
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount(AccountPage::Account)));
         let list = window.settings_list().expect("settings are open");
         assert_eq!(list.title, SettingsTitle::Settings);
-        let headings: Vec<_> = list.groups.iter().map(|group| group.heading).collect();
-        assert_eq!(headings, [Some(SettingsHeading::Server), Some(SettingsHeading::ThisDevice)]);
-        assert_eq!(list.groups[0].items, [SettingsItem { target: SettingsTarget::Account, current: true }]);
+        assert_eq!(list.groups[0].heading, Some(SettingsHeading::YourAccount));
+        assert_eq!(targets(&list, 0), [SettingsTarget::Account]);
+        assert_eq!(list.groups[1].heading, Some(SettingsHeading::AppSettings));
+        let device = |page| SettingsTarget::Device(page);
         assert_eq!(
-            device_pages(&list),
-            [DevicePage::Appearance, DevicePage::VoiceAndVideo, DevicePage::Notifications, DevicePage::AboutChatkord]
+            targets(&list, 1),
+            [
+                device(DevicePage::Appearance),
+                device(DevicePage::Themes),
+                device(DevicePage::Notifications),
+                device(DevicePage::Chat),
+                device(DevicePage::VoiceAndVideo),
+                device(DevicePage::Accessibility),
+                device(DevicePage::Language),
+                device(DevicePage::Desktop),
+                device(DevicePage::Advanced),
+            ]
         );
+        assert!(list.profile.is_some() && list.sign_out);
     }
 
     #[test]
-    fn the_signed_out_personal_list_has_no_account_group() {
+    fn signed_out_the_list_holds_app_settings_alone() {
         let clock = Clock(Instant::now());
         let rows = vec![door::Opening::Account(crate::harness::owls(), crate::harness::ADA.into())];
         let (mut window, _) = Window::launch(rows, None, clock.0);
         window.update(Message::OpenDevice(DevicePage::Notifications), clock.at());
         let list = window.settings_list().expect("settings are open");
         assert_eq!(list.groups.len(), 1);
-        assert_eq!(list.groups[0].heading, Some(SettingsHeading::ThisDevice));
-        assert!(list.groups[0].items.iter().all(|item| matches!(item.target, SettingsTarget::Device(_))));
+        assert_eq!(list.groups[0].heading, Some(SettingsHeading::AppSettings));
+        assert!(list.profile.is_none() && !list.sign_out);
     }
 
     #[test]
@@ -165,27 +239,23 @@ mod tests {
     }
 
     #[test]
-    fn startup_and_window_is_listed_only_where_the_system_offers_it() {
+    fn the_desktop_page_is_listed_only_where_the_system_offers_startup() {
         let clock = Clock(Instant::now());
-        let window = two_signed_in(&clock);
         let rows = vec![door::Opening::Account(crate::harness::owls(), crate::harness::ADA.into())];
         let (mut bare, _) = Window::launch(rows, None, clock.0);
         bare.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
-        assert!(window.startup().is_none());
-        assert!(!device_pages(&bare.settings_list().expect("open")).contains(&DevicePage::Startup));
-        let remembered = Remembered { startup: Some(choices::Startup::default()), ..Remembered::default() };
-        let mut offering = bare.remembering(remembered, std::collections::BTreeMap::new());
+        let desktop = SettingsTarget::Device(DevicePage::Desktop);
+        assert!(!targets(&bare.settings_list().expect("open"), 0).contains(&desktop));
+        let mut offering = bare.remembering(startup(), std::collections::BTreeMap::new());
         offering.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
-        let pages = device_pages(&offering.settings_list().expect("open"));
-        assert_eq!(pages[3], DevicePage::Startup, "between Notifications and About");
-        assert_eq!(pages.len(), 5);
+        assert!(targets(&offering.settings_list().expect("open"), 0).contains(&desktop));
     }
 
     #[test]
-    fn exactly_the_open_page_is_current() {
+    fn exactly_the_open_page_is_current_and_the_card_is_chosen_on_profile() {
         let clock = Clock(Instant::now());
-        let rows = vec![door::Opening::Account(crate::harness::owls(), crate::harness::ADA.into())];
-        let (mut window, _) = Window::launch(rows, None, clock.0);
+        let mut window = two_signed_in(&clock);
+        let owls = id(&window, 0);
         window.update(Message::OpenDevice(DevicePage::VoiceAndVideo), clock.at());
         let list = window.settings_list().expect("open");
         let current: Vec<_> = list
@@ -196,6 +266,10 @@ mod tests {
             .map(|item| item.target)
             .collect();
         assert_eq!(current, [SettingsTarget::Device(DevicePage::VoiceAndVideo)]);
-        assert_eq!(window.settings_target(), Some(SettingsTarget::Device(DevicePage::VoiceAndVideo)));
+        assert_eq!(list.profile.map(|card| card.chosen), Some(false));
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount(AccountPage::Profile)));
+        let list = window.settings_list().expect("open");
+        assert_eq!(list.profile.map(|card| card.chosen), Some(true));
+        assert_eq!(window.settings_target(), Some(SettingsTarget::Profile));
     }
 }

@@ -151,7 +151,7 @@ def client_groups(folder, windows):
         group("IBM Plex Sans and IBM Plex Mono", "The fonts", "OFL-1.1",
               texts(folder, "IBMPlexSans.txt", "IBMPlexMono.txt")),
         group("Twemoji", "The emoji", "CC-BY-4.0", texts(folder, "Twemoji.txt")),
-        group("Lucide", "The icons", "ISC", texts(folder, "Lucide.txt")),
+        group("Phosphor", "The icons", "MIT", texts(folder, "Phosphor.txt")),
         seclists(texts(folder, "SecLists/*")),
     ]
 

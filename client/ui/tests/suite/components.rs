@@ -15,7 +15,7 @@ use ui::headless::Drawn;
 use words::{Phrase, Sentence};
 
 use crate::common::{
-    Found, act, all, control, control_in, cropped, hover, key, now, said, settle, shown, shows, typed,
+    Found, act, all, all_of, click, control, control_in, cropped, hover, key, now, said, settle, shown, shows, typed,
 };
 use crate::fixtures::{WORDS, call, first, launched, listed, sound, tell, voices};
 
@@ -215,16 +215,21 @@ fn a_restart_is_offered_only_when_offered_and_it_is_never_taken_for_the_person()
 }
 
 #[test]
-fn a_toast_is_a_status_whose_action_and_cross_are_the_only_things_to_press() {
-    let dismiss = WORDS.phrase(Phrase::Dismiss);
+fn a_toast_is_one_button_that_says_its_news_and_does_its_action_or_goes() {
     let mut plain = call(&["Ada Lovelace", "Grace Hopper"]);
     let id = first(&plain);
     let _ = plain.update(WindowMessage::Pick(id, screens::Pick::Copy), now());
     let _ = plain.update(WindowMessage::Copied(Ok(())), now());
     let said_plain = WORDS.say(plain.toast().expect("a toast").said());
     let drawn = shown(plain);
-    assert!(shows(&drawn, AccessibleRole::Text, &said_plain), "{said_plain}");
-    assert!(!shows(&drawn, AccessibleRole::Button, &dismiss), "plain news has nothing to press");
+    let pill = control(&drawn, AccessibleRole::Button, &said_plain);
+    assert!(
+        pill.element.accessible_description().unwrap_or_default().is_empty(),
+        "plain news offers nothing but to go"
+    );
+    pill.element.invoke_accessible_default_action();
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
 
     let mut elsewhere = call(&["Ada Lovelace", "Bo"]);
     let id = first(&elsewhere);
@@ -235,16 +240,15 @@ fn a_toast_is_a_status_whose_action_and_cross_are_the_only_things_to_press() {
     let toast = elsewhere.toast().expect("a toast");
     let (said_with, action) = (WORDS.say(toast.said()), WORDS.say(&toast.action().expect("an action").said()));
     let drawn = shown(elsewhere);
-    assert!(shows(&drawn, AccessibleRole::Text, &said_with), "{said_with}");
+    let pill = control(&drawn, AccessibleRole::Button, &said_with);
+    assert_eq!(pill.element.accessible_description().as_deref(), Some(action.as_str()), "it says what a press does");
+    assert!(shows(&drawn, AccessibleRole::Button, &said_with) && !shows(&drawn, AccessibleRole::Button, &action));
     key(&drawn, Key::Return);
     typed(&drawn, " ");
     assert!(said(&drawn).is_empty(), "it never takes the keyboard itself");
-    control(&drawn, AccessibleRole::Button, &action).element.invoke_accessible_default_action();
-    let sent = said(&drawn);
+    click(&drawn, pill.centre);
+    let sent: Vec<_> = said(&drawn).into_iter().filter(|sent| !matches!(sent, WindowMessage::HoldToast(_))).collect();
     assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
-    control(&drawn, AccessibleRole::Button, &dismiss).element.invoke_accessible_default_action();
-    let sent = said(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::DismissToast]), "{sent:?}");
 }
 
 #[test]
@@ -317,40 +321,38 @@ fn a_settings_section_says_its_heading_and_its_rows_send_what_is_pressed() {
     let mut drawn =
         Drawn::new(voice_settings(), design::Scheme::Dark, slint::PhysicalSize::new(crate::common::SIZE.width, 1600));
     drawn.settle(crate::common::now);
-    let heading = &all(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::Speaker))[0];
+    let heading = &all(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::InputAndOutput))[0];
     let play = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::PlayTestSound));
-    assert!(
-        play.at.x > heading.at.x + heading.size.width / 2.0,
-        "the action is at the right of the heading: {:?} {:?}",
-        heading.at,
-        play.at
-    );
+    assert!(play.at.y > heading.at.y, "the section's rows are under its heading: {:?} {:?}", heading.at, play.at);
     play.element.invoke_accessible_default_action();
     let sent = said(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::PlayTestSound]), "{sent:?}");
+    assert!(
+        matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::TestSound, screens::RowDid::Pressed)]),
+        "{sent:?}"
+    );
 
     let mut account = listed(voices());
     let id = first(&account);
-    tell(&mut account, id, PlaceMessage::Page(PageMessage::OpenAccount));
+    tell(&mut account, id, PlaceMessage::Page(PageMessage::OpenAccount(screens::AccountPage::Account)));
     let drawn = shown(account);
-    let sign_out = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::SignOutAction));
-    let leave = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::LeaveAction));
-    assert_eq!(sign_out.size.height, leave.size.height, "rows keep one control height");
+    let password = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::ChangePasswordAction));
+    let delete = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::DeleteAccount));
+    assert_eq!(password.size.height, delete.size.height, "rows keep one control height");
 }
 
 #[test]
 fn a_button_is_as_tall_as_its_size_says_with_or_without_an_icon() {
     let drawn = shown(sign_out_dialog());
-    for name in [WORDS.phrase(Phrase::Cancel), WORDS.phrase(Phrase::SignOutAction)] {
+    for name in [WORDS.phrase(Phrase::StaySignedIn), WORDS.phrase(Phrase::SignOutAction)] {
         let button = control(&drawn, AccessibleRole::Button, &name);
-        assert_eq!(button.size.height, design::CONTROL_HEIGHT, "{name}");
+        assert_eq!(button.size.height, design::BUTTON_HEIGHT, "{name}");
     }
     let drawn = shown(invites_page());
     let compact = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::NewInvite));
     assert_eq!(compact.size.height, design::NAV_ITEM_HEIGHT);
     let drawn = shown(updated(listed(voices()), UpdateMessage::Placed));
     let small = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::UpdateRestart));
-    assert_eq!(small.size.height, design::SMALL_TARGET);
+    assert_eq!(small.size.height, design::BUTTON_TINY_HEIGHT);
 }
 
 #[test]
@@ -359,7 +361,9 @@ fn a_switch_is_reached_by_tab_said_with_its_state_and_taken_by_space_and_enter()
     let drawn = shown(voice_settings());
     let switch = control(&drawn, AccessibleRole::Switch, &name);
     assert_eq!(switch.element.accessible_checked(), Some(true));
-    let turned = |message: &WindowMessage| matches!(message, WindowMessage::SetProcessing(_));
+    let turned = |message: &WindowMessage| {
+        matches!(message, WindowMessage::SettingsRow(screens::RowId::EchoCancellation, screens::RowDid::Toggled))
+    };
     assert!(tab_until(&drawn, turned), "Tab reaches it and Enter turns it");
     typed(&drawn, " ");
     let again = said(&drawn);
@@ -381,24 +385,21 @@ fn a_slider_dragged_sends_where_it_is_and_keeps_where_it_is_let_go() {
     window.dispatch_event(WindowEvent::PointerMoved { position: at(right + 60.0) });
     window.dispatch_event(WindowEvent::PointerReleased { position: at(right + 60.0), button });
     let sent = said(&drawn);
-    let tuned: Vec<_> = sent
-        .iter()
-        .filter_map(|message| match message {
-            WindowMessage::TuneProcessing(processing) => Some(processing.threshold),
-            _ => None,
-        })
-        .collect();
+    let slid = |settled: bool| {
+        sent.iter()
+            .filter_map(|message| match message {
+                WindowMessage::SettingsRow(
+                    screens::RowId::GateThreshold,
+                    screens::RowDid::Slid { value, settled: at },
+                ) => (*at == settled).then_some(*value),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let tuned = slid(false);
     assert!(tuned.len() >= 2, "each value it passes is sent: {sent:?}");
-    assert!(tuned.windows(2).all(|pair| pair[0].db() <= pair[1].db()), "{tuned:?}");
-    let kept = sent.iter().rev().find_map(|message| match message {
-        WindowMessage::SetProcessing(processing) => Some(processing.threshold),
-        _ => None,
-    });
-    assert_eq!(
-        kept.map(|kept| kept.db()),
-        tuned.last().map(|last| last.db()),
-        "past the end is the end, and it is kept"
-    );
+    assert!(tuned.windows(2).all(|pair| pair[0] <= pair[1]), "{tuned:?}");
+    assert_eq!(slid(true).last(), tuned.last(), "past the end is the end, and it is kept");
 }
 
 #[test]
@@ -411,8 +412,9 @@ fn a_slider_is_reached_by_tab_said_with_its_value_and_stepped_by_the_keys() {
     assert!(least < most, "{least:?} {most:?}");
     key(&drawn, Key::RightArrow);
     assert!(said(&drawn).is_empty(), "nothing moves it before it has the focus");
-    let stepped =
-        |message: &WindowMessage| matches!(message, WindowMessage::TuneProcessing(_) | WindowMessage::SetProcessing(_));
+    let stepped = |message: &WindowMessage| {
+        matches!(message, WindowMessage::SettingsRow(screens::RowId::GateThreshold, screens::RowDid::Slid { .. }))
+    };
     let mut reached = false;
     for _ in 0..120 {
         key(&drawn, Key::Tab);
@@ -429,7 +431,10 @@ fn a_slider_is_reached_by_tab_said_with_its_value_and_stepped_by_the_keys() {
     let end = said(&drawn);
     let last = |sent: &[WindowMessage]| {
         sent.iter().rev().find_map(|message| match message {
-            WindowMessage::SetProcessing(processing) => Some(processing.threshold.db()),
+            WindowMessage::SettingsRow(
+                screens::RowId::GateThreshold,
+                screens::RowDid::Slid { value, settled: true },
+            ) => Some(*value),
             _ => None,
         })
     };
@@ -470,13 +475,7 @@ fn the_spinner_holds_still_when_the_system_asks_for_less_motion() {
         crate::common::labels(&drawn)
     );
     for motion in [design::MotionPreference::Full, design::MotionPreference::Reduced] {
-        drawn.shown.look(ui::theme::Look {
-            scheme: design::Scheme::Dark,
-            accent: design::Accent::DEFAULT,
-            contrast: design::Contrast::Standard,
-            zoom: design::Zoom::DEFAULT,
-            motion,
-        });
+        drawn.shown.look(ui::theme::Look { scheme: design::Scheme::Dark, zoom: design::Zoom::DEFAULT, motion });
         let reduced = motion == design::MotionPreference::Reduced;
         assert_eq!(drawn.shown.component().global::<ui::Motion<'_>>().get_reduced(), reduced, "{motion:?}");
         assert_eq!(
@@ -652,15 +651,17 @@ fn audio_controls_alone_say_no_one_else_is_there_and_with_others_say_only_their_
 
 #[test]
 fn tab_rings_a_control_and_a_click_does_not() {
-    let ring =
-        design::Palette::with_contrast(design::Scheme::Dark, design::Accent::DEFAULT, design::Contrast::Standard)
-            .color(design::Role::Accent(design::AccentRole::Ring));
+    let ring = design::Palette::new(design::Scheme::Dark).color(design::Role::Focus).rgb;
     let name = WORDS.phrase(Phrase::HideMembers);
     let ringed = |drawn: &Drawn| {
         let button = control(drawn, AccessibleRole::Button, &name);
         let (frame, width) = (drawn.draw(), crate::common::SIZE.width as usize);
-        let (x0, y0) = (button.at.x as usize, button.at.y as usize);
-        let (x1, y1) = (x0 + button.size.width as usize, y0 + button.size.height as usize);
+        let reach = design::FOCUS_RING.ceil() as usize;
+        let (x0, y0) = ((button.at.x as usize).saturating_sub(reach), (button.at.y as usize).saturating_sub(reach));
+        let (x1, y1) = (
+            button.at.x as usize + button.size.width as usize + reach,
+            button.at.y as usize + button.size.height as usize + reach,
+        );
         (y0..y1)
             .flat_map(|y| (x0..x1).map(move |x| y * width + x))
             .filter(|at| {
@@ -920,13 +921,8 @@ fn every_toast_is_the_reference() {
             .map(|window| {
                 let toast = WORDS.say(window.toast().expect("a toast").said());
                 let drawn = drawn_in(window, scheme);
-                let said = control(&drawn, AccessibleRole::Text, &toast);
-                let dismiss = all(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Dismiss))
-                    .into_iter()
-                    .find(|cross| (cross.centre.y - said.centre.y).abs() < 8.0);
-                let toast =
-                    dismiss.map_or_else(|| around(&said, said.size.width + 24.0, 40.0), |cross| span(&said, &cross));
-                cropped(&drawn, &toast, 14.0)
+                let pill = control(&drawn, AccessibleRole::Button, &toast);
+                cropped(&drawn, &pill, 14.0)
             })
             .collect()
     });
@@ -1100,22 +1096,36 @@ fn folded_lost(scheme: design::Scheme) -> ui::refs::Frame {
     cropped(&drawn, &boxed(&offer, offer.centre.x - 260.0, offer.centre.y - 210.0, 520.0, 300.0), 0.0)
 }
 
+/// The new invite's dialog: its tracks of choices, how long it works and for how many.
+fn invite_dialog() -> Window {
+    let mut window = invites_page();
+    let id = first(&window);
+    let _ = window.update(WindowMessage::Pick(id, screens::Pick::Invite), now());
+    window
+}
+
 #[test]
 fn a_choice_in_each_state_is_the_reference() {
     row_of("choice", |scheme| {
-        let track = |drawn: &Drawn| cropped(drawn, &control(drawn, AccessibleRole::Groupbox, "Noise suppression"), 4.0);
-        let drawn = tall_in(voice_settings(), scheme);
+        let label = WORDS.phrase(Phrase::WorksFor);
+        let drawn = drawn_in(invite_dialog(), scheme);
+        let group = control(&drawn, AccessibleRole::Groupbox, &label);
+        let track = |drawn: &Drawn| cropped(drawn, &group, 4.0);
+        let inside = |found: &Found| {
+            found.centre.x > group.at.x
+                && found.centre.x < group.at.x + group.size.width
+                && found.centre.y > group.at.y
+                && found.centre.y < group.at.y + group.size.height
+        };
+        let other = all_of(&drawn, AccessibleRole::RadioButton)
+            .into_iter()
+            .find(|found| inside(found) && found.element.accessible_checked() == Some(false))
+            .expect("a choice not chosen");
         let idle = track(&drawn);
-        let other = control(&drawn, AccessibleRole::RadioButton, "Standard");
         hover(&drawn, other.centre);
         let hovered = track(&drawn);
         pressing(&drawn, other.centre);
-        let pressed = track(&drawn);
-        let off = voice_settings_with(choices::VoiceProcessing {
-            suppression: choices::Suppression::Off,
-            ..choices::VoiceProcessing::default()
-        });
-        vec![idle, hovered, pressed, track(&tall_in(off, scheme))]
+        vec![idle, hovered, track(&drawn)]
     });
 }
 
@@ -1151,8 +1161,8 @@ fn the_settings_groups_are_the_reference() {
     row_of("settings-groups", |scheme| {
         let drawn = tall_in(voice_settings(), scheme);
         let (server, device) = (
-            control(&drawn, AccessibleRole::Groupbox, "Night Owls"),
-            control(&drawn, AccessibleRole::Groupbox, "This device"),
+            control(&drawn, AccessibleRole::Groupbox, "Your account"),
+            control(&drawn, AccessibleRole::Groupbox, "App settings"),
         );
         vec![cropped(&drawn, &span(&server, &device), 8.0)]
     });
@@ -1200,7 +1210,7 @@ fn a_slider_at_each_end_and_between_is_the_reference() {
                     }),
                     scheme,
                 );
-                let slider = control(&drawn, AccessibleRole::Slider, "Microphone volume");
+                let slider = control(&drawn, AccessibleRole::Slider, &WORDS.phrase(Phrase::InputVolume));
                 cropped(&drawn, &whole_row(&drawn, &slider), 0.0)
             })
             .collect()
@@ -1216,7 +1226,7 @@ fn a_level_bar_at_each_end_and_between_is_the_reference() {
                 let mut window = voice_settings();
                 let _ = window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(db)), now());
                 let drawn = tall_in(window, scheme);
-                let test = control(&drawn, AccessibleRole::Button, "Test");
+                let test = control(&drawn, AccessibleRole::Button, "Start mic test");
                 cropped(&drawn, &whole_row(&drawn, &test), 0.0)
             })
             .collect()

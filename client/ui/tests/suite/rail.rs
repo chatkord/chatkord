@@ -1,7 +1,7 @@
 //! The rail: a server's tile reached by Tab and pressed by Space, the short bar beside it under the pointer or the
 //! keyboard, and the add tile and the gear, which fill under the pointer with no bar beside them.
 
-use design::{Accent, Contrast, Palette, Role, Scheme, Surface};
+use design::{Blend, Palette, Role, Scheme, Surface};
 use i_slint_backend_testing::AccessibleRole;
 use screens::WindowMessage;
 use slint::LogicalPosition;
@@ -61,8 +61,12 @@ fn a_server_shows_the_short_bar_under_the_pointer_and_while_the_keyboard_is_on_i
 
 #[test]
 fn the_add_tile_and_the_gear_fill_under_the_pointer_with_no_bar_beside_them_and_the_add_tile_adds_a_server() {
-    let hovered =
-        Palette::with_contrast(Scheme::Dark, Accent::DEFAULT, Contrast::Standard).color(Role::Surface(Surface::Hover));
+    let hovered = {
+        let palette = Palette::new(Scheme::Dark);
+        palette
+            .color(Role::Surface(Surface::Hover))
+            .over(palette.color(Role::Surface(Surface::Chrome)).rgb, Blend::Gamma)
+    };
     for name in [Phrase::AddTitle, Phrase::SettingsLabel] {
         let label = WORDS.phrase(name).to_string();
         let mut drawn = shown(listed(voices()));

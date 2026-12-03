@@ -42,9 +42,9 @@ export component FloatingCard inherits Rectangle {
         height: Floating.view.height;
         border-radius: Size.tile-radius;
         background: Colors.picture-ground;
-        drop-shadow-blur: Shadows.overlay.blur;
-        drop-shadow-offset-y: Shadows.overlay.offset-y;
-        drop-shadow-color: Shadows.overlay.color;
+        drop-shadow-blur: Shadows.menu[0].blur;
+        drop-shadow-offset-y: Shadows.menu[0].offset-y;
+        drop-shadow-color: Shadows.menu[0].color;
         CardTile {
             width: parent.width;
             height: parent.height;

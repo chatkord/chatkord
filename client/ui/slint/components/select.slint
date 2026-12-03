@@ -68,9 +68,10 @@ export component Select {
         }
     }
 
-    min-height: Size.control-height;
+    min-height: Size.field-height;
     // Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
     preferred-width: row.preferred-width;
+    opacity: enabled ? 1 : Size.control-dim;
     forward-focus: scope;
     accessible-role: combobox;
     accessible-label: label;
@@ -87,19 +88,19 @@ export component Select {
 
     face := Rectangle {
         background: drawn.fill;
-        border-color: drawn.border;
+        border-color: open ? Colors.border-focus : drawn.border;
         border-width: drawn.border-width;
         border-radius: Size.input-radius;
     }
     row := HorizontalLayout {
         cross-axis-alignment: center;
-        padding-left: Size.space-m;
-        padding-right: Size.space-m;
+        padding-left: Size.space-l;
+        padding-right: Size.space-xs-plus;
         spacing: Size.space-s;
         if icon.width > 0: Icon {
             source: icon;
             size: Size.icon-s;
-            tint: Colors.content-secondary;
+            tint: Colors.content-tertiary;
         }
         if dotted: ColourDot {
             colour: dot-colour;
@@ -107,17 +108,27 @@ export component Select {
         }
         Label {
             text: shown;
-            look: Type.body;
+            look: Type.field;
             color: drawn.text;
             wrap: no-wrap;
             overflow: elide;
             horizontal-stretch: 1;
             accessible-role: none;
         }
-        Icon {
-            source: Icons.chevron-down;
-            size: Size.icon-s;
-            tint: Colors.content-secondary;
+        Rectangle {
+            width: Size.select-caret;
+            height: Size.select-caret;
+            border-radius: Size.radius-m;
+            background: touch.has-hover ? Colors.surface-hover : transparent;
+            Icon {
+                source: Icons.caret-down-bold;
+                size: Size.icon-s;
+                tint: touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                transform-origin: { x: self.width / 2, y: self.height / 2 };
+                transform-rotation: open ? 180deg : 0deg;
+            }
         }
     }
     touch := TouchArea {

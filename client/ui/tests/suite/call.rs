@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use design::{Accent, Content, Contrast, Palette, Role, Scheme, StatusRole};
+use design::{Content, Palette, Role, Scheme, StatusRole};
 use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1::CloseReason;
 use screens::harness;
@@ -80,7 +80,7 @@ fn with_health(health: Health) -> screens::Window {
 }
 
 fn palette() -> Palette {
-    Palette::with_contrast(Scheme::Dark, Accent::DEFAULT, Contrast::Standard)
+    Palette::new(Scheme::Dark)
 }
 
 /// How many pixels of a box of `drawn` are within `tolerance` of `colour` on each channel.
@@ -273,7 +273,7 @@ fn the_device_menu_is_a_menu_whose_rows_are_chosen_by_the_keyboard() {
 
 #[test]
 fn the_connection_bars_are_drawn_in_the_colour_of_the_verdict_and_quiet_before_one() {
-    let colours = |status| palette().color(Role::Status(status, StatusRole::Text));
+    let colours = |status| palette().color(Role::Status(status, StatusRole::Text)).rgb;
     let grades = [Quality::Good, Quality::Fair, Quality::Poor];
     let bars = |health: Health| {
         let drawn = shown(with_health(health));
@@ -292,13 +292,13 @@ fn the_connection_bars_are_drawn_in_the_colour_of_the_verdict_and_quiet_before_o
         }
     }
     let (pixels, found) = bars(healthy(None, None));
-    let quiet = palette().color(Role::Content(Content::Secondary));
+    let quiet = palette().color(Role::Content(Content::Muted)).rgb;
     assert!(count_near(&pixels, &found, quiet, 24) > 8, "quiet before there is a verdict");
 }
 
 #[test]
 fn the_round_trip_graph_draws_its_line_where_its_samples_put_it() {
-    let line = palette().color(Role::Status(Quality::Good.status(), StatusRole::Text));
+    let line = palette().color(Role::Status(Quality::Good.status(), StatusRole::Text)).rgb;
     let drawn_at = |millis: u64| {
         let mut window = in_booth(&["Ada", "Bo"]);
         let id = first(&window);

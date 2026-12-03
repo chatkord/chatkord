@@ -70,6 +70,8 @@ pub fn refusal(code: ErrorCode) -> Phrase {
         ErrorCode::StoreFull => Phrase::RefusedStoreFull,
         ErrorCode::ListChanged => Phrase::RefusedListChanged,
         ErrorCode::NoVoiceAddress => Phrase::RefusedNoVoiceAddress,
+        ErrorCode::RoomFull => Phrase::RefusedRoomFull,
+        ErrorCode::CamerasFull => Phrase::RefusedCamerasFull,
     }
 }
 
@@ -129,9 +131,14 @@ pub fn file(failed: &FileError) -> Sentence {
     match failed {
         FileError::Reach(failed) => said(failed),
         FileError::Refused { kind, refusal } => refused(*kind, *refusal),
-        FileError::Unreadable { kind: FileKind::ServerPicture | FileKind::ProfilePicture | FileKind::Emoji } => {
-            Sentence::Phrase(Phrase::PictureUnreadable)
-        }
+        FileError::Unreadable {
+            kind:
+                FileKind::ServerPicture
+                | FileKind::ProfilePicture
+                | FileKind::ServerBanner
+                | FileKind::ProfileBanner
+                | FileKind::Emoji,
+        } => Sentence::Phrase(Phrase::PictureUnreadable),
         FileError::Unreadable { kind: FileKind::Attachment | FileKind::Thumbnail } => {
             Sentence::Phrase(Phrase::FileUnreadable)
         }
@@ -166,17 +173,32 @@ pub fn report(failed: &ReportError) -> Sentence {
 }
 
 fn refused(kind: FileKind, refusal: FileRefusal) -> Sentence {
-    let picture = matches!(kind, FileKind::ServerPicture | FileKind::ProfilePicture | FileKind::Emoji);
+    let picture = matches!(
+        kind,
+        FileKind::ServerPicture
+            | FileKind::ProfilePicture
+            | FileKind::ServerBanner
+            | FileKind::ProfileBanner
+            | FileKind::Emoji
+    );
     let phrase = match (refusal, kind) {
         (FileRefusal::Unauthenticated, _) => Phrase::FileSignedOut,
-        (FileRefusal::NotAuthorized, FileKind::ServerPicture) => Phrase::CantChangePicture,
-        (FileRefusal::NotAuthorized, FileKind::ProfilePicture) => self::refusal(ErrorCode::NotAuthorized),
+        (FileRefusal::NotAuthorized, FileKind::ServerPicture | FileKind::ServerBanner) => Phrase::CantChangePicture,
+        (FileRefusal::NotAuthorized, FileKind::ProfilePicture | FileKind::ProfileBanner) => {
+            self::refusal(ErrorCode::NotAuthorized)
+        }
         (FileRefusal::NotAuthorized, FileKind::Attachment) => Phrase::CantAttachFiles,
         (FileRefusal::NotAuthorized, FileKind::Emoji) => Phrase::CantAddEmoji,
         (FileRefusal::NotAuthorized | FileRefusal::NotFound, FileKind::Thumbnail)
         | (FileRefusal::NotFound, FileKind::Attachment | FileKind::Emoji) => Phrase::FileGone,
-        (FileRefusal::NotFound, FileKind::ServerPicture | FileKind::ProfilePicture) => Phrase::PictureGone,
-        (FileRefusal::TooLarge, FileKind::ServerPicture | FileKind::ProfilePicture) => {
+        (
+            FileRefusal::NotFound,
+            FileKind::ServerPicture | FileKind::ProfilePicture | FileKind::ServerBanner | FileKind::ProfileBanner,
+        ) => Phrase::PictureGone,
+        (
+            FileRefusal::TooLarge,
+            FileKind::ServerPicture | FileKind::ProfilePicture | FileKind::ServerBanner | FileKind::ProfileBanner,
+        ) => {
             return Sentence::PictureTooLarge;
         }
         (FileRefusal::TooLarge, FileKind::Emoji) => return Sentence::EmojiTooLarge,
@@ -440,7 +462,7 @@ mod tests {
     #[test]
     fn a_picture_over_the_bounds_names_them() {
         let over = |refusal| file(&FileError::Refused { kind: FileKind::ServerPicture, refusal }).in_english();
-        assert_eq!(over(FileRefusal::TooLarge), "That picture is over 2 MB. Choose a smaller one.");
+        assert_eq!(over(FileRefusal::TooLarge), "That picture is over 10 MB. Choose a smaller one.");
         assert_eq!(
             over(FileRefusal::Unprocessable),
             "That picture is over 4096 pixels on a side. Choose a smaller one."

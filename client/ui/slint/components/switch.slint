@@ -1,9 +1,11 @@
 // A setting that is on or off.
 
-import { Size } from "@tokens/tokens.slint";
+import { Colors, Shadows, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
 import { Interaction, SwitchLook, SwitchLooks } from "@tokens/looks.slint";
 import { Interact } from "interaction.slint";
 import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
 
 /// A switch drawn from `design`'s switch look; pressing it asks for the other state, which the model answers.
 export component Switch {
@@ -36,7 +38,7 @@ export component Switch {
     track := Rectangle {
         background: look.track;
         border-radius: self.height / 2;
-        opacity: look.opacity;
+        opacity: root.enabled ? 1 : Size.control-dim;
         Rectangle {
             width: Size.switch-knob;
             height: Size.switch-knob;
@@ -44,6 +46,16 @@ export component Switch {
             y: (parent.height - self.height) / 2;
             border-radius: self.width / 2;
             background: look.knob;
+            drop-shadow-offset-y: Shadows.knob[0].offset-y;
+            drop-shadow-blur: Shadows.knob[0].blur;
+            drop-shadow-color: Shadows.knob[0].color;
+            Icon {
+                source: on ? Icons.check-bold : Icons.x-bold;
+                size: on ? Size.switch-check : Size.switch-cross;
+                tint: on ? Colors.accent-fill : Colors.control-switch-off;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
         }
     }
     touch := TouchArea {

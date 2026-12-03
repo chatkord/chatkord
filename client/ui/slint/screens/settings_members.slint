@@ -133,7 +133,7 @@ component MemberRow inherits Rectangle {
                 Label {
                     text: member.caption;
                     look: Type.caption;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                     overflow: elide;
                 }
@@ -150,7 +150,7 @@ component MemberRow inherits Rectangle {
                 if member.has-roles: MenuButton {
                     text: MembersSheet.view.roles-label;
                     menu-title: member.roles-title;
-                    icon-after: Icons.chevron-down;
+                    icon-after: Icons.caret-down-bold;
                     size: ButtonHeight.compact;
                     end-aligned: true;
                     headed: true;
@@ -169,7 +169,7 @@ component MemberRow inherits Rectangle {
                 if member.has-more: MenuButton {
                     text: member.more-label;
                     menu-title: member.name;
-                    icon: Icons.ellipsis;
+                    icon: Icons.dots-three-bold;
                     icon-only: true;
                     size: ButtonHeight.compact;
                     end-aligned: true;

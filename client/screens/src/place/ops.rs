@@ -168,6 +168,7 @@ pub(crate) fn search(query: proto::rules::SearchQuery, before: Option<chat::Mess
         query: query.words().join(" "),
         timeline_id: None,
         before: before.as_ref().map(|message| wire::SearchBefore { message_id: message.as_str().to_owned() }),
+        ..Default::default()
     };
     op(ask, move |page| {
         let page = page.map(|page| chat::Results::from(&page));

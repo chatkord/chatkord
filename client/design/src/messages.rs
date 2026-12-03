@@ -37,7 +37,8 @@ impl MessageSize {
         SIZES[self.0]
     }
 
-    fn factor(self) -> f32 {
+    /// The step over the default message size: what a message's own styles grow by.
+    pub fn factor(self) -> f32 {
         f32::from(self.px()) / TypeStyle::Message.size()
     }
 

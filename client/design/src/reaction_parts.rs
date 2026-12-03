@@ -79,8 +79,8 @@ pub struct ChipLook {
     pub edge: Role,
 }
 
-/// A reaction chip, one's own or not, in an interaction: one's own is ringed in the accent on its tint with the
-/// accent's text, as Discord marks the reactions a person gave; another's answers the pointer with the hover fill.
+/// A reaction chip, one's own or not, in an interaction: one's own is on the accent's tint, ringed in the accent;
+/// another's answers the pointer with the hover fill.
 pub const fn chip(mine: bool, interaction: Interaction) -> ChipLook {
     match (mine, interaction) {
         (_, Interaction::Disabled) => ChipLook {
@@ -88,14 +88,13 @@ pub const fn chip(mine: bool, interaction: Interaction) -> ChipLook {
             text: Role::Content(Content::Disabled),
             edge: Role::Border(Border::Subtle),
         },
-        // The accent's text is kept on the tint it was derived for; the ring answers the pointer instead.
         (true, Interaction::Idle | Interaction::Loading) => ChipLook {
             fill: Role::Accent(AccentRole::Tint),
             text: Role::Accent(AccentRole::Text),
-            edge: Role::Accent(AccentRole::Ring),
+            edge: Role::Accent(AccentRole::Fill),
         },
         (true, Interaction::Hover | Interaction::Pressed) => ChipLook {
-            fill: Role::Accent(AccentRole::Tint),
+            fill: Role::Accent(AccentRole::TintHover),
             text: Role::Accent(AccentRole::Text),
             edge: Role::Accent(AccentRole::Fill),
         },
@@ -107,12 +106,12 @@ pub const fn chip(mine: bool, interaction: Interaction) -> ChipLook {
         (false, Interaction::Hover) => ChipLook {
             fill: Role::Surface(Surface::Hover),
             text: Role::Content(Content::Primary),
-            edge: Role::Border(Border::Strong),
+            edge: Role::Border(Border::Subtle),
         },
         (false, Interaction::Pressed) => ChipLook {
             fill: Role::Surface(Surface::Pressed),
             text: Role::Content(Content::Primary),
-            edge: Role::Border(Border::Strong),
+            edge: Role::Border(Border::Subtle),
         },
     }
 }

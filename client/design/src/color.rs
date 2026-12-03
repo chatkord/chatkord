@@ -57,16 +57,6 @@ impl Ratio {
     pub const TEXT: Ratio = Ratio(4.5);
     /// Controls' boundaries, focus indicators, icons and large text (WCAG 1.4.11 and 1.4.3).
     pub const NON_TEXT: Ratio = Ratio(3.0);
-    /// What is disabled. WCAG asks nothing of it; we keep it visible.
-    pub const DISABLED: Ratio = Ratio(2.0);
-    /// Text under "More contrast" (WCAG 1.4.6, AAA).
-    pub const TEXT_MORE: Ratio = Ratio(7.0);
-    /// Boundaries and icons under "More contrast": what AA asks of text.
-    pub const NON_TEXT_MORE: Ratio = Ratio(4.5);
-    /// What is disabled under "More contrast": what the standard contract asks of what must be found.
-    pub const DISABLED_MORE: Ratio = Ratio(3.0);
-    /// The least difference between two fills a person sees as a change: a control's answer to the pointer.
-    pub const VISIBLE: Ratio = Ratio(1.1);
 
     /// The ratio between two colours, the same whichever is given first.
     pub fn between(a: Rgb, b: Rgb) -> Ratio {
@@ -87,7 +77,7 @@ impl Ratio {
 }
 
 /// The letter on a colour: black or white, whichever contrasts more. Every colour reads at least 4.5:1 with one of
-/// them, so a picked colour is drawn as picked; More contrast's 7:1 is not promised on one.
+/// them, so a picked colour is drawn as picked.
 pub fn readable_on(fill: Rgb) -> Rgb {
     if Ratio::between(Rgb::WHITE, fill) >= Ratio::between(Rgb::BLACK, fill) { Rgb::WHITE } else { Rgb::BLACK }
 }

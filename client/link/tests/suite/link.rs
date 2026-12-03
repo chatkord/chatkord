@@ -129,6 +129,9 @@ async fn greeting_with(socket: &mut Server, version: ProtoVersion, switched_off:
         server_name: None,
         colour: None,
         picture: None,
+        banner: None,
+        banner_width: 0,
+        banner_height: 0,
     };
     write(socket, reply(&hello, Body::ServerHello(greeting))).await;
 }
@@ -1219,6 +1222,9 @@ async fn greeting_as(name: Option<String>, colour: Option<String>) -> String {
             server_name: name,
             colour,
             picture: None,
+            banner: None,
+            banner_width: 0,
+            banner_height: 0,
         };
         write(&mut socket, reply(&hello, Body::ServerHello(greeting))).await;
         while socket.next().await.is_some() {}
@@ -1472,7 +1478,7 @@ async fn a_search_and_a_preview_go_out_as_the_schema_names_them_and_are_answered
     let url = serve(|mut socket| async move {
         greet(&mut socket, PROTO).await;
         let asked = read(&mut socket).await;
-        let Some(Body::Search(Search { query, timeline_id: None, before: None })) = &asked.body else {
+        let Some(Body::Search(Search { query, timeline_id: None, before: None, .. })) = &asked.body else {
             panic!("not an open search: {asked:?}")
         };
         assert_eq!(query, "light house", "the words typed");
@@ -1512,13 +1518,15 @@ async fn a_search_and_a_preview_go_out_as_the_schema_names_them_and_are_answered
     let (link, _events) = connect(&url).await.expect("connected");
     let query = proto::rules::SearchQuery::parse("  light   house ").expect("a query");
     let words = query.words().join(" ");
-    let page = link.ask(Search { query: words.clone(), timeline_id: None, before: None }).await.expect("searched");
+    let page =
+        link.ask(Search { query: words.clone(), timeline_id: None, ..Default::default() }).await.expect("searched");
     assert_eq!((page.found.len(), page.older), (1, true));
     let (timeline, before) = (terms::TimelineId::parse("t1").unwrap(), terms::MessageId::parse("m9").unwrap());
     let within = Search {
         query: words,
         timeline_id: Some(timeline.as_str().to_owned()),
         before: Some(proto::chatkord_v1::SearchBefore { message_id: before.as_str().to_owned() }),
+        ..Default::default()
     };
     assert!(link.ask(within).await.expect("searched").found.is_empty());
     let sending = || link::Sending {

@@ -57,6 +57,8 @@ pub(crate) trait Kind: Sized + 'static {
 
     /// What it is, in an operator's words: "the screen".
     const WHAT: &'static str;
+    /// Whether the server tells who takes it; one it never tells of is sent from its start, as if always taken.
+    const WATCHERS_TOLD: bool;
 
     /// The longest [`Sender::send`]'s step may take, every wait in it at its own bound.
     fn send_within() -> Duration;
@@ -192,8 +194,8 @@ impl<K: Kind> Sender<K> {
     }
 
     fn begin(&mut self, ask: K::Ask) {
-        // Nobody takes it until the server says someone does.
-        self.watched.store(false, Ordering::Relaxed);
+        // Nobody takes it until the server says someone does, if it ever says.
+        self.watched.store(!K::WATCHERS_TOLD, Ordering::Relaxed);
         self.state = State::Beginning(self.kind.begin(ask, Arc::clone(&self.watched)), Then::Send);
     }
 
@@ -434,6 +436,7 @@ mod tests {
         type Said = End;
 
         const WHAT: &'static str = "the thing";
+        const WATCHERS_TOLD: bool = true;
 
         fn send_within() -> Duration {
             WITHIN
@@ -592,7 +595,18 @@ mod tests {
         assert_eq!(log.taken(), ["begin first", "begin second"]);
     }
 
-    /// A kind whose stop never ends.
+    #[tokio::test]
+    async fn a_kind_whose_watchers_are_told_begins_untaken_and_one_never_told_of_begins_taken() {
+        let mut told = Sender::new(Told::default());
+        told.watched(true);
+        told.ask("first");
+        assert!(!told.is_watched(), "nobody takes it until the server says so");
+        let mut untold = Sender::new(Stuck);
+        untold.ask(());
+        assert!(untold.is_watched(), "no server will say so, so it is sent at once");
+    }
+
+    /// A kind whose stop never ends, and whose watchers are never told.
     struct Stuck;
 
     impl Kind for Stuck {
@@ -602,6 +616,7 @@ mod tests {
         type Said = End;
 
         const WHAT: &'static str = "the stuck thing";
+        const WATCHERS_TOLD: bool = false;
 
         fn send_within() -> Duration {
             WITHIN

@@ -82,7 +82,12 @@ impl Lane {
     fn most(&self, kind: FileKind) -> u64 {
         let server = match kind {
             FileKind::Attachment => self.offered.borrow().limits.attachment,
-            FileKind::ServerPicture | FileKind::ProfilePicture | FileKind::Thumbnail | FileKind::Emoji => None,
+            FileKind::ServerPicture
+            | FileKind::ProfilePicture
+            | FileKind::ProfileBanner
+            | FileKind::ServerBanner
+            | FileKind::Thumbnail
+            | FileKind::Emoji => None,
         };
         server.map_or(kind.upload_bytes(), |server| server.min(kind.upload_bytes()))
     }

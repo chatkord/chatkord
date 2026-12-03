@@ -1,0 +1,135 @@
+// Settings › Themes: the base theme, three circles in a row.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { TooltipBubble } from "../components/tooltip.slint";
+
+/// The base theme's choice, as Rust says it.
+export struct ThemesView {
+    /// What each circle is called: Dark, Light, System.
+    names: [string],
+    /// What each circle's tooltip says.
+    tips: [string],
+    /// The chat's ground in each circle's scheme.
+    fills: [color],
+    /// The circle taken now.
+    chosen: int,
+}
+
+/// One circle: its fill, its edge, the badge on it while it is taken, and its tooltip.
+component ThemeCircle inherits Rectangle {
+    /// Its name and its tooltip's words.
+    in property <string> name;
+    in property <string> tip;
+    /// What it is filled with, and the edge it has while it is not taken.
+    in property <color> fill;
+    in property <color> edge;
+    /// Whether it is the one taken, and whether it is the system's.
+    in property <bool> chosen;
+    in property <bool> system;
+    /// Pressed, by a click, Space or Enter.
+    callback picked();
+    /// Left or Right: a step back or on.
+    callback moved(step: int);
+
+    width: Size.theme-circle;
+    height: Size.theme-circle;
+    forward-focus: scope;
+    accessible-role: radio-button;
+    accessible-label: name;
+    accessible-description: tip;
+    accessible-checkable: true;
+    accessible-checked: chosen;
+    accessible-action-default => {
+        picked();
+    }
+
+    Rectangle {
+        background: root.fill;
+        border-radius: self.width / 2;
+        border-width: Size.theme-circle-edge;
+        border-color: root.chosen ? Colors.accent-fill : root.edge;
+    }
+    if root.system: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: Icons.arrows-counter-clockwise;
+        size: Size.icon-field;
+        tint: Colors.content-muted;
+    }
+    if root.chosen: Rectangle {
+        x: parent.width - self.width + Size.space-xs;
+        y: -Size.space-xs;
+        width: Size.icon-m;
+        height: Size.icon-m;
+        border-radius: self.width / 2;
+        background: Colors.accent-fill;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: Icons.check-bold;
+            size: Size.icon-field;
+            tint: Colors.accent-on-fill;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.picked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.picked();
+                return accept;
+            }
+            if event.text == Key.LeftArrow {
+                root.moved(-1);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.moved(1);
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: parent.width / 2;
+    }
+    Tooltip {
+        TooltipBubble {
+            text: root.tip;
+        }
+    }
+}
+
+/// Dark, Light and System as three circles 12 apart; Left and Right move the choice, round past either end.
+export component BaseThemePart inherits HorizontalLayout {
+    /// What it shows.
+    in property <ThemesView> view;
+    /// A circle taken, by its place; a place before the first or past the last counts round.
+    callback picked(index: int);
+    spacing: Size.space-m;
+    alignment: start;
+
+    for each[index] in view.names: ThemeCircle {
+        name: each;
+        tip: view.tips[index];
+        fill: view.fills[index];
+        edge: index == 0 ? Colors.accent-on-fill : Colors.border-subtle;
+        chosen: index == view.chosen;
+        system: index == view.names.length - 1;
+        picked => {
+            root.picked(index);
+        }
+        moved(step) => {
+            root.picked(view.chosen + step);
+        }
+    }
+}

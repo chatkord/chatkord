@@ -193,12 +193,12 @@ export global ChannelsSheet {
 /// A channel's mark: its kind's icon, with a lock while it is private.
 component KindMark inherits Icon {
     in property <ChannelMark> mark;
-    source: mark == ChannelMark.text ? Icons.hash
+    source: mark == ChannelMark.text ? Icons.hash-bold
         : mark == ChannelMark.text-private ? Icons.hash-lock
-        : mark == ChannelMark.voice ? Icons.volume-2
-        : Icons.volume-lock;
+        : mark == ChannelMark.voice ? Icons.speaker-high-fill
+        : Icons.speaker-lock;
     size: Size.icon-s;
-    tint: Colors.content-secondary;
+    tint: Colors.content-muted;
 }
 
 component EntryRow inherits ListRow {
@@ -210,9 +210,9 @@ component EntryRow inherits ListRow {
     inset: entry.inset ? Size.space-s + Size.space-m : Size.space-s;
     row-height: entry.mark == ChannelMark.category ? Size.settings-heading-row-height : Size.settings-row-height;
     if entry.movable: Icon {
-        source: Icons.grip-vertical;
+        source: Icons.dots-six-vertical-bold;
         size: Size.icon-s;
-        tint: Colors.content-secondary;
+        tint: Colors.content-muted;
     }
     if entry.mark != ChannelMark.category: KindMark {
         mark: entry.mark;
@@ -222,7 +222,7 @@ component EntryRow inherits ListRow {
     Label {
         text: entry.name;
         look: entry.mark == ChannelMark.category ? Type.caption-strong : entry.chosen ? Type.body-strong : Type.body;
-        color: entry.mark == ChannelMark.category ? Colors.content-secondary : Colors.content-primary;
+        color: entry.mark == ChannelMark.category ? Colors.content-muted : Colors.content-primary;
         wrap: no-wrap;
         overflow: elide;
         accessible-role: none;
@@ -466,7 +466,7 @@ export component ChannelsPage inherits VerticalLayout {
                                 background: target.chosen ? Colors.accent-tint : Colors.surface-raised;
                                 border-radius: Size.radius-full;
                                 border-width: Size.border-width;
-                                border-color: target.chosen ? Colors.accent-ring : Colors.border-subtle;
+                                border-color: target.chosen ? Colors.accent-fill : Colors.border-subtle;
                                 HorizontalLayout {
                                     padding-left: Size.space-s;
                                     padding-right: Size.space-m;
@@ -484,7 +484,7 @@ export component ChannelsPage inherits VerticalLayout {
                                     if target.everyone != "": Label {
                                         text: target.everyone;
                                         look: Type.caption;
-                                        color: Colors.content-secondary;
+                                        color: Colors.content-muted;
                                         wrap: no-wrap;
                                     }
                                 }

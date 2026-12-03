@@ -2,7 +2,7 @@
 //! one of its links. Every other ask is made where its answer is read, by `Link::ask`.
 
 use crate::session::Link;
-use proto::chatkord_v1::{EditMessage, LinkPreview, Message, SendMessage, Span};
+use proto::chatkord_v1::{EditMessage, LinkPreview, Message, SendMessage, SentFile, Span};
 use proto::files::FileId;
 use terms::{LinkError, MessageId, Nonce, TimelineId};
 
@@ -33,7 +33,11 @@ impl Link {
         sending: Sending<'_>,
         preview: Option<LinkPreview>,
     ) -> Result<Message, LinkError> {
-        let files = sending.files.iter().flat_map(|file| *file.as_bytes()).collect();
+        let files = sending
+            .files
+            .iter()
+            .map(|file| SentFile { file: file.as_bytes().to_vec(), alt: None, spoiler: false })
+            .collect();
         self.ask(SendMessage {
             timeline_id: sending.timeline.as_str().to_owned(),
             body: sending.body.into(),
@@ -44,6 +48,7 @@ impl Link {
             thread_of: sending.thread_of.map(|root| root.as_str().to_owned()),
             mention_author: sending.reply.is_some_and(|(_, mention)| mention),
             preview: preview.map(Box::new),
+            silent: false,
         })
         .await
     }
@@ -62,6 +67,7 @@ impl Link {
             body: body.into(),
             spans: spans.to_vec(),
             preview: preview.map(Box::new),
+            alts: Vec::new(),
         };
         self.ask(edit).await
     }

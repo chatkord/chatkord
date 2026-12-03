@@ -109,11 +109,6 @@ impl Toast {
         self.telling.action.as_ref()
     }
 
-    /// Whether it has a ✕: whenever it has a dot or an action.
-    pub fn closable(&self) -> bool {
-        self.telling.dotted() || self.telling.action.is_some()
-    }
-
     /// Whether the pointer is on it, which keeps it.
     pub fn held(&self) -> bool {
         self.held

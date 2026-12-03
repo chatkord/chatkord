@@ -1,5 +1,6 @@
 //! Chatkord's own update: whether this build and run can have one, when it is checked for by itself, fetched and
-//! put in place, and what the side pane's notice, About Chatkord and the tray say of it. A restart never ends a call.
+//! put in place, and what the side pane's notice, Settings › Advanced and the tray say of it. A restart never ends a
+//! call.
 
 use choices::AutoUpdate;
 use std::time::{Duration, SystemTime};
@@ -98,7 +99,7 @@ pub enum UpdateMessage {
     Offered(SystemTime),
     /// The wall clock, read once the check scheduled was due.
     Clock(SystemTime),
-    /// "Check for updates" on About Chatkord.
+    /// "Check for updates" on Settings › Advanced.
     Check,
     /// What a check found, and the wall clock when it ended.
     Checked {
@@ -113,9 +114,9 @@ pub enum UpdateMessage {
     Placed,
     /// It was not.
     NotPlaced,
-    /// "Restart", on the notice, About Chatkord or the tray.
+    /// "Restart", on the notice, Settings › Advanced or the tray.
     Restart,
-    /// About Chatkord's "Download updates automatically" switched.
+    /// Settings › Advanced's "Disable automatic updates" switched.
     ToggleAutomatic,
 }
 
@@ -197,7 +198,7 @@ impl UpdateNotice {
     }
 }
 
-/// The button beside About Chatkord's line on the update.
+/// The button beside Settings › Advanced's line on the update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateButton {
     /// "Check for updates".
@@ -206,7 +207,7 @@ pub enum UpdateButton {
     Restart,
 }
 
-/// What About Chatkord's Updates card shows.
+/// What Settings › Advanced's update rows show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UpdateCard {
     /// The line on where the update stands.
@@ -248,7 +249,7 @@ impl Updates {
         }
     }
 
-    /// What About Chatkord's Updates card shows.
+    /// What Settings › Advanced's update rows show.
     pub fn card(&self, in_voice: InVoice, automatic: AutoUpdate) -> UpdateCard {
         let said = |line, button| UpdateCard { line: Sentence::Phrase(line), button, automatic: Some(automatic) };
         let Updates::Offered { stage, .. } = self else {

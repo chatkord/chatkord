@@ -8,7 +8,11 @@ use std::path::PathBuf;
 fn kebab(name: &str) -> String {
     let mut out = String::new();
     let mut previous_lower = false;
-    for c in name.chars() {
+    let chars: Vec<char> = name.chars().collect();
+    for (at, &c) in chars.iter().enumerate() {
+        // `LPlus` is `l-plus`: an upper case letter after another starts a word when a lower case one follows it.
+        let starts_word = chars.get(at + 1).is_some_and(char::is_ascii_lowercase)
+            && at.checked_sub(1).and_then(|before| chars.get(before)).is_some_and(char::is_ascii_uppercase);
         match c {
             '_' | ' ' | ',' => {
                 if !out.ends_with('-') && !out.is_empty() {
@@ -23,7 +27,7 @@ fn kebab(name: &str) -> String {
                 previous_lower = false;
             }
             c if c.is_ascii_uppercase() => {
-                if previous_lower {
+                if previous_lower || starts_word {
                     out.push('-');
                 }
                 out.push(c.to_ascii_lowercase());
@@ -54,8 +58,8 @@ fn tokens() -> Result<String, std::fmt::Error> {
         .chain(design::EMOJI_PICKER_SIZES)
         .chain(design::PREVIEW_SIZES)
     {
-        // `SIZES` holds a few shares and opacities beside its lengths; those are plain numbers, never zoomed.
-        if name.ends_with("_DIM") || name.ends_with("_SHARE") {
+        // `SIZES` holds a few shares, scales and opacities beside its lengths; those are plain numbers, never zoomed.
+        if name.ends_with("_DIM") || name.ends_with("_SHARE") || name.ends_with("_SCALE") {
             writeln!(out, "    out property <float> {}: {value:?};", kebab(name))?;
         } else {
             writeln!(out, "    out property <length> {}: {value:?}px * Zoom.factor;", kebab(name))?;
@@ -137,13 +141,20 @@ fn tokens() -> Result<String, std::fmt::Error> {
     }
     writeln!(out, "}}\n")?;
 
-    writeln!(out, "/// A drop shadow: how far below it falls, how far it spreads, and its colour.")?;
-    writeln!(out, "export struct ShadowLook {{\n    offset-y: length,\n    blur: length,\n    color: color,\n}}\n")?;
-    writeln!(out, "/// The shadow each elevation casts in the window's scheme, zoomed; none is a transparent one.")?;
     writeln!(
         out,
-        "export global Shadows {{\n    in property <ShadowLook> raised;\n    in property <ShadowLook> overlay;\n}}\n"
+        "/// One layer of a drop shadow: how far below it falls, how far it blurs, how much larger it is cast, and its colour."
     )?;
+    writeln!(
+        out,
+        "export struct ShadowLook {{\n    offset-y: length,\n    blur: length,\n    spread: length,\n    color: color,\n}}\n"
+    )?;
+    writeln!(out, "/// The layers of the shadow each kind of floating thing casts in the window's scheme, zoomed.")?;
+    writeln!(out, "export global Shadows {{")?;
+    for kind in ["menu", "tooltip", "dialog", "toast", "knob", "handle", "thumb"] {
+        writeln!(out, "    in property <[ShadowLook]> {kind};")?;
+    }
+    writeln!(out, "}}\n")?;
     writeln!(out, "/// Whether the system asks for less movement: what turns holds still.")?;
     writeln!(out, "export global Motion {{\n    in property <bool> reduced;\n}}\n")?;
 
@@ -177,7 +188,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
 
     writeln!(
         out,
-        "/// Every colour role of the window's scheme, accent and contrast, set from `design::Palette` in `Role::all()`'s order."
+        "/// Every colour role of the window's scheme, set from `design::Palette` in `Role::all()`'s order."
     )?;
     writeln!(out, "export global Colors {{")?;
     writeln!(out, "    in property <[color]> roles;")?;
@@ -193,7 +204,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
 }
 
 /// The corners `design` names for each kind of shape, as `Size.<name>-radius`.
-const RADII: [(&str, design::Radius); 13] = [
+const RADII: [(&str, design::Radius); 12] = [
     ("button", design::BUTTON_RADIUS),
     ("card", design::CARD_RADIUS),
     ("tile", design::TILE_RADIUS),
@@ -203,7 +214,6 @@ const RADII: [(&str, design::Radius); 13] = [
     ("search", design::SEARCH_RADIUS),
     ("row", design::ROW_RADIUS),
     ("rail", design::RAIL_RADIUS),
-    ("check-box", design::CHECK_BOX_RADIUS),
     ("source-card", design::SOURCE_CARD_RADIUS),
     ("source-still", design::SOURCE_STILL_RADIUS),
     ("source-icon", design::SOURCE_ICON_RADIUS),
@@ -391,17 +401,14 @@ fn looks() -> Result<String, std::fmt::Error> {
     for on in [false, true] {
         for interaction in Interaction::ALL {
             let look = design::switch(on, interaction);
-            cases.push((
-                vec![on.to_string(), named(interaction)],
-                vec![role(look.track), role(look.knob), format!("{}", f32::from(look.alpha) / 255.0)],
-            ));
+            cases.push((vec![on.to_string(), named(interaction)], vec![role(look.track), role(look.knob)]));
         }
     }
     let mut text = String::new();
     Look {
         function: "switch",
         structure: "SwitchLook",
-        fields: &[("track", "color"), ("knob", "color"), ("opacity", "float")],
+        fields: &[("track", "color"), ("knob", "color")],
         params: &[("on", "bool"), ("interaction", "Interaction")],
     }
     .write(&mut text, cases)?;
@@ -410,12 +417,21 @@ fn looks() -> Result<String, std::fmt::Error> {
     let mut cases = Vec::new();
     for interaction in Interaction::ALL {
         let look = design::slider(interaction);
-        cases.push((vec![named(interaction)], vec![role(look.filled), role(look.rest), role(look.handle)]));
+        cases.push((
+            vec![named(interaction)],
+            vec![role(look.filled), role(look.filled_end), role(look.rest), role(look.handle), role(look.edge)],
+        ));
     }
     Look {
         function: "slider",
         structure: "SliderLook",
-        fields: &[("filled", "color"), ("rest", "color"), ("handle", "color")],
+        fields: &[
+            ("filled", "color"),
+            ("filled-end", "color"),
+            ("rest", "color"),
+            ("handle", "color"),
+            ("edge", "color"),
+        ],
         params: &[("interaction", "Interaction")],
     }
     .write(&mut out, cases)?;
@@ -530,7 +546,6 @@ fn looks() -> Result<String, std::fmt::Error> {
     writeln!(out, "    out property <length> preedit-underline: {};", length(preedit.underline_width))?;
     writeln!(out, "    out property <color> fault-fill: {};", role(fault.fill))?;
     writeln!(out, "    out property <color> fault-icon: {};", role(fault.icon))?;
-    writeln!(out, "    out property <float> disabled-opacity: {};", f32::from(design::DISABLED_ALPHA) / 255.0)?;
     let glow = design::SPEAKING_GLOW;
     writeln!(out, "    out property <length> speaking-ring: {};", length(glow.width))?;
     writeln!(out, "    out property <length> speaking-blur: {};", length(glow.blur))?;

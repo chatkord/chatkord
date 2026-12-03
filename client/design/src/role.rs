@@ -1,6 +1,5 @@
-//! Every colour a screen may paint, named by what it is for. A view asks for a role, never for a
-//! colour, so a scheme or an accent changes every screen at once and the contract can be checked
-//! over all of them.
+//! Every colour a screen may paint, named by what it is for. A view asks for a role, never for a colour, so a
+//! scheme changes every screen at once.
 
 use crate::listed;
 
@@ -8,28 +7,25 @@ listed! {
     /// What things sit on, from the window's own background up to a menu over everything.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Surface {
-        /// The window.
+        /// The window and the chat.
         Base,
-        /// Panels and cards on the window: the side pane with the channels, a voice tile.
+        /// The side pane, the settings list, a dialog's card.
         Raised,
+        /// A settings page beside its list: the raised ground in dark, the lightest in light, as Fluxer's.
+        Page,
         /// The frame round the panes: the server rail and the account strip.
         Chrome,
-        /// What floats over the rest: menus, dialogs, tooltips, banners.
+        /// What floats or is filled in: a menu, popover, tooltip, field, select, a secondary button.
         Overlay,
-        /// What is set into a surface: a text field.
+        /// The composer and a code block.
         Inset,
-        /// What a control or a row is filled with under the pointer. Visibly different from every other surface,
-        /// so the answer to the pointer shows whichever surface the control sits on.
+        /// A toast.
+        Toast,
+        /// Laid over whatever is under the pointer: translucent, so it answers on every ground.
         Hover,
-        /// The same while it is pressed, and visibly different again.
+        /// The same while pressed, and under a selected row.
         Pressed,
     }
-}
-
-impl Surface {
-    /// The surfaces a control sits on: what the pointer's fills must be told apart from.
-    /// Not the chrome: nothing on it answers the pointer with a fill (a rail item answers with its own picture).
-    pub const GROUNDS: [Surface; 4] = [Surface::Base, Surface::Raised, Surface::Overlay, Surface::Inset];
 }
 
 listed! {
@@ -38,8 +34,12 @@ listed! {
     pub enum Content {
         /// Most text and icons.
         Primary,
-        /// Text and icons that matter less: a hint, a count, a note.
+        /// A section's description, an inactive tab.
         Secondary,
+        /// A setting's note, a dialog's description, a shortcut.
+        Muted,
+        /// A placeholder, a field's icon, a menu's caret.
+        Tertiary,
         /// What cannot be used now.
         Disabled,
     }
@@ -49,58 +49,33 @@ listed! {
     /// The edges a screen draws.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Border {
-        /// A divider: decoration, so it carries no contrast of its own.
+        /// A divider, and the edge of a menu, field, tooltip or secondary button: translucent.
         Subtle,
-        /// The edge of a control a person must find, such as a text field's.
-        Strong,
+        /// A focused field's edge, an open select's.
+        Focus,
+        /// A dialog's edge.
+        Dialog,
     }
 }
 
 listed! {
-    /// The colours derived from a server's accent.
+    /// The colours of the accent.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum AccentRole {
-        /// A primary button, a selected item.
+        /// A primary button, a chosen item, a checked box.
         Fill,
         /// The fill under the pointer.
         FillHover,
-        /// The fill while it is pressed.
+        /// The fill while pressed.
         FillPressed,
         /// Text and icons on any of the three fills.
         OnFill,
-        /// A link, accented text on a surface.
+        /// A link, a mention, accented text on a surface.
         Text,
-        /// A ring in the accent: a server connecting, round its picture in the rail. Keyboard focus draws none.
-        Ring,
-        /// A quiet ground for a note in the accent: an owner invite, a welcome.
+        /// A quiet ground in the accent: one's own reaction, a welcome.
         Tint,
-    }
-}
-
-listed! {
-    /// The accent roles a button on a reversed ground takes from the other scheme: its fills and what reads on them.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-    pub enum ReversedRole {
-        /// The fill at rest.
-        Fill,
-        /// The fill under the pointer.
-        FillHover,
-        /// The fill while it is pressed.
-        FillPressed,
-        /// Text and icons on any of the three fills.
-        OnFill,
-    }
-}
-
-impl ReversedRole {
-    /// The other scheme's accent role it is.
-    pub const fn accent(self) -> AccentRole {
-        match self {
-            ReversedRole::Fill => AccentRole::Fill,
-            ReversedRole::FillHover => AccentRole::FillHover,
-            ReversedRole::FillPressed => AccentRole::FillPressed,
-            ReversedRole::OnFill => AccentRole::OnFill,
-        }
+        /// That ground under the pointer.
+        TintHover,
     }
 }
 
@@ -135,6 +110,21 @@ listed! {
 }
 
 listed! {
+    /// The colours of a presence dot.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum PresenceRole {
+        /// Signed in and about.
+        Online,
+        /// Away.
+        Idle,
+        /// Not to be disturbed.
+        DoNotDisturb,
+        /// Signed in nowhere, or invisible.
+        Offline,
+    }
+}
+
+listed! {
     /// A destructive action's button (remove, leave, stop): its fill, under the pointer and pressed, and its text.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum DestructiveRole {
@@ -149,8 +139,74 @@ listed! {
     }
 }
 
-/// One opaque colour a screen may paint. The translucent scrim laid over a picture is not a role
-/// but [`crate::Palette::scrim`]; what is written on it is [`Role::OnScrim`].
+listed! {
+    /// The colours a button takes beyond the surfaces and the accent.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum ButtonRole {
+        /// A primary button's edge.
+        PrimaryEdge,
+        /// That edge under the pointer and pressed.
+        PrimaryEdgeHover,
+        /// A secondary button's words and icon.
+        SecondaryText,
+        /// A secondary button's fill under the pointer and pressed.
+        SecondaryFillHover,
+        /// Its edge then.
+        SecondaryEdgeHover,
+        /// A danger button's edge.
+        DangerEdge,
+        /// That edge under the pointer and pressed.
+        DangerEdgeHover,
+        /// A ghost button's fill under the pointer: its text colour, thin.
+        GhostHover,
+        /// The same, pressed.
+        GhostPressed,
+    }
+}
+
+listed! {
+    /// The colours of the form controls.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum ControlRole {
+        /// A switch's track while off.
+        SwitchOff,
+        /// A checkbox's and a radio's edge.
+        CheckEdge,
+        /// A radio's fill while not chosen.
+        RadioFill,
+        /// A chosen radio's edge.
+        RadioEdgeOn,
+        /// A slider's track.
+        SliderTrack,
+        /// The far end of a slider's filled part, which runs from the accent.
+        SliderFillEnd,
+        /// A slider handle's edge.
+        SliderHandleEdge,
+        /// That edge under the pointer.
+        SliderHandleEdgeHover,
+        /// A scroll bar's thumb.
+        Scroller,
+        /// It under the pointer or dragged.
+        ScrollerHover,
+        /// A menu's danger item under the pointer.
+        MenuDangerHover,
+    }
+}
+
+listed! {
+    /// The colours of marked-up text in a message.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum MarkupRole {
+        /// A mention's ground: a person, a role without a colour, a channel.
+        Mention,
+        /// A quote's bar.
+        Quote,
+        /// The line from a reply to what it answers.
+        ReplySpine,
+    }
+}
+
+/// One colour a screen may paint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
     /// What things sit on.
@@ -159,34 +215,40 @@ pub enum Role {
     Content(Content),
     /// An edge.
     Border(Border),
-    /// A colour derived from the accent.
+    /// A colour of the accent.
     Accent(AccentRole),
     /// A colour of a status.
     Status(Status, StatusRole),
+    /// A presence dot's colour.
+    Presence(PresenceRole),
     /// A destructive action's button.
     Destructive(DestructiveRole),
-    /// Text and icons on the scrim over a picture, whatever the picture is.
-    OnScrim,
-    /// A muted or deafened mark on the scrim: a light red, so it reads over any picture.
-    OnScrimDanger,
-    /// A control on the scrim that cannot be used.
-    OnScrimDisabled,
-    /// Under a control on the scrim while the pointer is on it, and while it is pressed: the same in both schemes.
-    ScrimHover,
-    /// The same while it is pressed.
-    ScrimPressed,
-    /// What a button that cannot be used is filled with: a step above the panel, its label [`Content::Disabled`].
-    DisabledFill,
-    /// The ground a shared screen or a camera is drawn on: black in both schemes, so what is drawn on it
-    /// ([`Role::OnScrim`] and its kin) reads the same in each.
-    PictureGround,
-    /// The edge of a control on [`Role::PictureGround`].
-    PictureEdge,
-    /// The ring around a person who is speaking.
+    /// A colour a button takes beyond the surfaces and the accent.
+    Button(ButtonRole),
+    /// A colour of a form control.
+    Control(ControlRole),
+    /// A colour of marked-up text.
+    Markup(MarkupRole),
+    /// The ring round what holds the keyboard's focus.
+    Focus,
+    /// A role with no colour of its own: its dot, its picker's start.
+    NoColour,
+    /// The ring round someone speaking.
     Speaking,
-    /// An accent role as the other scheme has it: a button on the reversed ground of a toast, which is the main
-    /// text's colour.
-    Reversed(ReversedRole),
+    /// Text and icons on a picture or its scrim.
+    OnScrim,
+    /// A muted or deafened mark on a picture.
+    OnScrimDanger,
+    /// A control on a picture that cannot be used.
+    OnScrimDisabled,
+    /// Under a control on a picture while the pointer is on it.
+    ScrimHover,
+    /// The same while pressed.
+    ScrimPressed,
+    /// The ground a shared screen or a camera is drawn on: black in both schemes.
+    PictureGround,
+    /// The edge of a control on a picture.
+    PictureEdge,
 }
 
 impl Role {
@@ -199,18 +261,32 @@ impl Role {
         let status = Status::ALL
             .into_iter()
             .flat_map(|status| StatusRole::ALL.into_iter().map(move |part| Role::Status(status, part)));
+        let presence = PresenceRole::ALL.into_iter().map(Role::Presence);
         let destructive = DestructiveRole::ALL.into_iter().map(Role::Destructive);
-        let reversed = ReversedRole::ALL.into_iter().map(Role::Reversed);
-        surfaces.chain(content).chain(borders).chain(accent).chain(status).chain(destructive).chain(reversed).chain([
-            Role::OnScrim,
-            Role::OnScrimDanger,
-            Role::OnScrimDisabled,
-            Role::ScrimHover,
-            Role::ScrimPressed,
-            Role::DisabledFill,
-            Role::PictureGround,
-            Role::PictureEdge,
-            Role::Speaking,
-        ])
+        let buttons = ButtonRole::ALL.into_iter().map(Role::Button);
+        let controls = ControlRole::ALL.into_iter().map(Role::Control);
+        let markup = MarkupRole::ALL.into_iter().map(Role::Markup);
+        surfaces
+            .chain(content)
+            .chain(borders)
+            .chain(accent)
+            .chain(status)
+            .chain(presence)
+            .chain(destructive)
+            .chain(buttons)
+            .chain(controls)
+            .chain(markup)
+            .chain([
+                Role::Focus,
+                Role::NoColour,
+                Role::Speaking,
+                Role::OnScrim,
+                Role::OnScrimDanger,
+                Role::OnScrimDisabled,
+                Role::ScrimHover,
+                Role::ScrimPressed,
+                Role::PictureGround,
+                Role::PictureEdge,
+            ])
     }
 }

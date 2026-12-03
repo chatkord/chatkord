@@ -72,7 +72,7 @@ fn space_and_enter_press_only_the_focused_button_and_a_click_presses_its_own() {
     assert!(is(&sent[0], &DialogMessage::Cancel) && is(&sent[1], &DialogMessage::Cancel), "{sent:?}");
     assert!(is(&sent[2], &DialogMessage::Confirm), "{sent:?}");
     let drawn = shown(sign_out());
-    let cancel = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Cancel));
+    let cancel = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::StaySignedIn));
     click(&drawn, cancel.centre);
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Cancel)]), "a click presses it once: {sent:?}");
@@ -150,10 +150,11 @@ fn a_dialog_that_opens_over_the_window_gives_its_field_the_keyboard_each_time() 
 
 /// A press gives a button no focus: Tab after a click goes on from where the keyboard was, not from what was clicked.
 #[test]
-fn tab_to_cancel_click_another_button_tab_the_focus_moved_on_from_cancel() {
+fn tab_to_stay_signed_in_click_sign_out_tab_the_focus_moved_on_from_stay_signed_in() {
     let drawn = shown(sign_out());
     key(&drawn, Key::Tab);
-    assert!(focus_on(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Cancel)), "Tab reaches Cancel first");
+    let stay = WORDS.phrase(Phrase::StaySignedIn);
+    assert!(focus_on(&drawn, AccessibleRole::Button, &stay), "Tab reaches Stay signed in first");
     let sign_out = WORDS.phrase(Phrase::SignOutAction);
     let confirm = control(&drawn, AccessibleRole::Button, &sign_out);
     click(&drawn, confirm.centre);
@@ -161,7 +162,10 @@ fn tab_to_cancel_click_another_button_tab_the_focus_moved_on_from_cancel() {
     assert!(matches!(&sent[..], [message] if is(message, &DialogMessage::Confirm)), "the click pressed it: {sent:?}");
     assert!(!focus_on(&drawn, AccessibleRole::Button, &sign_out), "and gave it no focus");
     key(&drawn, Key::Tab);
-    assert!(focus_on(&drawn, AccessibleRole::Button, &sign_out), "Tab went on from Cancel to the button after it");
+    assert!(
+        focus_on(&drawn, AccessibleRole::Button, &sign_out),
+        "Tab went on from Stay signed in to the button after it"
+    );
 }
 
 /// The field a dialog gives the keyboard takes it once, as the dialog opens: the dialog shown again as the model

@@ -386,7 +386,7 @@ mod tests {
         tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::ServerColourSet(refused)));
         assert_eq!(
             window.toast().map(|toast| toast.said().in_english()).as_deref(),
-            Some("That colour wasn’t saved, so the old one is back.")
+            Some("That color wasn’t saved, so the old one is back.")
         );
         let page = window.place(owls).unwrap().settings().and_then(crate::settings::ServerSettings::overview).unwrap();
         assert!(page.colour().is_fallback() && !page.colour().is_open(), "back on the one it had: none");

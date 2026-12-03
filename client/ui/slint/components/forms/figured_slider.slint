@@ -1,8 +1,10 @@
-// A slider with its value at its right.
+// A slider of whole units as Fluxer's settings draw one: its name, reset and figure over the rail, its marks under it.
 
-import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { Label } from "../label.slint";
+import { Size } from "@tokens/tokens.slint";
+import { Interact } from "../interaction.slint";
+import { SliderLooks } from "@tokens/looks.slint";
 import { Slider } from "../slider.slint";
+import { SliderHead, SliderMarks, StepView } from "slider_parts.slint";
 
 /// A slider as Rust says it: the value in its own unit, how far it goes, and the figure that says it.
 export struct FiguredView {
@@ -15,21 +17,37 @@ export struct FiguredView {
     figure: string,
     /// Whether it can be moved.
     enabled: bool,
+    /// The marks under the rail, evenly apart from the least to the most; none for a bare rail.
+    marks: [StepView],
 }
 
 /// A slider of whole units: every move while it is dragged is `tuned`, and the value it rests at is `settled` once the
-/// pointer or the key lets go.
-export component FiguredSlider inherits HorizontalLayout {
+/// pointer or the key lets go; the reset beside the figure is `reset-pressed`.
+export component FiguredSlider inherits VerticalLayout {
     /// What it shows.
     in property <FiguredView> view;
-    /// What a screen reader names it.
+    /// Its name, for a screen reader, and over it while `titled`.
     in property <string> label;
+    in property <bool> titled: true;
+    /// The reset icon's name; empty draws no icon.
+    in property <string> reset;
     /// A whole new value while it moves.
     callback tuned(value: int);
     /// The value it stopped at.
     callback settled(value: int);
+    /// The reset icon pressed.
+    callback reset-pressed();
     property <int> last;
-    spacing: Size.space-s + Size.space-xxs;
+    spacing: Size.space-xs;
+    SliderHead {
+        label: root.titled ? root.label : "";
+        reset: root.reset;
+        figure: view.figure;
+        enabled: view.enabled;
+        reset-pressed => {
+            root.reset-pressed();
+        }
+    }
     Slider {
         value: view.value;
         minimum: view.least;
@@ -46,13 +64,10 @@ export component FiguredSlider inherits HorizontalLayout {
             root.settled(root.last);
         }
     }
-    Label {
-        text: view.figure;
-        look: Type.mono;
-        color: view.enabled ? Colors.content-primary : Colors.content-disabled;
-        horizontal-alignment: right;
-        wrap: no-wrap;
-        width: Size.decibel-figure;
-        accessible-role: none;
+    // Dimmed with the rail, as Fluxer's whole slider is while it cannot be moved.
+    if view.marks.length > 0: SliderMarks {
+        steps: view.marks;
+        rest: SliderLooks.slider(Interact.of(true, false, false, false)).rest;
+        opacity: view.enabled ? 1 : Size.slider-dim;
     }
 }

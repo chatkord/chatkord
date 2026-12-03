@@ -86,7 +86,10 @@ pub const WORD_GROUPS: [(Phrase, &[Grant]); 3] = [
             Grant::MentionEveryone,
         ],
     ),
-    (Phrase::WordsCalls, &[Grant::StartVoice, Grant::ShareScreen, Grant::ShareCamera, Grant::ModerateVoice]),
+    (
+        Phrase::WordsCalls,
+        &[Grant::StartVoice, Grant::Speak, Grant::ShareScreen, Grant::ShareCamera, Grant::ModerateVoice],
+    ),
     (
         Phrase::WordsServer,
         &[
@@ -111,6 +114,7 @@ pub const fn grant_words(grant: Grant) -> (Phrase, Phrase) {
         Grant::ManageMessages => (Phrase::GrantManageMessages, Phrase::GrantManageMessagesLine),
         Grant::PinMessages => (Phrase::GrantPinMessages, Phrase::GrantPinMessagesLine),
         Grant::MentionEveryone => (Phrase::GrantMentionEveryone, Phrase::GrantMentionEveryoneLine),
+        Grant::Speak => (Phrase::GrantSpeak, Phrase::GrantSpeakLine),
         Grant::StartVoice => (Phrase::GrantStartVoice, Phrase::GrantStartVoiceLine),
         Grant::ShareScreen => (Phrase::GrantShareScreen, Phrase::GrantShareScreenLine),
         Grant::ShareCamera => (Phrase::GrantShareCamera, Phrase::GrantShareCameraLine),
@@ -125,11 +129,9 @@ pub const fn grant_words(grant: Grant) -> (Phrase, Phrase) {
     }
 }
 
-/// The colour a role's picker starts from while it has none: the edge the list draws such a role's dot in, as the dark
-/// scheme draws it.
+/// The colour a role's picker starts from while it has none: Fluxer's colour for a role without one.
 fn uncoloured() -> Colour {
-    let edge = design::Palette::new(design::Scheme::Dark, design::Accent::DEFAULT)
-        .color(design::Role::Border(design::Border::Strong));
+    let edge = design::Palette::new(design::Scheme::Dark).color(design::Role::NoColour).rgb;
     Colour::new(edge.r, edge.g, edge.b)
 }
 
@@ -1022,8 +1024,18 @@ mod tests {
     fn a_narrow_page_shows_the_list_then_a_role_opened_from_it_and_back() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = on_roles(&clock);
-        let wide = Frame::of(Room { width: 1280.0, height: 800.0 }, Some(PaneWidth::LEAST), Drawer::Shut, None);
-        let narrow = Frame::of(Room { width: 360.0, height: 800.0 }, None, Drawer::Shut, None);
+        let wide = Frame::of(
+            crate::viewport::Viewport::first(Room { width: 1440.0, height: 900.0 }, crate::viewport::Input::Pointer),
+            Some(PaneWidth::LEAST),
+            Drawer::Shut,
+            None,
+        );
+        let narrow = Frame::of(
+            crate::viewport::Viewport::first(Room { width: 360.0, height: 800.0 }, crate::viewport::Input::Pointer),
+            None,
+            Drawer::Shut,
+            None,
+        );
         assert_eq!(window.roles_shown(&wide), Some(RolesShown::Beside));
         assert_eq!(window.roles_shown(&narrow), Some(RolesShown::List));
         tell(&mut window, &clock, owls, roles(Message::Choose(role_id(MODS))));

@@ -61,7 +61,7 @@ export component AccessCard inherits VerticalLayout {
         Label {
             text: access.caption;
             look: Type.caption-strong;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
         }
         if access.listed.length > 0: Rectangle {
             background: Colors.surface-base;
@@ -87,7 +87,8 @@ export component AccessCard inherits VerticalLayout {
                         }
                         if row.remove != "": IconButton {
                             text: row.remove;
-                            icon: Icons.x;
+                            glyph-size: Size.icon-s;
+                            icon: Icons.x-bold;
                             enabled: row.why == "";
                             why: row.why;
                             clicked => {

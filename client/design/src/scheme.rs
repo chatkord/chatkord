@@ -26,6 +26,24 @@ pub enum Preference {
     Dark,
 }
 
+impl Preference {
+    /// The order Settings › Themes draws the choices in, as Fluxer does: dark, light, then the system's.
+    pub const SHOWN: [Preference; 3] = [Preference::Dark, Preference::Light, Preference::System];
+
+    /// The choice at `place` in [`Preference::SHOWN`], counted round: one before the first is the last, and one past
+    /// the last is the first, as the arrow keys move it.
+    pub fn shown_at(place: i64) -> Preference {
+        let count = i64::try_from(Preference::SHOWN.len()).unwrap_or(1);
+        let at = usize::try_from(place.rem_euclid(count)).unwrap_or_default();
+        Preference::SHOWN.get(at).copied().unwrap_or_default()
+    }
+
+    /// Where this choice is in [`Preference::SHOWN`].
+    pub fn shown_place(self) -> usize {
+        Preference::SHOWN.iter().position(|each| *each == self).unwrap_or_default()
+    }
+}
+
 /// Whether movement on screen is welcome.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MotionPreference {
@@ -62,6 +80,16 @@ impl Preference {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shown_choices_count_round_both_ways() {
+        assert_eq!(Preference::shown_at(-1), Preference::System, "one before Dark is System");
+        assert_eq!(Preference::shown_at(3), Preference::Dark, "one past System is Dark");
+        for ((place, at), each) in (0_i64..).zip(0_usize..).zip(Preference::SHOWN) {
+            assert_eq!(Preference::shown_at(place), each);
+            assert_eq!(each.shown_place(), at);
+        }
+    }
 
     #[test]
     fn the_person_wins_then_the_system_then_dark() {

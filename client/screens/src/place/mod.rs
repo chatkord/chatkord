@@ -1,7 +1,7 @@
 //! One server in the window: getting in to it, its voice channels, a call on it, and its connection made again by
 //! itself when it drops. A [`crate::Window`] holds one per server; values in, effects out.
 
-use crate::account::{self, Account};
+use crate::account::{self, Account, AccountPage};
 use crate::call::room::Event as RoomEvent;
 use crate::call::sources::{Chooser, SourceKey};
 use crate::call::voice::{Connection, Tile};

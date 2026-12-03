@@ -3,12 +3,13 @@
 
 use crate::failure::{self, Failure};
 use crate::words::{
-    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, DayLineValues, DayMonthValues, DropNoteValues,
-    EmojiFullValues, FileNoteValues, FoundFileValues, FrozeValues, InviteTermsNotedValues, InviteTermsValues,
-    KeyFramesCountValues, ListCommaValues, OpenPreviewValues, Phrase, PictureNoteValues, PinnedAtValues, PlacedValues,
-    PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues, PopupBodyThreadValues, PopupTitleValues,
-    ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues, ReducedCeilingValues, ReportLogCutValues,
-    ShareRateOutOfRangeValues, SoundGoneValues, TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues,
+    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, DayLineValues, DayMonthValues,
+    DesktopBuildValues, DropNoteValues, EmojiFullValues, EmojiNoteValues, FileNoteValues, FoundFileValues, FrozeValues,
+    InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues, ListCommaValues, OpenPreviewValues, Phrase,
+    PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues,
+    PopupBodyThreadValues, PopupTitleValues, ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues,
+    ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues, SettingsFoundValues, ShareRateOutOfRangeValues,
+    SoundGoneValues, SystemLineValues, TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues,
     UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, VoiceUnreachedValues,
     WebhookPostedInValues, Words,
 };
@@ -142,10 +143,46 @@ pub enum Sentence {
     /// The Language field while the window matches the system's languages: the language they ask for, in its own
     /// name.
     MatchingSystem(String),
-    /// Under Appearance's text size: the default size, in pixels.
-    MessageSizeNote(u16),
-    /// Under Appearance's space between message groups: the default space, in pixels.
-    RunGapNote(u16),
+    /// The About page's desktop line: the release channel's name and the version.
+    DesktopBuild {
+        /// The release channel's name.
+        channel: String,
+        /// The build's version.
+        version: String,
+    },
+    /// The About page's protocol line: the protocol's `MAJOR.MINOR`.
+    ProtocolLine(String),
+    /// The About page's system line: the operating system's name, version and architecture.
+    SystemLine {
+        /// The operating system's name.
+        name: String,
+        /// Its version.
+        version: String,
+        /// Its architecture.
+        arch: String,
+    },
+    /// The About page's server line: the server's name and its build.
+    ServerBuildLine {
+        /// The server's name.
+        server: String,
+        /// Its build.
+        build: String,
+    },
+    /// Under Delete account: what it deletes, on which server.
+    DeleteAccountNote(String),
+    /// A size in pixels beside a setting's slider.
+    PixelFigure(u16),
+    /// The settings search's count of results and the pages holding them.
+    SettingsFound {
+        /// How many matches were found.
+        results: u32,
+        /// How many pages hold them.
+        pages: u32,
+    },
+    /// The count of matches a settings page holds for the search.
+    SettingsMatches(u32),
+    /// The count of matches beyond those a settings row lists, as `+3`.
+    SettingsMore(u32),
     /// A size or a space in pixels, as a screen reader names a choice of Appearance's text size and spacing.
     Pixels(u32),
     /// A spoiler shown in a message, for a screen reader: its words.
@@ -202,8 +239,6 @@ pub enum Sentence {
     SignedOutHere(String),
     /// The menu entry and account page's button that sign out: the server's name, else its address.
     SignOutOf(String),
-    /// The sign-out confirmation's title: the server's name, else its address.
-    SignOutTitle(String),
     /// The confirmation's title for taking a server off this device's list: the server's name, else its address.
     RemoveTitle(String),
     /// That confirmation's button: the server's name, else its address.
@@ -603,8 +638,6 @@ pub enum Sentence {
     ConversationStart(String),
     /// Under the status chosen while it has an end: "Until 22:30", "Until tomorrow 08:00".
     StatusUntil(Ends),
-    /// Settings › Notifications' note while the account's status is Do not disturb, with its end if it has one.
-    DoNotDisturbOn(Option<Ends>),
     /// Under the share's custom bitrate: the ceiling it makes, in bits a second.
     ShareRateAtMost(u64),
     /// Under the share's custom bitrate when the rate typed is none of the steps it takes, each in bits a second.
@@ -851,9 +884,6 @@ impl Words {
             Sentence::ConversationStart(name) => self.conversation_start(name),
             Sentence::StatusUntil(ends) if ends.today() => self.status_until(self.clock(ends.at)),
             Sentence::StatusUntil(ends) => self.status_until_tomorrow_at(self.clock(ends.at)),
-            Sentence::DoNotDisturbOn(None) => self.phrase(Phrase::DoNotDisturbOn).into_owned(),
-            Sentence::DoNotDisturbOn(Some(ends)) if ends.today() => self.do_not_disturb_on_until(self.clock(ends.at)),
-            Sentence::DoNotDisturbOn(Some(ends)) => self.do_not_disturb_on_until_tomorrow(self.clock(ends.at)),
             Sentence::ShareRateAtMost(bits) => self.share_rate_at_most(self.mbits(*bits)),
             Sentence::ShareRateOutOfRange { least, most, step } => {
                 self.share_rate_out_of_range(ShareRateOutOfRangeValues {
@@ -944,8 +974,23 @@ impl Words {
             Sentence::CouldNotJoin(channel) => self.could_not_join(channel),
             Sentence::RaisedOn(server) => self.raised_on(server),
             Sentence::MatchingSystem(language) => self.language_system_named(language),
-            Sentence::MessageSizeNote(default) => self.message_size_note(*default),
-            Sentence::RunGapNote(default) => self.run_gap_note(*default),
+            Sentence::DesktopBuild { channel, version } => {
+                self.desktop_build(DesktopBuildValues { channel: channel.into(), version: version.into() })
+            }
+            Sentence::ProtocolLine(protocol) => self.protocol_line(protocol),
+            Sentence::SystemLine { name, version, arch } => {
+                self.system_line(SystemLineValues { name: name.into(), version: version.into(), arch: arch.into() })
+            }
+            Sentence::ServerBuildLine { server, build } => {
+                self.server_build_line(ServerBuildLineValues { server: server.into(), build: build.into() })
+            }
+            Sentence::DeleteAccountNote(server) => self.delete_account_note(server),
+            Sentence::PixelFigure(px) => self.pixel_figure(*px),
+            Sentence::SettingsFound { results, pages } => {
+                self.settings_found(SettingsFoundValues { results: (*results).into(), pages: (*pages).into() })
+            }
+            Sentence::SettingsMatches(count) => self.settings_matches(*count),
+            Sentence::SettingsMore(count) => self.settings_more(*count),
             Sentence::Pixels(count) => self.pixels(*count),
             Sentence::SpoilerShown(text) => self.spoiler_shown(text),
             Sentence::Reaction { emoji, count, yours: false } => {
@@ -963,7 +1008,10 @@ impl Words {
             Sentence::DropNote { channel, most } => {
                 self.drop_note(DropNoteValues { channel: channel.into(), most: self.limit(*most).into() })
             }
-            Sentence::EmojiNote(server) => self.emoji_note(server),
+            Sentence::EmojiNote(server) => self.emoji_note(EmojiNoteValues {
+                server: server.into(),
+                size: self.limit(proto::rules::EMOJI_UPLOAD_BYTES).into(),
+            }),
             Sentence::RenameEmoji(name) => self.rename_emoji(name),
             Sentence::DeleteEmoji(name) => self.delete_emoji(name),
             Sentence::EmojiFull(server) => self
@@ -976,7 +1024,6 @@ impl Words {
             Sentence::IdentityChanged(server) => self.identity_changed(server),
             Sentence::SignedOutHere(server) => self.signed_out_here(server),
             Sentence::SignOutOf(server) => self.sign_out_of(server),
-            Sentence::SignOutTitle(server) => self.sign_out_title(server),
             Sentence::RemoveTitle(server) => self.remove_title(server),
             Sentence::RemoveAction(server) => self.remove_action(server),
             Sentence::RemoveFromHere(server) => self.remove_from_here(server),
@@ -1239,15 +1286,6 @@ mod tests {
         assert_eq!(words.said(&Sentence::StatusUntil(tonight)), "Until 22:06");
         assert_eq!(words.said(&Sentence::StatusUntil(morning)), "Until tomorrow 08:06");
         assert_eq!(
-            words.said(&Sentence::DoNotDisturbOn(Some(morning))),
-            "On until tomorrow 08:06: no popups or sounds on any of your devices."
-        );
-        assert_eq!(
-            words.said(&Sentence::DoNotDisturbOn(Some(tonight))),
-            "On until 22:06: no popups or sounds on any of your devices."
-        );
-        assert_eq!(words.said(&Sentence::DoNotDisturbOn(None)), "On: no popups or sounds on any of your devices.");
-        assert_eq!(
             words.said(&Sentence::ShareRateOutOfRange { least: 500_000, most: 40_000_000, step: 500_000 }),
             "Pick a rate from 0.5 to 40 Mbit/s, in steps of 0.5."
         );
@@ -1286,7 +1324,6 @@ mod tests {
             "Thread in #general · hi"
         );
         assert_eq!(words.phrase(Phrase::YouColon), "You:");
-        assert_eq!(words.phrase(Phrase::ShowPopupsNote), "When a message would alert you and Chatkord isn’t in front.");
     }
 
     #[test]

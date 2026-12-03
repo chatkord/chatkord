@@ -111,7 +111,7 @@ fn a_hung_menu_is_its_own_width_its_end_at_its_buttons_and_flips_over_it_near_th
     for pressed in [true, false] {
         let (_, trigger, menu) = roles_menu(SIZE.height, pressed);
         let (at, size) = ((menu.at, menu.size), (trigger.at, trigger.size));
-        assert!((menu.size.width - design::MENU_WIDTH).abs() < 0.5, "pressed {pressed}: its own width: {at:?}");
+        assert!((menu.size.width - design::MENU_LEAST).abs() < 0.5, "pressed {pressed}: its own width: {at:?}");
         assert!(
             (end(&menu) - end(&trigger)).abs() < 0.5,
             "pressed {pressed}: its end at the button's: {at:?} {size:?}"
@@ -186,7 +186,7 @@ fn channel_asks(drawn: &Drawn) -> Vec<Channels> {
 
 /// A window tall enough for the whole of the chosen channel: what a page scrolls out of sight is not read.
 fn tall(window: Window) -> Drawn {
-    let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(SIZE.width, 2600));
+    let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(crate::common::BESIDE_WIDTH, 2600));
     settle(&mut drawn);
     drawn
 }

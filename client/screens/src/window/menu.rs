@@ -341,7 +341,7 @@ impl Window {
         let asking = match pick {
             Pick::SignIn => return todo,
             Pick::Copy => {
-                self.desk.copying = Some(Copying { place: id, text: Secret::new(host), what: Copied::Address });
+                self.desk.copying = Some(Copying { place: Some(id), text: Secret::new(host), what: Copied::Address });
                 return todo;
             }
             Pick::Settings => {

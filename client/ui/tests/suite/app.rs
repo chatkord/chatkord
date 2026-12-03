@@ -741,12 +741,12 @@ fn the_name_pill_says_the_zoom() {
     let mut drawn = shown(grace_pinned(true));
     let id = first(&drawn.window);
     let shows_text = |drawn: &Drawn, said: &str| texts(drawn).iter().any(|text| text == said);
-    assert!(shows_text(&drawn, "100 %"), "on, even at the whole picture");
+    assert!(shows_text(&drawn, "100%"), "on, even at the whole picture");
     let wheel = screens::CallMessage::ZoomWheel { notches: 15, at: (0.0, 0.0), area: (800.0, 450.0) };
     say(&mut drawn, id, PlaceMessage::Call(wheel));
-    assert!(shows_text(&drawn, "250 %"));
+    assert!(shows_text(&drawn, "250%"));
     say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleZoom(harness::member("grace"))));
-    assert!(!shows_text(&drawn, "250 %") && !shows_text(&drawn, "100 %"), "off, nothing");
+    assert!(!shows_text(&drawn, "250%") && !shows_text(&drawn, "100%"), "off, nothing");
 }
 
 #[test]
@@ -891,7 +891,7 @@ fn a_toast_is_said_as_a_status() {
     let standing = screens::SessionMessage::Standing { place: harness::ADMIN_PLACE, grants };
     tell(&mut window, id, PlaceMessage::Session(standing));
     let drawn = shown(window);
-    let toast = control(&drawn, TEXT, "You have a higher role on Night Owls now");
+    let toast = control(&drawn, BUTTON, "You have a higher role on Night Owls now");
     assert_eq!(toast.element.accessible_live_region(), Some(AccessibleLiveness::Polite));
 }
 
@@ -932,7 +932,7 @@ fn asked(pick: Pick) -> Window {
 #[test]
 fn a_confirmation_is_an_alert_that_escape_cancels_and_a_press_outside_asks_the_model() {
     let drawn = shown(asked(Pick::SignOut));
-    assert!(shows(&drawn, DIALOG, "Sign out of Night Owls?"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, DIALOG, &word(Phrase::SignOutTitle)), "{:?}", labels(&drawn));
     assert!(shows(&drawn, BUTTON, &word(Phrase::SignOutAction)), "{:?}", labels(&drawn));
     key(&drawn, Key::Escape);
     let escaped = said(&drawn);
@@ -1233,10 +1233,10 @@ fn overview_page(picking: bool, typed: Option<&str>) -> Window {
 fn the_colour_picker_sends_the_point_a_drag_is_at_and_names_its_parts() {
     let drawn = shown(overview_page(true, None));
     let slider = AccessibleRole::Slider;
-    assert!(shows(&drawn, slider, "Colour and brightness"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, slider, "Color and brightness"), "{:?}", labels(&drawn));
     assert!(shows(&drawn, slider, "Hue"), "{:?}", labels(&drawn));
     assert!(shows(&drawn, FIELD, "Hex"), "{:?}", labels(&drawn));
-    let (area, hue) = (control(&drawn, slider, "Colour and brightness"), control(&drawn, slider, "Hue"));
+    let (area, hue) = (control(&drawn, slider, "Color and brightness"), control(&drawn, slider, "Hue"));
     let most_colour_and_light = LogicalPosition::new(area.at.x + area.size.width - 1.0, area.at.y + 1.0);
     dragged(&drawn, most_colour_and_light, &[]);
     let start = LogicalPosition::new(hue.at.x + 0.5, hue.centre.y);
@@ -1272,18 +1272,18 @@ fn notifications_page() -> Window {
     window
 }
 
-/// Settings › Startup and window on a system that offers it, as it comes: not at sign-in, so Start in the system tray
+/// Settings › Desktop on a system that offers it, as it comes: not at sign-in, so Start in the system tray
 /// waits.
 fn startup_page() -> Window {
     let remembered =
         choices::Remembered { startup: Some(choices::Startup::default()), ..choices::Remembered::default() };
     let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Desktop), now());
     window
 }
 
-/// A page opens at its top, whatever the page before it was scrolled to: Startup and window after Voice and video
-/// scrolled to its end shows its switches.
+/// A page opens at its top, whatever the page before it was scrolled to: Desktop after Voice & video scrolled to its
+/// end shows its switches.
 #[test]
 fn a_settings_page_opens_at_its_top_after_a_page_scrolled_down() {
     let size = PhysicalSize::new(1280, 500);
@@ -1291,20 +1291,20 @@ fn a_settings_page_opens_at_its_top_after_a_page_scrolled_down() {
     go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo));
     let at = slint::LogicalPosition::new(size.width as f32 * 0.6, size.height as f32 * 0.7);
     let echo = |drawn: &Drawn| {
-        reachable(drawn, size).into_iter().find(|found| named(found) == "Echo cancellation").map(|found| found.at.y)
+        reachable(drawn, size).into_iter().find(|found| named(found) == "Input device").map(|found| found.at.y)
     };
-    let before = echo(&drawn).expect("Echo cancellation shows at first");
+    let before = echo(&drawn).expect("Input device shows at first");
     for _ in 0..40 {
         drawn.shown.component().window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: at });
         ui::headless::wheeled(drawn.shown.component(), at, -120.0);
         ui::headless::wait(std::time::Duration::from_millis(400));
     }
     settle(&mut drawn);
-    assert!(echo(&drawn).is_none_or(|y| y < before - 100.0), "Voice and video scrolled down from {before}");
-    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Startup));
+    assert!(echo(&drawn).is_none_or(|y| y < before - 100.0), "Voice & video scrolled down from {before}");
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Desktop));
     let switches: Vec<_> =
         reachable(&drawn, size).into_iter().filter(|found| found.element.accessible_role() == Some(SWITCH)).collect();
-    assert!(!switches.is_empty(), "Startup and window shows its switches");
+    assert!(!switches.is_empty(), "Desktop shows its switches");
     for found in switches {
         assert!(
             found.at.y >= 0.0 && found.at.y + found.size.height <= size.height as f32,
@@ -1315,135 +1315,6 @@ fn a_settings_page_opens_at_its_top_after_a_page_scrolled_down() {
     }
 }
 
-/// The startup page's switches each send their own toggle, and Start in the system tray waits on the first, holding
-/// the value it had while it waits.
-#[test]
-fn the_startup_page_flips_its_switches_and_start_in_the_tray_waits_on_the_first_with_its_value() {
-    let drawn = shown(startup_page());
-    assert_eq!(checked(&drawn, RADIO, "Startup and window"), Some(true), "{:?}", labels(&drawn));
-    for said in [
-        "Open Chatkord when you sign in to this device",
-        "Start in the system tray",
-        "Closing the window keeps Chatkord running",
-    ] {
-        click(&drawn, control(&drawn, SWITCH, said).centre);
-    }
-    let sent = said(&drawn);
-    assert!(
-        matches!(&sent[..], [WindowMessage::ToggleAtSignIn, WindowMessage::ToggleCloseTo]),
-        "Start in the system tray waits on the first: {sent:?}"
-    );
-
-    let held = choices::Startup { starts_in: choices::StartsIn::Tray, ..choices::Startup::default() };
-    let remembered = choices::Remembered { startup: Some(held), ..choices::Remembered::default() };
-    let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), now());
-    let drawn = shown(window);
-    assert_eq!(checked(&drawn, SWITCH, "Start in the system tray"), Some(true), "{:?}", labels(&drawn));
-    click(&drawn, control(&drawn, SWITCH, "Start in the system tray").centre);
-    assert_eq!(said(&drawn).len(), 0, "it waits on the first switch");
-}
-
-#[test]
-fn the_notifications_page_switches_the_window_s_own_sounds() {
-    let drawn = shown(notifications_page());
-    assert_eq!(checked(&drawn, RADIO, "Notifications"), Some(true), "{:?}", labels(&drawn));
-    let pages: Vec<String> = elements(&drawn, SIZE)
-        .iter()
-        .filter(|found| found.element.accessible_role() == Some(RADIO))
-        .map(named)
-        .collect();
-    let at = |said: &str| pages.iter().position(|page| page == said);
-    assert_eq!(at("Notifications"), at("Voice and video").map(|before| before + 1), "{pages:?}");
-    assert_eq!(checked(&drawn, SWITCH, "Event sounds"), Some(true), "the window's own sounds, on");
-    click(&drawn, control(&drawn, SWITCH, "Event sounds").centre);
-    let sent = said(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::ToggleEventSounds]), "{sent:?}");
-}
-
-#[test]
-fn the_appearance_page_sends_each_pick() {
-    use choices::LookPick;
-    let drawn = shown(appearance_page());
-    assert_eq!(checked(&drawn, RADIO, "Appearance"), Some(true), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, DIALOG, "Theme"), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "Match system"), Some(true));
-    assert!(!shows(&drawn, DIALOG, "Colour"), "{:?}", labels(&drawn));
-    for found in [control(&drawn, RADIO, "Dark"), control(&drawn, SWITCH, "More contrast")] {
-        click(&drawn, found.centre);
-    }
-    let picked = said(&drawn);
-    let wanted = [LookPick::Theme(design::Preference::Dark), LookPick::MoreContrast];
-    let got: Vec<LookPick> = picked
-        .iter()
-        .filter_map(|each| if let WindowMessage::Look(pick) = each { Some(*pick) } else { None })
-        .collect();
-    assert_eq!(got, wanted, "{picked:?}");
-}
-
-/// Appearance on a system whose languages ask for English, with the Language field's menu open or not.
-fn language_field(open: bool) -> Window {
-    let mut window = appearance_page();
-    window.update(WindowMessage::SystemLanguages(vec!["en-GB".parse().unwrap()]), now());
-    if open {
-        window.update(WindowMessage::LanguageMenu, now());
-    }
-    window
-}
-
-#[test]
-fn the_language_field_shows_the_choice_and_a_press_asks_for_its_menu() {
-    let drawn = shown(language_field(false));
-    let field = control(&drawn, AccessibleRole::Combobox, "Language");
-    assert_eq!(field.element.accessible_value().as_deref(), Some("Match system (English)"));
-    assert_eq!(field.element.accessible_expanded(), Some(false));
-    assert!(!shows(&drawn, MENU, "Language"), "no menu yet");
-    let sent = pressed(&drawn, AccessibleRole::Combobox, "Language");
-    assert!(matches!(&sent[..], [WindowMessage::LanguageMenu]), "{sent:?}");
-}
-
-#[test]
-fn the_language_menu_lists_the_choices_sends_a_pick_and_escape_closes_it() {
-    let drawn = shown(language_field(true));
-    let field = control(&drawn, AccessibleRole::Combobox, "Language");
-    assert_eq!(field.element.accessible_expanded(), Some(true));
-    let menu = control(&drawn, MENU, "Language");
-    let choices: Vec<Found> = elements(&drawn, SIZE)
-        .into_iter()
-        .filter(|found| found.element.accessible_role() == Some(ITEM))
-        .filter(|found| {
-            found.centre.x > menu.at.x
-                && found.centre.x < menu.at.x + menu.size.width
-                && found.centre.y > menu.at.y
-                && found.centre.y < menu.at.y + menu.size.height
-        })
-        .collect();
-    let said: Vec<String> = choices.iter().map(named).collect();
-    let carried: Vec<&str> = words::Language::all().map(|language| language.name()).collect();
-    assert!(said[0].starts_with("Match system"), "{said:?}");
-    assert_eq!(said[1..], carried[..], "{said:?}");
-    let under = choices.iter().all(|found| found.at.y >= field.at.y + field.size.height);
-    let over = choices.iter().all(|found| found.at.y + found.size.height <= field.at.y);
-    assert!(under || over, "beside it: all its choices on one side of the field");
-    for found in &choices {
-        assert!((found.size.width - field.size.width).abs() < field.size.width / 4.0, "as wide as the field");
-    }
-    let english = choices.iter().skip(1).find(|found| named(found) == "English").expect("English");
-    click(&drawn, english.centre);
-    let picked = said_of(&drawn);
-    assert!(
-        matches!(picked[..], [WindowMessage::ChooseLanguage(Some(language))] if language == words::Language::ENGLISH),
-        "{picked:?}"
-    );
-    key(&drawn, Key::Escape);
-    assert!(matches!(said_of(&drawn)[..], [WindowMessage::CloseMenu]), "the menu, not the page");
-}
-
-/// What the window said, for a test that has a local named `said`.
-fn said_of(drawn: &Drawn) -> Vec<WindowMessage> {
-    said(drawn)
-}
-
 fn zoom_picks(messages: &[WindowMessage]) -> Vec<choices::ZoomPick> {
     let zoom = |each: &WindowMessage| match each {
         WindowMessage::Look(choices::LookPick::Zoom(step)) => Some(*step),
@@ -1452,30 +1323,26 @@ fn zoom_picks(messages: &[WindowMessage]) -> Vec<choices::ZoomPick> {
     messages.iter().filter_map(zoom).collect()
 }
 
-#[test]
-fn the_zoom_keys_send_the_same_pick_as_the_page() {
-    use choices::ZoomPick::{In, Out, Reset};
-    let drawn = shown(appearance_page());
-    for said in ["Zoom out", "Zoom in"] {
-        click(&drawn, control(&drawn, BUTTON, said).centre);
-    }
-    for keys in ["=", "+", "-", "0"] {
-        chord(&drawn, Key::Control, keys);
-    }
-    let picked = said(&drawn);
-    assert_eq!(zoom_picks(&picked), [Out, In, In, In, Out, Reset], "{picked:?}");
-    assert!(!shows(&drawn, BUTTON, "Reset"), "no Reset at 100 %: {:?}", labels(&drawn));
-}
-
 fn account_named(typed: Option<&str>) -> Window {
     let mut window = listed(voices());
     let id = first(&window);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     if let Some(typed) = typed {
         let typed = screens::NameFieldMessage::Typed(typed.into());
         tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(typed)));
     }
     window
+}
+
+#[test]
+fn the_zoom_keys_send_their_picks() {
+    use choices::ZoomPick::{In, Out, Reset};
+    let drawn = shown(appearance_page());
+    for keys in ["=", "+", "-", "0"] {
+        chord(&drawn, Key::Control, keys);
+    }
+    let picked = said(&drawn);
+    assert_eq!(zoom_picks(&picked), [In, In, Out, Reset], "{picked:?}");
 }
 
 /// Whether `messages` hold the name field's typing.
@@ -1491,7 +1358,7 @@ fn typed_into_the_name(messages: &[WindowMessage]) -> bool {
 #[test]
 fn the_zoom_keys_work_in_a_field_and_type_nothing() {
     let drawn = shown(account_named(None));
-    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    click(&drawn, control(&drawn, FIELD, "Display name").centre);
     drop(said(&drawn));
     chord(&drawn, Key::Control, "-");
     let picked = said(&drawn);
@@ -1506,7 +1373,7 @@ fn ctrl_k_opens_the_search_from_a_page_of_the_server() {
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(screens::Served::read(&[]))));
     let drawn = shown(window);
     chord(&drawn, Key::Control, "k");
-    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    click(&drawn, control(&drawn, FIELD, "Display name").centre);
     chord(&drawn, Key::Control, "k");
     let picked = said(&drawn);
     let opened =
@@ -1555,62 +1422,6 @@ fn the_search_keeps_tab_inside_it_and_escape_closes_it() {
             .any(|each| matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Close)))),
         "{sent:?}"
     );
-}
-
-#[test]
-fn a_zoomed_window_offers_reset_and_stops_at_the_top() {
-    let mut window = appearance_page();
-    for _ in 0..5 {
-        window.update(WindowMessage::Look(choices::LookPick::Zoom(choices::ZoomPick::In)), now());
-    }
-    assert_eq!(window.look().zoom.percent(), 200);
-    let drawn = shown(window);
-    assert!(shows(&drawn, BUTTON, "Reset"), "{:?}", labels(&drawn));
-    click(&drawn, control(&drawn, BUTTON, "Zoom in").centre);
-    assert_eq!(zoom_picks(&said(&drawn)), [], "+ is off at the top");
-
-    let zoomed = || {
-        let mut window = appearance_page();
-        for _ in 0..3 {
-            window.update(WindowMessage::Look(choices::LookPick::Zoom(choices::ZoomPick::In)), now());
-        }
-        window
-    };
-    assert_eq!(zoomed().look().zoom.percent(), 150);
-    for scheme in Scheme::ALL {
-        looking(zoomed(), scheme).matches(&named_in("app-zoom-150", scheme));
-    }
-}
-
-/// More contrast draws the window and its Appearance page with stronger text and edges, in both schemes.
-#[test]
-fn more_contrast_draws_the_window_stronger() {
-    let stronger = || {
-        let mut window = appearance_page();
-        window.update(WindowMessage::Look(choices::LookPick::MoreContrast), now());
-        window
-    };
-    for scheme in Scheme::ALL {
-        looking(stronger(), scheme).matches(&named_in("app-more-contrast", scheme));
-    }
-}
-
-/// `window` drawn in `scheme` at the reference's size with the zoom and contrast the model picked, as a host sets
-/// them from its look before showing it.
-fn looking(window: Window, scheme: Scheme) -> Drawn {
-    let picked = window.look();
-    let mut drawn = Drawn::new(window, scheme, REFERENCE);
-    drawn.shown.look(ui::theme::Look {
-        scheme,
-        accent: design::Accent::DEFAULT,
-        contrast: picked.contrast,
-        zoom: picked.zoom,
-        motion: design::MotionPreference::Reduced,
-    });
-    drawn.window.set_room(drawn.shown.room());
-    drawn.shown.show(&drawn.window);
-    settle(&mut drawn);
-    drawn
 }
 
 /// An administrator in a call with Bo, a member, who is listed at his rank.
@@ -1686,21 +1497,19 @@ fn taken_out_under_a_page() -> Window {
     window
 }
 
-/// What the toast's Join again and its ✕ send.
-fn toast_pressed(drawn: &Drawn) -> Vec<WindowMessage> {
-    for label in ["Join again", "Dismiss"] {
-        click(drawn, control(drawn, BUTTON, label).centre);
-    }
+/// What the toast saying `sentence` sends when pressed.
+fn toast_pressed(drawn: &Drawn, sentence: &str) -> Vec<WindowMessage> {
+    click(drawn, control(drawn, BUTTON, sentence).centre);
     said(drawn).into_iter().filter(|sent| !matches!(sent, WindowMessage::HoldToast(_))).collect()
 }
 
 #[test]
 fn a_call_ended_under_a_settings_page_says_so_there() {
     let drawn = shown(taken_out_under_a_page());
-    assert!(shows(&drawn, TEXT, "An admin took you out of Booth."), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "An admin took you out of Booth."), "{:?}", labels(&drawn));
     assert!(shows(&drawn, TEXT, "Appearance"), "the page stays: {:?}", labels(&drawn));
-    let sent = toast_pressed(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::ToastAct, WindowMessage::DismissToast]), "{sent:?}");
+    let sent = toast_pressed(&drawn, "An admin took you out of Booth.");
+    assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
     for scheme in Scheme::ALL {
         drawn_in(taken_out_under_a_page(), scheme, REFERENCE).matches(&named_in("app-call-ended-under-a-page", scheme));
     }
@@ -1742,10 +1551,10 @@ fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_ope
     assert_eq!(calls, 1, "mute is the call's, not the next call's");
 
     let drawn = shown(in_call_elsewhere(true));
-    assert!(shows(&drawn, TEXT, "An admin took you out of Booth on Night Owls."), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "An admin took you out of Booth on Night Owls."), "{:?}", labels(&drawn));
     assert!(shows(&drawn, ITEM, "Night Owls"), "the mark goes with the call: {:?}", labels(&drawn));
-    let sent = toast_pressed(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::ToastAct, WindowMessage::DismissToast]), "{sent:?}");
+    let sent = toast_pressed(&drawn, "An admin took you out of Booth on Night Owls.");
+    assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
     for scheme in Scheme::ALL {
         drawn_in(in_call_elsewhere(false), scheme, REFERENCE).matches(&named_in("app-call-elsewhere-mark", scheme));
         drawn_in(in_call_elsewhere(true), scheme, REFERENCE).matches(&named_in("app-call-ended-elsewhere", scheme));
@@ -1839,7 +1648,7 @@ fn profile_colour(picking: bool) -> Window {
         limits: terms::FileLimits::default(),
     };
     tell(&mut window, id, PlaceMessage::Server(greeted));
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     if picking {
         let toggle = screens::colour::Message::Toggle;
         tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::ProfileColour(toggle)));
@@ -1852,8 +1661,8 @@ fn profile_colour(picking: bool) -> Window {
 #[test]
 fn the_profile_offers_a_colour_beside_the_picture_in_it() {
     let drawn = shown(profile_colour(false));
-    assert!(shows(&drawn, BUTTON, "Your colour"), "{:?}", labels(&drawn));
-    let sent = pressed(&drawn, BUTTON, "Your colour");
+    assert!(shows(&drawn, BUTTON, "Accent color"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, "Accent color");
     assert!(
         matches!(
             &sent[..],
@@ -1884,7 +1693,10 @@ fn profile_refused() -> Window {
 
 /// The account page of a member.
 fn account_page() -> Window {
-    account_named(None)
+    let mut window = listed(voices());
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
+    window
 }
 
 fn type_into(window: &mut Window, field: screens::Field, said: &str) {
@@ -1919,10 +1731,14 @@ fn password_wrong() -> Window {
 #[test]
 fn the_account_page_types_the_name_others_see_and_saves_it_with_enter() {
     let drawn = shown(account_named(None));
-    assert_eq!(checked(&drawn, RADIO, "Account"), Some(true), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "Voice and video"), Some(false), "{:?}", labels(&drawn));
+    assert!(
+        shows(&drawn, TEXT, "Profile"),
+        "the profile page, reached by the account's own button: {:?}",
+        labels(&drawn)
+    );
+    assert_eq!(checked(&drawn, RADIO, "Account"), Some(false), "{:?}", labels(&drawn));
     assert!(shows(&drawn, BUTTON, &closer(&drawn)), "{:?}", labels(&drawn));
-    click(&drawn, control(&drawn, FIELD, "Name others see").centre);
+    click(&drawn, control(&drawn, FIELD, "Display name").centre);
     typed(&drawn, "Countess");
     key(&drawn, Key::Return);
     key(&drawn, Key::Escape);
@@ -1986,7 +1802,7 @@ fn the_gear_shows_with_the_rail_whatever_the_servers_state_and_opens_this_device
     let drawn = shown(window);
     assert!(shows(&drawn, TEXT, "Appearance"), "{:?}", labels(&drawn));
     assert_eq!(checked(&drawn, RADIO, "Appearance"), Some(true), "{:?}", labels(&drawn));
-    for page in ["Voice and video", "Notifications", "About"] {
+    for page in ["Voice & video", "Notifications", "Advanced"] {
         assert_eq!(checked(&drawn, RADIO, page), Some(false), "{page}: {:?}", labels(&drawn));
     }
     for page in ["Profile", "Account"] {
@@ -2000,9 +1816,9 @@ fn the_gear_shows_with_the_rail_whatever_the_servers_state_and_opens_this_device
 fn the_account_page_names_its_actions_and_its_password_form_saves_only_when_ready() {
     let drawn = shown(account_page());
     assert_eq!(checked(&drawn, RADIO, "Account"), Some(true), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "Voice and video"), Some(false), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Voice & video"), Some(false), "{:?}", labels(&drawn));
     let close = closer(&drawn);
-    for said in ["Change password", "Sign out", "Leave", close.as_str()] {
+    for said in ["Change password", "Delete account", "Sign out", close.as_str()] {
         assert!(shows(&drawn, BUTTON, said), "{said}: {:?}", labels(&drawn));
     }
     key(&drawn, Key::Escape);
@@ -2148,7 +1964,8 @@ fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels(
     let id = first(&window);
     let lounge = screens::channel_settings::Message::Choose(harness::channel_id("b"));
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Channels(lounge)));
-    let drawn = shown(window);
+    let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(crate::common::BESIDE_WIDTH, SIZE.height));
+    settle(&mut drawn);
     for (role, said) in [(MENU, "Channels, in the server’s order"), (FIELD, "Channel name"), (BUTTON, "Delete channel")]
     {
         assert!(shows(&drawn, role, said), "the chosen channel's editor beside the list: {role:?} {said}");
@@ -2280,6 +2097,20 @@ fn delete_asked() -> Window {
     let id = first(&window);
     window.update(WindowMessage::DeleteInvite(id, harness::invite_id("1")), now());
     window
+}
+
+#[test]
+fn a_servers_settings_list_offers_no_search_nor_this_builds_lines_as_the_own_list_does() {
+    let offers = |drawn: &Drawn| {
+        (
+            shows(drawn, FIELD, &word(Phrase::SearchSettings)),
+            shows(drawn, BUTTON, &word(Phrase::Licences)),
+            shows(drawn, BUTTON, &word(Phrase::ClickToCopy)),
+        )
+    };
+    assert_eq!(offers(&shown(appearance_page())), (true, true, true), "the person's own list");
+    let drawn = shown(invites_page());
+    assert_eq!(offers(&drawn), (false, false, false), "{:?}", labels(&drawn));
 }
 
 #[test]
@@ -2570,7 +2401,7 @@ fn the_members_page_offers_each_row_its_menus_and_their_entries_reach_the_model(
 #[test]
 fn the_roles_page_lists_the_order_and_the_chosen_role_s_editor_reaches_the_model() {
     // Tall enough for the whole editor: what a page scrolls out of sight is not read until it is scrolled to.
-    let mut drawn = Drawn::new(roles_page(true), Scheme::Dark, PhysicalSize::new(SIZE.width, 2600));
+    let mut drawn = Drawn::new(roles_page(true), Scheme::Dark, PhysicalSize::new(crate::common::BESIDE_WIDTH, 2600));
     settle(&mut drawn);
     for (role, said) in [
         (MENU, "Roles, highest first"),
@@ -2664,75 +2495,65 @@ fn a_name_that_does_not_fit_stays_inside_the_pane() {
 #[test]
 fn the_voice_settings_say_their_devices_and_send_what_is_done() {
     let size = tall();
-    let mut drawn = Drawn::new(voice_settings(true), Scheme::Dark, size);
-    settle(&mut drawn);
-    let radio = |drawn: &Drawn, label: &str| {
+    let select = |drawn: &Drawn, label: &str| {
         elements(drawn, size)
             .into_iter()
-            .find(|found| found.element.accessible_role() == Some(RADIO) && named(found) == label)
-            .unwrap_or_else(|| panic!("no radio {label}: {:?}", names_at(drawn, size)))
+            .find(|found| found.element.accessible_role() == Some(AccessibleRole::Combobox) && named(found) == label)
+            .unwrap_or_else(|| panic!("no select {label}: {:?}", names_at(drawn, size)))
     };
-    assert_eq!(checked_at(&drawn, size, "Voice and video"), Some(true));
-    assert_eq!(checked_at(&drawn, size, "Account"), Some(false));
-    assert!(says_at(&drawn, size, "Play a test sound"), "{:?}", names_at(&drawn, size));
-    assert_eq!(radio(&drawn, "Default, Laptop").element.accessible_checked(), Some(true));
-    assert_eq!(radio(&drawn, "Studio microphone, Not connected").element.accessible_checked(), Some(false));
-    // Headset is a microphone and a speaker both: the speaker, under the microphones, is the one taken.
-    let speaker = elements(&drawn, size)
-        .into_iter()
-        .rfind(|found| found.element.accessible_role() == Some(RADIO) && named(found) == "Headset")
-        .expect("the Headset speaker");
-    assert_eq!(speaker.element.accessible_checked(), Some(true));
-    let away = radio(&drawn, "Studio microphone, Not connected");
-    click(&drawn, away.centre);
-    assert!(said(&drawn).is_empty(), "a microphone that is not connected is not picked");
-    // The control of that name, not a title that names it.
-    let press = |drawn: &Drawn, label: &str| {
+    let shows = |drawn: &Drawn, label: &str| select(drawn, label).element.accessible_value().map(String::from);
+    // The control of that name and role, not a title that names it.
+    let press = |drawn: &Drawn, role: AccessibleRole, label: &str| {
         let control = elements(drawn, size)
             .into_iter()
-            .find(|found| {
-                found.element.accessible_role().is_some_and(|role| role != AccessibleRole::None)
-                    && named(found) == label
-            })
-            .unwrap_or_else(|| panic!("no control {label}: {:?}", names_at(drawn, size)));
+            .find(|found| found.element.accessible_role() == Some(role) && named(found) == label)
+            .unwrap_or_else(|| panic!("no {role:?} {label}: {:?}", names_at(drawn, size)));
         click(drawn, control.centre);
         said(drawn)
     };
-    let sent = press(&drawn, "Play a test sound");
-    assert!(sent.iter().any(|each| matches!(each, WindowMessage::PlayTestSound)), "{sent:?}");
-    let sent = press(&drawn, "Test");
-    assert!(sent.iter().any(|each| matches!(each, WindowMessage::TestMicrophone)), "{sent:?}");
-    let sent = press(&drawn, "Automatic gain");
-    let off = choices::VoiceProcessing { automatic_gain: choices::AutomaticGain::Off, ..Default::default() };
-    assert!(sent.iter().any(|each| matches!(each, WindowMessage::SetProcessing(asked) if *asked == off)), "{sent:?}");
-    let sent = press(&drawn, "Standard");
-    // On top of what was done before it: gain off, then Standard.
-    let standard = choices::VoiceProcessing { suppression: choices::Suppression::Standard, ..off };
+
+    let mut drawn = Drawn::new(voice_settings(false), Scheme::Dark, size);
+    settle(&mut drawn);
+    assert_eq!(checked_at(&drawn, size, "Voice & video"), Some(true));
+    assert_eq!(checked_at(&drawn, size, "Account"), Some(false));
+    assert_eq!(shows(&drawn, "Input device").as_deref(), Some("Headset"), "the headset, in use");
+    assert_eq!(shows(&drawn, "Output device").as_deref(), Some("Headset"));
+    let sent = press(&drawn, BUTTON, "Play a test sound");
     assert!(
-        sent.iter().any(|each| matches!(each, WindowMessage::SetProcessing(asked) if *asked == standard)),
+        matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::TestSound, screens::RowDid::Pressed)]),
+        "{sent:?}"
+    );
+    let sent = press(&drawn, AccessibleRole::Combobox, "Input device");
+    assert!(
+        matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::InputDevice, screens::RowDid::Opened)]),
+        "{sent:?}"
+    );
+    let sent = press(&drawn, SWITCH, "Automatic gain control");
+    assert!(
+        matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::AutomaticGain, screens::RowDid::Toggled)]),
         "{sent:?}"
     );
     assert!(!names_at(&drawn, size).iter().any(|name| name.contains("Join calls muted")), "no Join calls muted switch");
 
-    let mut drawn = Drawn::new(voice_settings(false), Scheme::Dark, size);
+    // A saved microphone unplugged: the default stands in, and the select says so.
+    let mut drawn = Drawn::new(voice_settings(true), Scheme::Dark, size);
     settle(&mut drawn);
-    let rows: Vec<Found> = elements(&drawn, size)
-        .into_iter()
-        .filter(|found| found.element.accessible_role() == Some(RADIO) && named(found) == "Headset")
-        .collect();
-    assert_eq!(rows.len(), 2, "one in the microphones and one in the speakers");
-    click(&drawn, rows[0].centre);
-    click(&drawn, rows[1].centre);
-    let picked = said(&drawn);
-    assert!(
-        matches!(&picked[..], [WindowMessage::PickMicrophone(Some(mic)), WindowMessage::PickSpeaker(Some(speaker))]
-            if mic.id == "Headset" && speaker.id == "Headset"),
-        "{picked:?}"
+    assert_eq!(shows(&drawn, "Input device").as_deref(), Some("Default"), "{:?}", names_at(&drawn, size));
+
+    click(
+        &drawn,
+        elements(&drawn, size)
+            .into_iter()
+            .find(|found| found.element.accessible_role() == Some(RADIO) && named(found) == "Account")
+            .expect("the Account page in the list")
+            .centre,
     );
-    click(&drawn, radio(&drawn, "Account").centre);
     key(&drawn, Key::Escape);
     let nav = said(&drawn);
-    assert!(matches!(&nav[0], WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::OpenAccount))), "{nav:?}");
+    assert!(
+        matches!(&nav[0], WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::OpenAccount(_)))),
+        "{nav:?}"
+    );
     assert!(matches!(nav.last(), Some(WindowMessage::CloseDevice)), "{nav:?}");
 }
 
@@ -2748,14 +2569,17 @@ fn checked_at(drawn: &Drawn, size: PhysicalSize, label: &str) -> Option<bool> {
 fn the_voice_settings_without_a_probe_offer_no_test_sound_and_say_why() {
     let mut window = listed(voices());
     window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), now());
-    let mut drawn = shown(window);
+    // Tall enough that the mic test, at the page's foot, shows unscrolled.
+    let size = tall();
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
     let offered = all(&drawn, BUTTON, "Play a test sound");
     if let Some(found) = offered.first() {
         click(&drawn, found.centre);
         assert!(said(&drawn).is_empty(), "nothing to play a sound on yet");
     }
     go(&mut drawn, WindowMessage::Probed(screens::ProbeHeard::Failed(words::Failure::VoiceEngine)));
-    let found = names_at(&drawn, SIZE);
+    let found = names_at(&drawn, size);
     assert!(found.contains(&"Your voice could not be set up on this device.".to_string()), "{found:?}");
 }
 
@@ -2783,7 +2607,7 @@ fn in_lounge_with_search() -> (Window, PlaceId) {
 
 /// The buttons that fill the top bar's height, or a folded header's, as `(name, box)` left to right.
 fn along_the_top(drawn: &Drawn, size: PhysicalSize) -> Vec<Found> {
-    let rail = if size.width as f32 >= screens::frame::RAIL_FROM { design::RAIL_WIDTH } else { 0.0 };
+    let rail = if size.width as f32 >= screens::viewport::MOBILE_BELOW { design::RAIL_WIDTH } else { 0.0 };
     let mut found: Vec<Found> = elements(drawn, size)
         .into_iter()
         .filter(|found| found.element.accessible_role() == Some(BUTTON))
@@ -2904,14 +2728,15 @@ fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
 
 #[test]
 fn the_frame_folds_by_room_and_keeps_every_control_inside_the_window() {
-    use screens::frame::{DOCKS_FROM, RAIL_FROM};
+    use screens::frame::DOCKS_FROM;
+    use screens::viewport::MOBILE_BELOW;
     let has = |drawn: &Drawn, size: PhysicalSize, said: &str| names_at(drawn, size).iter().any(|name| name == said);
     let splitter = word(Phrase::PaneWidth);
     let channels_button = word(Phrase::ShowChannelsButton);
     let sizes = [
         PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32),
-        PhysicalSize::new(RAIL_FROM as u32 - 1, 400),
-        PhysicalSize::new(RAIL_FROM as u32, 400),
+        PhysicalSize::new(MOBILE_BELOW as u32 - 1, 400),
+        PhysicalSize::new(MOBILE_BELOW as u32, 400),
         PhysicalSize::new(DOCKS_FROM as u32 - 1, 600),
         PhysicalSize::new(DOCKS_FROM as u32, 600),
         PhysicalSize::new(1280, 800),
@@ -2942,7 +2767,7 @@ fn the_frame_folds_by_room_and_keeps_every_control_inside_the_window() {
                     .iter()
                     .any(|found| found.element.accessible_role() == Some(ITEM) && named(found) == "Booth");
                 assert_eq!(booth, pane_shown, "{at}: the channels");
-                let rail_shown = size.width as f32 >= RAIL_FROM || open;
+                let rail_shown = size.width as f32 >= MOBILE_BELOW || open;
                 assert_eq!(has(&drawn, size, "Add a server"), rail_shown, "{at}: the rail");
                 // Under the open drawer the header's button is still drawn, and Slint reads all it draws.
                 assert_eq!(has(&drawn, size, &channels_button), !docked, "{at}: what opens the channels");
@@ -3113,28 +2938,29 @@ fn a_call_has_no_header_docked_and_a_folded_one_names_the_channel_without_a_coun
 
 #[test]
 fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it() {
-    use screens::frame::{RAIL_FROM, SETTINGS_BESIDE_FROM};
-    let back = word(Phrase::SettingsBack);
-    let pages: [Made; 8] = [
-        ("account", account_page),
-        ("appearance", appearance_page),
-        ("voice", || voice_settings(true)),
-        ("overview", || overview_page(false, None)),
-        ("channels", channels_page),
-        ("invites", invites_page),
-        ("members", || members_page(true)),
-        ("roles", roles_list_page),
+    use screens::viewport::{DESKTOP_FROM, MOBILE_BELOW};
+    let back = word(Phrase::GoBack);
+    // Each page, and a page its list always offers: the app's list, or the server's.
+    let pages: [(Made, &str); 8] = [
+        (("account", account_page), "Appearance"),
+        (("appearance", appearance_page), "Appearance"),
+        (("voice", || voice_settings(true)), "Appearance"),
+        (("overview", || overview_page(false, None)), "Overview"),
+        (("channels", channels_page), "Overview"),
+        (("invites", invites_page), "Overview"),
+        (("members", || members_page(true)), "Overview"),
+        (("roles", roles_list_page), "Overview"),
     ];
     let sizes = [
         least(),
         // A phone's width, tall enough that every row of a long page is laid out in view.
         PhysicalSize::new(least().width, 2400),
-        PhysicalSize::new(RAIL_FROM as u32 - 1, 400),
-        PhysicalSize::new(SETTINGS_BESIDE_FROM as u32 - 1, 500),
-        PhysicalSize::new(SETTINGS_BESIDE_FROM as u32, 500),
+        PhysicalSize::new(MOBILE_BELOW as u32 - 1, 400),
+        PhysicalSize::new(DESKTOP_FROM as u32 - 1, 500),
+        PhysicalSize::new(DESKTOP_FROM as u32, 500),
         PhysicalSize::new(1280, 800),
     ];
-    for (name, make) in pages {
+    for ((name, make), listed) in pages {
         for size in sizes {
             for list in [false, true] {
                 let mut drawn = sized(make(), size, false);
@@ -3162,15 +2988,17 @@ fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it(
                 }
                 let frame = drawn.window.frame(drawn.shown.room());
                 let beside = drawn.window.settings_shown(&frame) == screens::frame::SettingsShown::Beside;
-                assert_eq!(
-                    says_at(&drawn, size, &back),
-                    !beside && !list,
-                    "{at_size}: Back only on a page shown alone"
-                );
+                // Fluxer's phone settings: Back on a page goes to the list, Back on the list leaves them.
+                assert_eq!(says_at(&drawn, size, &back), !beside, "{at_size}: Back wherever the list is not beside");
                 let has_list = reachable(&drawn, size)
                     .iter()
-                    .any(|found| found.element.accessible_role() == Some(DIALOG) && named(found) == "Night Owls");
+                    .any(|found| found.element.accessible_role() == Some(RADIO) && named(found) == listed);
                 assert_eq!(has_list, beside || list, "{at_size}: the list");
+                let close = closer(&drawn);
+                assert_eq!(says_at(&drawn, size, &close) && beside, beside, "{at_size}: Close beside the list");
+                if !beside && !list {
+                    assert!(!says_at(&drawn, size, &close), "{at_size}: a page shown alone has Back, never Close");
+                }
             }
         }
     }
@@ -3178,6 +3006,23 @@ fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it(
     click(&drawn, named_at(&drawn, least(), &back).centre);
     let pressed = said(&drawn);
     assert!(matches!(&pressed[..], [WindowMessage::SettingsList]), "{pressed:?}");
+}
+
+/// A window dragged narrow turns to the phone's settings and keeps them until it is desktop wide again, as Fluxer's.
+#[test]
+fn settings_keep_the_phone_shape_until_the_window_is_desktop_wide_again() {
+    use screens::frame::SettingsShown;
+    use screens::viewport::{DESKTOP_FROM, MOBILE_BELOW};
+    let mut drawn = sized(appearance_page(), PhysicalSize::new(1280, 800), false);
+    let shape = |drawn: &Drawn| drawn.window.settings_shown(&drawn.window.frame(drawn.shown.room()));
+    assert_eq!(shape(&drawn), SettingsShown::Beside);
+    for (width, beside) in
+        [(MOBILE_BELOW as u32 - 1, false), (DESKTOP_FROM as u32 - 1, false), (DESKTOP_FROM as u32, true)]
+    {
+        drawn.shown.component().window().set_size(PhysicalSize::new(width, 800));
+        settle(&mut drawn);
+        assert_eq!(shape(&drawn) == SettingsShown::Beside, beside, "{width} wide");
+    }
 }
 
 /// A call with its audio controls open.
@@ -3522,7 +3367,7 @@ fn the_set_up_dialog_with_its_picker_open_scrolls_in_a_short_window() {
             .iter()
             .find(|each| each.element.accessible_role() == Some(FIELD) && named(each) == "Hex")
             .unwrap_or_else(|| panic!("{size:?}: the Hex field in {:?}", found.iter().map(named).collect::<Vec<_>>()));
-        assert!(near(hex.size.height, design::CONTROL_HEIGHT), "{size:?}: Hex is whole at {:?}", hex.size);
+        assert!(near(hex.size.height, design::FIELD_HEIGHT), "{size:?}: Hex is whole at {:?}", hex.size);
         for each in found.iter().filter(|each| each.element.accessible_role() != Some(DIALOG)) {
             assert!(
                 each.at.x >= dialog.at.x - 0.5 && each.at.x + each.size.width <= dialog.at.x + dialog.size.width + 0.5,
@@ -3623,14 +3468,14 @@ fn update_reached(window: &mut Window, reached: Reached) {
     }
 }
 
-/// Settings › About Chatkord with the design's notices read, or none in a build without a package; `open` is the
-/// group folded open, if one is. A package offers updates and was found up to date; a build without one offers none.
+/// Settings › Licenses with the design's notices read, or none in a build without a package; `open` is the group
+/// folded open, if one is. A package offers updates and was found up to date; a build without one offers none.
 pub(crate) fn about_chatkord(packaged: bool, open: Option<usize>) -> Window {
     let mut window = listed(voices()).built_as(harness::BUILD);
     if packaged {
         update_reached(&mut window, Reached::UpToDate);
     }
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), now());
     window.update(WindowMessage::NoticesRead(packaged.then(harness::notices)), now());
     if let Some(group) = open {
         window.update(WindowMessage::ToggleNotice(group), now());
@@ -3638,12 +3483,21 @@ pub(crate) fn about_chatkord(packaged: bool, open: Option<usize>) -> Window {
     window
 }
 
-/// About Chatkord with the notices read and the update as far as `reached`, in a call or not.
+/// Settings › Advanced with the update as far as `reached`, in a call or not.
 pub(crate) fn about_updates(reached: Reached, in_voice: bool) -> Window {
     let mut window = if in_voice { call(&["Ada", "Bo"]) } else { listed(voices()) }.built_as(harness::BUILD);
     update_reached(&mut window, reached);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
-    window.update(WindowMessage::NoticesRead(Some(harness::notices())), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Advanced), now());
+    window
+}
+
+/// Settings › Advanced in a package, which offers updates and was found up to date, or in a build without one.
+fn advanced_page(packaged: bool) -> Window {
+    let mut window = listed(voices()).built_as(harness::BUILD);
+    if packaged {
+        update_reached(&mut window, Reached::UpToDate);
+    }
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Advanced), now());
     window
 }
 
@@ -3659,17 +3513,16 @@ fn greeted_with(drawn: &mut Drawn, builds: &[&str]) {
 }
 
 #[test]
-fn about_chatkord_lists_each_servers_release_beside_the_clients_own() {
+fn the_list_s_foot_names_the_open_servers_release_beside_the_clients_own() {
     let size = tall();
     let mut drawn = Drawn::new(about_chatkord(true, None), Scheme::Dark, size);
     settle(&mut drawn);
     assert!(shows_text_at(&drawn, size, "Client"), "{:?}", names_at(&drawn, size));
-    assert!(!shows_text_at(&drawn, size, "Servers"), "no server named a release: {:?}", names_at(&drawn, size));
+    assert!(!says_at(&drawn, size, "Night Owls 0.9.0"), "no server named a release: {:?}", names_at(&drawn, size));
     greeted_with(&mut drawn, &["0.9.0", "0.8.2"]);
-    assert!(shows_text_at(&drawn, size, "Servers"), "{:?}", names_at(&drawn, size));
-    for shown in ["Night Owls", "0.9.0", "Book club", "0.8.2"] {
-        assert!(says_at(&drawn, size, shown), "{shown}");
-    }
+    // Under the list, beside the client's own build, as Fluxer's version lines: the settings are the open server's.
+    assert!(says_at(&drawn, size, "Night Owls 0.9.0"), "{:?}", names_at(&drawn, size));
+    assert!(!says_at(&drawn, size, "Book club 0.8.2"), "another server's: {:?}", names_at(&drawn, size));
 }
 
 /// Whether a heading or line of text named `said` shows at `size`.
@@ -3699,7 +3552,7 @@ fn about_shows_the_servers_release_and_protocol_in_the_card_the_clients_about_dr
 
     let mut clients = Drawn::new(about_chatkord(true, None), Scheme::Dark, size);
     settle(&mut clients);
-    for shown in ["Version", "Protocol", "Licence", "Source"] {
+    for shown in ["Version", "Protocol", "License", "Source"] {
         assert!(says_at(&clients, size, shown), "the client's {shown}");
     }
     let this = screens::protocol_said(proto::envelope::PROTO);
@@ -3718,11 +3571,13 @@ enum Reported {
 /// The file name the canvas says the report was saved as.
 const SAVED_AS: &str = "chatkord-client-report-1794912120.txt";
 
-/// `window` on About Chatkord with the client's debug report asked for, as far as `reached`.
+/// `window` with the client's debug report asked for, as far as `reached`.
 fn reported(mut window: Window, reached: Reported) -> Window {
     window.update(WindowMessage::Machine(harness::machine()), now());
     window.update(WindowMessage::Report(screens::ReportMessage::Open), now());
+    // The host answers both reads the report asks: the log, and the notices it states its source from.
     window.update(WindowMessage::Report(screens::ReportMessage::Read(screens::ReportLogs::default())), now());
+    window.update(WindowMessage::NoticesRead(Some(harness::notices())), now());
     if reached == Reported::Saved {
         window.update(WindowMessage::Report(screens::ReportMessage::Download), now());
         let saved = screens::Saved::Written(SAVED_AS.into());
@@ -3739,14 +3594,17 @@ fn the_debug_report_row_opens_a_dialog_whose_download_saves_and_whose_page_then_
         settle(&mut drawn);
         drawn
     };
-    let drawn = make(about_chatkord(true, None));
+    let drawn = make(advanced_page(true));
     assert!(shows_text_at(&drawn, size, "Debug report"), "{:?}", names_at(&drawn, size));
     assert!(shows_text_at(&drawn, size, "Contains no names, addresses or messages."), "{:?}", names_at(&drawn, size));
     click(&drawn, control_at(&drawn, size, "Download").centre);
     let sent = said(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::Report(screens::ReportMessage::Open)]), "{sent:?}");
+    assert!(
+        matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::DebugReport, screens::RowDid::Pressed)]),
+        "{sent:?}"
+    );
 
-    let window = reported(about_chatkord(true, None), Reported::Shown);
+    let window = reported(advanced_page(true), Reported::Shown);
     let text = window.report_shown().map(|report| report.text().to_string()).unwrap_or_default();
     let drawn = make(window);
     assert!(
@@ -3768,7 +3626,7 @@ fn the_debug_report_row_opens_a_dialog_whose_download_saves_and_whose_page_then_
     assert!(text.contains("Chatkord debug report: client"), "the report lists what it holds");
     assert!(elements(&drawn, size).iter().any(|found| named(found) == "Cancel"), "{:?}", names_at(&drawn, size));
 
-    let drawn = make(reported(about_chatkord(true, None), Reported::Saved));
+    let drawn = make(reported(advanced_page(true), Reported::Saved));
     assert!(
         !elements(&drawn, size)
             .iter()
@@ -3910,11 +3768,12 @@ fn about_offers_the_servers_report_asks_for_it_and_lists_what_it_answers_in_the_
 }
 
 #[test]
-fn about_chatkord_says_where_the_update_stands_and_offers_its_one_button() {
+fn advanced_says_where_the_update_stands_and_offers_its_one_button() {
     let size = tall();
     let check = word(Phrase::CheckForUpdates);
     let restart = word(Phrase::UpdateRestart);
-    let automatic = word(Phrase::AutoUpdate);
+    let automatic = word(Phrase::DisableAutomaticUpdates);
+    let desktop = word(Phrase::AdvancedDesktop);
     for (reached, in_voice, line, button) in [
         (Reached::Unchecked, false, "Chatkord has not checked for updates yet.", Some(&check)),
         (Reached::Checking, false, "Checking for updates…", None),
@@ -3927,11 +3786,13 @@ fn about_chatkord_says_where_the_update_stands_and_offers_its_one_button() {
     ] {
         let mut drawn = Drawn::new(about_updates(reached, in_voice), Scheme::Dark, size);
         settle(&mut drawn);
-        assert!(shows_text_at(&drawn, size, "Updates"), "{:?}", names_at(&drawn, size));
+        assert!(shows_text_at(&drawn, size, &desktop), "{:?}", names_at(&drawn, size));
         assert!(shows_text_at(&drawn, size, line), "{reached:?}: {:?}", names_at(&drawn, size));
+        // Offered: there and pressable; the row keeps its button, held, while there is nothing to press.
         let buttons: Vec<String> = elements(&drawn, size)
             .iter()
             .filter(|found| found.element.accessible_role() == Some(BUTTON))
+            .filter(|found| found.element.accessible_enabled() != Some(false))
             .map(named)
             .collect();
         for offered in [&check, &restart] {
@@ -3943,31 +3804,43 @@ fn about_chatkord_says_where_the_update_stands_and_offers_its_one_button() {
         }
         if let Some(button) = button {
             click(&drawn, control_at(&drawn, size, button).centre);
-            let sent = if *button == check { UpdateMessage::Check } else { UpdateMessage::Restart };
+            let sent = said(&drawn);
             assert!(
-                said(&drawn).into_iter().any(|message| matches!(message, WindowMessage::Update(said) if said == sent))
+                matches!(
+                    &sent[..],
+                    [WindowMessage::SettingsRow(screens::RowId::CheckForUpdates, screens::RowDid::Pressed)]
+                ),
+                "{reached:?}: {sent:?}"
             );
         }
         let switch = elements(&drawn, size)
             .into_iter()
             .find(|found| found.element.accessible_role() == Some(SWITCH) && named(found) == automatic)
-            .expect("the automatic switch");
-        assert_eq!(switch.element.accessible_checked(), Some(true), "{reached:?}");
+            .expect("the switch that turns automatic updates off");
+        assert_eq!(switch.element.accessible_checked(), Some(false), "{reached:?}: updates are automatic");
         click(&drawn, switch.centre);
         let sent = said(&drawn);
-        assert!(matches!(&sent[..], [WindowMessage::Update(UpdateMessage::ToggleAutomatic)]), "{reached:?}: {sent:?}");
+        assert!(
+            matches!(
+                &sent[..],
+                [WindowMessage::SettingsRow(screens::RowId::DisableAutoUpdates, screens::RowDid::Toggled)]
+            ),
+            "{reached:?}: {sent:?}"
+        );
     }
-    let mut drawn = Drawn::new(about_chatkord(false, None), Scheme::Dark, size);
+    let mut drawn = Drawn::new(advanced_page(false), Scheme::Dark, size);
     settle(&mut drawn);
     assert!(shows_text_at(&drawn, size, "Updates come with the installed package."), "{:?}", names_at(&drawn, size));
-    assert!(!says_at(&drawn, size, &check), "nothing to check");
-    let switch = elements(&drawn, size)
-        .into_iter()
-        .find(|found| found.element.accessible_role() == Some(SWITCH) && named(found) == automatic)
-        .expect("the automatic switch");
-    assert_eq!(switch.element.accessible_checked(), Some(false), "off where nothing updates");
-    click(&drawn, switch.centre);
-    assert_eq!(said(&drawn).len(), 0, "and it cannot be used");
+    assert!(
+        !elements(&drawn, size)
+            .iter()
+            .any(|found| found.element.accessible_role() == Some(SWITCH) && named(found) == automatic),
+        "no switch where nothing updates"
+    );
+    if says_at(&drawn, size, &check) {
+        click(&drawn, control_at(&drawn, size, &check).centre);
+        assert_eq!(said(&drawn).len(), 0, "nothing to check");
+    }
 }
 
 #[test]
@@ -4007,11 +3880,11 @@ fn the_side_pane_notices_a_new_version_and_its_restart_is_never_offered_in_a_cal
 fn about_chatkord_says_this_build_and_folds_a_group_open_on_a_press() {
     let size = tall();
     let mut window = listed(voices());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), now());
     window.update(WindowMessage::NoticesRead(Some(harness::notices())), now());
     let mut drawn = Drawn::new(window, Scheme::Dark, size);
     settle(&mut drawn);
-    assert_eq!(checked_at(&drawn, size, "About"), Some(true), "{:?}", names_at(&drawn, size));
+    assert!(shows_text_at(&drawn, size, "Licenses"), "{:?}", names_at(&drawn, size));
     assert!(shows_text_at(&drawn, size, "Built with"), "{:?}", names_at(&drawn, size));
     assert!(
         says_at(&drawn, size, "FFmpeg, Decodes and encodes video, GPL-2.0-or-later"),
@@ -4299,42 +4172,42 @@ fn a_changed_key_is_the_reference_in_both_schemes() {
 type NamedState = (&'static str, fn() -> Window);
 
 #[test]
-fn about_chatkord_is_the_reference_closed_open_ready_and_without_a_package_in_both_schemes() {
+fn licenses_closed_open_and_without_a_package_and_advanced_with_an_update_ready_are_the_references() {
     let states: [NamedState; 4] = [
-        ("closed", || about_chatkord(true, None)),
-        ("open", || about_chatkord(true, Some(0))),
-        ("update-ready", || about_updates(Reached::Ready, false)),
-        ("absent", || about_chatkord(false, None)),
+        ("licences-closed", || about_chatkord(true, None)),
+        ("licences-open", || about_chatkord(true, Some(0))),
+        ("licences-absent", || about_chatkord(false, None)),
+        ("advanced-update-ready", || about_updates(Reached::Ready, false)),
     ];
     for scheme in Scheme::ALL {
         for (name, make) in states {
-            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-about-{name}"), scheme));
+            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-{name}"), scheme));
         }
     }
 }
 
-/// Book club signed out, its door open, and the gear pressed there: About Chatkord, over Night Owls' call meanwhile.
-fn door_about() -> Window {
+/// Book club signed out, its door open, and the gear pressed there: Licenses, over Night Owls' call meanwhile.
+fn door_licences() -> Window {
     let mut window = launched(1);
     let id = window.places()[1].id();
     tell(&mut window, id, flow(token()));
     tell(&mut window, id, flow(Report::Expired(None)));
     window.update(WindowMessage::Open(id), now());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), now());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), now());
     window.update(WindowMessage::NoticesRead(None), now());
     window
 }
 
 #[test]
-fn the_client_debug_report_is_the_reference_shown_and_saved_and_from_the_door_in_both_schemes() {
+fn the_client_debug_report_is_the_reference_shown_and_saved_on_advanced_and_from_the_door_in_both_schemes() {
     let states: [NamedState; 3] = [
-        ("shown", || reported(about_chatkord(true, None), Reported::Shown)),
-        ("saved", || reported(about_chatkord(true, None), Reported::Saved)),
-        ("door", || reported(door_about(), Reported::Shown)),
+        ("advanced-report-shown", || reported(advanced_page(true), Reported::Shown)),
+        ("advanced-report-saved", || reported(advanced_page(true), Reported::Saved)),
+        ("door-report", || reported(door_licences(), Reported::Shown)),
     ];
     for scheme in Scheme::ALL {
         for (name, make) in states {
-            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-about-report-{name}"), scheme));
+            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-{name}"), scheme));
         }
     }
 }

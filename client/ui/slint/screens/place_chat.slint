@@ -552,8 +552,8 @@ component Header inherits PaneHeader {
     subtitle: header.channel != "" ? "#" + header.channel : "";
     pictured: header.kind == HeaderKind.person;
     face: header.face;
-    glyph: header.kind == HeaderKind.call-chat ? Icons.message-square
-        : header.kind == HeaderKind.channel ? (header.locked ? Icons.hash-lock : Icons.hash) : @image-url("");
+    glyph: header.kind == HeaderKind.call-chat ? Icons.chat-teardrop-fill
+        : header.kind == HeaderKind.channel ? (header.locked ? Icons.hash-lock : Icons.hash-bold) : @image-url("");
     glyph-label: header.kind == HeaderKind.channel && header.locked ? header.locked-label : "";
     // A channel's mark is a glyph that sits close to its name, as a "#" typed before it would.
     glyph-gap: header.kind == HeaderKind.channel ? Size.space-xxs : Size.space-m - Size.space-xxs;
@@ -567,7 +567,7 @@ component Header inherits PaneHeader {
     }
     if header.follow != "": IconButton {
         text: header.follow;
-        icon: header.following ? Icons.bell-off : Icons.bell;
+        icon: header.following ? Icons.bell-slash : Icons.bell;
         glyph-size: Size.icon-bar;
         clicked => {
             Chat.follow(slot);
@@ -575,7 +575,7 @@ component Header inherits PaneHeader {
     }
     if header.pins != "": IconButton {
         text: header.pins;
-        icon: Icons.pin;
+        icon: Icons.push-pin;
         glyph-size: Size.icon-bar;
         variant: header.pins-open ? ButtonVariant.secondary : ButtonVariant.ghost;
         clicked => {
@@ -584,7 +584,7 @@ component Header inherits PaneHeader {
     }
     if header.search != "": IconButton {
         text: header.search;
-        icon: Icons.search;
+        icon: Icons.magnifying-glass-bold;
         glyph-size: Size.icon-bar;
         variant: header.search-open ? ButtonVariant.secondary : ButtonVariant.ghost;
         clicked => {
@@ -602,7 +602,7 @@ component Header inherits PaneHeader {
     }
     if header.close != "": IconButton {
         text: header.close;
-        icon: Icons.x;
+        icon: Icons.x-bold;
         glyph-size: Size.icon-bar;
         clicked => {
             Chat.close(slot);
@@ -619,7 +619,7 @@ component TypingDots inherits Rectangle {
         width: Size.typing-dot;
         height: Size.typing-dot;
         border-radius: self.width / 2;
-        background: Colors.content-secondary;
+        background: Colors.content-muted;
         opacity: Motion.reduced ? 1 : Size.typing-dim + (1 - Size.typing-dim) * abs(sin(360deg * mod(animation-tick() - step * Time.typing-stagger, Time.typing-pulse) / Time.typing-pulse));
     }
 }
@@ -740,7 +740,7 @@ component MessageList inherits Rectangle {
         for head in list.heads: VerticalLayout {
             if head.kind == TimelineRow.start: Beginning {
                 side: root.side;
-                glyph: slot == DiscussionSlot.call-chat ? Icons.message-square : Icons.hash;
+                glyph: slot == DiscussionSlot.call-chat ? Icons.chat-teardrop-fill : Icons.hash-bold;
                 welcome: list.welcome;
                 start: list.began;
                 person: list.person;
@@ -760,7 +760,7 @@ component MessageList inherits Rectangle {
                     Label {
                         text: list.replies;
                         look: Type.caption-strong;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                     }
                 }
@@ -768,7 +768,7 @@ component MessageList inherits Rectangle {
             if head.kind == TimelineRow.loading: Label {
                 text: list.loading;
                 look: Type.caption-strong;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 horizontal-alignment: center;
             }
         }
@@ -985,7 +985,7 @@ component Chooser inherits Surface {
                     Label {
                         text: choice.secondary;
                         look: Type.small;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                         overflow: elide;
                         horizontal-alignment: right;
@@ -1006,14 +1006,14 @@ component Chooser inherits Surface {
                             width: Size.icon-mark;
                             height: self.width;
                             border-radius: self.width / 2;
-                            background: choice.coloured ? choice.colour : Colors.border-strong;
+                            background: choice.coloured ? choice.colour : Colors.no-colour;
                         }
                         if choice.mark == ChooserMark.text-channel || choice.mark == ChooserMark.voice-channel
                             || choice.mark == ChooserMark.everyone: Icon {
-                            source: choice.mark == ChooserMark.text-channel ? Icons.hash
-                                : choice.mark == ChooserMark.voice-channel ? Icons.volume-2 : Icons.at-sign;
+                            source: choice.mark == ChooserMark.text-channel ? Icons.hash-bold
+                                : choice.mark == ChooserMark.voice-channel ? Icons.speaker-high-fill : Icons.at-bold;
                             size: Size.icon-bar;
-                            tint: Colors.content-secondary;
+                            tint: Colors.content-muted;
                         }
                         if choice.mark == ChooserMark.emoji: Text {
                             text: choice.glyph;
@@ -1041,7 +1041,7 @@ component Chooser inherits Surface {
                     Label {
                         text: choice.secondary;
                         look: Type.small;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                         overflow: elide;
                         horizontal-stretch: 1;
@@ -1091,7 +1091,7 @@ component PendingTile inherits Rectangle {
                 Icon {
                     source: Icons.file;
                     size: Size.icon-m;
-                    tint: refused ? Colors.status-danger-text : Colors.content-secondary;
+                    tint: refused ? Colors.status-danger-text : Colors.content-muted;
                 }
             }
         }
@@ -1125,7 +1125,7 @@ component PendingTile inherits Rectangle {
             Label {
                 text: file.said;
                 look: refused ? Type.small : Type.stamp;
-                color: refused ? Colors.status-danger-text : Colors.content-secondary;
+                color: refused ? Colors.status-danger-text : Colors.content-muted;
                 wrap: refused ? word-wrap : no-wrap;
                 accessible-role: none;
             }
@@ -1135,7 +1135,8 @@ component PendingTile inherits Rectangle {
         x: parent.width - self.width - Size.space-xs - Size.space-xxs;
         y: Size.space-xs + Size.space-xxs;
         text: file.cancel;
-        icon: Icons.x;
+        glyph-size: Size.icon-m;
+        icon: Icons.x-bold;
         variant: ButtonVariant.quiet;
         size: ButtonHeight.small;
         clicked => {
@@ -1189,7 +1190,7 @@ component Bottom inherits VerticalLayout {
             Label {
                 text: composer.behind;
                 look: Type.small;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 horizontal-stretch: 1;
             }
             Button {
@@ -1219,7 +1220,7 @@ component Bottom inherits VerticalLayout {
             height: self.preferred-height;
             text: composer.gone;
             look: Type.body;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             horizontal-alignment: center;
         }
     }
@@ -1245,7 +1246,7 @@ component Bottom inherits VerticalLayout {
                         Label {
                             text: composer.reply.label;
                             look: Type.small;
-                            color: Colors.content-secondary;
+                            color: Colors.content-muted;
                             wrap: no-wrap;
                         }
                         Label {
@@ -1262,14 +1263,15 @@ component Bottom inherits VerticalLayout {
                             accessible-checked: composer.reply.mention;
                             variant: ButtonVariant.ghost;
                             size: ButtonHeight.small;
-                            icon: Icons.at-sign;
+                            icon: Icons.at-bold;
                             clicked => {
                                 Chat.mention-author(slot);
                             }
                         }
                         IconButton {
                             text: composer.reply.cancel;
-                            icon: Icons.x;
+                            glyph-size: Size.icon-s;
+                            icon: Icons.x-bold;
                             size: ButtonHeight.small;
                             clicked => {
                                 Chat.cancel-reply(slot);
@@ -1311,7 +1313,7 @@ component Bottom inherits VerticalLayout {
                         if composer.preview.loading: Label {
                             text: composer.preview.said;
                             look: Type.small;
-                            color: Colors.content-secondary;
+                            color: Colors.content-muted;
                             wrap: no-wrap;
                             overflow: elide;
                             horizontal-stretch: 1;
@@ -1329,7 +1331,7 @@ component Bottom inherits VerticalLayout {
                                 Icon {
                                     source: Icons.globe;
                                     size: Size.icon-m;
-                                    tint: Colors.content-secondary;
+                                    tint: Colors.content-muted;
                                 }
                             }
                         }
@@ -1339,7 +1341,7 @@ component Bottom inherits VerticalLayout {
                             Label {
                                 text: composer.preview.host;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                                 overflow: elide;
                                 accessible-role: none;
@@ -1356,7 +1358,8 @@ component Bottom inherits VerticalLayout {
                             alignment: center;
                             IconButton {
                                 text: composer.preview.remove;
-                                icon: Icons.x;
+                                glyph-size: Size.icon-s;
+                                icon: Icons.x-bold;
                                 size: ButtonHeight.small;
                                 clicked => {
                                     Chat.remove-preview(slot);
@@ -1405,7 +1408,7 @@ component Bottom inherits VerticalLayout {
                     Label {
                         text: composer.count;
                         look: Type.stamp;
-                        color: composer.over ? Colors.status-danger-text : Colors.content-secondary;
+                        color: composer.over ? Colors.status-danger-text : Colors.content-muted;
                         wrap: no-wrap;
                     }
                 }
@@ -1414,7 +1417,8 @@ component Bottom inherits VerticalLayout {
                     padding-bottom: Size.space-xs;
                     IconButton {
                         text: composer.attach;
-                        icon: Icons.paperclip;
+                        glyph-size: Size.icon-composer;
+                        icon: Icons.paperclip-bold;
                         clicked => {
                             Chat.attach(slot);
                         }
@@ -1425,7 +1429,8 @@ component Bottom inherits VerticalLayout {
                     padding-bottom: Size.space-xs;
                     IconButton {
                         text: composer.emoji;
-                        icon: Icons.smile;
+                        glyph-size: Size.icon-composer;
+                        icon: Icons.smiley-fill;
                         variant: composer.emoji-open ? ButtonVariant.secondary : ButtonVariant.ghost;
                         clicked => {
                             Chat.emoji(slot);
@@ -1437,7 +1442,7 @@ component Bottom inherits VerticalLayout {
                     padding-bottom: Size.space-xs;
                     Button {
                         text: composer.send;
-                        icon: Icons.send-horizontal;
+                        icon: Icons.paper-plane-right;
                         icon-only: true;
                         variant: ButtonVariant.primary;
                         size: ButtonHeight.target;
@@ -1481,8 +1486,8 @@ component Picker inherits Surface {
                 takes-focus: true;
             }
             Rectangle {
-                width: Size.control-height;
-                height: Size.control-height;
+                width: Size.field-height;
+                height: Size.field-height;
                 background: tone-touch.has-hover ? Colors.surface-hover : transparent;
                 border-radius: Size.input-radius;
                 accessible-role: button;
@@ -1525,14 +1530,14 @@ component Picker inherits Surface {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                     source: tab.kind == PickerTabKind.recent ? Icons.clock
-                        : tab.kind == PickerTabKind.smileys ? Icons.smile
-                        : tab.kind == PickerTabKind.people ? Icons.hand
+                        : tab.kind == PickerTabKind.smileys ? Icons.smiley
+                        : tab.kind == PickerTabKind.people ? Icons.hand-waving
                         : tab.kind == PickerTabKind.nature ? Icons.leaf
-                        : tab.kind == PickerTabKind.food ? Icons.apple
-                        : tab.kind == PickerTabKind.activities ? Icons.dice-5
-                        : tab.kind == PickerTabKind.objects ? Icons.lightbulb : Icons.hash;
+                        : tab.kind == PickerTabKind.food ? Icons.bowl-food
+                        : tab.kind == PickerTabKind.activities ? Icons.game-controller
+                        : tab.kind == PickerTabKind.objects ? Icons.magnet : Icons.hash-bold;
                     size: Size.icon-bar;
-                    tint: tab.chosen ? Colors.content-primary : Colors.content-secondary;
+                    tint: tab.chosen ? Colors.content-primary : Colors.content-muted;
                     visible: tab.kind != PickerTabKind.server;
                 }
                 if tab.kind == PickerTabKind.server: Avatar {
@@ -1553,7 +1558,7 @@ component Picker inherits Surface {
         if picker.none != "": Label {
             text: picker.none;
             look: Type.small;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
         }
         list := ScrollArea {
             fill-height: false;
@@ -1632,7 +1637,7 @@ component Pins inherits Popover {
     if pins.note != "": Label {
         text: pins.note;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     VerticalLayout {
         spacing: Size.space-s;
@@ -1670,7 +1675,7 @@ component Pins inherits Popover {
                         Label {
                             text: card.at;
                             look: Type.stamp;
-                            color: Colors.content-secondary;
+                            color: Colors.content-muted;
                             wrap: no-wrap;
                             overflow: elide;
                             accessible-role: none;
@@ -1801,7 +1806,7 @@ component Viewer inherits Rectangle {
                     Button {
                         text: viewer.save;
                         variant: ButtonVariant.on-scrim;
-                        icon: Icons.download;
+                        icon: Icons.download-simple-bold;
                         clicked => {
                             Chat.viewer-save(slot);
                         }
@@ -1809,7 +1814,7 @@ component Viewer inherits Rectangle {
                     Button {
                         text: viewer.close;
                         variant: ButtonVariant.on-scrim;
-                        icon: Icons.x;
+                        icon: Icons.x-bold;
                         clicked => {
                             Chat.viewer-close(slot);
                         }
@@ -1876,7 +1881,7 @@ export component ChatPane inherits Rectangle {
                     Label {
                         text: view.composer.typing;
                         look: Type.caption;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                     }
                 }
@@ -2003,7 +2008,7 @@ export component ChatPane inherits Rectangle {
                         Icon {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
-                            source: Icons.paperclip;
+                            source: Icons.file-fill;
                             size: Size.icon-l;
                             tint: Colors.accent-text;
                         }
@@ -2018,7 +2023,7 @@ export component ChatPane inherits Rectangle {
                 Label {
                     text: view.drop;
                     look: Type.body;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     horizontal-alignment: center;
                 }
             }

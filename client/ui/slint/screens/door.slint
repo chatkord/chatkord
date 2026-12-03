@@ -275,7 +275,7 @@ export global Door {
 
 /// A plain line of secondary text.
 component Quiet inherits Label {
-    color: Colors.content-secondary;
+    color: Colors.content-muted;
     look: Type.body;
 }
 
@@ -350,7 +350,7 @@ component ServerCard inherits Surface {
             if card.host != "": Label {
                 text: card.host;
                 look: Type.mono;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
             }
             if card.warning != "": Label {
                 text: card.warning;
@@ -513,7 +513,6 @@ component DoorStepFrame inherits VerticalLayout {
         Button {
             text: main-label;
             variant: main-variant;
-            wide: true;
             enabled: main-enabled;
             loading: main-loading;
             clicked => {
@@ -931,7 +930,7 @@ component Foot inherits VerticalLayout {
         Label {
             text: foot.said;
             look: Type.small;
-            color: foot.report == ReportLine.refused ? Colors.status-danger-text : Colors.content-secondary;
+            color: foot.report == ReportLine.refused ? Colors.status-danger-text : Colors.content-muted;
         }
         if foot.report == ReportLine.ask: Link {
             text: foot.link;

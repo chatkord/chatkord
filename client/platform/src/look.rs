@@ -1,5 +1,5 @@
-//! How the window looks on this device, kept for the next run: the theme, the contrast and the zoom picked in
-//! Settings › Appearance, the server pane's width as its splitter left it, the members column (closed by its toggle, its
+//! How the window looks on this device, kept for the next run: the theme and the zoom picked in Settings ›
+//! Appearance, the server pane's width as its splitter left it, the members column (closed by its toggle, its
 //! width as its splitter left it), a call's chat column (the same), how a call is drawn (its Voice options), and a message's text size and the space
 //! between runs. A file of its own; each field is a word read alone, so a word this build does not know is
 //! that field's default, never the whole file lost.
@@ -9,8 +9,8 @@ use crate::{Platform, Unavailable};
 use choices::PaneWidth;
 use choices::{CallChat, CallChatShown, CallChatWidth};
 use choices::{CallView, Controls, Look, OwnShare, People};
-use choices::{Members, MembersShown, MembersWidth, Previews};
-use design::{Contrast, MessageScale, MessageSize, Preference, RunGap, Zoom};
+use choices::{Members, MembersShown, MembersWidth, Motion, Previews};
+use design::{MessageScale, MessageSize, MotionPreference, Preference, RunGap, Zoom};
 use serde::{Deserialize, Serialize};
 
 const FILE: &str = "look";
@@ -20,8 +20,9 @@ const FILE: &str = "look";
 struct Held {
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
+    /// How motion is kept: `reduced` or `full` where it is the person's own, none where it follows the system.
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
-    contrast: Option<String>,
+    motion: Option<String>,
     /// The percent, a step of the ladder.
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
     zoom: Option<String>,
@@ -70,6 +71,14 @@ const fn theme_word(theme: Preference) -> Option<&'static str> {
         Preference::System => None,
         Preference::Light => Some("light"),
         Preference::Dark => Some("dark"),
+    }
+}
+
+const fn motion_word(motion: Motion) -> Option<&'static str> {
+    match motion {
+        Motion::System => None,
+        Motion::Own(MotionPreference::Reduced) => Some("reduced"),
+        Motion::Own(MotionPreference::Full) => Some("full"),
     }
 }
 
@@ -139,17 +148,12 @@ const fn own_share_word(own_share: OwnShare) -> Option<&'static str> {
     }
 }
 
-const fn contrast_word(contrast: Contrast) -> Option<&'static str> {
-    match contrast {
-        Contrast::Standard => None,
-        Contrast::More => Some("more"),
-    }
-}
-
 impl Held {
     fn look(&self) -> Look {
         let theme = [Preference::Light, Preference::Dark].into_iter().find(|t| theme_word(*t) == self.theme.as_deref());
-        let contrast = Contrast::ALL.into_iter().find(|c| contrast_word(*c) == self.contrast.as_deref());
+        let motion = [Motion::Own(MotionPreference::Reduced), Motion::Own(MotionPreference::Full)]
+            .into_iter()
+            .find(|motion| motion_word(*motion) == self.motion.as_deref());
         let zoom = self.zoom.as_deref().and_then(|word| word.parse().ok()).and_then(Zoom::of_percent);
         let pane = self.pane.as_deref().and_then(|word| word.parse::<f32>().ok()).map(PaneWidth::new);
         let members_width =
@@ -160,8 +164,8 @@ impl Held {
         let run_gap = self.run_gap.as_deref().and_then(|word| word.parse().ok()).and_then(RunGap::of_px);
         Look {
             theme: theme.unwrap_or_default(),
-            contrast: contrast.unwrap_or_default(),
             zoom: zoom.unwrap_or_default(),
+            motion: motion.unwrap_or_default(),
             pane: pane.unwrap_or_default(),
             call: CallView {
                 people: [People::Pictured]
@@ -203,7 +207,7 @@ impl Held {
         let word = |word: Option<&str>| word.map(str::to_string);
         Held {
             theme: word(theme_word(look.theme)),
-            contrast: word(contrast_word(look.contrast)),
+            motion: word(motion_word(look.motion)),
             zoom: zoom_word(look.zoom),
             pane: pane_word(look.pane),
             people: word(people_word(look.call.people)),
@@ -240,13 +244,11 @@ mod tests {
     fn every_look_reads_back_as_written_and_the_default_writes_nothing() {
         let folder = Scratch::new("look-round");
         for theme in [Preference::System, Preference::Light, Preference::Dark] {
-            for contrast in Contrast::ALL {
-                for zoom in Zoom::all() {
-                    let pane = PaneWidth::MOST;
-                    let look = Look { theme, contrast, zoom, pane, ..Look::default() };
-                    write_kept_in(&folder, &Held::of(look)).unwrap();
-                    assert_eq!(read_kept_in::<Held>(&folder).look(), look);
-                }
+            for zoom in Zoom::all() {
+                let pane = PaneWidth::MOST;
+                let look = Look { theme, zoom, pane, ..Look::default() };
+                write_kept_in(&folder, &Held::of(look)).unwrap();
+                assert_eq!(read_kept_in::<Held>(&folder).look(), look);
             }
         }
         for people in [People::All, People::Pictured] {
@@ -274,6 +276,11 @@ mod tests {
                 write_kept_in(&folder, &Held::of(look)).unwrap();
                 assert_eq!(read_kept_in::<Held>(&folder).look(), look);
             }
+        }
+        for motion in [Motion::System, Motion::Own(MotionPreference::Reduced), Motion::Own(MotionPreference::Full)] {
+            let look = Look { motion, ..Look::default() };
+            write_kept_in(&folder, &Held::of(look)).unwrap();
+            assert_eq!(read_kept_in::<Held>(&folder).look(), look);
         }
         for previews in [Previews::On, Previews::Off] {
             let look = Look { previews, ..Look::default() };

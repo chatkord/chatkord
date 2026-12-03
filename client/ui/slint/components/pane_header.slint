@@ -55,7 +55,7 @@ export component PaneHeader inherits Rectangle {
         cross-axis-alignment: center;
         if channels-name != "": IconButton {
             text: channels-name;
-            icon: Icons.panel-left;
+            icon: Icons.list;
             glyph-size: Size.icon-bar;
             clicked => {
                 root.channels();
@@ -63,7 +63,7 @@ export component PaneHeader inherits Rectangle {
         }
         if back-name != "": IconButton {
             text: back-name;
-            icon: Icons.arrow-left;
+            icon: Icons.arrow-left-bold;
             glyph-size: Size.icon-bar;
             clicked => {
                 root.back();
@@ -81,14 +81,14 @@ export component PaneHeader inherits Rectangle {
             if glyph.width > 0 && glyph-label != "": Icon {
                 source: glyph;
                 size: Size.icon-s;
-                tint: Colors.content-secondary;
+                tint: Colors.content-muted;
                 accessible-role: image;
                 accessible-label: glyph-label;
             }
             if glyph.width > 0 && glyph-label == "": Icon {
                 source: glyph;
                 size: Size.icon-s;
-                tint: Colors.content-secondary;
+                tint: Colors.content-muted;
             }
             VerticalLayout {
                 alignment: center;
@@ -110,7 +110,7 @@ export component PaneHeader inherits Rectangle {
                 if subtitle != "": Label {
                     text: subtitle;
                     look: Type.caption;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                     overflow: elide;
                 }

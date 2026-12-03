@@ -1,23 +1,23 @@
-//! How the window looks on this device: the theme, the contrast, the zoom and how messages are drawn, as a person
-//! picked them in Settings › Appearance. Its colour is not a choice: the window is always Chatkord's.
+//! How the window looks on this device: the theme, the zoom and how messages are drawn, as a person picked them in
+//! Settings › Appearance. Its colour is not a choice: the window is always Chatkord's.
 
 use crate::call_chat::CallChat;
 use crate::call_view::{CallView, ViewPick};
 use crate::members::Members;
+use crate::motion::Motion;
 use crate::pane::PaneWidth;
 use crate::previews::Previews;
-use design::{Contrast, MessageScale, MessageSize, Preference, RunGap, Zoom};
+use design::{MessageScale, MessageSize, MotionPreference, Preference, RunGap, Zoom};
 
-/// What a person picked; the default is the system's scheme, the standard contrast, no zoom and messages at their
-/// default size.
+/// What a person picked; the default is the system's scheme, no zoom and messages at their default size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// Light, dark, or the system's scheme.
     pub theme: Preference,
-    /// Standard, or the More contrast switch on.
-    pub contrast: Contrast,
     /// The scale of the whole window, in its steps.
     pub zoom: Zoom,
+    /// Whether motion follows the system or the person's own choice.
+    pub motion: Motion,
     /// The server pane's width, as its splitter left it.
     pub pane: PaneWidth,
     /// How a call is drawn, as its Voice options left it.
@@ -37,10 +37,12 @@ pub struct Look {
 pub enum LookPick {
     /// A theme chosen.
     Theme(Preference),
-    /// The More contrast switch.
-    MoreContrast,
     /// One step of the zoom.
     Zoom(ZoomPick),
+    /// The sync switch: flips whether motion follows the system, carrying what the system asks for now.
+    MotionSync(MotionPreference),
+    /// The Reduce motion switch: flips it while motion does not follow the system; ignored while it does.
+    ReduceMotion,
     /// A switch of a call's Voice options.
     View(ViewPick),
     /// A step of a message's text size.
@@ -60,6 +62,8 @@ pub enum ZoomPick {
     Out,
     /// Back to no zoom.
     Reset,
+    /// A step chosen on the slider.
+    To(Zoom),
 }
 
 impl Look {
@@ -67,12 +71,8 @@ impl Look {
     pub fn pick(&mut self, pick: LookPick) {
         match pick {
             LookPick::Theme(theme) => self.theme = theme,
-            LookPick::MoreContrast => {
-                self.contrast = match self.contrast {
-                    Contrast::Standard => Contrast::More,
-                    Contrast::More => Contrast::Standard,
-                };
-            }
+            LookPick::MotionSync(system) => self.motion = self.motion.synced_toggled(system),
+            LookPick::ReduceMotion => self.motion = self.motion.reduce_toggled(),
             LookPick::View(pick) => self.call.pick(pick),
             LookPick::MessageSize(size) => self.messages.size = size,
             LookPick::RunGap(gap) => self.messages.gap = gap,
@@ -82,6 +82,7 @@ impl Look {
                     ZoomPick::In => self.zoom.zoomed_in().unwrap_or(self.zoom),
                     ZoomPick::Out => self.zoom.zoomed_out().unwrap_or(self.zoom),
                     ZoomPick::Reset => Zoom::DEFAULT,
+                    ZoomPick::To(zoom) => zoom,
                 };
             }
         }
@@ -93,14 +94,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_pick_changes_its_own_choice_and_more_contrast_turns_on_and_off() {
+    fn each_pick_changes_its_own_choice() {
         let mut look = Look::default();
         look.pick(LookPick::Theme(Preference::Light));
         assert_eq!(look, Look { theme: Preference::Light, ..Look::default() });
-        look.pick(LookPick::MoreContrast);
-        assert_eq!(look.contrast, Contrast::More);
-        look.pick(LookPick::MoreContrast);
-        assert_eq!(look.contrast, Contrast::Standard);
         let (size, gap) = (MessageSize::of_px(24).unwrap(), RunGap::of_px(0).unwrap());
         look.pick(LookPick::MessageSize(size));
         look.pick(LookPick::RunGap(gap));

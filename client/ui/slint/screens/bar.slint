@@ -181,14 +181,14 @@ component SearchPill inherits Rectangle {
         spacing: Size.space-s;
         alignment: stretch;
         Icon {
-            source: Icons.search;
+            source: Icons.magnifying-glass-bold;
             size: Size.icon-s;
-            tint: Colors.content-secondary;
+            tint: Colors.content-muted;
         }
         Label {
             text: Bar.view.search.name;
             look: Type.small;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             wrap: no-wrap;
             overflow: elide;
             horizontal-stretch: 1;
@@ -204,7 +204,7 @@ component SearchPill inherits Rectangle {
                 key := Label {
                     text: Bar.view.search.hint;
                     look: Type.mono-caption;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                     x: Size.space-s - Size.space-xxs;
                     y: (parent.height - self.height) / 2;
@@ -299,7 +299,7 @@ export component BarControls inherits HorizontalLayout {
     spacing: BarEnd.gap;
     if Bar.view.controls.call: Control {
         name: Bar.view.controls.voice;
-        glyph: Icons.settings;
+        glyph: Icons.gear-fill;
         open: Bar.view.controls.voice-open;
         pressed => {
             Bar.voice();
@@ -307,7 +307,7 @@ export component BarControls inherits HorizontalLayout {
     }
     if Bar.view.controls.call: Control {
         name: Bar.view.controls.audio;
-        glyph: Icons.volume-2;
+        glyph: Icons.speaker-high-fill;
         open: Bar.view.controls.audio-open;
         pressed => {
             Bar.audio();
@@ -315,7 +315,7 @@ export component BarControls inherits HorizontalLayout {
     }
     if Bar.view.controls.call: Control {
         name: Bar.view.controls.chat;
-        glyph: Icons.message-square;
+        glyph: Icons.chat-teardrop-fill;
         open: Bar.view.controls.chat-open;
         dot: Bar.view.controls.chat-dot;
         pressed => {
@@ -340,7 +340,7 @@ export component FoldedEnd inherits HorizontalLayout {
         alignment: center;
         IconButton {
             text: Bar.view.search.name;
-            icon: Icons.search;
+            icon: Icons.magnifying-glass-bold;
             glyph-size: Size.icon-bar;
             variant: Bar.view.search.open ? ButtonVariant.secondary : ButtonVariant.ghost;
             clicked => {
@@ -406,7 +406,7 @@ component FoundCard inherits Rectangle {
         if card.place != "": Label {
             text: card.place;
             look: Type.caption-strong;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             accessible-role: none;
         }
         HorizontalLayout {
@@ -432,7 +432,7 @@ component FoundCard inherits Rectangle {
                     Label {
                         text: card.at;
                         look: Type.stamp;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                         overflow: elide;
                         horizontal-stretch: 1;
@@ -471,7 +471,7 @@ component FoundMessages inherits VerticalLayout {
     if Bar.view.search.messages.length == 0: Label {
         text: Bar.view.search.no-messages;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     for card[index] in Bar.view.search.messages: FoundCard {
         card: card;
@@ -501,7 +501,7 @@ component FoundFiles inherits VerticalLayout {
     if Bar.view.search.files.length == 0: Label {
         text: Bar.view.search.no-files;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     for file[index] in Bar.view.search.files: Rectangle {
         background: Colors.surface-raised;
@@ -531,7 +531,7 @@ component FoundFiles inherits VerticalLayout {
                 Label {
                     text: file.note;
                     look: Type.stamp;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     accessible-role: none;
                 }
             }
@@ -590,22 +590,22 @@ export component SearchLayer inherits Rectangle {
                         }
                         IconButton {
                             text: Bar.view.search.close;
-                            icon: Icons.x;
+                            icon: Icons.x-bold;
                             clicked => {
                                 Bar.search-close();
                             }
                         }
                     }
                     Rectangle {
-                        height: Size.control-height;
+                        height: Size.field-height;
                         field := TextField {
                             width: parent.width;
                             height: parent.height;
                             text: Bar.view.search.typed;
                             label: Bar.view.search.name;
                             placeholder: Bar.view.search.placeholder;
-                            leading: Icons.search;
-                            trailing-room: Bar.view.search.typed != "" ? Size.control-height : 0;
+                            leading: Icons.magnifying-glass-bold;
+                            trailing-room: Bar.view.search.typed != "" ? Size.field-height : 0;
                             edited(text) => {
                                 Bar.search-typed(text);
                             }
@@ -615,7 +615,8 @@ export component SearchLayer inherits Rectangle {
                             x: parent.width - self.width;
                             y: (parent.height - self.height) / 2;
                             text: Bar.view.search.clear;
-                            icon: Icons.x;
+                            glyph-size: Size.icon-line;
+                            icon: Icons.x-bold;
                             size: ButtonHeight.small;
                             clicked => {
                                 Bar.search-clear();

@@ -233,7 +233,7 @@ impl Place {
         // A followed thread calls its reader by itself, as a mention does: following is asking to hear.
         let mentions = Mentions { reader: mentions.reader || matches!(counted, Owner::Thread { .. }), ..mentions };
         let told = proto::notify::tell(notify.server, settings, mentions, wall);
-        if !proto::notify::alerts(told, here) {
+        if !proto::notify::alerts(told, proto::notify::Loudness::Alerting, here) {
             return Vec::new();
         }
         to_window.get_or_insert(Told::Chime(Chime::Message));

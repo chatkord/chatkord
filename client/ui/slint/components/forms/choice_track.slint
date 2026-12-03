@@ -38,16 +38,14 @@ export component ChoiceTrack {
         y: 0;
         width: root.fits && !root.fill ? root.natural : parent.width;
         height: root.fits ? across.preferred-height : down.preferred-height;
-        background: Colors.surface-raised;
-        border-color: Colors.border-subtle;
-        border-width: Size.border-width;
-        border-radius: root.fits ? self.height / 2 : Size.radius-xl;
+        background: Colors.surface-overlay;
+        border-radius: root.fits ? Size.segment-radius : Size.radius-xl;
         accessible-role: groupbox;
         accessible-label: root.label;
         Rectangle {
             visible: root.fits;
             across := HorizontalLayout {
-                padding: Size.space-xs;
+                padding: Size.segment-pad;
                 spacing: Size.space-xxs;
                 for choice[index] in root.choices: Pill {
                     horizontal-stretch: root.fill ? 1 : 0;
@@ -65,7 +63,7 @@ export component ChoiceTrack {
         Rectangle {
             visible: !root.fits;
             down := VerticalLayout {
-                padding: Size.space-xs;
+                padding: Size.segment-pad;
                 spacing: Size.space-xxs;
                 for choice[index] in root.choices: Pill {
                     squeezes: true;

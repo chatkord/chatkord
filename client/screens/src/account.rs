@@ -200,9 +200,31 @@ pub enum Message {
     Save,
 }
 
-/// The account page, open.
+/// Which of the open server's two account pages is shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AccountPage {
+    /// The profile: the name others see, the picture and the colour.
+    Profile,
+    /// The account: its sign-in and its deletion.
+    #[default]
+    Account,
+}
+
+impl AccountPage {
+    /// The settings page it is.
+    pub fn target(self) -> crate::SettingsTarget {
+        match self {
+            AccountPage::Profile => crate::SettingsTarget::Profile,
+            AccountPage::Account => crate::SettingsTarget::Account,
+        }
+    }
+}
+
+/// The account's pages, open.
 #[derive(Debug)]
 pub struct Account {
+    /// Which of the two pages shows.
+    page: AccountPage,
     /// The name others see as the server last said it; empty while it is the username.
     name: NameField,
     /// The colour others see, at a server that keeps one (`profile-colour`).
@@ -218,6 +240,7 @@ impl Account {
     /// the server keeps one.
     pub(crate) fn new(username: &str, shown: Option<&str>, colour: Option<Picker>) -> Account {
         Account {
+            page: AccountPage::default(),
             name: NameField::new(chosen_name(username, shown)),
             colour,
             picture: PictureRow::profile(None),
@@ -228,11 +251,38 @@ impl Account {
     /// Opened before the server has said who this is: no name, no colour.
     pub(crate) fn unknown() -> Account {
         Account {
+            page: AccountPage::default(),
             name: NameField::new(String::new()),
             colour: None,
             picture: PictureRow::profile(None),
             password: None,
         }
+    }
+
+    /// The same account opened on `page`.
+    pub(crate) fn on(mut self, page: AccountPage) -> Account {
+        self.page = page;
+        self
+    }
+
+    /// Which of the two pages shows.
+    pub fn page(&self) -> AccountPage {
+        self.page
+    }
+
+    /// Shows `page`, leaving what is typed and picked as it is.
+    pub(crate) fn show(&mut self, page: AccountPage) {
+        self.page = page;
+    }
+
+    /// Whether the name typed is a change not yet saved, which leaving the profile page would lose.
+    pub fn unsaved(&self) -> bool {
+        self.page == AccountPage::Profile && self.name.differs() && self.name.note() != FieldNote::Saving
+    }
+
+    /// The name typed put back to the saved one.
+    pub(crate) fn reset_name(&mut self) {
+        self.name.reset();
     }
 
     /// The same page with its picture row holding `held`.
@@ -298,12 +348,12 @@ impl Account {
         self.name.note()
     }
 
-    /// What the line under the name field says, if anything: that the field is optional is said beside its name, and
-    /// a name nobody is refused for want of a word has no refusal of its own, so one the server would not take says it
-    /// did not answer.
+    /// What the line under the name field says, if anything: that the field is optional is said beside its name, a
+    /// change not saved yet by the page's unsaved bar, and a name nobody is refused for want of a word has no refusal
+    /// of its own, so one the server would not take says it did not answer.
     pub fn said(&self, server: &str) -> Option<FieldSaid> {
         match self.note() {
-            FieldNote::Unchanged => None,
+            FieldNote::Unchanged | FieldNote::Unsaved => None,
             FieldNote::NotAllowed => Some(FieldSaid::refusal(Sentence::NoAnswer(server.to_owned()))),
             note => note.said(server),
         }
@@ -314,7 +364,7 @@ impl Account {
         self.name.update(message)
     }
 
-    /// The name to save, when one is ready and nothing is asked yet: also what leaving the page sends.
+    /// The name to save, when one is ready and nothing is asked yet: also what a close the bar did not refuse sends.
     pub(crate) fn ask_name(&mut self) -> Option<Option<String>> {
         self.name.ask()
     }
@@ -390,6 +440,7 @@ mod tests {
     use terms::{LinkError, Secret};
 
     const NOW: &str = "evening games with friends";
+    const OWLS: &str = "Night Owls";
     const NEW: &str = "another correct phrase entirely";
 
     fn secret(text: &str) -> Secret {
@@ -502,7 +553,12 @@ mod tests {
     fn on_the_account_page(clock: &Clock) -> (Window, PlaceId) {
         let mut window = two_signed_in(clock);
         let owls_id = id(&window, 0);
-        tell(&mut window, clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         (window, owls_id)
     }
 
@@ -517,7 +573,12 @@ mod tests {
         let owls_id = id(&window, 0);
         in_call(&mut window, &clock, owls_id);
         assert_eq!(window.open().unwrap().panel(), Panel::Call);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.open().unwrap().panel(), Panel::Account);
         assert!(window.open().unwrap().call().is_some(), "the call is not left by looking at settings");
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseAccount));
@@ -527,11 +588,21 @@ mod tests {
             grants: Grant::ALL.map(|word| word.word().to_string()).into(),
         };
         tell(&mut window, &clock, owls_id, place::Message::standing(&owner));
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Settings(Page::Invites)));
         assert_eq!(window.open().unwrap().panel(), Panel::Settings, "the server's pages open over it");
         assert!(window.open().unwrap().account().is_none());
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.open().unwrap().panel(), Panel::Account);
         assert!(window.open().unwrap().settings().is_none());
     }
@@ -613,12 +684,13 @@ mod tests {
         assert_eq!((page.typed(), page.note()), ("", FieldNote::Unchanged), "the username is no chosen name");
         page.update_name(Name::Typed("Ada Lovelace ".into()));
         assert_eq!(page.note(), FieldNote::Unsaved);
+        assert_eq!(page.said(OWLS), None, "the unsaved bar says it, as Fluxer's");
         assert_eq!(page.update_name(Name::Save), Some(Some("Ada Lovelace".into())), "sent trimmed");
         assert_eq!(page.note(), FieldNote::Saving);
         assert_eq!(page.update_name(Name::Save), None, "asked once");
         page.name_answered(&Ok(()));
         assert_eq!(page.note(), FieldNote::Saved);
-        assert_eq!(page.ask_name(), None, "nothing left to save");
+        assert!(!page.name.differs(), "nothing left to save");
     }
 
     #[test]
@@ -683,7 +755,12 @@ mod tests {
     fn the_name_others_see_is_saved_on_enter_and_shown_once_the_server_says_so() {
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = ada_in_call(&clock);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.open().unwrap().panel(), Panel::Account);
         account_name(&mut window, &clock, owls_id, Name::Typed("Countess".into()));
         let todo = account_name(&mut window, &clock, owls_id, Name::Save);
@@ -711,7 +788,12 @@ mod tests {
         let (mut window, owls_id) = ada_in_call(&clock);
         let swatch = design::PersonColour::Swatch(crate::people::swatch_of(&member("ada")));
         assert_eq!(window.open().unwrap().own_colour(), Some(swatch), "none picked is the id's swatch");
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::ProfileColour(Pick::Toggle)));
         tell(
             &mut window,
@@ -742,7 +824,12 @@ mod tests {
     fn a_name_typed_and_not_saved_is_saved_when_the_page_is_left() {
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = ada_in_call(&clock);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         account_name(&mut window, &clock, owls_id, Name::Typed("Countess".into()));
         let todo = tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseAccount));
         assert!(
@@ -750,7 +837,12 @@ mod tests {
             "{todo:?}"
         );
         assert_ne!(window.open().unwrap().panel(), Panel::Account);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert!(
             tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseAccount)).is_empty(),
             "nothing typed"

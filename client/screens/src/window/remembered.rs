@@ -252,21 +252,34 @@ mod tests {
     #[test]
     fn a_choice_on_the_appearance_page_is_the_windows_look_and_is_kept() {
         use choices::ZoomPick;
-        use design::{Contrast, Preference};
+        use design::Preference;
         let clock = Clock(Instant::now());
         let (window, _) = Window::launch(Vec::new(), None, clock.0);
         let mut window = window.remembering(Remembered::default(), BTreeMap::new());
         let todo = window.update(Message::Look(LookPick::Theme(Preference::Dark)), clock.at());
         let dark = Look { theme: Preference::Dark, ..Look::default() };
         assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if *kept == dark), "{todo:?}");
-        window.update(Message::Look(LookPick::MoreContrast), clock.at());
         let todo = window.update(Message::Look(LookPick::Zoom(ZoomPick::In)), clock.at());
         let zoom = design::Zoom::of_percent(110).unwrap();
         assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if kept.zoom == zoom), "{todo:?}");
-        assert_eq!(window.look(), Look { theme: Preference::Dark, contrast: Contrast::More, zoom, ..Look::default() });
+        assert_eq!(window.look(), Look { theme: Preference::Dark, zoom, ..Look::default() });
         let size = design::MessageSize::of_px(24).unwrap();
         let todo = window.update(Message::Look(LookPick::MessageSize(size)), clock.at());
         assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if kept.messages.size == size), "{todo:?}");
+    }
+
+    #[test]
+    fn motion_choices_are_kept() {
+        use choices::Motion;
+        use design::MotionPreference::{Full, Reduced};
+        let clock = Clock(Instant::now());
+        let (window, _) = Window::launch(Vec::new(), None, clock.0);
+        let mut window = window.remembering(Remembered::default(), BTreeMap::new());
+        let todo = window.update(Message::Look(LookPick::MotionSync(Reduced)), clock.at());
+        assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if kept.motion == Motion::Own(Reduced)), "{todo:?}");
+        let todo = window.update(Message::Look(LookPick::ReduceMotion), clock.at());
+        assert!(matches!(&todo[..], [Ask::Keep(Keep::Look(kept))] if kept.motion == Motion::Own(Full)), "{todo:?}");
+        assert_eq!(window.look().motion, Motion::Own(Full));
     }
 
     #[test]

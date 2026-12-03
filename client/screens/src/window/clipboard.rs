@@ -5,7 +5,7 @@ use super::*;
 /// What the front end is to put on the clipboard, and for what.
 #[derive(Debug)]
 pub(super) struct Copying {
-    pub(super) place: PlaceId,
+    pub(super) place: Option<PlaceId>,
     pub(super) text: Secret,
     pub(super) what: Copied,
 }
@@ -22,6 +22,8 @@ pub(crate) enum Copied {
     Webhook,
     /// A message's text: nothing says it went, as a selection's copy does not.
     Message,
+    /// The client's version lines, from the settings' footer.
+    ClientInfo,
 }
 
 impl Window {
@@ -34,11 +36,11 @@ impl Window {
     pub(super) fn copied(&mut self, written: Result<(), NotCopied>) -> Vec<Ask> {
         let done = written.is_ok();
         match self.desk.copying.take() {
-            Some(Copying { place, what: Copied::Address, .. }) if done => match self.place(place) {
+            Some(Copying { place: Some(place), what: Copied::Address, .. }) if done => match self.place(place) {
                 Some(place) => self.done(place.id(), Sentence::Copied(place.server().shown().to_string())),
                 None => Vec::new(),
             },
-            Some(Copying { place, what: Copied::Invite, .. }) => {
+            Some(Copying { place: Some(place), what: Copied::Invite, .. }) => {
                 if let Some(Dialog { asking: Asking::Invite(inviting), .. }) =
                     self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
                 {
@@ -46,7 +48,7 @@ impl Window {
                 }
                 Vec::new()
             }
-            Some(Copying { place, what: Copied::Temporary, .. }) => {
+            Some(Copying { place: Some(place), what: Copied::Temporary, .. }) => {
                 if let Some(Dialog { asking: Asking::Reset(resetting), .. }) =
                     self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
                 {
@@ -54,13 +56,17 @@ impl Window {
                 }
                 Vec::new()
             }
-            Some(Copying { place, what: Copied::Webhook, .. }) => {
+            Some(Copying { place: Some(place), what: Copied::Webhook, .. }) => {
                 if let Some(place) = self.places.iter_mut().find(|held| held.id() == place) {
                     place.webhook_copied(done);
                 }
                 Vec::new()
             }
-            Some(Copying { what: Copied::Address | Copied::Message, .. }) | None => Vec::new(),
+            Some(
+                Copying { place: None, .. }
+                | Copying { what: Copied::Address | Copied::Message | Copied::ClientInfo, .. },
+            )
+            | None => Vec::new(),
         }
     }
 
@@ -68,7 +74,7 @@ impl Window {
     pub(super) fn copy_webhook(&mut self, id: PlaceId) -> Vec<Ask> {
         let url = self.place(id).and_then(Place::webhook_url).cloned();
         if let Some(text) = url {
-            self.desk.copying = Some(Copying { place: id, text, what: Copied::Webhook });
+            self.desk.copying = Some(Copying { place: Some(id), text, what: Copied::Webhook });
         }
         Vec::new()
     }
@@ -80,7 +86,7 @@ impl Window {
             place.in_pane(pane)?.selected_text(&|emoji: &chat::EmojiId| place.emoji_picture(emoji).is_some())
         });
         if let Some(text) = text {
-            self.desk.copying = Some(Copying { place: id, text: Secret::new(text), what: Copied::Message });
+            self.desk.copying = Some(Copying { place: Some(id), text: Secret::new(text), what: Copied::Message });
         }
         Vec::new()
     }
@@ -101,7 +107,7 @@ impl Window {
             .and_then(|timeline| timeline.get(message))
             .and_then(|message| message.body.as_ref().map(|body| body.text().to_owned()));
         if let Some(text) = text {
-            self.desk.copying = Some(Copying { place: id, text: Secret::new(text), what: Copied::Message });
+            self.desk.copying = Some(Copying { place: Some(id), text: Secret::new(text), what: Copied::Message });
         }
         self.at(id, pane.carrying(place::DiscussionMessage::CloseMenu), at)
     }

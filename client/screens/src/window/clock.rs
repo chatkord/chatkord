@@ -110,6 +110,7 @@ impl Window {
     pub(super) fn on_tick(&mut self, at: Moment) -> Vec<Ask> {
         self.times.waking = self.times.waking.filter(|when| *when > at.now);
         self.desk.toast = self.desk.toast.take().filter(|toast| toast.shows(at.now));
+        self.search.apply(at.now);
         Vec::new()
     }
 }

@@ -32,21 +32,30 @@ export component SettingRow inherits HorizontalLayout {
     in property <bool> danger;
     /// Whether its title is news a screen reader reads out (where an update stands), not the name its control has.
     in property <bool> news;
+    /// Whether its title is read as text: its control has words of its own (a button's), so it is not named by it.
+    in property <bool> read;
     /// Whether its note is a refusal: in the danger colour, and read out at once.
     in property <bool> refused;
-    padding-top: Size.space-xs;
-    padding-bottom: Size.space-xs;
-    min-height: Size.settings-row-height;
+    /// Whether it stands in a card, which pads it: no room of its own, and its note set as Fluxer's card rows set it.
+    in property <bool> carded;
+    padding-top: root.carded ? 0 : Size.space-xs;
+    padding-bottom: root.carded ? 0 : Size.space-xs;
+    min-height: root.carded ? 0 : Size.settings-row-height;
     spacing: Size.space-l;
     VerticalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: Size.space-xxs;
-        if !root.news: Label {
+        if !root.news && !root.read: Label {
             text: root.title;
             look: Type.row-title;
             color: root.danger ? Colors.status-danger-text : Colors.content-primary;
             accessible-role: none;
+        }
+        if !root.news && root.read: Label {
+            text: root.title;
+            look: Type.row-title;
+            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
         }
         if root.news: Label {
             text: root.title;
@@ -57,8 +66,8 @@ export component SettingRow inherits HorizontalLayout {
         // Read as text: the note says what the control's own name does not.
         if root.note != "": Label {
             text: root.note;
-            look: Type.row-note;
-            color: root.refused ? Colors.status-danger-text : Colors.content-secondary;
+            look: root.carded ? Type.small : Type.row-note;
+            color: root.refused ? Colors.status-danger-text : Colors.content-muted;
             accessible-live-region: root.refused ? AccessibleLiveness.assertive : AccessibleLiveness.off;
         }
     }
@@ -99,7 +108,7 @@ export component DisclosureRow inherits ListRow {
         horizontal-stretch: 1;
     }
     Icon {
-        source: root.open ? Icons.chevron-down : Icons.chevron-right;
-        tint: Colors.content-secondary;
+        source: root.open ? Icons.caret-down-bold : Icons.caret-right-bold;
+        tint: Colors.content-muted;
     }
 }

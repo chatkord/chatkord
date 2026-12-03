@@ -197,10 +197,7 @@ mod tests {
         row.update(Message::Picked(Picked::File(Vec::new())));
         let big = FileError::Refused { kind: FileKind::ServerPicture, refusal: FileRefusal::TooLarge };
         assert_eq!(row.update(Message::Uploaded(Err(big.clone()))), None);
-        assert_eq!(
-            row.refused().map(|refused| refused.sentence().in_english()),
-            Some("That picture is over 2 MB. Choose a smaller one.".into())
-        );
+        assert_eq!(row.refused().map(|refused| refused.sentence()), Some(words::Sentence::PictureTooLarge));
         assert_eq!(row.held(), Some(OWL), "the picture held stays");
         row.update(Message::Choose);
         row.update(Message::Picked(Picked::File(Vec::new())));

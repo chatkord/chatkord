@@ -59,12 +59,12 @@ impl Server {
 
 /// The colour of a server that picked none.
 fn unpicked() -> design::Rgb {
-    design::Accent::DEFAULT.seed()
+    design::BRAND
 }
 
 /// Chatkord's colour, as the wire writes one: what a server's picker resets to.
 pub(crate) const CHATKORD: proto::rules::Colour = {
-    let seed = design::Accent::DEFAULT.seed();
+    let seed = design::BRAND;
     proto::rules::Colour::new(seed.r, seed.g, seed.b)
 };
 

@@ -29,8 +29,8 @@ pub(in crate::room) enum OwnAct {
     CameraStop,
     /// The server ended this account's own picture.
     Denied(Video),
-    /// Whether anyone takes this account's own picture now.
-    OwnWatched(Video, bool),
+    /// Whether anyone takes this account's own screen now.
+    ScreenWatched(bool),
     /// Send this application's sound with the screen.
     ShareSoundOf(screens::SoundApp),
 }

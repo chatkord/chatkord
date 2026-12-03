@@ -1,0 +1,56 @@
+// Which page of the settings is open, and the icon of each.
+
+import { Icons } from "@tokens/icons.slint";
+
+/// Which page is open, which decides which of the views is filled.
+export enum SettingsPage {
+    /// The open server's profile and account.
+    profile,
+    account,
+    /// This device's pages.
+    appearance,
+    themes,
+    notifications,
+    chat,
+    voice,
+    accessibility,
+    language,
+    desktop,
+    advanced,
+    licences,
+    /// The open server's Overview, Roles, Channels, Emoji, Webhooks, Invites, Members and About.
+    overview,
+    roles,
+    channels,
+    emoji,
+    webhooks,
+    invites,
+    members,
+    server-about,
+}
+
+/// The icon of a page of the list.
+export global NavIcons {
+    public pure function of(page: SettingsPage) -> image {
+        return page == SettingsPage.profile ? Icons.user-fill
+            : page == SettingsPage.account ? Icons.shield-fill
+            : page == SettingsPage.appearance ? Icons.paint-brush-fill
+            : page == SettingsPage.themes ? Icons.swatches-fill
+            : page == SettingsPage.notifications ? Icons.bell-fill
+            : page == SettingsPage.chat ? Icons.chat-circle-fill
+            : page == SettingsPage.voice ? Icons.microphone-fill
+            : page == SettingsPage.accessibility ? Icons.person-simple-circle-fill
+            : page == SettingsPage.language ? Icons.translate-bold
+            : page == SettingsPage.desktop ? Icons.desktop-fill
+            : page == SettingsPage.advanced ? Icons.gear-fill
+            : page == SettingsPage.licences ? Icons.info-fill
+            : page == SettingsPage.overview ? Icons.gear-fill
+            : page == SettingsPage.roles ? Icons.shield-fill
+            : page == SettingsPage.channels ? Icons.hash-bold
+            : page == SettingsPage.emoji ? Icons.smiley-fill
+            : page == SettingsPage.webhooks ? Icons.webhooks-logo-fill
+            : page == SettingsPage.invites ? Icons.ticket-fill
+            : page == SettingsPage.members ? Icons.user-fill
+            : Icons.info-fill;
+    }
+}

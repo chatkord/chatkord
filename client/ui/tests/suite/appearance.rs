@@ -1,42 +1,11 @@
-//! Appearance › Messages: the text size and the space between groups are each a named group of choices, each choice
-//! named in pixels and saying whether it is the one chosen, and a press sends its pick.
+//! Appearance › Messages: the preview at each end of the scale and a channel's rows at the largest size.
 
 use choices::LookPick;
 use design::{MessageSize, RunGap};
 use i_slint_backend_testing::AccessibleRole;
 use screens::{DevicePage, WindowMessage};
-use words::{Phrase, Sentence};
 
-use crate::common::{click, control, control_in, now, said, shown};
-use crate::fixtures::{WORDS, launched};
-
-const RADIO: AccessibleRole = AccessibleRole::RadioButton;
-
-fn pixels(px: u16) -> String {
-    WORDS.say(&Sentence::Pixels(u32::from(px)))
-}
-
-#[test]
-fn the_messages_choices_name_their_steps_and_a_press_sends_one() {
-    let mut window = launched(1);
-    drop(window.update(WindowMessage::OpenDevice(DevicePage::Appearance), now()));
-    let drawn = shown(window);
-    let size = control(&drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::MessageSizeLabel));
-    let gap = control(&drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::RunGapLabel));
-    let chosen = |group, px| control_in(&drawn, group, RADIO, &pixels(px)).element.accessible_checked();
-    assert_eq!(chosen(&size, MessageSize::DEFAULT.px()), Some(true));
-    assert_eq!(chosen(&size, 24), Some(false));
-    assert_eq!(chosen(&gap, RunGap::DEFAULT.px()), Some(true));
-    assert_eq!(chosen(&gap, 0), Some(false));
-    click(&drawn, control_in(&drawn, &size, RADIO, &pixels(24)).centre);
-    click(&drawn, control_in(&drawn, &gap, RADIO, &pixels(0)).centre);
-    let picked: Vec<LookPick> = said(&drawn)
-        .into_iter()
-        .filter_map(|each| if let WindowMessage::Look(pick) = each { Some(pick) } else { None })
-        .collect();
-    let wanted = [LookPick::MessageSize(MessageSize::of_px(24).unwrap()), LookPick::RunGap(RunGap::of_px(0).unwrap())];
-    assert_eq!(picked, wanted);
-}
+use crate::common::now;
 
 fn size(px: u16) -> MessageSize {
     MessageSize::of_px(px).unwrap()
@@ -61,10 +30,12 @@ fn picked(mut window: screens::Window, picks: &[LookPick]) -> ui::headless::Draw
 
 #[test]
 fn the_preview_is_the_reference_at_each_end_of_the_scale() {
-    for (name, picks) in [
-        ("smallest", [LookPick::MessageSize(size(12)), LookPick::RunGap(gap(0))]),
-        ("largest", [LookPick::MessageSize(size(24)), LookPick::RunGap(gap(24))]),
-    ] {
+    let ends = [
+        ("smallest", vec![LookPick::MessageSize(size(12)), LookPick::RunGap(gap(0))]),
+        ("default", vec![]),
+        ("largest", vec![LookPick::MessageSize(size(24)), LookPick::RunGap(gap(24))]),
+    ];
+    for (name, picks) in ends {
         let (mut window, _) = screens::harness::chatting(&screens::harness::Clock(std::time::Instant::now()));
         drop(window.update(WindowMessage::OpenDevice(DevicePage::Appearance), now()));
         crate::common::matches_both(&mut picked(window, &picks), &format!("messages-preview-{name}"));
@@ -110,22 +81,21 @@ fn a_run_under_a_day_line_takes_no_space_between_runs() {
     assert!((grown - f32::from(chosen)).abs() < 1.0, "only the second run is spaced: {grown}");
 }
 
-/// Beside the settings, the preview stands at the top of its column and is as tall as its lines: its row is as tall
-/// as the settings', and a preview stretched to it would part its lines.
+/// The preview is the person's five messages drawn by the timeline's own rows, as Fluxer's: their name shown where a
+/// run starts, on the first and on the one sent ten minutes later, and nowhere else.
 #[test]
-fn the_preview_beside_the_settings_keeps_its_own_height_at_the_top() {
+fn the_preview_is_the_persons_messages_in_two_runs() {
     let (mut window, _) = screens::harness::chatting(&screens::harness::Clock(std::time::Instant::now()));
     drop(window.update(WindowMessage::OpenDevice(DevicePage::Appearance), now()));
-    let drawn = picked(window, &[LookPick::MessageSize(size(12)), LookPick::RunGap(gap(0))]);
-    let preview = control(&drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::PreviewLabel));
-    let theme = control(&drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::ThemeLabel));
-    let sizes = control(&drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::MessageSizeLabel));
-    assert!(preview.at.x > theme.at.x + theme.size.width, "beside the settings: {:?} {:?}", preview.at, theme.at);
-    assert!(preview.at.y < theme.at.y, "level with the first section: {} {}", preview.at.y, theme.at.y);
-    let bottom = preview.at.y + preview.size.height;
-    assert!(
-        bottom < sizes.at.y,
-        "as tall as its lines: ends at {bottom}, the settings' second section at {}",
-        sizes.at.y
-    );
+    let starts: Vec<bool> = screens::preview().map(|message| message.starts_run).collect();
+    assert_eq!(starts, [true, false, false, true, false], "Fluxer's two groups");
+    let name = window.settings_list().and_then(|list| list.profile).map(|profile| profile.name).expect("signed in");
+    let drawn = picked(window, &[]);
+    let card = crate::common::part(&drawn, "MessagesPreviewPart");
+    let inside = |found: &crate::common::Found| found.at.y >= card.at.y && found.at.y < card.at.y + card.size.height;
+    let named = crate::common::parts(&drawn, "Text")
+        .into_iter()
+        .filter(|found| inside(found) && found.element.accessible_label().is_some_and(|text| text == name.as_str()))
+        .count();
+    assert_eq!(named, 2, "the name over each run");
 }

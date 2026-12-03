@@ -217,7 +217,12 @@ impl Message {
             | event::Kind::VoiceClosed(_)
             | event::Kind::RoomSnapshot(_)
             | event::Kind::MemberState(_)
-            | event::Kind::ShareWatched(_) => None,
+            | event::Kind::StreamWatchers(_) => None,
+            // Not shown yet: no part of the window keeps a topic, a member limit, a note or a profile.
+            event::Kind::ChannelTopicChanged(_)
+            | event::Kind::ChannelLimitChanged(_)
+            | event::Kind::NoteChanged(_)
+            | event::Kind::ProfileChanged(_) => None,
             // Read at the edge: one out of shape is a server not keeping the protocol, and is passed over.
             event::Kind::ReactionsOfYours(told) => {
                 let mine = told.mine.iter().map(chat::ReactionEmoji::of_wire).collect::<Option<Vec<_>>>()?;

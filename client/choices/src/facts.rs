@@ -2,10 +2,10 @@
 //! is a public fact or is bound to `_` as private: a device or a server's member never gets in by being forgotten.
 
 use crate::{
-    CallChat, CallView, CameraSettings, EmojiPicks, Look, Members, Remembered, ShareQuality, Startup, State,
+    CallChat, CallView, CameraSettings, EmojiPicks, Look, Members, Motion, Remembered, ShareQuality, Startup, State,
     VoiceProcessing,
 };
-use design::{Contrast, MessageScale, Preference};
+use design::{MessageScale, MotionPreference, Preference};
 use report::{Fact, Full, Section, word};
 
 const SHARE_ROWS: usize = 6;
@@ -84,10 +84,10 @@ fn share_rows(rows: &mut Section, share: &ShareQuality) -> Result<(), Full> {
 }
 
 fn look_rows(rows: &mut Section, look: &Look) -> Result<(), Full> {
-    let Look { theme, contrast, zoom, pane, call, members, messages, call_chat, previews } = look;
+    let Look { theme, zoom, motion, pane, call, members, messages, call_chat, previews } = look;
     rows.push("theme", &theme_word(*theme))?;
-    rows.push("contrast", &contrast_word(*contrast))?;
     rows.push("zoom percent", &zoom.percent())?;
+    rows.push("motion", &motion_word(*motion))?;
     rows.push("server pane width", &pane.whole())?;
     let CallView { people, controls, own_share } = call;
     rows.push("call people", people)?;
@@ -123,18 +123,19 @@ fn camera_rows(rows: &mut Section, camera: &CameraSettings) -> Result<(), Full> 
     rows.push("camera mirrored", mirror)
 }
 
+fn motion_word(motion: Motion) -> Fact {
+    Fact::Word(match motion {
+        Motion::System => word!("system"),
+        Motion::Own(MotionPreference::Reduced) => word!("reduced"),
+        Motion::Own(MotionPreference::Full) => word!("full"),
+    })
+}
+
 fn theme_word(theme: Preference) -> Fact {
     Fact::Word(match theme {
         Preference::System => word!("system"),
         Preference::Light => word!("light"),
         Preference::Dark => word!("dark"),
-    })
-}
-
-fn contrast_word(contrast: Contrast) -> Fact {
-    Fact::Word(match contrast {
-        Contrast::Standard => word!("standard"),
-        Contrast::More => word!("more"),
     })
 }
 

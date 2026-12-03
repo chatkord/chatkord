@@ -68,7 +68,7 @@ export component PreviewRow inherits Rectangle {
                 Label {
                     text: time;
                     look: Type.stamp;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                     accessible-role: none;
                 }
@@ -82,7 +82,7 @@ export component PreviewRow inherits Rectangle {
             Label {
                 text: preview;
                 look: Type.body;
-                color: count != "" ? Colors.content-primary : Colors.content-secondary;
+                color: count != "" ? Colors.content-primary : Colors.content-muted;
                 wrap: no-wrap;
                 overflow: elide;
                 accessible-role: none;
@@ -90,7 +90,7 @@ export component PreviewRow inherits Rectangle {
             if note != "": Label {
                 text: note;
                 look: Type.caption;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 wrap: no-wrap;
                 overflow: elide;
                 accessible-role: none;

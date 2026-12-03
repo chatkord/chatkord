@@ -6,7 +6,7 @@ import { FocusRing } from "focus_ring.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 
-/// The box beside a choice of which any are taken: the strong edge on the surface, filled with the accent and its check
+/// The box beside a choice of which any are taken: Fluxer's edge on nothing, filled with the accent and its check
 /// when ticked.
 export component CheckBox inherits Rectangle {
     /// Whether it is ticked.
@@ -15,12 +15,12 @@ export component CheckBox inherits Rectangle {
     height: Size.check-box;
     border-radius: Size.check-box-radius;
     border-width: Size.check-box-edge;
-    border-color: on ? Colors.accent-fill : Colors.border-strong;
-    background: on ? Colors.accent-fill : Colors.surface-base;
+    border-color: on ? Colors.accent-fill : Colors.control-check-edge;
+    background: on ? Colors.accent-fill : transparent;
     accessible-role: none;
     if on: Icon {
-        source: Icons.check;
-        size: Size.icon-mark;
+        source: Icons.check-bold;
+        size: Size.check-mark;
         tint: Colors.accent-on-fill;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -42,6 +42,7 @@ export component CheckRow {
 
 
     forward-focus: scope;
+    opacity: enabled ? 1 : Size.check-dim;
     accessible-role: checkbox;
     accessible-label: note == "" ? text : text + " " + note;
     accessible-checkable: true;
@@ -54,7 +55,7 @@ export component CheckRow {
     }
 
     HorizontalLayout {
-        spacing: Size.space-s + Size.space-xxs;
+        spacing: Size.space-s;
         alignment: start;
         VerticalLayout {
             padding-top: Size.space-xxs;
@@ -67,14 +68,14 @@ export component CheckRow {
             spacing: Size.space-xxs;
             Label {
                 text: root.text;
-                look: Type.body-strong;
-                color: root.enabled ? Colors.content-primary : Colors.content-disabled;
+                look: Type.row-title;
+                color: Colors.content-primary;
                 accessible-role: none;
             }
             if root.note != "": Label {
                 text: root.note;
-                look: Type.small;
-                color: Colors.content-secondary;
+                look: Type.row-note;
+                color: Colors.content-muted;
                 accessible-role: none;
             }
         }

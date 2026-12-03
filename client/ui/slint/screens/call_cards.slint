@@ -44,12 +44,12 @@ component PersonPill inherits Rectangle {
             accessible-role: none;
         }
         if marks.sharing: Icon {
-            source: Icons.monitor;
+            source: Icons.monitor-play-fill;
             size: Size.icon-s;
             tint: Colors.on-scrim;
         }
         if marks.muted: Icon {
-            source: Icons.mic-off;
+            source: Icons.microphone-slash-fill;
             size: Size.icon-s;
             tint: Colors.on-scrim-danger;
         }
@@ -62,7 +62,7 @@ component PersonPill inherits Rectangle {
             accessible-role: none;
         }
         if marks.deafened: Icon {
-            source: Icons.headphone-off;
+            source: Icons.speaker-slash-fill;
             size: Size.icon-s;
             tint: Colors.on-scrim-danger;
         }
@@ -114,235 +114,237 @@ export component CardTile inherits Rectangle {
     property <bool> covers: view.cover
         && min(picture-shape, card-shape) / max(picture-shape, card-shape) >= Call.covered-at-least;
 
-    clip: true;
-    border-radius: Size.tile-radius;
-    background: view.face == CardFace.person && !pictured ? view.ground : Colors.picture-ground;
-    border-width: view.face != CardFace.person || pictured ? Size.border-width : 0;
-    border-color: Colors.picture-edge;
     accessible-role: groupbox;
     accessible-label: view.said;
     accessible-action-default => {
         root.menu();
     }
 
-    // Enter or Space opens its menu, as a screen reader's default does.
-    keys := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
-                root.menu();
-                return accept;
-            }
-            reject
-        }
-    }
+    // The card's own shape clips its picture; the focus ring is drawn beside it, outside that clip.
+    Rectangle {
+        clip: true;
+        border-radius: Size.tile-radius;
+        background: view.face == CardFace.person && !pictured ? view.ground : Colors.picture-ground;
+        border-width: view.face != CardFace.person || pictured ? Size.border-width : 0;
+        border-color: Colors.picture-edge;
 
-    hover := TouchArea {
-        // The surface under everything: the wheel, the drag and the clicks, where the card has any.
-        ZoomSurface {
-            width: parent.width;
-            height: parent.height;
-            zoomed: view.zoomed;
-            fills: view.full;
-            menu: view.menu;
-            drags: draggable;
-            wheel(notches, x, y) => {
-                root.wheel(notches, x, y, root.width, root.height);
-            }
-            panned(dx, dy) => {
-                root.panned(dx, dy, root.width, root.height);
-            }
-            activated => {
-                root.full();
-            }
-            menu-asked => {
-                root.menu();
+        // Enter or Space opens its menu, as a screen reader's default does.
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.menu();
+                    return accept;
+                }
+                reject
             }
         }
 
-        // The picture fills the card; it is a slot the host paints.
-        picture := Image {
-            visible: pictured;
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: parent.height;
-            source: Pictures.slots[view.picture];
-            image-fit: covers ? ImageFit.cover : ImageFit.contain;
-            accessible-role: none;
-        }
-
-        // A person with no picture: their face, ringed while they are heard, in the card's middle.
-        if view.face == CardFace.person && !pictured: Rectangle {
-            width: AvatarLooks.size(face).side + 2 * FixedLooks.speaking-ring;
-            height: self.width;
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            border-radius: self.width / 2;
-            border-width: view.ringed ? FixedLooks.speaking-ring : 0;
-            border-color: Colors.speaking;
-            drop-shadow-blur: view.ringed ? FixedLooks.speaking-blur : 0;
-            drop-shadow-color: Colors.speaking.with-alpha(FixedLooks.speaking-halo);
-            Avatar {
-                x: FixedLooks.speaking-ring;
-                y: FixedLooks.speaking-ring;
-                view: root.view.avatar;
-                size: face;
-            }
-        }
-
-        // Why a screen shows no picture: its glyph alone where a sentence has no room, else the centre panel of a picture:
-        // the glyph on its disc, the sentence as its title and its action.
-        if view.face == CardFace.starting || view.face == CardFace.unshown || view.face == CardFace.own || view.face == CardFace.out: VerticalLayout {
-            alignment: center;
-            spacing: Size.space-m;
-            padding: Size.space-m;
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: small ? Size.icon-m : Size.centre-mark;
-                    height: small ? Size.icon-m : Size.centre-mark;
-                    border-radius: self.height / 2;
-                    background: small ? transparent : Colors.scrim-hover;
-                    if view.face == CardFace.starting: Spinner {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        tint: Colors.on-scrim;
-                        label: view.middle;
-                    }
-                    if view.face != CardFace.starting: Icon {
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        source: view.face == CardFace.out ? Icons.picture-in-picture-2 : Icons.monitor;
-                        size: small ? Size.icon-m : Size.icon-l;
-                        tint: Colors.on-scrim;
-                    }
+        hover := TouchArea {
+            // The surface under everything: the wheel, the drag and the clicks, where the card has any.
+            ZoomSurface {
+                width: parent.width;
+                height: parent.height;
+                zoomed: view.zoomed;
+                fills: view.full;
+                menu: view.menu;
+                drags: draggable;
+                wheel(notches, x, y) => {
+                    root.wheel(notches, x, y, root.width, root.height);
+                }
+                panned(dx, dy) => {
+                    root.panned(dx, dy, root.width, root.height);
+                }
+                activated => {
+                    root.full();
+                }
+                menu-asked => {
+                    root.menu();
                 }
             }
-            if !small: Label {
-                text: view.middle;
-                look: Type.title;
-                color: Colors.on-scrim;
-                horizontal-alignment: center;
+
+            // The picture fills the card; it is a slot the host paints.
+            picture := Image {
+                visible: pictured;
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                source: Pictures.slots[view.picture];
+                image-fit: covers ? ImageFit.cover : ImageFit.contain;
+                accessible-role: none;
             }
-            if view.face == CardFace.own && !small: HorizontalLayout {
-                alignment: center;
-                Button {
-                    text: view.stop;
-                    variant: ButtonVariant.on-picture;
-                    clicked => {
-                        root.stop();
-                    }
+
+            // A person with no picture: their face, ringed while they are heard, in the card's middle.
+            if view.face == CardFace.person && !pictured: Rectangle {
+                width: AvatarLooks.size(face).side + 2 * FixedLooks.speaking-ring;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                border-width: view.ringed ? FixedLooks.speaking-ring : 0;
+                border-color: Colors.speaking;
+                drop-shadow-blur: view.ringed ? FixedLooks.speaking-blur : 0;
+                drop-shadow-color: Colors.speaking.with-alpha(FixedLooks.speaking-halo);
+                Avatar {
+                    x: FixedLooks.speaking-ring;
+                    y: FixedLooks.speaking-ring;
+                    view: root.view.avatar;
+                    size: face;
                 }
             }
-        }
 
-        // The veil while a stream reconnects, or the viewer paused it.
-        if view.reconnecting != "": Rectangle {
-            width: parent.width;
-            height: parent.height;
-            background: Colors.scrim;
-            VerticalLayout {
+            // Why a screen shows no picture: its glyph alone where a sentence has no room, else the centre panel of a picture:
+            // the glyph on its disc, the sentence as its title and its action.
+            if view.face == CardFace.starting || view.face == CardFace.unshown || view.face == CardFace.own || view.face == CardFace.out: VerticalLayout {
                 alignment: center;
-                spacing: Size.space-s;
+                spacing: Size.space-m;
                 padding: Size.space-m;
                 HorizontalLayout {
-                    cross-axis-alignment: center;
                     alignment: center;
-                    Spinner {
-                        tint: Colors.on-scrim;
-                        label: view.reconnecting;
+                    Rectangle {
+                        width: small ? Size.icon-m : Size.centre-mark;
+                        height: small ? Size.icon-m : Size.centre-mark;
+                        border-radius: self.height / 2;
+                        background: small ? transparent : Colors.scrim-hover;
+                        if view.face == CardFace.starting: Spinner {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            tint: Colors.on-scrim;
+                            label: view.middle;
+                        }
+                        if view.face != CardFace.starting: Icon {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: view.face == CardFace.out ? Icons.picture-in-picture-fill : Icons.monitor-play-fill;
+                            size: small ? Size.icon-m : Size.icon-l;
+                            tint: Colors.on-scrim;
+                        }
                     }
                 }
-                Label {
-                    text: view.reconnecting;
-                    look: Type.body-strong;
+                if !small: Label {
+                    text: view.middle;
+                    look: Type.title;
                     color: Colors.on-scrim;
                     horizontal-alignment: center;
                 }
-            }
-        }
-        if view.paused && view.reconnecting == "": Rectangle {
-            width: parent.width;
-            height: parent.height;
-            background: Colors.scrim;
-            VerticalLayout {
-                alignment: center;
-                spacing: Size.space-s;
-                padding: Size.space-m;
-                Label {
-                    text: view.paused-said;
-                    look: Type.body-strong;
-                    color: Colors.on-scrim;
-                    horizontal-alignment: center;
-                }
-                HorizontalLayout {
+                if view.face == CardFace.own && !small: HorizontalLayout {
                     alignment: center;
                     Button {
-                        text: view.resume;
-                        variant: ButtonVariant.primary;
+                        text: view.stop;
+                        variant: ButtonVariant.on-picture;
                         clicked => {
-                            root.resume();
+                            root.stop();
                         }
                     }
                 }
             }
-        }
 
-        // The name at the bottom left, under the notes on a playing stream.
-        VerticalLayout {
-            x: small ? Size.space-xs : Size.pill-inset;
-            y: parent.height - self.height - (small ? Size.space-xs : Size.pill-inset);
-            width: min(parent.width - 2 * Size.space-m, self.preferred-width);
-            spacing: Size.space-xs;
-            alignment: end;
-            if view.face == CardFace.picture && view.behind != "" && !small: NotePill {
-                text: view.behind;
-                icon: Icons.gauge;
+            // The veil while a stream reconnects, or the viewer paused it.
+            if view.reconnecting != "": Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: Colors.scrim;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Size.space-s;
+                    padding: Size.space-m;
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        alignment: center;
+                        Spinner {
+                            tint: Colors.on-scrim;
+                            label: view.reconnecting;
+                        }
+                    }
+                    Label {
+                        text: view.reconnecting;
+                        look: Type.body-strong;
+                        color: Colors.on-scrim;
+                        horizontal-alignment: center;
+                    }
+                }
             }
-            if view.face == CardFace.picture && view.unheard != "" && !small: NotePill {
-                text: view.unheard;
-                icon: Icons.volume-x;
+            if view.paused && view.reconnecting == "": Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: Colors.scrim;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: Size.space-s;
+                    padding: Size.space-m;
+                    Label {
+                        text: view.paused-said;
+                        look: Type.body-strong;
+                        color: Colors.on-scrim;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        Button {
+                            text: view.resume;
+                            variant: ButtonVariant.primary;
+                            clicked => {
+                                root.resume();
+                            }
+                        }
+                    }
+                }
             }
-            if view.face == CardFace.person: PersonPill {
-                name: view.name;
-                marks: view.marks;
-                small: small;
-            }
-            if view.face != CardFace.person: NamePill {
-                text: view.name;
-                icon: Icons.monitor;
-                zoom: view.zoom;
-                small: small;
-            }
-        }
 
-        // While they are heard the whole card is ringed too, over its picture where it has one.
-        if view.ringed: Rectangle {
-            width: parent.width;
-            height: parent.height;
-            border-radius: Size.tile-radius;
-            border-width: Size.ring-width;
-            border-color: Colors.speaking;
-        }
+            // The name at the bottom left, under the notes on a playing stream.
+            VerticalLayout {
+                x: small ? Size.space-xs : Size.pill-inset;
+                y: parent.height - self.height - (small ? Size.space-xs : Size.pill-inset);
+                width: min(parent.width - 2 * Size.space-m, self.preferred-width);
+                spacing: Size.space-xs;
+                alignment: end;
+                if view.face == CardFace.picture && view.behind != "" && !small: NotePill {
+                    text: view.behind;
+                    icon: Icons.gauge;
+                }
+                if view.face == CardFace.picture && view.unheard != "" && !small: NotePill {
+                    text: view.unheard;
+                    icon: Icons.speaker-x-fill;
+                }
+                if view.face == CardFace.person: PersonPill {
+                    name: view.name;
+                    marks: view.marks;
+                    small: small;
+                }
+                if view.face != CardFace.person: NamePill {
+                    text: view.name;
+                    icon: Icons.monitor-play-fill;
+                    zoom: view.zoom;
+                    small: small;
+                }
+            }
 
-        FocusRing {
-            width: parent.width;
-            height: parent.height;
-            radius: Size.tile-radius;
-            shown: keys.has-focus;
-        }
+            // While they are heard the whole card is ringed too, over its picture where it has one.
+            if view.ringed: Rectangle {
+                width: parent.width;
+                height: parent.height;
+                border-radius: Size.tile-radius;
+                border-width: Size.ring-width;
+                border-color: Colors.speaking;
+            }
 
-        // The bar of controls, at the top right, while the pointer is over the card or its popover is open.
-        pill := ToolPill {
-            visible: view.tools.length > 0 && bar-shown;
-            x: parent.width - self.width - (small ? Size.space-xxs : Size.pill-inset);
-            y: small ? Size.space-xxs : Size.pill-inset;
-            tools: view.tools;
-            small: root.small;
-            pressed(index) => {
-                root.tool(index);
+            // The bar of controls, at the top right, while the pointer is over the card or its popover is open.
+            pill := ToolPill {
+                visible: view.tools.length > 0 && bar-shown;
+                x: parent.width - self.width - (small ? Size.space-xxs : Size.pill-inset);
+                y: small ? Size.space-xxs : Size.pill-inset;
+                tools: view.tools;
+                small: root.small;
+                pressed(index) => {
+                    root.tool(index);
+                }
             }
         }
+    }
+
+    FocusRing {
+        radius: Size.tile-radius;
+        shown: keys.has-focus;
     }
 }

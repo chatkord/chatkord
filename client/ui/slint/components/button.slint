@@ -18,14 +18,15 @@ export struct ActionView {
     loading: bool,
 }
 
-/// How tall a button is: a form's control, a hit target in a bar, the small glyph on a card, or the compact action of a
-/// settings page's heading and rows, or the small action inside a field.
+/// How tall a button is: Fluxer's default, small, compact or super compact, a bar's hit target, or the glyph on a
+/// card in the strip, under a hit target so the card's bar keeps every control.
 export enum ButtonHeight {
     control,
     target,
     small,
     compact,
     inline,
+    strip,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -53,8 +54,8 @@ export component Button {
     in property <ButtonHeight> size: ButtonHeight.control;
     /// The side of an icon-only button's glyph, one of `Size.icon-*`.
     in property <length> glyph-size: Size.icon-s;
-    /// The door's one main action, a little wider than any other primary.
-    in property <bool> wide;
+    /// Whether its edge is a full round, as a glyph button's.
+    in property <bool> round;
     /// Pressed.
     callback clicked();
 
@@ -65,21 +66,21 @@ export component Button {
     // An icon is in the colour of the look's text, which changes with being disabled, never with the pointer.
     property <color> tone: ButtonLooks.button(variant, active ? Interaction.idle : Interaction.disabled).text;
     property <bool> link: variant == ButtonVariant.link;
-    property <bool> stressed: variant == ButtonVariant.primary || variant == ButtonVariant.danger;
-    property <TypeLook> type: size == ButtonHeight.compact || size == ButtonHeight.inline ? (stressed ? Type.small-strong : Type.small)
-        : size != ButtonHeight.control ? Type.label
-        : stressed ? Type.body-strong
-        : link ? Type.small : Type.body;
-    property <length> tall: size == ButtonHeight.control ? Size.control-height
+    property <TypeLook> type: size == ButtonHeight.small ? Type.caption-strong : link ? Type.small : Type.small-strong;
+    property <length> tall: size == ButtonHeight.control ? Size.button-height
+        : size == ButtonHeight.compact ? Size.button-small-height
+        : size == ButtonHeight.inline ? Size.button-compact-height
         : size == ButtonHeight.target ? Size.hit-target
-        : size == ButtonHeight.compact ? Size.nav-item-height
-        : size == ButtonHeight.inline ? Size.inline-action-height : Size.small-target;
-    property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.compact ? Size.icon-line : Size.icon-m;
+        : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
+    property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line : Size.icon-s;
     property <bool> has-icon: icon.width > 0;
-    // A link is its words, inline; a compact action's sides are the canvas's own, its main one a little wider.
+    property <length> least: size == ButtonHeight.control ? Size.button-least
+        : size == ButtonHeight.compact ? Size.button-small-least
+        : size == ButtonHeight.inline ? Size.button-compact-least : 0;
+    // A link is its words, inline.
     property <length> side: link ? 0 : icon-only ? (tall - glyph) / 2
-        : size == ButtonHeight.compact || size == ButtonHeight.inline ? (variant == ButtonVariant.primary ? Size.space-m + Size.space-xxs : Size.space-m)
-        : (wide && variant == ButtonVariant.primary) ? Size.space-l + Size.space-xs : Size.space-l;
+        : size == ButtonHeight.control ? Size.button-pad
+        : size == ButtonHeight.small ? Size.button-pad-tiny : Size.button-pad-tight;
 
     forward-focus: scope;
     // A link wraps at its words like the sentence it sits in; any other button keeps its words on one line.
@@ -87,7 +88,8 @@ export component Button {
     // A parent reading `preferred-height` gets the button's height, not the content's.
     preferred-height: self.min-height;
     // Never narrower than its words, so a row too narrow for them wraps or scrolls instead of cutting them.
-    min-width: inside.min-width;
+    min-width: link || icon-only ? inside.min-width : max(inside.min-width, least);
+    opacity: enabled || loading ? 1 : Size.control-dim;
     accessible-role: button;
     accessible-label: name == "" ? text : name;
     accessible-enabled: active;
@@ -101,15 +103,16 @@ export component Button {
     face := Rectangle {
         background: look.fill;
         border-color: look.border;
-        border-width: look.border == transparent ? 0 : Size.border-width;
-        border-radius: min(Size.button-radius, self.height / 2);
+        border-width: Size.border-width;
+        border-radius: size == ButtonHeight.small ? Size.radius-m
+            : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
     }
 
     inside := HorizontalLayout {
         cross-axis-alignment: center;
         padding-left: side;
         padding-right: side;
-        spacing: Size.space-s;
+        spacing: Size.space-xs-plus;
         alignment: center;
         if has-icon: Icon {
             source: icon;
@@ -127,9 +130,10 @@ export component Button {
                 horizontal-alignment: link ? left : center;
                 accessible-role: none;
             }
+            // Underlined under the pointer, as Fluxer's links; its accent ink tells it from the words around it.
             if link: Rectangle {
                 height: Size.border-width;
-                background: look.text;
+                background: touch.has-hover ? look.text : transparent;
             }
         }
         if icon-after.width > 0 && !icon-only: Icon {

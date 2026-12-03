@@ -570,7 +570,7 @@ mod tests {
         tell(&mut window, &clock, owls, asked(SearchMessage::Open));
         assert!(opened(&window), "over a discussion");
         shut(&mut window);
-        tell(&mut window, &clock, owls, Message::Page(PageMessage::OpenAccount));
+        tell(&mut window, &clock, owls, Message::Page(PageMessage::OpenAccount(crate::AccountPage::Account)));
         tell(&mut window, &clock, owls, asked(SearchMessage::Open));
         assert!(opened(&window), "over a page of the server");
         shut(&mut window);

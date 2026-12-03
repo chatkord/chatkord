@@ -152,20 +152,6 @@ impl Window {
         Some(words::Ends { at: chat::local(until, &self.times.zone)?, today })
     }
 
-    /// The account's status at the open server, as Settings › Notifications' Do not disturb note says it: on, until
-    /// when, or where to turn it on.
-    pub fn do_not_disturb_note(&self) -> Sentence {
-        let quiet = self
-            .times
-            .wall
-            .and_then(|wall| self.desk.open.and_then(|id| self.place(id)).and_then(|place| place.chosen(wall)))
-            .filter(|chosen| chosen.choice == Choice::DoNotDisturb);
-        match quiet {
-            Some(chosen) => Sentence::DoNotDisturbOn(self.status_ends(chosen)),
-            None => Sentence::Phrase(Phrase::DoNotDisturbOffNote),
-        }
-    }
-
     /// What the account bar says under the account's name at the server `id`, with its dot.
     pub fn account_line(&self, id: PlaceId) -> Option<StatusWord> {
         self.place(id).map(|place| place.account_line(self.times.wall))
@@ -601,16 +587,13 @@ mod tests {
         }
 
         #[test]
-        fn do_not_disturb_stops_the_windows_chimes_and_settings_point_to_the_status() {
+        fn do_not_disturb_stops_the_windows_chimes_and_choosing_a_status_closes_settings() {
             let clock = Clock(Instant::now());
             let (mut window, owls) = own_popover(&clock);
             let chimes = |todo: &[Ask]| todo.iter().filter(|done| matches!(done, Ask::Chime(_))).count();
             assert_eq!(chimes(&window.update(Message::NextMute, clock.at())), 1, "a press sounds");
-            let note = |window: &Window| words::Words::english().said(&window.do_not_disturb_note());
-            assert_eq!(note(&window), "Your status: choose Do not disturb in it, and none of your devices alerts.");
             chosen(&mut window, &clock, owls, Chosen { choice: Choice::DoNotDisturb, until: None });
             assert_eq!(chimes(&window.update(Message::NextMute, clock.at())), 0, "not while not to be disturbed");
-            assert_eq!(note(&window), "On: no popups or sounds on any of your devices.");
             window.update(Message::OpenDevice(DevicePage::Notifications), clock.at());
             window.update(Message::Status(StatusMessage::Choose), clock.at());
             assert_eq!(window.device(), None, "settings close");

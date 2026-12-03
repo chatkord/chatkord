@@ -125,7 +125,8 @@ export component Callout inherits Rectangle {
             alignment: center;
             IconButton {
                 text: view.dismiss;
-                icon: Icons.x;
+                glyph-size: Size.icon-s;
+                icon: Icons.x-bold;
                 clicked => {
                     root.dismissed();
                 }

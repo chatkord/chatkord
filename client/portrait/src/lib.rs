@@ -4,7 +4,10 @@
 #![forbid(unsafe_code)]
 
 use image::{ImageDecoder, ImageFormat, ImageReader, Limits};
-use proto::files::{EMOJI_SIDE, FileKind, FileRefusal, PICTURE_DECODE_BYTES, PICTURE_SIDE, PICTURE_STORED_BYTES};
+use proto::files::{
+    EMOJI_SIDE, FileKind, FileRefusal, PICTURE_DECODE_BYTES, PICTURE_SIDE, PICTURE_STORED_BYTES,
+    PROFILE_BANNER_MAX_WIDTH, SERVER_BANNER_MAX_WIDTH,
+};
 use proto::files::{PICTURE_UPLOAD_SIDE, PictureType, THUMBNAIL_BOX};
 use std::io::Cursor;
 use terms::FileError;
@@ -116,6 +119,8 @@ fn within(bytes: &[u8], kind: FileKind, budget: u64) -> Result<Decoded, NotKept>
     }
     let side = match kind {
         FileKind::ServerPicture | FileKind::ProfilePicture => PICTURE_SIDE,
+        FileKind::ProfileBanner => PROFILE_BANNER_MAX_WIDTH,
+        FileKind::ServerBanner => SERVER_BANNER_MAX_WIDTH,
         FileKind::Emoji => EMOJI_SIDE,
         FileKind::Thumbnail => THUMBNAIL_BOX.0.max(THUMBNAIL_BOX.1),
         FileKind::Attachment => u32::MAX,

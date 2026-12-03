@@ -71,15 +71,15 @@ const fn ground_alpha(scheme: Scheme) -> u8 {
 
 impl Palette {
     /// A person's colours in this palette's scheme. The fill is the colour as picked with a letter that reads on it;
-    /// the tile takes it thinly, and more thinly still where the text on it would not keep this palette's contrast.
+    /// the tile takes it thinly, and more thinly still where the text on it would not read.
     pub fn person(&self, colour: PersonColour) -> PersonLook {
         let fill = match colour {
             PersonColour::Picked(rgb) => rgb,
             PersonColour::Swatch(swatch) => swatch.fill(),
         };
-        let base = self.color(Role::Surface(Surface::Base));
-        let texts = [Content::Primary, Content::Secondary].map(|content| self.color(Role::Content(content)));
-        let reads = |ground: Rgb| texts.iter().all(|text| Ratio::between(*text, ground).meets(self.contrast().text()));
+        let base = self.color(Role::Surface(Surface::Base)).rgb;
+        let texts = [Content::Primary, Content::Muted].map(|content| self.color(Role::Content(content)).rgb);
+        let reads = |ground: Rgb| texts.iter().all(|text| Ratio::between(*text, ground).meets(Ratio::TEXT));
         let ground = (0..=ground_alpha(self.scheme()))
             .rev()
             .map(|alpha| Rgba::new(fill, alpha).over(base, Blend::Gamma))

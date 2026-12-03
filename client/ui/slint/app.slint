@@ -178,9 +178,9 @@ component Desk inherits Rectangle {
         if Frame.view.shape == FrameShape.drawer: VerticalDivider { }
         PaneRegion {
             width: Frame.view.pane-width;
-            drop-shadow-blur: Shadows.overlay.blur;
-            drop-shadow-offset-y: Shadows.overlay.offset-y;
-            drop-shadow-color: Shadows.overlay.color;
+            drop-shadow-blur: Shadows.menu[0].blur;
+            drop-shadow-offset-y: Shadows.menu[0].offset-y;
+            drop-shadow-color: Shadows.menu[0].color;
         }
     }
 

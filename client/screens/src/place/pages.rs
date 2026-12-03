@@ -100,8 +100,8 @@ pub enum PageMessage {
     ProfileColour(crate::colour::Message),
     /// The server's answer to setting this account's colour.
     ProfileColourSet(Result<(), LinkError>),
-    /// The account page opened (the gear on the account strip).
-    OpenAccount,
+    /// One of the account's pages opened (the gear on the account strip, the profile card, the list).
+    OpenAccount(AccountPage),
     /// The account page closed.
     CloseAccount,
     /// Something done in the password dialog.
@@ -276,6 +276,15 @@ impl Place {
     /// The colour others see this account in: the one it picked, else its id's swatch; none until it signs in.
     pub fn own_colour(&self) -> Option<design::PersonColour> {
         self.standing.as_ref().map(|standing| colour_of(&standing.user_id, standing.colour))
+    }
+
+    /// The open account's typed name put back to the saved one.
+    pub(crate) fn reset_account_name(&mut self) {
+        if let Status::Signed(signed) = &mut self.status
+            && let Some(account) = signed.page.as_mut().and_then(OpenPage::account_mut)
+        {
+            account.reset_name();
+        }
     }
 
     /// The person's own account page, while it is open.
@@ -462,16 +471,21 @@ impl Place {
                 }
                 Vec::new()
             }
-            PageMessage::OpenAccount => {
+            PageMessage::OpenAccount(page) => {
+                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
+                    open.show(page);
+                    return Vec::new();
+                }
                 let todo = close_page(signed, &self.roles);
-                signed.page = Some(OpenPage::Account(Box::new(match self.standing.as_ref() {
+                let opened = match self.standing.as_ref() {
                     Some(standing) => {
                         let colour = Picker::new(standing.colour, unpicked(&standing.user_id));
                         let held = self.directory.person(&standing.user_id).and_then(|person| person.picture);
                         Account::new(&standing.username, standing.shown.as_deref(), Some(colour)).holding(held)
                     }
                     None => Account::unknown(),
-                })));
+                };
+                signed.page = Some(OpenPage::Account(Box::new(opened.on(page))));
                 todo
             }
             PageMessage::CloseAccount => match signed.page {
@@ -773,7 +787,7 @@ impl Place {
 
 /// The page open over the channels closed. One that saves what it holds on leaving asks it now: the account's name
 /// and the colour its open picker holds, the server's name and colour on Overview, and the chosen role's on Roles,
-/// typed or picked and not yet sent.
+/// typed or picked and not yet sent; the unsaved changes bar refuses a person's own leave first.
 pub(crate) fn close_page(signed: &mut SignedIn, roles: &RoleList) -> Vec<Ask> {
     match signed.page.take() {
         Some(OpenPage::Settings(mut open)) => {

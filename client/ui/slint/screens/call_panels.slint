@@ -58,7 +58,7 @@ export component DevicesPanel inherits MenuCard {
                         height: Size.icon-s;
                         if row.chosen: Icon {
                             x: Size.space-xxs;
-                            source: Icons.check;
+                            source: Icons.check-bold;
                             size: Size.icon-s;
                             tint: Colors.accent-text;
                         }
@@ -75,7 +75,7 @@ export component DevicesPanel inherits MenuCard {
                     if row.note != "": Label {
                         text: row.note;
                         look: Type.caption;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: word-wrap;
                         horizontal-stretch: 1;
                         accessible-role: none;
@@ -98,7 +98,7 @@ export component AudioPanel inherits Popover {
     if Call.audio.rows.length == 0: Label {
         text: Call.audio.empty;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     if Call.audio.rows.length > 0: ScrollArea {
         fill-height: false;
@@ -125,9 +125,9 @@ export component AudioPanel inherits Popover {
                             wrap: no-wrap;
                         }
                         if row.share: Icon {
-                            source: Icons.monitor;
+                            source: Icons.monitor-play-fill;
                             size: Size.icon-s;
-                            tint: Colors.content-secondary;
+                            tint: Colors.content-muted;
                         }
                     }
                 }
@@ -203,7 +203,7 @@ component ChoiceRow inherits VerticalLayout {
     if entry.hint != "": Label {
         text: entry.hint;
         look: Type.caption;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
 }
 
@@ -252,14 +252,14 @@ export component SharePanel inherits Popover {
                 Label {
                     text: Call.share.rate.unit;
                     look: Type.small;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                 }
             }
             if Call.share.rate.note != "": Label {
                 text: Call.share.rate.note;
                 look: Type.caption;
-                color: Call.share.rate.refused ? Colors.status-danger-text : Colors.content-secondary;
+                color: Call.share.rate.refused ? Colors.status-danger-text : Colors.content-muted;
             }
         }
     }
@@ -275,7 +275,7 @@ export component SharePanel inherits Popover {
             if item.hint != "": Label {
                 text: item.hint;
                 look: Type.caption;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
             }
         }
         Switch {
@@ -302,13 +302,13 @@ component InfoLine inherits HorizontalLayout {
     property <image> glyph: line.kind == LineKind.size ? Icons.monitor
         : line.kind == LineKind.hardware ? Icons.cpu
         : line.kind == LineKind.software ? Icons.code
-        : line.kind == LineKind.sound ? Icons.volume-2
-        : line.kind == LineKind.no-sound ? Icons.volume-x
-        : line.kind == LineKind.warning ? Icons.triangle-alert
-        : Icons.info;
+        : line.kind == LineKind.sound ? Icons.speaker-high-fill
+        : line.kind == LineKind.no-sound ? Icons.speaker-x-fill
+        : line.kind == LineKind.warning ? Icons.warning-fill
+        : Icons.info-bold;
     property <color> tone: line.kind == LineKind.hardware ? Colors.status-success-text
         : line.kind == LineKind.software || line.kind == LineKind.warning ? Colors.status-warning-text
-        : Colors.content-secondary;
+        : Colors.content-muted;
     spacing: Size.space-s;
     Rectangle {
         width: Size.icon-line;
@@ -323,7 +323,7 @@ component InfoLine inherits HorizontalLayout {
         text: line.said;
         look: Type.small;
         color: line.kind == LineKind.size ? Colors.content-primary
-            : line.kind == LineKind.warning ? Colors.status-warning-text : Colors.content-secondary;
+            : line.kind == LineKind.warning ? Colors.status-warning-text : Colors.content-muted;
         horizontal-stretch: 1;
     }
 }
@@ -350,7 +350,7 @@ component AppPicker inherits VerticalLayout {
             accessible-role: none;
         }
         if app.picked: Icon {
-            source: Icons.check;
+            source: Icons.check-bold;
             size: Size.icon-s;
             tint: Colors.accent-text;
         }

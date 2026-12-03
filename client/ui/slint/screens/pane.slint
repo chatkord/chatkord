@@ -233,13 +233,13 @@ component ChannelRow inherits ListRow {
     density: RowDensity.standard;
     opacity: item.faint ? Size.offline-dim : 1;
     Icon {
-        source: item.glyph == PaneGlyph.hash ? Icons.hash
+        source: item.glyph == PaneGlyph.hash ? Icons.hash-bold
             : item.glyph == PaneGlyph.hash-lock ? Icons.hash-lock
-            : item.glyph == PaneGlyph.volume ? Icons.volume-2
-            : item.glyph == PaneGlyph.volume-lock ? Icons.volume-lock
-            : item.glyph == PaneGlyph.conversations ? Icons.message-square : Icons.messages-square;
+            : item.glyph == PaneGlyph.volume ? Icons.speaker-high-fill
+            : item.glyph == PaneGlyph.volume-lock ? Icons.speaker-lock
+            : item.glyph == PaneGlyph.conversations ? Icons.chat-circle-fill : Icons.chats;
         size: Size.icon-s;
-        tint: Colors.content-secondary;
+        tint: Colors.content-muted;
     }
     Label {
         text: item.name;
@@ -264,9 +264,9 @@ component HeadingFace inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         Icon {
-            source: item.kind == PaneKind.create-category ? Icons.plus : item.folded ? Icons.chevron-right : Icons.chevron-down;
+            source: item.kind == PaneKind.create-category ? Icons.plus-bold : item.folded ? Icons.caret-right-bold : Icons.caret-down-bold;
             size: Size.icon-mark;
-            tint: Colors.content-secondary;
+            tint: Colors.content-muted;
         }
     }
     GroupHeading {
@@ -327,7 +327,8 @@ component CategoryHeading inherits Rectangle {
         }
         if item.can-create: IconButton {
             text: item.create-label;
-            icon: Icons.plus;
+            icon: Icons.plus-bold;
+            glyph-size: Size.icon-s;
             size: ButtonHeight.small;
             clicked => {
                 root.create();
@@ -348,7 +349,7 @@ component SeatRow inherits PersonRow {
     ringed: item.ringed;
     name: item.name;
     name-look: Type.small;
-    name-tone: item.heard ? Colors.content-primary : Colors.content-secondary;
+    name-tone: item.heard ? Colors.content-primary : Colors.content-muted;
     indent: Size.person-row-indent;
     if item.elsewhere: Rectangle {
         border-radius: self.height / 2;
@@ -360,29 +361,29 @@ component SeatRow inherits PersonRow {
             Label {
                 text: item.elsewhere-label;
                 look: Type.caption-strong;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 wrap: no-wrap;
                 accessible-role: none;
             }
         }
     }
     if item.camera: Icon {
-        source: Icons.video;
+        source: Icons.video-camera-fill;
         size: Size.icon-s;
         tint: Colors.accent-text;
     }
     if item.sharing: Icon {
-        source: Icons.monitor;
+        source: Icons.monitor-play-fill;
         size: Size.icon-s;
         tint: Colors.accent-text;
     }
     if item.muted && !item.elsewhere: Icon {
-        source: Icons.mic-off;
+        source: Icons.microphone-slash-fill;
         size: Size.icon-s;
         tint: Colors.status-danger-text;
     }
     if item.deafened && !item.elsewhere: Icon {
-        source: Icons.headphone-off;
+        source: Icons.speaker-slash-fill;
         size: Size.icon-s;
         tint: Colors.status-danger-text;
     }
@@ -516,9 +517,9 @@ component Header inherits Rectangle {
         title-read: false;
         accessible-role: none;
         Icon {
-            source: Icons.chevron-down;
+            source: Icons.caret-down-bold;
             size: Size.icon-s;
-            tint: Colors.content-secondary;
+            tint: Colors.content-muted;
         }
     }
 }
@@ -543,7 +544,7 @@ component Strip inherits Rectangle {
             kind: RowKind.plain;
             enabled: Pane.view.strip.can-open;
             label: Pane.view.strip.label;
-            row-height: Size.control-height;
+            row-height: Size.field-height;
             horizontal-stretch: 1;
             person: Pane.view.strip.face;
             picture: AvatarSize.m;
@@ -557,7 +558,7 @@ component Strip inherits Rectangle {
         }
         RoundControl {
             label: Pane.view.strip.mute-label;
-            glyph: Pane.view.strip.muted ? Icons.mic-off : Icons.mic;
+            glyph: Pane.view.strip.muted ? Icons.microphone-slash-fill : Icons.microphone-fill;
             control: Pane.view.strip.muted ? CallControl.off : CallControl.rest-quiet;
             side: Size.hit-target;
             glyph-size: Size.icon-s;
@@ -567,7 +568,7 @@ component Strip inherits Rectangle {
         }
         RoundControl {
             label: Pane.view.strip.deafen-label;
-            glyph: Pane.view.strip.deafened ? Icons.headphone-off : Icons.headphones;
+            glyph: Pane.view.strip.deafened ? Icons.speaker-slash : Icons.speaker-high;
             control: Pane.view.strip.deafened ? CallControl.off : CallControl.rest-quiet;
             side: Size.hit-target;
             glyph-size: Size.icon-s;
@@ -594,7 +595,7 @@ component UpdateCard inherits Rectangle {
             cross-axis-alignment: center;
             spacing: Size.space-s;
             Icon {
-                source: Icons.download;
+                source: Icons.download-simple-bold;
                 size: Size.icon-m;
                 tint: Pane.view.update.failed ? Colors.status-warning-text : Colors.accent-text;
             }
@@ -657,7 +658,7 @@ export component PaneRegion inherits Rectangle {
                 width: parent.width - 2 * Size.space-l;
                 text: Pane.view.note;
                 look: Type.small;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
             }
             if Pane.view.failure != "": VerticalLayout {
                 padding: Size.space-s;
@@ -696,7 +697,7 @@ export component PaneRegion inherits Rectangle {
                     if Pane.view.empty != "": Label {
                         text: Pane.view.empty;
                         look: Type.small;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                     }
                 }
             }

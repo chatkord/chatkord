@@ -42,6 +42,7 @@ mod roles;
 mod server_about;
 mod server_report;
 mod settings;
+pub mod settings_catalogue;
 mod setup;
 mod shortened;
 mod sign_in;
@@ -49,12 +50,13 @@ mod startup;
 mod status;
 mod tell;
 mod update;
+pub mod viewport;
 pub mod webhooks;
 mod window;
 
 pub use about::{About, Line, LineKind, Note, encoder_row, protocol_said};
 pub use account::{
-    Account, ChangingPassword, Field, Message as AccountMessage, Problem as PasswordProblem, same_as_now,
+    Account, AccountPage, ChangingPassword, Field, Message as AccountMessage, Problem as PasswordProblem, same_as_now,
 };
 pub use asked::Asked;
 pub use call::camera::{CameraSent, CanCamera, ListedCamera, OwnCamera};
@@ -92,7 +94,7 @@ pub use invite::{
     Uses, UsesChoice, UsesMessage, UsesRefused,
 };
 pub use loaded::Loaded;
-pub use look::{PREVIEW, PreviewRun, theme_phrase};
+pub use look::{PreviewMessage, preview, theme_phrase};
 pub use members::{
     BanAsk, Banning, Finding, Kicking, ListedMember, MemberAction, MemberMenu, MemberTab, Message as MembersMessage,
     Offered, Resetting, Transferring, counts as member_counts,
@@ -167,6 +169,15 @@ mod emoji_settings;
 pub use emoji_settings::{
     Doing as EmojiDoing, EmojiSettings, Message as EmojiPageMessage, Named as EmojiNamed, Naming as EmojiNaming,
 };
+pub use settings_catalogue::{
+    CATALOGUE, Choice as RowChoice, Control as RowControl, Group as SettingsGrouping, Kind, Needs, Note as RowNote,
+    PageEntry, PageIcon, PageName, RowDid, RowEntry, RowId, Said, SectionEntry, SectionId, SectionLook, SelectWidth,
+    Step as RowStep, SubEntry,
+};
 pub use window::{DeletingEmoji, DeletingMessage};
+pub use window::{
+    Found as SettingsFound, FoundItem, Os, PageFound, ProfileCard, SearchMessage as SettingsSearchMessage, Searching,
+    SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle, SystemSaid, Unsaved,
+    UnsavedMessage,
+};
 pub use window::{ListSub, SubItem, SubMenuView};
-pub use window::{SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle};

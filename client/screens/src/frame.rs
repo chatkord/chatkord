@@ -1,16 +1,18 @@
-//! The window's frame at its size: the rail, the server pane, the content and the members column, folded by room. The
-//! pane docks while the rail, a rule, the pane at its least, a rule and the content's least fit; the rail stays while
-//! the rail, a rule and the content's least fit; below that the rail and the pane open together as one drawer over the
-//! content. The members column docks beside a docked pane's content while the content keeps its least beside it (in a
-//! call, while the grid keeps its least card), else its toggle opens it over the content for a moment.
+//! The window's frame in its viewport: the rail, the server pane, the content and the members column. At the mobile
+//! shape the content stands alone and the rail and the pane open together as one drawer; at the desktop shape the pane
+//! docks while the rail, a rule, the pane at its least, a rule and the content's least fit, and is a drawer at the
+//! rail's edge below that. The members column docks beside a docked pane's content while the content keeps its least
+//! beside it (in a call, while the grid keeps its least card), else its toggle opens it over the content for a moment.
 
 use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidth};
 use design::{
     BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
     MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PREVIEW_COLUMN_LEAST,
-    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH,
-    TILE_LEAST,
+    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT,
+    SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
 };
+
+use crate::viewport::{Shape, Viewport};
 
 /// The room the window gives its frame, in logical pixels after the zoom.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,9 +91,9 @@ pub enum MembersColumn {
     Over(f32),
 }
 
-/// What the frame shows beside the content.
+/// How the frame folds the rail and the pane beside the content.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Shape {
+pub enum Fold {
     /// The rail and the pane beside the content.
     Docked,
     /// The rail beside the content; the pane opens as a drawer at the rail's edge.
@@ -110,13 +112,13 @@ pub enum Drawer {
     Open,
 }
 
-/// The frame at one room: its shape, whether its drawer shows, and how wide the pane and the content are drawn.
+/// The frame at one room: its fold, whether its drawer shows, and how wide the pane and the content are drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
-    /// The room the frame was made for: the whole window.
-    pub room: Room,
-    /// What shows beside the content.
-    pub shape: Shape,
+    /// The viewport the frame was made for: the whole window.
+    pub view: Viewport,
+    /// How the rail and the pane fold.
+    pub fold: Fold,
     /// Open only while the frame is folded.
     pub drawer: Drawer,
     /// The pane's width as drawn: the kept width while it fits, less while docked in a narrow window, and in a drawer
@@ -140,36 +142,155 @@ const RAIL: f32 = RAIL_WIDTH + BORDER_WIDTH;
 /// The narrowest room the pane docks in.
 pub const DOCKS_FROM: f32 = RAIL + PANE_LEAST + BORDER_WIDTH + CONTENT_LEAST;
 
-/// The narrowest room the rail stays beside the content in.
-pub const RAIL_FROM: f32 = RAIL + CONTENT_LEAST;
-
-/// The window width settings keep their list beside a page from; narrower, the list and a page take turns.
-pub const SETTINGS_BESIDE_FROM: f32 = 640.0;
-
-/// The widest the settings card stands.
-const SETTINGS_CARD_MOST: f32 = 1400.0;
-
-/// What settings show, decided by their room and, folded, by where the person is.
+/// What settings show, decided by the shape and, at the mobile shape, by where the person is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SettingsShown {
-    /// The list of pages beside the open page.
+    /// The list of pages beside the open page, in a card: the desktop shape.
     Beside,
-    /// The list alone, the whole room wide.
+    /// The list alone, the whole window: the mobile shape.
     List,
-    /// The open page alone, with Back to the list.
+    /// The open page alone, the whole window, with Back to the list: the mobile shape.
     Page,
 }
 
+/// Where a settings header's Back goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsBack {
+    /// To the list, from a page shown alone.
+    List,
+    /// Out of settings, from the list shown alone.
+    Leave,
+}
+
+/// A settings header: how tall it is, its Back, and whether it has Close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingsBar {
+    /// Its height.
+    pub height: f32,
+    /// Its Back, where it has one.
+    pub back: Option<SettingsBack>,
+    /// Whether Close ends it: at the desktop shape only; at the mobile shape Back is the only way, as Fluxer's.
+    pub close: bool,
+}
+
 impl SettingsShown {
-    /// The room on either side of a settings page's column in a window `width` wide: fixed where the list or the page
-    /// is shown alone, growing with the window beside the list.
+    /// The room on either side of a settings page's column in a window `width` wide: Fluxer's step for the width
+    /// beside the list, 16 where the list or the page is alone.
     pub fn gutter(self, width: f32) -> f32 {
         match self {
             SettingsShown::Page | SettingsShown::List => Space::L.px(),
-            SettingsShown::Beside => (0.03 * width).clamp(Space::L.px(), Space::Xl.px()),
+            SettingsShown::Beside => settings_step(width).gutter.of(width),
+        }
+    }
+
+    /// The header over what shows.
+    pub fn bar(self) -> SettingsBar {
+        match self {
+            SettingsShown::Beside => SettingsBar { height: SETTINGS_HEADER_HEIGHT, back: None, close: true },
+            SettingsShown::List => {
+                SettingsBar { height: SETTINGS_HEADER_NARROW_HEIGHT, back: Some(SettingsBack::Leave), close: false }
+            }
+            SettingsShown::Page => {
+                SettingsBar { height: SETTINGS_HEADER_NARROW_HEIGHT, back: Some(SettingsBack::List), close: false }
+            }
         }
     }
 }
+
+/// A size that is a share of a length, held between two bounds: CSS's `clamp(least, share, most)`.
+#[derive(Clone, Copy, Debug)]
+struct Clamp {
+    least: f32,
+    share: f32,
+    most: f32,
+}
+
+impl Clamp {
+    const fn new(least: f32, share: f32, most: f32) -> Clamp {
+        Clamp { least, share, most }
+    }
+
+    fn of(self, length: f32) -> f32 {
+        (self.share * length).clamp(self.least, self.most)
+    }
+}
+
+/// The settings card's sizes from one of Fluxer's window widths up: its margins across (of the window's width) and
+/// down (of its height), the page's gutter (of the window's width) and the column's most (of the page's width).
+#[derive(Clone, Copy, Debug)]
+struct SettingsStep {
+    from: f32,
+    across: Clamp,
+    down: Clamp,
+    gutter: Clamp,
+    column: Clamp,
+}
+
+/// Fluxer's steps, widest last.
+const SETTINGS_STEPS: [SettingsStep; 6] = [
+    SettingsStep {
+        from: 0.0,
+        across: Clamp::new(12.0, 0.02, 24.0),
+        down: Clamp::new(8.0, 0.015, 16.0),
+        gutter: Clamp::new(16.0, 0.03, 24.0),
+        column: Clamp::new(640.0, 0.9, 800.0),
+    },
+    SettingsStep {
+        from: 768.0,
+        across: Clamp::new(24.0, 0.04, 64.0),
+        down: Clamp::new(12.0, 0.02, 24.0),
+        gutter: Clamp::new(20.0, 0.04, 32.0),
+        column: Clamp::new(640.0, 0.9, 800.0),
+    },
+    SettingsStep {
+        from: 1024.0,
+        across: Clamp::new(32.0, 0.06, 96.0),
+        down: Clamp::new(16.0, 0.025, 32.0),
+        gutter: Clamp::new(24.0, 0.05, 48.0),
+        column: Clamp::new(740.0, 0.85, 960.0),
+    },
+    SettingsStep {
+        from: 1440.0,
+        across: Clamp::new(48.0, 0.08, 128.0),
+        down: Clamp::new(20.0, 0.03, 40.0),
+        gutter: Clamp::new(32.0, 0.06, 64.0),
+        column: Clamp::new(820.0, 0.8, 1040.0),
+    },
+    SettingsStep {
+        from: 1920.0,
+        across: Clamp::new(64.0, 0.1, 200.0),
+        down: Clamp::new(24.0, 0.035, 48.0),
+        gutter: Clamp::new(40.0, 0.07, 80.0),
+        column: Clamp::new(900.0, 0.75, 1120.0),
+    },
+    SettingsStep {
+        from: 2560.0,
+        across: Clamp::new(96.0, 0.12, 320.0),
+        down: Clamp::new(28.0, 0.04, 56.0),
+        gutter: Clamp::new(48.0, 0.08, 96.0),
+        column: Clamp::new(1000.0, 0.7, 1200.0),
+    },
+];
+
+/// The step a window `width` wide takes: the widest whose start it reaches.
+fn settings_step(width: f32) -> SettingsStep {
+    let mut step = SETTINGS_STEPS[0];
+    for each in SETTINGS_STEPS {
+        if width >= each.from {
+            step = each;
+        }
+    }
+    step
+}
+
+/// The card's width at most, of the window's width, as Fluxer's.
+const SETTINGS_CARD_MOST: Clamp = Clamp::new(960.0, 0.96, 1400.0);
+
+/// The settings list's width beside a page, of the window's width, as Fluxer's.
+const SETTINGS_NAV: Clamp = Clamp::new(252.0, 0.24, 320.0);
+
+/// The card's corner, of the window's width, as Fluxer's.
+const SETTINGS_CARD_RADIUS: Clamp = Clamp::new(8.0, 0.01, 12.0);
 
 /// The card settings are drawn in over the window, in logical pixels before the zoom.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,35 +299,34 @@ pub struct SettingsCard {
     pub x: f32,
     /// Its top edge.
     pub y: f32,
-    /// Its width.
+    /// Its width, its edge included.
     pub width: f32,
-    /// Its height.
+    /// Its height, its edge included.
     pub height: f32,
+    /// Its corner; none where it is the whole window.
+    pub radius: f32,
 }
 
 impl SettingsCard {
-    /// The card in `room`: the whole window where the list and a page take turns, else floating with margins that
-    /// grow in three steps with the window, at most [`SETTINGS_CARD_MOST`] wide and then centred.
-    pub fn of(room: Room) -> SettingsCard {
-        let (w, h) = (room.width, room.height);
-        if w < SETTINGS_BESIDE_FROM {
-            return SettingsCard { x: 0.0, y: 0.0, width: w, height: h };
+    /// The card in `view`: the whole window at the mobile shape; at the desktop shape inside Fluxer's margins for the
+    /// window's step, at most its share of the window across, less its edge, and centred.
+    pub fn of(view: Viewport) -> SettingsCard {
+        let Room { width: w, height: h } = view.room;
+        if view.shape == Shape::Mobile {
+            return SettingsCard { x: 0.0, y: 0.0, width: w, height: h, radius: 0.0 };
         }
-        let (x, y) = if w >= 1024.0 {
-            ((0.06 * w).clamp(32.0, 96.0), (0.025 * h).clamp(16.0, 32.0))
-        } else if w >= 768.0 {
-            ((0.04 * w).clamp(24.0, 64.0), (0.02 * h).clamp(12.0, 24.0))
-        } else {
-            ((0.02 * w).clamp(12.0, 24.0), (0.015 * h).clamp(8.0, 16.0))
-        };
-        let width = (w - 2.0 * x).min(SETTINGS_CARD_MOST);
-        SettingsCard { x: (w - width) / 2.0, y, width, height: h - 2.0 * y }
+        let (across, down) = settings_margins(w, h);
+        // Fluxer's card is its room less 2 px both ways, its edge inside.
+        let width = (w - 2.0 * across).min(SETTINGS_CARD_MOST.of(w)) - 2.0 * BORDER_WIDTH;
+        let height = h - 2.0 * down - 2.0 * BORDER_WIDTH;
+        SettingsCard { x: (w - width) / 2.0, y: (h - height) / 2.0, width, height, radius: SETTINGS_CARD_RADIUS.of(w) }
     }
+}
 
-    /// The list's width beside a page: a quarter of the card within bounds.
-    pub fn nav(&self) -> f32 {
-        (0.24 * self.width).clamp(252.0, 320.0)
-    }
+/// The card's margins across and down in a window `width` by `height`, at its step.
+fn settings_margins(width: f32, height: f32) -> (f32, f32) {
+    let step = settings_step(width);
+    (step.across.of(width), step.down.of(height))
 }
 
 /// The narrowest settings page that keeps the roles' list beside the chosen role's editor.
@@ -286,19 +406,20 @@ fn call_fits(cards: usize, width: f32, height: f32) -> bool {
 }
 
 impl Frame {
-    /// The frame in `room` for a pane kept `pane` wide, none where the open place shows none, with its drawer as
+    /// The frame in `view` for a pane kept `pane` wide, none where the open place shows none, with its drawer as
     /// `drawer` says while folded, and the members column `members` asks, none where the open place shows none.
-    pub fn of(room: Room, pane: Option<PaneWidth>, drawer: Drawer, members: Option<MembersAsk>) -> Frame {
-        let shape = Frame::shape(room.width);
+    pub fn of(view: Viewport, pane: Option<PaneWidth>, drawer: Drawer, members: Option<MembersAsk>) -> Frame {
+        let room = view.room;
+        let fold = Frame::fold(view);
         let docked_room = room.width - RAIL - BORDER_WIDTH - CONTENT_LEAST;
         let pane_most = docked_room.clamp(PANE_LEAST, PANE_MOST);
-        let frame = match shape {
-            Shape::Docked => {
+        let frame = match fold {
+            Fold::Docked => {
                 let pane = pane.map(|pane| pane.px().min(pane_most));
                 let content = room.width - RAIL - pane.map_or(0.0, |pane| pane + BORDER_WIDTH);
                 Frame {
-                    room,
-                    shape,
+                    view,
+                    fold,
                     drawer: Drawer::Shut,
                     pane,
                     content,
@@ -308,10 +429,10 @@ impl Frame {
                     top: 0.0,
                 }
             }
-            Shape::PaneDrawer | Shape::Drawer => {
-                let content = if shape == Shape::Drawer { room.width } else { room.width - RAIL };
+            Fold::PaneDrawer | Fold::Drawer => {
+                let content = if fold == Fold::Drawer { room.width } else { room.width - RAIL };
                 let pane = pane.map(|pane| pane.px().min(room.width - RAIL - HIT_TARGET).max(PANE_LEAST));
-                Frame { room, shape, drawer, pane, content, pane_most, members: None, call_chat: None, top: 0.0 }
+                Frame { view, fold, drawer, pane, content, pane_most, members: None, call_chat: None, top: 0.0 }
             }
         };
         match members {
@@ -360,7 +481,7 @@ impl Frame {
     ) -> (Option<MembersColumn>, f32) {
         let beside = self.content - width - BORDER_WIDTH;
         let fits = |content: f32| call.is_none_or(|cards| call_fits(cards, content, room.height));
-        let docks = self.shape == Shape::Docked && beside >= CONTENT_LEAST && (fits(beside) || !fits(self.content));
+        let docks = self.fold == Fold::Docked && beside >= CONTENT_LEAST && (fits(beside) || !fits(self.content));
         let column = match (docks, open, over) {
             (true, true, _) => Some(MembersColumn::Docked(width)),
             (true, false, _) | (false, _, MembersOver::Shut) => None,
@@ -388,31 +509,45 @@ impl Frame {
         matches!(self.members, Some(MembersColumn::Docked(_)))
     }
 
-    /// The shape a frame takes in a room `width` wide.
-    pub fn shape(width: f32) -> Shape {
-        if width >= DOCKS_FROM {
-            Shape::Docked
-        } else if width >= RAIL_FROM {
-            Shape::PaneDrawer
-        } else {
-            Shape::Drawer
+    /// How the frame folds in `view`: the content alone at the mobile shape; at the desktop shape the pane docked
+    /// where it and the content's least fit beside the rail, else a drawer at the rail's edge.
+    pub fn fold(view: Viewport) -> Fold {
+        match view.shape {
+            Shape::Mobile => Fold::Drawer,
+            Shape::Desktop if view.room.width >= DOCKS_FROM => Fold::Docked,
+            Shape::Desktop => Fold::PaneDrawer,
         }
     }
 
     /// The card settings are drawn in.
     pub fn settings_card(&self) -> SettingsCard {
-        SettingsCard::of(self.room)
+        SettingsCard::of(self.view)
     }
 
-    /// The list's width beside a page, where `shown` has it there.
+    /// The list's width beside a page, where `shown` has it there: its share of the window.
     pub fn settings_nav(&self, shown: SettingsShown) -> Option<f32> {
-        (shown == SettingsShown::Beside).then(|| self.settings_card().nav())
+        (shown == SettingsShown::Beside).then(|| SETTINGS_NAV.of(self.view.room.width))
     }
 
-    /// The room a settings page's content has, between its gutters, as `shown` lays settings out.
+    /// The room a settings page has, its gutters included: the card less the list beside it and its rule.
+    fn settings_pane(&self, shown: SettingsShown) -> f32 {
+        self.settings_card().width - self.settings_nav(shown).map_or(0.0, |nav| nav + BORDER_WIDTH)
+    }
+
+    /// The room a settings page's content has between its gutters, as `shown` lays settings out.
     pub fn settings_page(&self, shown: SettingsShown) -> f32 {
-        let list = self.settings_nav(shown).map_or(0.0, |nav| nav + BORDER_WIDTH);
-        self.settings_card().width - list - 2.0 * shown.gutter(self.room.width)
+        self.settings_pane(shown) - 2.0 * shown.gutter(self.view.room.width)
+    }
+
+    /// The widest a form page's column stands between its gutters: Fluxer's step of the page's room beside the list,
+    /// [`SETTINGS_MOBILE_PAGE_MOST`] alone, never wider than the page's room.
+    pub fn settings_column(&self, shown: SettingsShown) -> f32 {
+        let pane = self.settings_pane(shown);
+        let most = match shown {
+            SettingsShown::Beside => settings_step(self.view.room.width).column.of(pane),
+            SettingsShown::List | SettingsShown::Page => SETTINGS_MOBILE_PAGE_MOST,
+        };
+        pane.min(most) - 2.0 * shown.gutter(self.view.room.width)
     }
 
     /// Whether a settings page shown as `shown` keeps a search beside the choice of what it lists, as the members
@@ -423,7 +558,7 @@ impl Frame {
 
     /// Whether the pane is in a drawer.
     pub fn folded(&self) -> bool {
-        self.shape != Shape::Docked
+        self.fold != Fold::Docked
     }
 
     /// Whether the drawer is over the content now.
@@ -433,7 +568,7 @@ impl Frame {
 
     /// The room the rail and its rule take at the window's left: none where the rail is in the drawer.
     pub fn rail_room(&self) -> f32 {
-        if self.shape == Shape::Drawer { 0.0 } else { RAIL }
+        if self.fold == Fold::Drawer { 0.0 } else { RAIL }
     }
 
     /// The room a docked pane and its rule take beside the rail: none while the pane is in a drawer.
@@ -484,31 +619,40 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::viewport::{DESKTOP_FROM, Input, MOBILE_BELOW};
     use design::WINDOW_LEAST;
 
-    fn room(width: f32) -> Room {
-        Room { width, height: 600.0 }
+    fn view(width: f32) -> Viewport {
+        Viewport::first(Room { width, height: 600.0 }, Input::Pointer)
     }
 
     #[test]
-    fn the_pane_docks_and_the_rail_stays_exactly_where_their_rooms_add_up() {
+    fn the_pane_docks_where_its_room_adds_up_and_the_rail_stays_at_the_desktop_shape() {
         for pane in [PaneWidth::LEAST, PaneWidth::default(), PaneWidth::MOST] {
-            let at = |width| Frame::of(room(width), Some(pane), Drawer::Shut, None).shape;
-            assert_eq!(at(DOCKS_FROM), Shape::Docked, "{pane:?}");
-            assert_eq!(at(DOCKS_FROM - 1.0), Shape::PaneDrawer, "{pane:?}");
-            assert_eq!(at(RAIL_FROM), Shape::PaneDrawer, "{pane:?}");
-            assert_eq!(at(RAIL_FROM - 1.0), Shape::Drawer, "{pane:?}");
-            let docked = Frame::of(room(DOCKS_FROM), Some(pane), Drawer::Shut, None);
+            let at = |width| Frame::of(view(width), Some(pane), Drawer::Shut, None).fold;
+            assert_eq!(at(DOCKS_FROM), Fold::Docked, "{pane:?}");
+            assert_eq!(at(DOCKS_FROM - 1.0), Fold::PaneDrawer, "{pane:?}");
+            assert_eq!(at(MOBILE_BELOW), Fold::PaneDrawer, "{pane:?}");
+            assert_eq!(at(MOBILE_BELOW - 1.0), Fold::Drawer, "{pane:?}");
+            let docked = Frame::of(view(DOCKS_FROM), Some(pane), Drawer::Shut, None);
             assert_eq!(docked.pane, Some(PANE_LEAST), "docking squeezes the pane to its least first: {pane:?}");
             assert_eq!(docked.content, CONTENT_LEAST, "and the content keeps exactly its least: {pane:?}");
         }
+        let mobile = |width| Viewport::after(Shape::Mobile, Room { width, height: 600.0 }, Input::Pointer);
+        assert_eq!(Frame::fold(mobile(DESKTOP_FROM - 1.0)), Fold::Drawer, "mobile until desktop wide again");
+        assert_eq!(Frame::fold(mobile(DESKTOP_FROM)), Fold::Docked);
+    }
+
+    #[test]
+    fn the_rail_and_the_contents_least_fit_the_narrowest_desktop_window() {
+        const { assert!(MOBILE_BELOW >= RAIL + CONTENT_LEAST) };
     }
 
     #[test]
     fn a_docked_pane_gives_up_width_before_the_content_loses_its_least() {
         for width in [DOCKS_FROM, 700.0, 800.0, 1280.0, 2560.0] {
             for pane in [PaneWidth::LEAST, PaneWidth::default(), PaneWidth::MOST] {
-                let frame = Frame::of(room(width), Some(pane), Drawer::Shut, None);
+                let frame = Frame::of(view(width), Some(pane), Drawer::Shut, None);
                 assert!(frame.content >= CONTENT_LEAST, "{width} {pane:?}: {frame:?}");
                 assert!(
                     frame.pane.is_some_and(|drawn| drawn >= PANE_LEAST && drawn <= pane.px()),
@@ -521,16 +665,16 @@ mod tests {
                 );
             }
         }
-        let wide = Frame::of(room(1280.0), Some(PaneWidth::MOST), Drawer::Shut, None);
+        let wide = Frame::of(view(1280.0), Some(PaneWidth::MOST), Drawer::Shut, None);
         assert_eq!(wide.pane, Some(PANE_MOST), "with room, the kept width");
     }
 
     #[test]
     fn a_drawer_leaves_a_target_of_the_content_beside_it_even_in_the_least_window() {
         assert!(WINDOW_LEAST.0 >= RAIL + PANE_LEAST + HIT_TARGET, "the least window holds the widest drawer's least");
-        for width in [WINDOW_LEAST.0, 360.0, RAIL_FROM - 1.0, RAIL_FROM, DOCKS_FROM - 1.0] {
+        for width in [WINDOW_LEAST.0, 360.0, MOBILE_BELOW - 1.0, MOBILE_BELOW, DOCKS_FROM - 1.0] {
             for pane in [PaneWidth::LEAST, PaneWidth::MOST] {
-                let frame = Frame::of(room(width), Some(pane), Drawer::Open, None);
+                let frame = Frame::of(view(width), Some(pane), Drawer::Open, None);
                 assert!(frame.drawer_open());
                 assert!(width - RAIL - frame.pane.unwrap_or_default() >= HIT_TARGET, "{width} {pane:?}: {frame:?}");
                 assert!(frame.pane.is_some_and(|drawn| drawn >= PANE_LEAST), "{width} {pane:?}: {frame:?}");
@@ -540,9 +684,9 @@ mod tests {
 
     #[test]
     fn a_drawer_is_open_only_while_the_frame_is_folded() {
-        assert!(!Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Open, None).drawer_open());
-        assert!(Frame::of(room(500.0), Some(PaneWidth::LEAST), Drawer::Open, None).drawer_open());
-        assert!(!Frame::of(room(500.0), Some(PaneWidth::LEAST), Drawer::Shut, None).drawer_open());
+        assert!(!Frame::of(view(1280.0), Some(PaneWidth::LEAST), Drawer::Open, None).drawer_open());
+        assert!(Frame::of(view(500.0), Some(PaneWidth::LEAST), Drawer::Open, None).drawer_open());
+        assert!(!Frame::of(view(500.0), Some(PaneWidth::LEAST), Drawer::Shut, None).drawer_open());
     }
 
     fn near(got: f32, want: f32) {
@@ -550,72 +694,88 @@ mod tests {
     }
 
     fn window(width: f32, height: f32) -> Frame {
-        Frame::of(Room { width, height }, Some(PaneWidth::LEAST), Drawer::Shut, None)
+        Frame::of(Viewport::first(Room { width, height }, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None)
     }
 
     #[test]
-    fn the_settings_card_floats_in_its_margins_and_its_list_is_a_quarter_of_it() {
+    fn the_settings_card_floats_in_fluxers_margins_and_its_list_is_its_share_of_the_window() {
         let frame = window(1280.0, 768.0);
         let card = frame.settings_card();
-        near(card.x, 76.8);
-        near(card.y, 19.2);
-        near(card.width, 1126.4);
-        near(card.height, 729.6);
-        near(frame.settings_nav(SettingsShown::Beside).unwrap_or_default(), 270.336);
+        near(card.x, 77.8);
+        near(card.y, 20.2);
+        near(card.width, 1124.4);
+        near(card.height, 727.6);
+        near(card.radius, 12.0);
+        near(frame.settings_nav(SettingsShown::Beside).unwrap_or_default(), 307.2);
         assert_eq!(frame.settings_nav(SettingsShown::Page), None, "a folded page has no list beside it");
     }
 
     #[test]
     fn the_settings_card_stops_at_its_widest_and_is_centred_there() {
-        let card = window(2400.0, 900.0).settings_card();
-        near(card.width, 1400.0);
-        near(card.x, 500.0);
-        near(card.y, 22.5);
-        near(card.height, 855.0);
-        near(card.nav(), 320.0);
-        near(window(700.0, 800.0).settings_card().nav(), 252.0);
+        let frame = window(2400.0, 900.0);
+        let card = frame.settings_card();
+        near(card.width, 1398.0);
+        near(card.x, 501.0);
+        near(card.y, 32.5);
+        near(card.height, 835.0);
+        near(frame.settings_nav(SettingsShown::Beside).unwrap_or_default(), 320.0);
+        near(window(700.0, 800.0).settings_nav(SettingsShown::Beside).unwrap_or_default(), 252.0);
     }
 
     #[test]
-    fn settings_fold_into_a_whole_window_card_below_the_beside_width_and_sit_beside_from_it() {
-        // Fluxer's phone layout ends at 640.
+    fn settings_are_the_whole_window_at_the_mobile_shape_and_a_card_at_the_desktop_shape() {
         let card = window(639.0, 700.0).settings_card();
         assert_eq!((card.x, card.y, card.width, card.height), (0.0, 0.0, 639.0, 700.0));
+        assert_eq!(card.radius, 0.0);
         let beside = window(640.0, 700.0).settings_card();
-        assert!(beside.x > 0.0 && beside.width < 640.0, "floating from the beside width: {beside:?}");
+        assert!(beside.x > 0.0 && beside.width < 640.0, "floating from the desktop shape: {beside:?}");
+        near(beside.radius, 8.0);
+        let room = Room { width: 700.0, height: 700.0 };
+        let kept =
+            Frame::of(Viewport::after(Shape::Mobile, room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let card = kept.settings_card();
+        assert_eq!((card.x, card.y, card.width, card.height), (0.0, 0.0, 700.0, 700.0));
     }
 
     #[test]
-    fn the_settings_card_margins_grow_in_three_steps_with_the_window() {
-        let margins = |width: f32| {
-            let card = window(width, 800.0).settings_card();
-            (card.x, card.y)
-        };
+    fn the_settings_card_margins_step_at_each_of_fluxers_widths() {
         let steps = [
             (700.0, (14.0, 12.0)),
             (767.0, (15.34, 12.0)),
             (768.0, (30.72, 16.0)),
             (1023.0, (40.92, 16.0)),
             (1024.0, (61.44, 20.0)),
-            (1100.0, (66.0, 20.0)),
+            (1439.0, (86.34, 20.0)),
+            (1440.0, (115.2, 24.0)),
+            (1919.0, (128.0, 24.0)),
+            (1920.0, (192.0, 28.0)),
+            (2559.0, (200.0, 28.0)),
+            (2560.0, (307.2, 32.0)),
+            (3000.0, (320.0, 32.0)),
         ];
-        for (width, (x, y)) in steps {
-            let (got_x, got_y) = margins(width);
-            near(got_x, x);
-            near(got_y, y);
+        for (width, (across, down)) in steps {
+            let (got_across, got_down) = settings_margins(width, 800.0);
+            near(got_across, across);
+            near(got_down, down);
         }
+    }
+
+    #[test]
+    fn the_cards_corner_follows_the_window_between_8_and_12() {
+        near(window(640.0, 800.0).settings_card().radius, 8.0);
+        near(window(1000.0, 800.0).settings_card().radius, 10.0);
+        near(window(1280.0, 800.0).settings_card().radius, 12.0);
     }
 
     #[test]
     fn a_settings_page_s_room_is_the_card_less_the_list_beside_it_and_its_gutters() {
         let frame = window(1280.0, 768.0);
         let card = frame.settings_card();
-        let nav = card.nav();
+        let nav = frame.settings_nav(SettingsShown::Beside).unwrap_or_default();
         near(
             frame.settings_page(SettingsShown::Beside),
             card.width - nav - BORDER_WIDTH - 2.0 * SettingsShown::Beside.gutter(1280.0),
         );
-        assert!(frame.settings_page(SettingsShown::Beside) >= ROLES_BESIDE_FROM, "the canvas's window");
         let narrow = window(WINDOW_LEAST.0, 600.0);
         assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
         assert!(narrow.settings_page(SettingsShown::Page) < ROLES_BESIDE_FROM);
@@ -623,13 +783,59 @@ mod tests {
     }
 
     #[test]
-    fn the_gutter_is_fixed_where_a_page_is_alone_and_grows_with_the_window_beside_the_list() {
+    fn the_gutter_steps_at_each_of_fluxers_widths_beside_the_list_and_is_16_alone() {
         for shown in [SettingsShown::List, SettingsShown::Page] {
-            assert_eq!(shown.gutter(2000.0), Space::L.px());
+            near(shown.gutter(2000.0), 16.0);
         }
-        near(SettingsShown::Beside.gutter(640.0), 19.2);
-        assert_eq!(SettingsShown::Beside.gutter(100.0), Space::L.px());
-        assert_eq!(SettingsShown::Beside.gutter(2400.0), Space::Xl.px());
+        let steps = [
+            (100.0, 16.0),
+            (640.0, 19.2),
+            (767.0, 23.01),
+            (768.0, 30.72),
+            (1023.0, 32.0),
+            (1024.0, 48.0),
+            (1439.0, 48.0),
+            (1440.0, 64.0),
+            (1919.0, 64.0),
+            (1920.0, 80.0),
+            (2559.0, 80.0),
+            (2560.0, 96.0),
+        ];
+        for (width, gutter) in steps {
+            near(SettingsShown::Beside.gutter(width), gutter);
+        }
+    }
+
+    #[test]
+    fn a_form_column_stands_at_fluxers_most_for_the_window() {
+        near(window(700.0, 800.0).settings_column(SettingsShown::Beside), 375.0);
+        near(window(1280.0, 800.0).settings_column(SettingsShown::Beside), 644.0);
+        near(window(1919.0, 1080.0).settings_column(SettingsShown::Beside), 733.6);
+        near(window(1920.0, 1080.0).settings_column(SettingsShown::Beside), 740.0);
+        near(window(400.0, 800.0).settings_column(SettingsShown::Page), 368.0);
+        let kept = Frame::of(
+            Viewport::after(Shape::Mobile, Room { width: 760.0, height: 800.0 }, Input::Pointer),
+            Some(PaneWidth::LEAST),
+            Drawer::Shut,
+            None,
+        );
+        near(kept.settings_column(SettingsShown::Page), 664.0);
+    }
+
+    #[test]
+    fn a_page_shown_alone_has_back_and_no_close_and_the_lists_back_leaves() {
+        assert_eq!(
+            SettingsShown::Beside.bar(),
+            SettingsBar { height: SETTINGS_HEADER_HEIGHT, back: None, close: true }
+        );
+        assert_eq!(
+            SettingsShown::Page.bar(),
+            SettingsBar { height: SETTINGS_HEADER_NARROW_HEIGHT, back: Some(SettingsBack::List), close: false }
+        );
+        assert_eq!(
+            SettingsShown::List.bar(),
+            SettingsBar { height: SETTINGS_HEADER_NARROW_HEIGHT, back: Some(SettingsBack::Leave), close: false }
+        );
     }
 
     fn members(shown: MembersShown, over: MembersOver, call: Option<usize>) -> Option<MembersAsk> {
@@ -641,7 +847,7 @@ mod tests {
         let width = design::MEMBERS_WIDTH;
         let from = DOCKS_FROM + width + BORDER_WIDTH;
         let at = |room_width: f32, over| {
-            Frame::of(room(room_width), Some(PaneWidth::LEAST), Drawer::Shut, members(MembersShown::Open, over, None))
+            Frame::of(view(room_width), Some(PaneWidth::LEAST), Drawer::Shut, members(MembersShown::Open, over, None))
         };
         let docked = at(from, MembersOver::Shut);
         assert_eq!(docked.members, Some(MembersColumn::Docked(width)));
@@ -650,9 +856,9 @@ mod tests {
         assert_eq!(at(from - 1.0, MembersOver::Open).members, Some(MembersColumn::Over(width)), "over, when asked");
         assert_eq!(at(from - 1.0, MembersOver::Open).content, from - 1.0 - RAIL - PANE_LEAST - BORDER_WIDTH);
         let closed = members(MembersShown::Closed, MembersOver::Shut, None);
-        assert_eq!(Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, closed).members, None);
+        assert_eq!(Frame::of(view(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, closed).members, None);
         let folded = Frame::of(
-            room(DOCKS_FROM - 1.0),
+            view(DOCKS_FROM - 1.0),
             Some(PaneWidth::LEAST),
             Drawer::Shut,
             members(MembersShown::Open, MembersOver::Shut, None),
@@ -664,18 +870,26 @@ mod tests {
     fn in_a_call_the_members_column_drops_out_where_the_grid_would_lose_its_least_card() {
         let room = Room { width: 1000.0, height: 400.0 };
         let ask = |cards| members(MembersShown::Open, MembersOver::Shut, Some(cards));
-        let none = Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let none = Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
         let beside = none.content - design::MEMBERS_WIDTH - BORDER_WIDTH;
         assert!(call_fits(1, beside, room.height), "one card fits beside the column");
-        assert!(Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, ask(1)).members_dock());
+        assert!(
+            Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, ask(1))
+                .members_dock()
+        );
         let crowd = (1..40)
             .find(|cards| call_fits(*cards, none.content, room.height) && !call_fits(*cards, beside, room.height));
         let crowd = crowd.expect("a call that fits only without the column");
-        assert!(!Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, ask(crowd)).members_dock(), "{crowd} cards");
+        assert!(
+            !Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, ask(crowd))
+                .members_dock(),
+            "{crowd} cards"
+        );
         let crammed =
             (1..200).find(|cards| !call_fits(*cards, none.content, room.height)).expect("a call that never fits");
         assert!(
-            Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, ask(crammed)).members_dock(),
+            Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, ask(crammed))
+                .members_dock(),
             "a call that scrolls either way keeps the column"
         );
     }
@@ -686,9 +900,9 @@ mod tests {
         let kept = CallChat { shown: CallChatShown::Open, ..CallChat::default() };
         let ask = |cards, over| Some(CallChatAsk { kept, over, cards });
         let call = |cards| members(MembersShown::Open, MembersOver::Shut, Some(cards));
-        let plain = Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let plain = Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
         let beside = plain.content - design::CALL_CHAT_LEAST - BORDER_WIDTH;
-        let docked = Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, call(1))
+        let docked = Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, call(1))
             .with_call_chat(room, ask(1, MembersOver::Shut));
         assert_eq!(docked.call_chat, Some(MembersColumn::Docked(design::CALL_CHAT_LEAST)));
         assert_eq!(docked.content, beside, "the call is narrowed by the column alone");
@@ -696,7 +910,7 @@ mod tests {
         let crowd = (1..60)
             .find(|cards| call_fits(*cards, plain.content, room.height) && !call_fits(*cards, beside, room.height))
             .expect("a call that fits only without the column");
-        let crowded = Frame::of(room, Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let crowded = Frame::of(Viewport::first(room, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
         assert_eq!(crowded.with_call_chat(room, ask(crowd, MembersOver::Shut)).call_chat, None, "{crowd} cards");
         assert_eq!(
             crowded.with_call_chat(room, ask(crowd, MembersOver::Open)).call_chat,
@@ -704,7 +918,7 @@ mod tests {
             "over the call once its button opened it"
         );
         let narrow = Room { width: DOCKS_FROM - 1.0, height: 600.0 };
-        let folded = Frame::of(narrow, Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let folded = Frame::of(Viewport::first(narrow, Input::Pointer), Some(PaneWidth::LEAST), Drawer::Shut, None);
         let over = folded.with_call_chat(narrow, ask(1, MembersOver::Open)).call_chat;
         assert_eq!(over, Some(MembersColumn::Over(design::CALL_CHAT_LEAST)), "a folded frame never docks it");
         let closed = CallChatAsk { kept: CallChat::default(), over: MembersOver::Shut, cards: 1 };
@@ -712,7 +926,7 @@ mod tests {
     }
 
     fn thread_frame(content: f32, members: Option<MembersColumn>) -> Frame {
-        Frame { content, members, ..Frame::of(room(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, None) }
+        Frame { content, members, ..Frame::of(view(1280.0), Some(PaneWidth::LEAST), Drawer::Shut, None) }
     }
 
     #[test]
@@ -748,21 +962,21 @@ mod tests {
 
     #[test]
     fn the_top_room_is_the_bar_docked_and_the_pane_header_folded() {
-        let docked = Frame::of(room(DOCKS_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
+        let docked = Frame::of(view(DOCKS_FROM), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
         assert_eq!(docked.top_room(), SERVER_BAR_HEIGHT + BORDER_WIDTH);
-        let folded = Frame::of(room(DOCKS_FROM - 1.0), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
+        let folded = Frame::of(view(DOCKS_FROM - 1.0), Some(PaneWidth::LEAST), Drawer::Shut, None).under_bar();
         assert_eq!(folded.top_room(), PANE_HEADER_HEIGHT);
     }
 
     #[test]
     fn the_rail_the_pane_and_the_members_take_their_room_only_where_docked() {
-        let at = |width| Frame::of(room(width), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let at = |width| Frame::of(view(width), Some(PaneWidth::LEAST), Drawer::Shut, None);
         assert_eq!(at(DOCKS_FROM).rail_room(), RAIL);
         assert_eq!(at(DOCKS_FROM).pane_room(), PANE_LEAST + BORDER_WIDTH);
         assert_eq!(at(DOCKS_FROM - 1.0).rail_room(), RAIL);
         assert_eq!(at(DOCKS_FROM - 1.0).pane_room(), 0.0);
-        assert_eq!(at(RAIL_FROM).pane_room(), 0.0);
-        assert_eq!(at(RAIL_FROM - 1.0).rail_room(), 0.0);
+        assert_eq!(at(MOBILE_BELOW).pane_room(), 0.0);
+        assert_eq!(at(MOBILE_BELOW - 1.0).rail_room(), 0.0);
         let docked = thread_frame(1000.0, Some(MembersColumn::Docked(design::MEMBERS_WIDTH)));
         assert_eq!(docked.members_room(), design::MEMBERS_WIDTH + BORDER_WIDTH);
         assert_eq!(thread_frame(1000.0, Some(MembersColumn::Over(design::MEMBERS_WIDTH))).members_room(), 0.0);
@@ -794,8 +1008,8 @@ mod tests {
 
     #[test]
     fn the_splitter_never_drags_the_content_under_its_least() {
-        let frame = Frame::of(room(800.0), Some(PaneWidth::LEAST), Drawer::Shut, None);
+        let frame = Frame::of(view(800.0), Some(PaneWidth::LEAST), Drawer::Shut, None);
         assert_eq!(frame.pane_most, 800.0 - RAIL - BORDER_WIDTH - CONTENT_LEAST);
-        assert_eq!(Frame::of(room(2000.0), Some(PaneWidth::LEAST), Drawer::Shut, None).pane_most, PANE_MOST);
+        assert_eq!(Frame::of(view(2000.0), Some(PaneWidth::LEAST), Drawer::Shut, None).pane_most, PANE_MOST);
     }
 }

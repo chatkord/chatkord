@@ -6,28 +6,26 @@ use super::*;
 /// A page of this device's own settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DevicePage {
-    /// The theme, the zoom and the contrast.
+    /// The zoom, and how messages are drawn.
     Appearance,
-    /// The microphones, the speakers, joining muted and where a share starts.
-    VoiceAndVideo,
-    /// Whether the window's own sounds play.
+    /// The theme.
+    Themes,
+    /// Desktop popups and the window's own sounds.
     Notifications,
+    /// How links are shown in messages.
+    Chat,
+    /// The microphones, the speakers, the camera and what the microphone goes through.
+    VoiceAndVideo,
+    /// Whether the window moves.
+    Accessibility,
+    /// The language the window is said in.
+    Language,
     /// Whether Chatkord opens at sign-in, where it opens then, and what closing the window does.
-    Startup,
+    Desktop,
+    /// Updates, and the client's debug report.
+    Advanced,
     /// This build's version, licence and source, and the notices of the projects it is built with.
-    AboutChatkord,
-}
-
-impl DevicePage {
-    /// How wide this page stands: Appearance is wide to hold its preview beside its boxes.
-    pub const fn measure(self) -> crate::settings::Measure {
-        match self {
-            DevicePage::Appearance => crate::settings::Measure::Wide,
-            DevicePage::VoiceAndVideo | DevicePage::Notifications | DevicePage::Startup | DevicePage::AboutChatkord => {
-                crate::settings::Measure::Column
-            }
-        }
-    }
+    Licences,
 }
 
 impl Window {
@@ -59,7 +57,9 @@ impl Window {
             return Vec::new();
         }
         match self.open().filter(|place| place.signed_in()).map(Place::id) {
-            Some(id) => self.at(id, place::Message::Page(place::PageMessage::OpenAccount), at),
+            Some(id) => {
+                self.at(id, place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)), at)
+            }
             None => self.open_device(DevicePage::Appearance),
         }
     }
@@ -75,7 +75,7 @@ impl Window {
             todo.extend(place.close_pages().into_iter().map(|asked| Ask::At(id, asked)));
         }
         self.hardware.device = Some(page);
-        if page == DevicePage::AboutChatkord {
+        if page == DevicePage::Licences {
             todo.extend(self.open_about());
         }
         todo
@@ -121,8 +121,8 @@ mod tests {
         assert!(window.gear(), "no server signed in, and the rail shows");
         window.update(Message::OpenSettings, clock.at());
         assert_eq!(window.device(), Some(DevicePage::Appearance), "this device's pages need no server");
-        window.update(Message::OpenDevice(DevicePage::AboutChatkord), clock.at());
-        assert_eq!(window.device(), Some(DevicePage::AboutChatkord));
+        window.update(Message::OpenDevice(DevicePage::Licences), clock.at());
+        assert_eq!(window.device(), Some(DevicePage::Licences));
         window.update(Message::CloseDevice, clock.at());
         assert_eq!(window.device(), None);
         signs_in(&mut window, &clock, books_id);
@@ -145,7 +145,12 @@ mod tests {
         let clock = Clock(Instant::now());
         let mut window = crate::harness::two_signed_in(&clock);
         let (owls_id, books_id) = (id(&window, 0), id(&window, 1));
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         window.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
         assert_eq!(window.open().map(Place::panel), Some(Panel::Discussion), "the account page is left");
         window.update(Message::Rail(books_id), clock.at());
@@ -155,7 +160,12 @@ mod tests {
         window.update(Message::Rail(books_id), clock.at());
         assert_eq!(window.device(), None, "the open server's picture");
         window.update(Message::OpenDevice(DevicePage::Appearance), clock.at());
-        tell(&mut window, &clock, books_id, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            books_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(window.device(), None, "a server's own page");
         assert_eq!(window.open().map(Place::panel), Some(Panel::Account));
     }

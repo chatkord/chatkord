@@ -14,6 +14,9 @@ use ui::headless::{self, Drawn};
 /// The window's size, the canvas's.
 pub(crate) const SIZE: PhysicalSize = PhysicalSize::new(1280, 800);
 
+/// A window's width at which a server page's list stands beside its editor in the settings column.
+pub(crate) const BESIDE_WIDTH: u32 = 1440;
+
 /// Now, as the harness's clock tells it.
 pub(crate) fn now() -> Moment {
     Clock(Instant::now()).at()
@@ -310,8 +313,6 @@ pub(crate) fn in_each_scheme(drawn: &Drawn, each: impl Fn(&Drawn, &str)) {
     for (scheme, name) in [(Scheme::Light, "light"), (Scheme::Dark, "dark")] {
         drawn.shown.look(ui::theme::Look {
             scheme,
-            accent: design::Accent::DEFAULT,
-            contrast: design::Contrast::Standard,
             zoom: design::Zoom::DEFAULT,
             motion: design::MotionPreference::Reduced,
         });

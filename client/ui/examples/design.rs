@@ -3573,7 +3573,7 @@ fn reported(mut window: Window, saved: bool) -> Window {
 /// The sign-in door's gear, About Chatkord there, and the report's dialog over it.
 fn door_report() -> Window {
     let mut window = door_devices();
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), moment());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
     window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
     reported(window, false)
 }
@@ -3595,7 +3595,7 @@ fn notifications() -> Window {
 
 fn startup() -> Window {
     let mut window = both(in_lounge_reading);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), moment());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Desktop), moment());
     window
 }
 
@@ -3614,7 +3614,7 @@ fn about(open: Option<usize>) -> Window {
     let mut window = both(in_lounge_reading).built_as(screens::harness::BUILD);
     greeted_builds(&mut window);
     reach(&mut window, Reached::UpToDate);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), moment());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
     window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
     if let Some(group) = open {
         window.update(WindowMessage::ToggleNotice(group), moment());
@@ -3638,7 +3638,7 @@ fn about_update_ready() -> Window {
     let mut window = both(books_signed_in).built_as(screens::harness::BUILD);
     greeted_builds(&mut window);
     reach(&mut window, Reached::Ready);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), moment());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
     window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
     window
 }
@@ -3647,7 +3647,7 @@ fn about_update_ready() -> Window {
 fn about_absent() -> Window {
     let mut window = both(in_lounge_reading).built_as(screens::harness::BUILD);
     greeted_builds(&mut window);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::AboutChatkord), moment());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
     window.update(WindowMessage::NoticesRead(None), moment());
     window
 }
@@ -4607,7 +4607,7 @@ enum Form {
 fn profile() -> Window {
     let mut window = both(in_lounge_reading);
     let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     window
 }
 
@@ -4629,7 +4629,7 @@ fn account(form: &Form) -> Window {
     use screens::{AccountMessage, Field};
     let mut window = both(in_lounge_reading);
     let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
     if matches!(form, Form::Closed) {
         return window;
     }
@@ -4706,6 +4706,7 @@ fn roles() -> Vec<proto::chatkord_v1::RoleEntry> {
             position,
             grants,
             colour: colour.map(str::to_string),
+            ..proto::chatkord_v1::RoleEntry::default()
         }
     };
     vec![

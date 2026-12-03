@@ -97,7 +97,7 @@ impl Kept {
 fn item(label: SharedString) -> SheetItemView {
     SheetItemView {
         label,
-        note: SharedString::default(),
+        opens: false,
         chosen: false,
         danger: false,
         rule_before: false,
@@ -185,7 +185,7 @@ fn sheet(window: &Window) -> Sheet {
             items.push(SheetItemView {
                 danger: listed.danger,
                 rule_before: listed.rule_before,
-                note: if listed.opens { said("›") } else { SharedString::default() },
+                opens: listed.opens,
                 place: i32::try_from(does.len()).unwrap_or(i32::MAX),
                 ..item(phrase(words, listed.said))
             });

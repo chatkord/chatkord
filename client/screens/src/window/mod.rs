@@ -11,8 +11,8 @@ use crate::chime::{Chime, MESSAGE_CHIME_GAP};
 use crate::client_report::{Counted, Download, Finished, Machine, ReportMessage};
 use crate::door::{self, Door, Opening, Problem, Server, Step};
 use crate::frame::{
-    CallChatAsk, Drawer, Frame, MembersAsk, MembersOver, PANE_STEP, PREVIEW_BESIDE_FROM, PanePick, PreviewShown,
-    ROLES_BESIDE_FROM, RolesShown, Room, SETTINGS_BESIDE_FROM, SettingsShown, Shape,
+    CallChatAsk, Drawer, Fold, Frame, MembersAsk, MembersOver, PANE_STEP, PREVIEW_BESIDE_FROM, PanePick, PreviewShown,
+    ROLES_BESIDE_FROM, RolesShown, Room, SettingsShown,
 };
 use crate::invite::{DeletingInvite, InviteMessage, Inviting};
 use crate::loaded::Loaded;
@@ -49,6 +49,7 @@ mod about_chatkord;
 mod alerts;
 mod app_about;
 mod awake;
+mod client_info;
 mod clipboard;
 mod clock;
 mod debug_report;
@@ -66,7 +67,10 @@ mod places;
 mod remembered;
 mod seen;
 mod settings_list;
+mod settings_rows;
+mod settings_search;
 mod tray;
+mod unsaved;
 mod updates;
 
 pub use about_chatkord::{Build, Carried, Stated};
@@ -75,6 +79,7 @@ pub use alerts::{
 };
 pub use app_about::AppAbout;
 pub use awake::Awake;
+pub use client_info::{Os, SystemSaid};
 pub(crate) use clipboard::Copied;
 use clipboard::Copying;
 pub use clock::Revision;
@@ -94,7 +99,11 @@ pub use notices::Origin;
 pub use person::{AdminPart, PersonCard, PersonFrom, PersonOpen, RoleBadge};
 pub use places::{Adding, ArrivalNote};
 pub use seen::{FullView, PoppedOut};
-pub use settings_list::{SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle};
+pub use settings_list::{
+    ProfileCard, Searching, SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle,
+};
+pub use settings_search::{Found, FoundItem, PageFound, SearchMessage};
+pub use unsaved::{Unsaved, UnsavedMessage};
 
 /// Whether `message` is a call's levels, heard ten times a second, which say themselves whether they changed a tile.
 fn levels(message: &Message) -> bool {
@@ -149,6 +158,9 @@ pub struct Window {
     speech: language::Speech,
     times: clock::Times,
     desktop: tray::Desktop,
+    system: SystemSaid,
+    system_appearance: design::Appearance,
+    search: settings_search::SearchState,
 }
 
 impl Window {
@@ -166,6 +178,9 @@ impl Window {
             speech: language::Speech::default(),
             times: clock::Times::new(now),
             desktop: tray::Desktop::default(),
+            system: SystemSaid::default(),
+            system_appearance: design::Appearance::default(),
+            search: settings_search::SearchState::default(),
         };
         let mut todo = Vec::new();
         for row in rows {
@@ -221,11 +236,11 @@ impl Window {
         // A page picked, from the list or from anywhere that opens settings, is the page shown.
         let page_picked = matches!(
             message,
-            Message::OpenSettings
-                | Message::OpenDevice(_)
+            Message::OpenDevice(_)
+                | Message::SettingsSearch(SearchMessage::Open(_))
                 | Message::At(
                     _,
-                    place::Message::Page(place::PageMessage::Settings(_) | place::PageMessage::OpenAccount)
+                    place::Message::Page(place::PageMessage::Settings(_) | place::PageMessage::OpenAccount(_))
                 )
         );
         // A call's levels and a list's reports may leave what is drawn as it was, and their place says whether they
@@ -236,7 +251,20 @@ impl Window {
                 self.times.rows.moved();
             }
         }
+        if self.refuse_leaving(&message, at) {
+            self.times.revision.moved();
+            return self.wake().into_iter().collect();
+        }
+        let target_before = self.settings_target();
+        let opened_settings = matches!(message, Message::OpenSettings);
+        let clears_search = page_picked || matches!(message, Message::CloseDevice | Message::SettingsList);
         let mut todo = self.apply(message, at);
+        if clears_search {
+            self.search.clear();
+        }
+        if self.settings_target() != target_before {
+            self.layout.settings_select = None;
+        }
         self.float_back();
         todo.extend(self.tell_unseen());
         todo.extend(self.tell_levels());
@@ -246,6 +274,9 @@ impl Window {
         }
         if page_picked {
             self.layout.settings = Folded::Page;
+        }
+        if opened_settings {
+            self.layout.settings = Folded::List;
         }
         self.layout.drawer = match picked {
             Some(id) if self.folded() => match (before.0 == Some(id), self.layout.drawer) {
@@ -272,6 +303,12 @@ impl Window {
             Message::OpenDevice(page) => self.open_device(page),
             Message::CloseDevice => self.on_close_device(),
             Message::SettingsList => self.on_settings_list(),
+            Message::SettingsSearch(search) => self.on_search(search, at),
+            Message::SettingsRow(id, did) => self.on_settings_row(id, did, at),
+            Message::Unsaved(said) => self.on_unsaved(said, at),
+            Message::System(said) => self.on_system(said),
+            Message::SystemAppearance(asked) => self.on_system_appearance(asked),
+            Message::CopyClientInfo => self.copy_client_info(),
             Message::Pane(pick) => self.pane(pick),
             Message::Open(id) => self.open_place(id),
             Message::PaneShare(id) => self.pane_share(id, at),
@@ -282,7 +319,6 @@ impl Window {
             Message::Float(FloatMessage::GoToCall) => return self.go_to_call(at),
             Message::JoinAgain(id) => self.join_again(id, at),
             Message::ToastAct => self.toast_act(at),
-            Message::DismissToast => self.on_dismiss_toast(),
             Message::HoldToast(held) => self.on_hold_toast(held, at),
             Message::Tick => self.on_tick(at),
             Message::Menu(id, from) => self.open_menu(id, from),
@@ -518,7 +554,14 @@ impl Window {
         let calm = self.full_screen().filter(|full| full.controls).map(|full| full.screen.calm_at);
         let (now, wall) = (self.times.now, self.times.wall);
         let places = self.places.iter().filter_map(|place| place.due(now, wall));
-        let sources = self.countdown().into_iter().chain(calm).chain(places).chain(self.idle_due());
+        let sources = self
+            .countdown()
+            .into_iter()
+            .chain(calm)
+            .chain(places)
+            .chain(self.idle_due())
+            .chain(self.search.due())
+            .chain(self.flash_due());
         let when = sources.filter(|when| *when > now).min()?;
         if self.times.waking == Some(when) {
             return None;

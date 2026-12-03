@@ -40,7 +40,7 @@ export component ToolPill inherits Rectangle {
             icon: Glyphs.image(tool.glyph);
             icon-only: true;
             variant: ButtonVariant.on-scrim;
-            size: small ? ButtonHeight.small : ButtonHeight.target;
+            size: small ? ButtonHeight.strip : ButtonHeight.target;
             enabled: !tool.held;
             clicked => {
                 root.pressed(index);

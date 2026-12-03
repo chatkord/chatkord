@@ -19,7 +19,7 @@ pub enum Message {
     /// The languages the system names for the person, most wanted first, read by the host at the start: the window
     /// is said in the first it carries while no language is chosen.
     SystemLanguages(Vec<LanguageIdentifier>),
-    /// A language picked in Settings › Appearance, none to match the system's: the window is said in it at once,
+    /// A language picked in Settings › Language, none to match the system's: the window is said in it at once,
     /// it is kept, and the Language field's menu closes.
     ChooseLanguage(Option<Language>),
     /// The Language field pressed: its menu opens, or closes while it is open.
@@ -64,10 +64,8 @@ pub enum Message {
     Dialog(DialogMessage),
     /// Join again on a call that ended on a server other than the open one: that server opens, then the call is joined.
     JoinAgain(PlaceId),
-    /// The toast's action pressed: it does what it offered, and the toast goes.
+    /// The toast pressed: it does what it offers, if anything, and goes.
     ToastAct,
-    /// The toast's ✕: it goes.
-    DismissToast,
     /// The pointer came onto the toast, or left it: while it is on, the toast stays.
     HoldToast(bool),
     /// The rail's "+".
@@ -117,6 +115,18 @@ pub enum Message {
     DeleteRole(PlaceId),
     /// A choice on the Appearance page.
     Look(LookPick),
+    /// A row of the person's settings acted on.
+    SettingsRow(crate::settings_catalogue::RowId, crate::settings_catalogue::RowDid),
+    /// The settings search typed in or acted on.
+    SettingsSearch(super::SearchMessage),
+    /// The unsaved changes bar acted on.
+    Unsaved(super::UnsavedMessage),
+    /// What the system says of itself, told by the host once at the start.
+    System(super::SystemSaid),
+    /// The scheme and the motion the system asks for, told at the start and when either changes.
+    SystemAppearance(design::Appearance),
+    /// The footer's lines pressed: they go on the clipboard, one a line.
+    CopyClientInfo,
     /// The emoji picker's skin tone button: hands are shown and picked in this tone from now on, and it is kept.
     EmojiTone(chat::emoji::SkinTone),
     /// The account bar's mute outside a call: how the next call starts.
@@ -142,7 +152,7 @@ pub enum Message {
     Input,
     /// The window's close was asked for, by its own control or the system's.
     CloseAsked,
-    /// Settings › Startup and window's first switch: open at sign-in.
+    /// Settings › Desktop's first switch: launch at login.
     ToggleAtSignIn,
     /// Its second: a start at sign-in opens in the tray.
     ToggleStartsIn,
@@ -150,12 +160,12 @@ pub enum Message {
     ToggleCloseTo,
     /// Whether the desktop shows the tray icon, as the host found when it put it there.
     TrayShown(Tray),
-    /// How the system starts Chatkord now, read again for the Startup and window page.
+    /// How the system starts Chatkord now, read again for the Desktop page.
     StartupRead(Startup),
-    /// The package's notices, read when About Chatkord first opened; none in a build run from its tree, or when the
-    /// file was refused.
+    /// The package's notices, read when Settings › Licenses first opened; none in a build run from its tree, or when
+    /// the file was refused.
     NoticesRead(Option<notices::Notices>),
-    /// A group of About Chatkord's notices pressed, by its place among them.
+    /// A group of Settings › Licenses' notices pressed, by its place among them.
     ToggleNotice(usize),
     /// What the host read of this machine at the start: the operating system and the graphics adapter, for the debug
     /// report.

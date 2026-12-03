@@ -770,7 +770,7 @@ fn list_state(
         person: matches!(open.owner, Owner::Conversation(_)),
         face: face(avatar, None),
         loading: if open.reading_older() { phrase(words, Phrase::LoadingOlder) } else { SharedString::default() },
-        size_factor: look.messages.size.size(design::TypeStyle::Message) / design::TypeStyle::Message.size(),
+        size_factor: look.messages.size.factor(),
         gap: look.messages.gap.space() * zoom,
         heads: ModelRc::from(hold.timeline.heads.clone()),
         rows: ModelRc::from(hold.timeline.list.clone()),

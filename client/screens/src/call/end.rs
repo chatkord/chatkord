@@ -308,14 +308,19 @@ mod tests {
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(RoomEvent::Ended(out))));
         let toast = window.toast().expect("told over the page");
         assert_eq!(toast.said().in_english(), "An admin took you out of Lounge.");
-        assert_eq!((toast.kind(), toast.closable()), (design::Status::Info, true));
+        assert_eq!(toast.kind(), design::Status::Info);
         assert_eq!(toast.action(), Some(&Action::Again(place::WayBack::JoinAgain)), "the card's own way back");
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(None)));
         let todo = window.update(crate::WindowMessage::ToastAct, clock.at());
         assert!(todo.iter().any(|todo| matches!(todo, crate::Ask::At(_, place::Ask::Join { .. }))), "{todo:?}");
 
         let (mut window, place) = ada_in_call(&clock);
-        tell(&mut window, &clock, place, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         let gone = End::Closed(Some(CloseReason::ChannelDeleted));
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(RoomEvent::Ended(gone))));
         assert_eq!(window.toast().expect("told").action(), None, "a deleted channel offers no way back");

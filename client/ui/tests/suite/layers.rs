@@ -7,7 +7,7 @@ use screens::{CallMessage, DialogMessage, LobbyMessage, MenuFrom, Pick, PlaceId,
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 use ui::headless::Drawn;
-use words::{Phrase, Sentence};
+use words::Phrase;
 
 use crate::common::{SIZE, all, click, control, focus_on, key, labels, now, said, settle, shown, shows, typed};
 use crate::components::tab_until;
@@ -18,10 +18,6 @@ fn dialog_over() -> Window {
     let id = first(&window);
     let _ = window.update(WindowMessage::Pick(id, Pick::SignOut), now());
     window
-}
-
-fn title_of(window: &Window) -> String {
-    WORDS.say(&Sentence::SignOutTitle(window.places()[0].server().shown().to_string()))
 }
 
 fn is_dialog(message: &WindowMessage) -> bool {
@@ -147,9 +143,9 @@ fn closing_returns_the_focus_to_the_control_itself_though_the_screen_changed_und
 #[test]
 fn a_screen_reader_hears_the_dialog_by_its_title_and_controls() {
     let drawn = shown(dialog_over());
-    let title = title_of(&drawn.window);
+    let title = WORDS.phrase(Phrase::SignOutTitle);
     assert!(shows(&drawn, AccessibleRole::Groupbox, &title), "{:#?}", labels(&drawn));
-    for name in [WORDS.phrase(Phrase::Cancel), WORDS.phrase(Phrase::SignOutAction), WORDS.phrase(Phrase::Close)] {
+    for name in [WORDS.phrase(Phrase::StaySignedIn), WORDS.phrase(Phrase::SignOutAction), WORDS.phrase(Phrase::Close)] {
         assert!(shows(&drawn, AccessibleRole::Button, &name), "{name}");
     }
 }
@@ -345,9 +341,9 @@ fn a_layer_taller_than_the_window_scrolls_inside_it() {
 
 #[test]
 fn a_fields_menu_hangs_under_it_or_over_it_held_to_the_room_the_window_has() {
-    let language = WORDS.phrase(Phrase::LanguageLabel);
+    let language = WORDS.phrase(Phrase::InterfaceLanguage);
     let mut window = listed(voices());
-    let _ = window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+    let _ = window.update(WindowMessage::OpenDevice(screens::DevicePage::Language), now());
     let _ = window.update(WindowMessage::LanguageMenu, now());
     let mut drawn = shown(window);
     settle(&mut drawn);
@@ -369,11 +365,12 @@ fn a_fields_menu_hangs_under_it_or_over_it_held_to_the_room_the_window_has() {
 /// the last.
 #[test]
 fn a_fields_menu_opened_by_the_keyboard_starts_on_its_first_choice_or_by_up_on_its_last() {
-    let language = WORDS.phrase(Phrase::LanguageLabel);
-    let last = words::Language::all().last();
-    for (opener, wanted) in [(Key::DownArrow, None), (Key::UpArrow, last)] {
+    let language = WORDS.phrase(Phrase::InterfaceLanguage);
+    // The system's language first, then each the catalogue has.
+    let last = words::Language::all().count();
+    for (opener, wanted) in [(Key::DownArrow, 0), (Key::UpArrow, last)] {
         let mut window = listed(voices());
-        let _ = window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());
+        let _ = window.update(WindowMessage::OpenDevice(screens::DevicePage::Language), now());
         let mut drawn = shown(window);
         settle(&mut drawn);
         for _ in 0..60 {
@@ -385,12 +382,22 @@ fn a_fields_menu_opened_by_the_keyboard_starts_on_its_first_choice_or_by_up_on_i
         assert!(focus_on(&drawn, AccessibleRole::Combobox, &language), "Tab reaches the field");
         key(&drawn, opener);
         let sent = said(&drawn);
-        assert!(matches!(&sent[..], [WindowMessage::LanguageMenu]), "{sent:?}");
-        let _ = drawn.window.update(WindowMessage::LanguageMenu, now());
+        assert!(
+            matches!(
+                &sent[..],
+                [WindowMessage::SettingsRow(screens::RowId::InterfaceLanguage, screens::RowDid::Opened)]
+            ),
+            "{sent:?}"
+        );
+        let opened = WindowMessage::SettingsRow(screens::RowId::InterfaceLanguage, screens::RowDid::Opened);
+        let _ = drawn.window.update(opened, now());
         show_again(&mut drawn);
         key(&drawn, Key::Return);
         let sent = said(&drawn);
-        assert!(matches!(&sent[..], [WindowMessage::ChooseLanguage(pick)] if *pick == wanted), "{opener:?}: {sent:?}");
+        assert!(
+            matches!(&sent[..], [WindowMessage::SettingsRow(screens::RowId::InterfaceLanguage, screens::RowDid::Chose(at))] if *at == wanted),
+            "{opener:?}: {sent:?}"
+        );
     }
 }
 

@@ -38,6 +38,7 @@ mod reorder;
 mod replies;
 mod search;
 mod secret;
+mod settings;
 mod share;
 mod sources;
 mod talk;

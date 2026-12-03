@@ -93,12 +93,6 @@ impl Window {
         self.tell(place, Telling::plain(said))
     }
 
-    /// The toast put away.
-    pub(super) fn on_dismiss_toast(&mut self) -> Vec<Ask> {
-        self.desk.toast = None;
-        Vec::new()
-    }
-
     /// The pointer is on the toast, or has left it: it is held, and wakes when its time is past.
     pub(super) fn on_hold_toast(&mut self, held: bool, at: Moment) -> Vec<Ask> {
         match self.desk.toast.as_mut() {
@@ -432,7 +426,7 @@ impl Window {
             menu::Opened::Language => true,
         });
         self.desk.dialog = self.desk.dialog.take().filter(|dialog| dialog.place != id);
-        self.desk.copying = self.desk.copying.take().filter(|copying| copying.place != id);
+        self.desk.copying = self.desk.copying.take().filter(|copying| copying.place != Some(id));
         if self.places.is_empty() {
             self.desk.open = None;
             self.desk.toast = None;
@@ -727,6 +721,18 @@ mod tests {
     }
 
     #[test]
+    fn a_toast_with_nothing_to_do_goes_when_it_is_pressed() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let owls_id = id(&window, 0);
+        window.done(owls_id, Sentence::Said("Saved".into()));
+        assert!(window.toast().is_some_and(|toast| toast.action().is_none()));
+        let todo = window.update(Message::ToastAct, clock.at());
+        assert!(todo.is_empty(), "{todo:?}");
+        assert!(window.toast().is_none(), "pressed, it goes");
+    }
+
+    #[test]
     fn a_call_that_ends_under_another_server_is_told_there_and_joined_from_there() {
         use crate::Action;
         let clock = Clock(Instant::now());
@@ -886,7 +892,12 @@ mod tests {
 
         let mut window = two_signed_in(&clock);
         let owls = id(&window, 0);
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert_eq!(removed(&mut window, owls), Some(Panel::Account));
 
         let mut window = two_signed_in(&clock);

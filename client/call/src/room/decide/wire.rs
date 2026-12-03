@@ -15,6 +15,7 @@ use crate::send::own_camera::Camera;
 use crate::send::sender::{Kind, Stalled};
 use crate::sound;
 use proto::chatkord_v1::Event;
+use proto::video::Video;
 use screens::{CameraSent, End, Health, MeasuredOn, Reading, RoomEvent, RoundTrip, Shared, Subject};
 use std::fmt;
 use std::time::Duration;
@@ -166,9 +167,12 @@ impl State {
                     return;
                 }
                 Step::Denied(video) => acts.push(OwnAct::Denied(video).into()),
-                Step::Watched(video, watched) => {
-                    acts.push(OwnAct::OwnWatched(video, watched).into());
-                    acts.push(Act::Report(Report::OwnWatched { video, watched: screens::OwnWatch::of(watched) }));
+                Step::ScreenWatched(watched) => {
+                    acts.push(OwnAct::ScreenWatched(watched).into());
+                    acts.push(Act::Report(Report::OwnWatched {
+                        video: Video::Screen,
+                        watched: screens::OwnWatch::of(watched),
+                    }));
                 }
             }
         }

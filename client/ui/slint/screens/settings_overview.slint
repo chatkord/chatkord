@@ -110,7 +110,7 @@ component HostingEntry inherits NamedField {
     aside: field.aside;
     note: field.note;
     Rectangle {
-        min-height: Size.control-height;
+        min-height: Size.field-height;
         TextField {
             width: parent.width;
             height: parent.height;
@@ -132,7 +132,7 @@ component HostingEntry inherits NamedField {
             y: (parent.height - self.height) / 2;
             text: field.unit;
             look: Type.small;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             wrap: no-wrap;
         }
     }

@@ -78,7 +78,7 @@ impl Window {
 
     /// Whether the Startup and window page is the page shown.
     pub(super) fn startup_shown(&self) -> bool {
-        self.hardware.device == Some(DevicePage::Startup)
+        self.hardware.device == Some(DevicePage::Desktop)
     }
 
     /// The page shown reads the system's start again, where the system offers one: Task Manager's switch, or the
@@ -270,7 +270,7 @@ mod tests {
         let open = Message::OpenDevice;
         assert!(!reads_startup(&window.update(Message::Focused, clock.at())), "not on the page");
         assert!(!reads_startup(&window.update(open(DevicePage::Appearance), clock.at())));
-        assert!(reads_startup(&window.update(open(DevicePage::Startup), clock.at())), "the page opened");
+        assert!(reads_startup(&window.update(open(DevicePage::Desktop), clock.at())), "the page opened");
         assert!(!reads_startup(&window.update(Message::ToggleCloseTo, clock.at())), "only as it opens");
         assert!(reads_startup(&window.update(Message::Focused, clock.at())), "back from another application");
         let turned_off = choices::Startup { at_sign_in: choices::AtSignIn::Not, ..choices::Startup::default() };

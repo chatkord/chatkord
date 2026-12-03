@@ -1,6 +1,6 @@
 // One of a few choices on a track, or a page of a list of pages.
 
-import { Size, Type } from "@tokens/tokens.slint";
+import { Shadows, Size, Type } from "@tokens/tokens.slint";
 import { Interaction, PillKind, PillLook, PillLooks } from "@tokens/looks.slint";
 import { Interact } from "interaction.slint";
 import { FocusRing } from "focus_ring.slint";
@@ -25,9 +25,10 @@ export component Pill {
 
     property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
     property <PillLook> look: PillLooks.pill(kind, chosen, interaction);
+    property <bool> tabbed: kind == PillKind.choice;
 
     forward-focus: scope;
-    min-height: Size.hit-target;
+    min-height: tabbed ? 0px : Size.hit-target;
     accessible-role: radio-button;
     accessible-label: name == "" ? text : name;
     accessible-checkable: true;
@@ -41,14 +42,19 @@ export component Pill {
 
     face := Rectangle {
         background: look.fill;
-        border-radius: self.height / 2;
+        border-radius: tabbed ? Size.radius-l : self.height / 2;
+        drop-shadow-offset-y: tabbed && chosen ? Shadows.thumb[0].offset-y : 0;
+        drop-shadow-blur: tabbed && chosen ? Shadows.thumb[0].blur : 0;
+        drop-shadow-color: tabbed && chosen ? Shadows.thumb[0].color : transparent;
     }
     HorizontalLayout {
-        padding-left: kind == PillKind.choice ? Size.choice-inset : Size.pill-inset;
-        padding-right: kind == PillKind.choice ? Size.choice-inset : Size.pill-inset;
+        padding-left: tabbed ? Size.space-m : Size.pill-inset;
+        padding-right: tabbed ? Size.space-m : Size.pill-inset;
+        padding-top: tabbed ? Size.space-xs-plus : 0;
+        padding-bottom: tabbed ? Size.space-xs-plus : 0;
         Label {
             text: root.text;
-            look: look.strong ? Type.small-strong : Type.small;
+            look: tabbed ? Type.tab : look.strong ? Type.small-strong : Type.small;
             color: look.text;
             wrap: no-wrap;
             overflow: root.squeezes ? TextOverflow.elide : TextOverflow.clip;

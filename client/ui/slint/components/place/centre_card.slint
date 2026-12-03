@@ -98,13 +98,13 @@ export component CentreCard inherits Rectangle {
                         if !pictured && view.mark != CentreMark.waiting: Icon {
                             x: (parent.width - self.width) / 2;
                             y: (parent.height - self.height) / 2;
-                            source: view.mark == CentreMark.offline ? Icons.wifi-off
-                                : view.mark == CentreMark.channels ? Icons.hash
-                                : view.mark == CentreMark.voice ? Icons.volume-2
-                                : view.mark == CentreMark.threads ? Icons.messages-square
-                                : view.mark == CentreMark.conversations ? Icons.message-square
+                            source: view.mark == CentreMark.offline ? Icons.wifi-slash
+                                : view.mark == CentreMark.channels ? Icons.hash-bold
+                                : view.mark == CentreMark.voice ? Icons.speaker-high-fill
+                                : view.mark == CentreMark.threads ? Icons.chats
+                                : view.mark == CentreMark.conversations ? Icons.chat-circle-fill
                                 : view.mark == CentreMark.categories ? Icons.folder
-                                : view.mark == CentreMark.search ? Icons.search : Icons.circle-alert;
+                                : view.mark == CentreMark.search ? Icons.magnifying-glass-bold : Icons.warning-circle-fill;
                             size: Size.icon-l;
                             tint: danger ? Colors.status-danger-text : Colors.accent-text;
                         }
@@ -118,7 +118,7 @@ export component CentreCard inherits Rectangle {
                 if view.body != "": Label {
                     text: view.body;
                     look: Type.body;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     horizontal-alignment: center;
                 }
                 HorizontalLayout {

@@ -147,6 +147,7 @@ pub fn role_entry(id: &str, name: &str, at: RolePlace, grants: &[Grant]) -> prot
         position: at.position(),
         grants: grants.iter().map(|grant| grant.word().to_string()).collect(),
         colour: None,
+        ..Default::default()
     }
 }
 
@@ -660,12 +661,12 @@ pub fn conversation_told(window: &mut Window, clock: &Clock, id: PlaceId, told: 
     tell(window, clock, id, message);
 }
 
-/// The build About Chatkord states in the design, whatever version runs.
+/// The build Settings › Licenses states in the design, whatever version runs.
 pub const BUILD: crate::window::Build =
     crate::window::Build { version: "0.9.0", protocol: proto::envelope::PROTO, licence: "GPL-3.0-or-later" };
 
-/// The notices About Chatkord shows in the design: projects the package builds, each with where it came from, then
-/// the Rust packages under a licence, the fonts and the art.
+/// The notices Settings › Licenses shows in the design: projects the package builds, each with where it came from,
+/// then the Rust packages under a licence, the fonts and the art.
 pub fn notices() -> notices::Notices {
     notices::Notices::parse(NOTICES.as_bytes()).unwrap()
 }
@@ -685,8 +686,8 @@ const NOTICES: &str = r#"{"built": {"version": "0.9.0", "from": {"tag": "v0.9.0"
     {"name": "Apache-2.0", "what": "197 Rust packages: wgpu, rustls, prost and more", "licence": "Apache-2.0",
         "text": "The licence’s full text."},
     {"name": "IBM Plex Sans and IBM Plex Mono", "what": "The fonts", "licence": "OFL-1.1", "text": "The licence’s full text."},
-    {"name": "Twemoji and Lucide", "what": "Emoji and icons",
-        "licence": "CC-BY-4.0, ISC", "text": "The licence’s full text."}
+    {"name": "Twemoji and Phosphor", "what": "Emoji and icons",
+        "licence": "CC-BY-4.0, MIT", "text": "The licence’s full text."}
 ]}"#;
 
 /// A toast of `telling` for the first place, shown from `at`, as a front end's tests draw one.

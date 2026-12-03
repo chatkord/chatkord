@@ -85,8 +85,8 @@ export struct SheetSubView {
 export struct SheetItemView {
     /// What it says.
     label: string,
-    /// A word at its end: a sign that it opens more.
-    note: string,
+    /// It opens a submenu, which a caret at its end says.
+    opens: bool,
     /// The choice taken, of the items that are choices.
     chosen: bool,
     /// An action that removes something.
@@ -331,7 +331,7 @@ component SheetPopup inherits Rectangle {
             height: entry.preferred-height;
             entry := MenuEntryRow {
                 width: parent.width;
-                choice: { label: item.label, note: item.note, chosen: item.chosen, danger: item.danger, rule-before: item.rule-before };
+                choice: { label: item.label, opens: item.opens, chosen: item.chosen, danger: item.danger, rule-before: item.rule-before };
                 highlighted: menu.current == item.place;
                 place: item.place;
                 changed hovered => {
@@ -365,7 +365,7 @@ component SheetPopup inherits Rectangle {
 /// A line of text under a heading's size.
 component Quiet inherits Label {
     look: Type.caption;
-    color: Colors.content-secondary;
+    color: Colors.content-muted;
 }
 
 /// The roles a person holds, as pills that wrap onto more lines where one line holds them not.
@@ -583,12 +583,12 @@ component PersonPopup inherits Rectangle {
                                 if row.until != "": Label {
                                     text: row.until;
                                     look: Type.small;
-                                    color: Colors.content-secondary;
+                                    color: Colors.content-muted;
                                     wrap: no-wrap;
                                     accessible-role: none;
                                 }
                                 if row.chosen: Icon {
-                                    source: Icons.check;
+                                    source: Icons.check-bold;
                                     size: Size.icon-s;
                                     tint: Colors.accent-text;
                                 }
@@ -643,7 +643,7 @@ component PersonPopup inherits Rectangle {
                     VerticalLayout {
                         if Menus.person.admin-mute != "": MenuRow {
                             choice: { label: Menus.person.admin-mute, note: "", chosen: false, danger: false };
-                            icon: Icons.mic-off;
+                            icon: Icons.microphone-slash-fill;
                             icon-tone: Colors.status-danger-text;
                             place: keys.statuses + keys.durations;
                             highlighted: keys.current == keys.statuses + keys.durations;
@@ -656,7 +656,7 @@ component PersonPopup inherits Rectangle {
                         }
                         if Menus.person.admin-take != "": MenuRow {
                             choice: { label: Menus.person.admin-take, note: "", chosen: false, danger: true };
-                            icon: Icons.phone-off;
+                            icon: Icons.phone-x-fill;
                             icon-tone: Colors.status-danger-text;
                             place: keys.count - 1;
                             highlighted: keys.current == keys.count - 1;

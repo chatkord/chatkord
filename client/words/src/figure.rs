@@ -47,7 +47,7 @@ impl Words {
         )
     }
 
-    /// "150 %", a zoom.
+    /// "150%", a zoom, in its language's form.
     pub fn percent(&self, percent: u16) -> String {
         bare(&self.figure_percent(percent.to_string()))
     }
@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(words.fps(30), "30 fps");
         assert_eq!(words.p(1080), "1080p");
         assert_eq!(words.dimensions(1920, 1080), "1920 \u{d7} 1080");
-        assert_eq!(words.percent(150), "150 %");
+        assert_eq!(words.percent(150), "150%");
         assert_eq!(words.of_most(4_012, 4_000), "4,012 / 4,000");
     }
 

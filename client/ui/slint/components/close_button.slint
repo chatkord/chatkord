@@ -1,0 +1,69 @@
+// The ✕ that closes a dialog or settings.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+
+/// Which close it is: Fluxer draws a dialog's and settings' each its own way.
+export enum CloseKind {
+    /// A dialog's: a 32 square, its large ✕ dim until the pointer is on it.
+    dialog,
+    /// Settings': a 34 square with rounder corners and a smaller ✕ in the tertiary words' colour.
+    settings,
+}
+
+/// A close: a quiet square holding a bold ✕, filled under the pointer.
+export component CloseButton {
+    /// Which close it is.
+    in property <CloseKind> kind;
+    /// Its name, for a screen reader.
+    in property <string> label;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    property <bool> dialog: kind == CloseKind.dialog;
+    property <length> corner: dialog ? Size.radius-s : Size.radius-l;
+
+    width: dialog ? Size.close-size : Size.settings-close-size;
+    height: self.width;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Rectangle {
+        border-radius: root.corner;
+        background: touch.has-hover ? Colors.surface-hover : transparent;
+        Icon {
+            source: Icons.x-bold;
+            size: dialog ? Size.icon-l : Size.settings-nav-icon;
+            tint: touch.has-hover ? Colors.content-primary : dialog ? Colors.content-muted : Colors.content-tertiary;
+            opacity: !dialog ? 1 : touch.pressed ? Size.close-pressed-dim : touch.has-hover ? 1 : Size.close-dim;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.corner;
+    }
+}

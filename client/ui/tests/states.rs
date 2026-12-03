@@ -382,12 +382,12 @@ fn notifications_page() -> Window {
     window
 }
 
-/// Settings › Startup and window on a system that offers it, as it comes: not at sign-in, so Start in the system tray waits.
+/// Settings › Desktop on a system that offers it, as it comes: not at sign-in, so Start in the system tray waits.
 fn startup_page() -> Window {
     let remembered =
         choices::Remembered { startup: Some(choices::Startup::default()), ..choices::Remembered::default() };
     let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Startup), at());
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::Desktop), at());
     window
 }
 
@@ -571,11 +571,11 @@ fn voice_settings(away: bool) -> Window {
     window
 }
 
-/// The account page of a member, opened by the gear on the account strip, with any name `typed` not saved yet.
+/// The profile page of a member, opened from the settings list, with any name `typed` not saved yet.
 fn account_named(typed: Option<&str>) -> Window {
     let mut window = listed(voices());
     let id = first(&window);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     if let Some(typed) = typed {
         tell(
             &mut window,

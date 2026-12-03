@@ -1,9 +1,9 @@
-//! Settings › About Chatkord: this build's version and licence, and the notices the package carries, read once when
-//! the page first opens, one group open at a time.
+//! Settings › Licenses: this build's version and licence, and the notices the package carries, read once when the page
+//! first opens, one group open at a time.
 
 use super::*;
 
-/// A build, as About Chatkord states it.
+/// A build, as Settings › Licenses states it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Build {
     /// Its version, version.txt's.
@@ -20,7 +20,7 @@ impl Build {
         Build { version: terms::BUILD, protocol: proto::envelope::PROTO, licence: env!("CARGO_PKG_LICENSE") };
 }
 
-/// The package's notices, as About Chatkord has them.
+/// The package's notices, as Settings › Licenses has them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Carried {
     /// Not asked for: the page has not opened.
@@ -38,7 +38,7 @@ pub enum Carried {
     },
 }
 
-/// What About Chatkord states of the build: the package's own version and source once its notices are read, else
+/// What Settings › Licenses states of the build: the package's own version and source once its notices are read, else
 /// the running tree's version and no source.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stated {
@@ -53,12 +53,12 @@ pub struct Stated {
 }
 
 impl Window {
-    /// The build About Chatkord states.
+    /// The build Settings › Licenses states.
     pub fn build(&self) -> Build {
         self.report.build
     }
 
-    /// What About Chatkord states of the build.
+    /// What Settings › Licenses states of the build.
     pub fn stated(&self) -> Stated {
         let packaged = match &self.report.carried {
             Carried::Read { notices, .. } => notices.built(),
@@ -91,12 +91,12 @@ impl Window {
         self
     }
 
-    /// The package's notices, as About Chatkord shows them.
+    /// The package's notices, as Settings › Licenses shows them.
     pub fn carried(&self) -> &Carried {
         &self.report.carried
     }
 
-    /// About Chatkord opened: every group closed, and the notices asked for the first time.
+    /// Settings › Licenses opened: every group closed, and the notices asked for the first time.
     pub(super) fn open_about(&mut self) -> Vec<Ask> {
         if let Carried::Read { open, .. } = &mut self.report.carried {
             *open = None;
@@ -104,8 +104,8 @@ impl Window {
         self.ask_notices().into_iter().collect()
     }
 
-    /// The notices asked for, the first time anything needs them: About Chatkord, or the debug report, which states
-    /// the source they name.
+    /// The notices asked for, the first time anything needs them: Settings › Licenses, or the debug report, which
+    /// states the source they name.
     pub(super) fn ask_notices(&mut self) -> Option<Ask> {
         matches!(self.report.carried, Carried::Unasked).then(|| {
             self.report.carried = Carried::Reading;
@@ -144,7 +144,7 @@ mod tests {
     use crate::harness::{Clock, notices, two_signed_in};
 
     fn opened(window: &mut Window, clock: &Clock) -> Vec<Ask> {
-        window.update(Message::OpenDevice(DevicePage::AboutChatkord), clock.at())
+        window.update(Message::OpenDevice(DevicePage::Licences), clock.at())
     }
 
     #[test]
@@ -153,7 +153,7 @@ mod tests {
         let mut window = two_signed_in(&clock);
         assert_eq!(window.carried(), &Carried::Unasked, "nothing read before the page opens");
         assert!(opened(&mut window, &clock).iter().any(|ask| matches!(ask, Ask::ReadNotices)));
-        assert_eq!((window.device(), window.carried()), (Some(DevicePage::AboutChatkord), &Carried::Reading));
+        assert_eq!((window.device(), window.carried()), (Some(DevicePage::Licences), &Carried::Reading));
         assert!(!opened(&mut window, &clock).iter().any(|ask| matches!(ask, Ask::ReadNotices)), "asked already");
         window.update(Message::NoticesRead(Some(notices())), clock.at());
         assert_eq!(window.carried(), &Carried::Read { notices: notices(), open: None });

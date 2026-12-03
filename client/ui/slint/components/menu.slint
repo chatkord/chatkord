@@ -30,6 +30,8 @@ export struct MenuChoice {
     colour: color,
     /// A rule sets it off from the items above it.
     rule-before: bool,
+    /// It opens a submenu: a caret at its end.
+    opens: bool,
 }
 
 /// Where a menu hangs from the control that opens it: under it, or over it where the window has no room under it and
@@ -54,7 +56,7 @@ export component MenuRow inherits ListRow {
     /// The icon before its words, if it has one.
     in property <image> icon;
     /// The colour of that icon.
-    in property <color> icon-tone: Colors.content-secondary;
+    in property <color> icon-tone: Colors.content-muted;
     /// The check of the choice taken stands before its words, its room kept on the others, as a menu of choices has it;
     /// else it is at the row's end.
     in property <bool> ticks-first;
@@ -63,14 +65,14 @@ export component MenuRow inherits ListRow {
     kind: choice.danger ? RowKind.danger : tinted ? RowKind.chosen : RowKind.plain;
     label: choice.label;
     row-height: Size.menu-item-height;
+    inset: Size.menu-item-pad;
+    radius: Size.radius-m;
+    opacity: root.enabled ? 1 : Size.control-dim;
     accessible-role: list-item;
     // A row with a box is a check: a screen reader says whether it is ticked.
     accessible-checkable: choice.boxed;
     accessible-checked: choice.boxed && choice.chosen;
-    // A menu's row is set in a little further than a list's.
     HorizontalLayout {
-        padding-left: Size.space-xxs;
-        padding-right: Size.space-xxs;
         spacing: Size.space-s;
         cross-axis-alignment: center;
         if choice.boxed || choice.dotted || ticks-first: HorizontalLayout {
@@ -83,7 +85,7 @@ export component MenuRow inherits ListRow {
                 width: Size.icon-s;
                 height: Size.icon-s;
                 if choice.chosen: Icon {
-                    source: Icons.check;
+                    source: Icons.check-bold;
                     size: Size.icon-s;
                     tint: Colors.accent-text;
                 }
@@ -93,14 +95,9 @@ export component MenuRow inherits ListRow {
                 coloured: choice.coloured;
             }
         }
-        if icon.width > 0: Icon {
-            source: icon;
-            size: Size.icon-s;
-            tint: icon-tone;
-        }
         Label {
             text: choice.label;
-            look: root.look.strong ? Type.small-strong : Type.small;
+            look: Type.label;
             color: root.look.text;
             wrap: no-wrap;
             overflow: elide;
@@ -110,14 +107,24 @@ export component MenuRow inherits ListRow {
         if choice.note != "": Label {
             text: choice.note;
             look: Type.caption;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             wrap: no-wrap;
             accessible-role: none;
         }
         if choice.chosen && !choice.boxed && !ticks-first: Icon {
-            source: Icons.check;
+            source: Icons.check-bold;
             size: Size.icon-s;
             tint: Colors.accent-text;
+        }
+        if icon.width > 0: Icon {
+            source: icon;
+            size: Size.icon-bar;
+            tint: icon-tone;
+        }
+        if choice.opens: Icon {
+            source: Icons.caret-right-bold;
+            size: Size.icon-line;
+            tint: Colors.content-tertiary;
         }
     }
 }
@@ -136,9 +143,11 @@ export component MenuEntryRow inherits VerticalLayout {
     if choice.rule-before: VerticalLayout {
         padding-top: Size.space-xs;
         padding-bottom: Size.space-xs;
-        padding-left: Size.space-xs + Size.space-xxs;
-        padding-right: Size.space-xs + Size.space-xxs;
-        Divider { }
+        padding-left: Size.space-xxs;
+        padding-right: Size.space-xxs;
+        Divider {
+            opacity: Size.menu-rule-dim;
+        }
     }
     row := MenuRow {
         choice: root.choice;
@@ -158,9 +167,9 @@ export global Flyout {
     out property <length> room: Size.space-xs + Size.submenu-width;
     /// The gap between a menu and its submenu.
     out property <length> gap: Size.space-xs;
-    /// How tall a submenu of `rows` rows is.
+    /// How tall a submenu of `rows` rows is: its rows and the card's room round them.
     public pure function height(rows: int) -> length {
-        rows * Size.menu-item-height + 2 * Size.space-xs
+        rows * Size.menu-item-height + 2 * Size.menu-inset
     }
 }
 
@@ -172,14 +181,14 @@ export component Submenu inherits Surface {
     /// What a screen reader names it.
     in property <string> title;
     elevation: Elevation.overlay;
-    radius: Size.menu-radius;
+    radius: Size.radius-l;
     edged: true;
     width: Size.submenu-width;
     height: Flyout.height(rows);
     accessible-role: list;
     accessible-label: title;
     VerticalLayout {
-        padding: Size.space-xs;
+        padding: Size.menu-inset;
         @children
     }
 }
@@ -192,13 +201,15 @@ export component MenuCard inherits Surface {
     /// Whether `title` is also shown over the items.
     in property <bool> headed;
     /// The space round its rows.
-    in property <length> inset: Size.space-xs;
+    in property <length> inset: Size.menu-inset;
     /// The space between its rows.
     in property <length> gap: 0;
     /// How tall what it holds is with its room, for a card that is not as tall as its window.
     out property <length> content-height: body.preferred-height;
+    /// How wide what it holds is with its room.
+    out property <length> content-width: body.preferred-width;
     elevation: Elevation.overlay;
-    radius: Size.menu-radius;
+    radius: Size.radius-l;
     edged: true;
 
     TouchArea { }
@@ -213,7 +224,7 @@ export component MenuCard inherits Surface {
             Label {
                 text: root.title;
                 look: Type.caption-strong;
-                color: Colors.content-secondary;
+                color: Colors.content-tertiary;
                 wrap: no-wrap;
                 overflow: elide;
                 accessible-role: none;
@@ -236,7 +247,7 @@ export component PopupMenu inherits PopupWindow {
     /// How many rows its arrows walk.
     in property <int> count;
     /// The space round its rows and between them.
-    in property <length> inset: Size.space-xs;
+    in property <length> inset: Size.menu-inset;
     in property <length> gap: 0;
     /// Whether a `Submenu` stands beside it, of `fly-rows` rows, in room the popup keeps for it.
     in property <bool> flies;
@@ -246,7 +257,7 @@ export component PopupMenu inherits PopupWindow {
     /// Enter or Space on the row at `index`.
     callback activated(index: int);
     close-policy: close-on-click-outside;
-    width: flies ? Size.menu-width + Flyout.room : Size.menu-width;
+    width: clamp(card.content-width, Size.menu-least, Size.menu-most) + (flies ? Flyout.room : 0);
     // Tall enough for a submenu taller than the menu, which stays inside the popup.
     height: max(card.content-height, flies ? Flyout.height(fly-rows) : 0);
     forward-focus: keys;

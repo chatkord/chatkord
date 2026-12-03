@@ -91,11 +91,11 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
     let call = |sentence: fn(String) -> Sentence| dialog.call().map(|channel| said.say(&sentence(channel.to_string())));
     let (title, view) = match dialog.asking() {
         Asking::SignOut => (
-            Sentence::SignOutTitle(name.clone()),
+            Sentence::Phrase(Phrase::SignOutTitle),
             ConfirmView {
                 body: said.phrase(Phrase::SignOutBody).into(),
                 note: call(Sentence::AlsoLeavesCall).unwrap_or_default().into(),
-                ..plain(cancel(), said.phrase(Phrase::SignOutAction), true, false, false)
+                ..plain(Some(said.phrase(Phrase::StaySignedIn)), said.phrase(Phrase::SignOutAction), true, false, false)
             },
         ),
         Asking::Quit => (

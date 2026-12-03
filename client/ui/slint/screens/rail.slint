@@ -141,7 +141,7 @@ component RailTile inherits RailGap {
         height: self.width;
         border-radius: Size.rail-radius + 2 * Size.ring-width;
         border-width: item.connecting ? Size.ring-width : 0;
-        border-color: Colors.accent-ring;
+        border-color: Colors.accent-fill;
         picture := Avatar {
             view: item.avatar;
             size: AvatarSize.rail;
@@ -158,7 +158,7 @@ component RailTile inherits RailGap {
         if dotted: Rectangle {
             border-radius: self.width / 2;
             background: item.mark == RailMark.warning ? Colors.status-warning-fill
-                : item.mark == RailMark.quiet || item.stale ? Colors.content-secondary : Colors.content-primary;
+                : item.mark == RailMark.quiet || item.stale ? Colors.content-muted : Colors.content-primary;
         }
         if item.mark == RailMark.count: CountBadge {
             text: item.count;
@@ -168,7 +168,7 @@ component RailTile inherits RailGap {
             border-radius: self.width / 2;
             background: Colors.surface-inset;
             Icon {
-                source: Icons.headphones;
+                source: Icons.speaker-high-fill;
                 size: Size.icon-mark;
                 tint: Colors.content-primary;
                 x: (parent.width - self.width) / 2;
@@ -206,13 +206,15 @@ component RailTile inherits RailGap {
             reject
         }
     }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: Size.rail-radius;
+    Rectangle {
         x: ring.x + 2 * Size.ring-width;
         y: ring.y + 2 * Size.ring-width;
         width: Size.avatar-rail;
         height: Size.avatar-rail;
+        FocusRing {
+            shown: scope.has-focus;
+            radius: Size.rail-radius;
+        }
     }
 }
 
@@ -243,7 +245,7 @@ component RailButton inherits RailGap {
         background: touch.has-hover ? Colors.surface-hover : transparent;
         if dashed: Image {
             source: Shapes.dashed-tile;
-            colorize: Colors.border-strong;
+            colorize: Colors.content-tertiary;
             width: 100%;
             height: 100%;
             accessible-role: none;
@@ -251,7 +253,7 @@ component RailButton inherits RailGap {
         Icon {
             source: glyph;
             size: dashed ? Size.icon-s : Size.icon-m;
-            tint: Colors.content-secondary;
+            tint: Colors.content-muted;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
@@ -277,13 +279,15 @@ component RailButton inherits RailGap {
             reject
         }
     }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: Size.rail-radius;
+    Rectangle {
         x: face.x;
         y: face.y;
         width: face.width;
         height: face.height;
+        FocusRing {
+            shown: scope.has-focus;
+            radius: Size.rail-radius;
+        }
     }
 }
 
@@ -311,7 +315,7 @@ export component RailRegion inherits Rectangle {
                 }
                 RailButton {
                     label: Rail.view.add;
-                    glyph: Icons.plus;
+                    glyph: Icons.plus-bold;
                     dashed: true;
                     pressed => {
                         Rail.add();
@@ -321,7 +325,7 @@ export component RailRegion inherits Rectangle {
         }
         if Rail.view.has-gear: RailButton {
             label: Rail.view.gear;
-            glyph: Icons.settings;
+            glyph: Icons.gear;
             pressed => {
                 Rail.settings();
             }

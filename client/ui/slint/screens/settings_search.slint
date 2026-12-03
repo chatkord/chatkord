@@ -1,0 +1,266 @@
+// The results of a settings search: a card for each page that matched, folded or open on the rows that did.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Divider } from "../components/divider.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { RowAct, RowView, SettingsRow } from "../components/forms/settings_row.slint";
+import { SettingRow } from "../components/forms/form_row.slint";
+import { NavIcons, SettingsPage } from "settings_pages.slint";
+
+/// A section or a part of a found page, which the card opens the page to.
+export struct OpenView {
+    /// Its name.
+    label: string,
+    /// Its place among the card's own.
+    row: int,
+}
+
+/// A page that matched, as Rust says it.
+export struct SettingsCardView {
+    /// The page, which picks its icon, and its name.
+    icon: SettingsPage,
+    name: string,
+    /// How many items matched, and the first of them by name, and how many more there are.
+    count: string,
+    chips: [string],
+    more: string,
+    /// Whether the card shows its rows.
+    open: bool,
+    /// The rows that matched, live, and what only the page itself can show.
+    rows: [RowView],
+    opens: [OpenView],
+    /// What the open page button says.
+    open-page: string,
+}
+
+/// What a search found, as Rust says it.
+export struct FoundView {
+    /// What was found, in a line.
+    line: string,
+    /// The pages, best first.
+    cards: [SettingsCardView],
+    /// What is said where nothing was found.
+    empty-title: string,
+    empty-hint: string,
+}
+
+/// A card's header: its page's icon and name, how many matched and a chevron, over the first of what matched.
+component CardHeader inherits Rectangle {
+    /// What it shows.
+    in property <SettingsCardView> card;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+    min-height: column.min-height;
+    preferred-height: column.preferred-height;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: card.name + ", " + card.count;
+    accessible-expandable: true;
+    accessible-expanded: card.open;
+    accessible-action-default => {
+        clicked();
+    }
+
+    Rectangle {
+        background: touch.pressed ? Colors.surface-pressed : touch.has-hover ? Colors.surface-hover : Colors.surface-overlay;
+        border-radius: Size.radius-l;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+    }
+    column := VerticalLayout {
+        padding-left: Size.space-m;
+        padding-right: Size.space-m;
+        padding-top: Size.space-s;
+        padding-bottom: Size.space-s;
+        spacing: Size.space-m;
+        HorizontalLayout {
+            spacing: Size.space-m;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: NavIcons.of(card.icon);
+                    size: Size.icon-m;
+                    tint: Colors.content-muted;
+                }
+            }
+            Label {
+                text: card.name;
+                look: Type.body-strong;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    background: touch.has-hover ? Colors.surface-hover : transparent;
+                    border-radius: self.height / 2;
+                    border-width: Size.border-width;
+                    border-color: Colors.border-subtle;
+                    HorizontalLayout {
+                        padding-left: Size.space-s;
+                        padding-right: Size.space-s;
+                        padding-top: Size.space-xs;
+                        padding-bottom: Size.space-xs;
+                        Label {
+                            text: card.count;
+                            look: Type.caption-strong;
+                            color: Colors.content-muted;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.caret-right-bold;
+                    size: Size.icon-s;
+                    tint: Colors.content-disabled;
+                    transform-origin: { x: self.width / 2, y: self.height / 2 };
+                    transform-rotation: card.open ? 90deg : 0deg;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.space-xs-plus;
+            alignment: start;
+            for chip in card.chips: Rectangle {
+                background: Colors.surface-pressed;
+                border-radius: Size.radius-m;
+                border-width: Size.border-width;
+                border-color: Colors.border-subtle;
+                HorizontalLayout {
+                    padding-left: Size.space-s;
+                    padding-right: Size.space-s;
+                    padding-top: Size.space-xs;
+                    padding-bottom: Size.space-xs;
+                    Label {
+                        text: chip;
+                        look: Type.caption-strong;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                }
+            }
+            if card.more != "": VerticalLayout {
+                alignment: center;
+                Label {
+                    text: card.more;
+                    look: Type.caption;
+                    color: Colors.content-disabled;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.radius-l;
+    }
+}
+
+/// What a search found: the line on it, then a card for each page, or the words for nothing.
+export component SearchResults inherits VerticalLayout {
+    /// What it shows.
+    in property <FoundView> view;
+    /// A card's header pressed, by the card's place.
+    callback card-toggled(index: int);
+    /// The page of a card opened on something only it shows, by the card's place and the item's.
+    callback card-open(index: int, row: int);
+    /// A person's act on a live row of a card, by the row's place.
+    callback did(index: int, act: RowAct, value: int);
+
+    if view.cards.length == 0: VerticalLayout {
+        alignment: center;
+        min-height: Size.settings-empty-height;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                max-width: Size.settings-empty-width;
+                spacing: Size.space-s;
+                Label {
+                    text: view.empty-title;
+                    look: Type.page-header;
+                    horizontal-alignment: center;
+                }
+                Label {
+                    text: view.empty-hint;
+                    look: Type.row-note;
+                    color: Colors.content-muted;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+    if view.cards.length > 0: VerticalLayout {
+        spacing: Size.space-l;
+        VerticalLayout {
+            spacing: Size.space-s;
+            VerticalLayout {
+                padding-top: Size.space-s;
+                padding-bottom: Size.space-m;
+                Label {
+                    text: view.line;
+                    look: Type.row-note;
+                    color: Colors.content-muted;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+            }
+            Divider { }
+        }
+        for card[index] in view.cards: VerticalLayout {
+            spacing: Size.space-m;
+            CardHeader {
+                card: card;
+                clicked => {
+                    root.card-toggled(index);
+                }
+            }
+            if card.open: VerticalLayout {
+                padding-top: Size.space-l;
+                padding-bottom: Size.space-l;
+                spacing: Size.space-s;
+                for row in card.rows: SettingsRow {
+                    setting: row;
+                    did(at, act, value) => {
+                        root.did(at, act, value);
+                    }
+                }
+                for item in card.opens: SettingRow {
+                    title: item.label;
+                    Button {
+                        text: card.open-page;
+                        size: ButtonHeight.compact;
+                        clicked => {
+                            root.card-open(index, item.row);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

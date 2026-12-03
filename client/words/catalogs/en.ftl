@@ -19,7 +19,7 @@ password-label = Password
 show-password = Show password
 hide-password = Hide password
 sign-in-action = Sign in
-# Beside an address reached without encryption, in the warning colour; an encrypted one has no word.
+# Beside an address reached without encryption, in the warning color; an encrypted one has no word.
 route-plain = not encrypted
 no-channels-yet = No channels yet.
 try-again = Try again
@@ -159,8 +159,8 @@ held-back = Held back by your connection
 # The action of a notice that a share stopped.
 share-again = Share again
 # The notice when the server ended a share because the account's roles no longer allow one.
-share-denied = You can’t share on this server any more, so your share stopped.
-camera-not-allowed = You can’t use your camera on this server any more, so it was turned off.
+share-denied = You can’t share on this server anymore, so your share stopped.
+camera-not-allowed = You can’t use your camera on this server anymore, so it was turned off.
 # The heading of the share panel.
 share-to-call = Share
 # On a shared screen's card while its first picture is awaited.
@@ -213,7 +213,7 @@ invite-works = ✓ Your invite works
 owner-invite = Owner invite
 sign-in-there = You’ll sign in with your account there.
 # Text: an invite the server refused, under the address.
-invite-refused = This invite doesn’t work any more. It was used up or ran out of time. Ask whoever sent it for a new one.
+invite-refused = This invite doesn’t work anymore. It was used up or ran out of time. Ask whoever sent it for a new one.
 back = Back
 have-account = I have an account there
 name-hint = Letters, numbers, dots, dashes and underscores. Capitals are kept.
@@ -280,8 +280,6 @@ show-channels-button = Channels
 show-channels = Show channels
 # The grip on the edge of the server pane that resizes it.
 pane-width = Channels width
-# On a settings page shown alone in a narrow window: back to the list of pages.
-settings-back = Back
 pane-not-answering = Not answering right now.
 pane-connecting = Connecting…
 pane-signed-out = Not signed in on this device.
@@ -311,7 +309,8 @@ close-server-settings = Close server settings
 copy-address = Copy server address
 remove-here = Remove from this device
 sign-out-action = Sign out
-sign-out-body = You’ll need your password to sign in again on this device.
+sign-out-body = You can sign back in at any time.
+stay-signed-in = Stay signed in
 quit-title = Quit Chatkord?
 quit-action = Quit
 # Text: the note in the confirmation to remove a server.
@@ -412,7 +411,9 @@ grant-pin-messages-line = Pin and unpin messages in text channels.
 grant-mention-everyone = Mention everyone
 grant-mention-everyone-line = Use @everyone, @here and any role’s mention.
 grant-start-voice = Join calls
-grant-start-voice-line = Join voice channels and speak.
+grant-start-voice-line = Join voice channels and hear others.
+grant-speak = Speak
+grant-speak-line = Talk in voice channels.
 grant-share-screen = Share screen
 grant-share-screen-line = Share a screen and its sound in a call.
 grant-share-camera = Turn on camera
@@ -432,7 +433,7 @@ grant-manage-emoji-line = Upload, rename and delete the server’s own emoji.
 grant-manage-webhooks = Manage webhooks
 grant-manage-webhooks-line = Make, regenerate and delete a channel’s webhooks.
 grant-manage-server = Manage server
-grant-manage-server-line = Change the server’s name, colour and picture.
+grant-manage-server-line = Change the server’s name, color and picture.
 channels = Channels
 create-channel = Create channel
 create-channel-title = Create a channel
@@ -447,9 +448,6 @@ cant-manage-channels = You can’t manage channels.
 channel-gone = This channel was deleted.
 # The person's profile page, in its nav and over it.
 # Beside the username on the profile page.
-cant-be-changed = Can’t be changed
-name-others-see = Name others see
-profile-picture = Profile picture
 # Beside the name others see: a change not saved yet.
 press-enter-to-save = Press Enter to save
 saving = Saving…
@@ -460,7 +458,6 @@ account = Account
 change-password-action = Change password
 change-password-title = Change password
 change-password-line = Changing it signs you out on your other devices.
-sign-in-heading = Sign-in
 current-password-label = Current password
 save-password-action = Save password
 same-as-now = That’s the password you have now.
@@ -518,7 +515,7 @@ hardware = Hardware
 software = Software
 # Settings › Voice and video: the page's name, the nav group it is in, what the microphone's bar says, the test
 # sound's button and its toast, and a saved device that is not plugged in.
-voice-and-video = Voice and video
+voice-and-video = Voice & video
 notifications = Notifications
 # A call's Voice options, beside Audio controls: how the call is drawn.
 voice-options = Voice options
@@ -531,8 +528,8 @@ theme-label = Theme
 theme-system = Match system
 theme-light = Light
 theme-dark = Dark
-colour-label = Colour
-colour-area = Colour and brightness
+colour-label = Color
+colour-area = Color and brightness
 colour-hue = Hue
 colour-hex = Hex
 colour-hex-hint = Use six hex digits, like #FF8A5B.
@@ -545,53 +542,39 @@ uploading = Uploading…
 # The one row of a settings table while its list is on its way.
 loading-list = Loading…
 server-name = Server name
-# Account page: the section of the username, name, picture and colour.
-profile-heading = Profile
-# Server settings › Overview: the section of the server's picture, name and colour, and the picture's name.
+# Account page: the section of the username, name, picture and color.
+# Server settings › Overview: the section of the server's picture, name and color, and the picture's name.
 server-heading = Server
 picture-label = Picture
 # Settings › Appearance: the section of theme, zoom, contrast and language.
 display-heading = Display
-# The profile's colour: its name, and under it who sees it, or that none is picked yet.
-your-colour = Your colour
+# The profile's color: its name, and under it who sees it, or that none is picked yet.
 name-not-allowed = Only an admin can change this.
-set-up-body = You own this server. Give it a name, a picture and a colour people will recognise.
+set-up-body = You own this server. Give it a name, a picture and a color people will recognize.
 skip-for-now = Skip for now
-more-contrast = More contrast
 # Settings › Appearance: the language the window is said in, and its first choice, the system's.
 language-label = Language
 language-system = Match system
 # The Language field while it matches the system: the language the system asks for, in its own name.
 language-system-named = Match system ({ $system })
-zoom-label = Zoom
-zoom-in = Zoom in
-zoom-out = Zoom out
-zoom-reset = Reset
-zoom-keys = Ctrl + and Ctrl − zoom in and out. Ctrl 0 resets.
 # Settings › Appearance: how a text channel's messages are drawn, each choice in pixels with its default, and a
 # preview of two runs drawn as chosen.
 messages-heading = Messages
-message-size-label = Text size
-message-size-note = In pixels; { $default } is the default. Zoom sizes the whole window.
 run-gap-label = Space between message groups
-run-gap-note = In pixels; { $default } is the default.
 # A size or a space in pixels, as a screen reader names a choice of it.
 pixels = { $count ->
     [one] { $count } pixel
    *[other] { $count } pixels
 }
 preview-label = Preview
-# The preview's two runs: a question in two messages and an answer, each with its author's name.
-preview-first-author = grace
-preview-first-line = who’s around tonight?
-preview-second-line = anyone up for a game later?
-preview-reply-author = Bo
-preview-reply-line = yes! give me ten minutes
-this-device = This device
+# The preview's five messages, each by the person, as Fluxer's.
+preview-how-messages-appear = This is how messages appear
+preview-display-modes = With different display modes available
+preview-spacing-and-size = Customize the spacing and size
+preview-waiting-for-you = Waiting for you to...
+preview-dense-mode = ... turn dense mode on. Nice!
 test-microphone = Speak to test your microphone
 play-test-sound = Play a test sound
-# The microphone test: one's voice played back a little late, and what is said while it plays.
-test-voice = Test
 stop-test = Stop test
 testing-voice = You hear yourself a moment late. Use headphones.
 # The voice settings' camera card: each camera, the picture asked of it, a preview and the mirror.
@@ -602,7 +585,7 @@ test-camera = Test camera
 starting-camera = Starting camera…
 # The camera's frame in the voice settings, while no picture is coming.
 camera-off-hint = Your camera is off. Test it to see yourself here.
-mirror-camera = Mirror my camera
+mirror-camera = Mirror camera
 # What a screen reader says of a person in the side pane's list whose camera is on.
 camera-on = Camera on
 # A loudness or a gain, in whole decibels: "-48 dB".
@@ -612,13 +595,8 @@ voice-processing = Voice processing
 echo-cancellation = Echo cancellation
 echo-cancellation-hint = Keeps what your speakers play out of your microphone.
 noise-suppression = Noise suppression
-suppression-off = Off
-suppression-standard = Standard
 suppression-rnnoise = RNNoise
 suppression-rnnoise-hint = Removes more background noise, like typing and fans.
-automatic-gain = Automatic gain
-automatic-gain-hint = Evens out how loud you sound.
-microphone-volume = Microphone volume
 microphone-volume-hint = Turn off automatic gain to set it yourself.
 noise-gate = Noise gate
 noise-gate-hint = Sends nothing while you are quiet.
@@ -629,32 +607,27 @@ event-sounds = Event sounds
 # Settings › Notifications: the sound of a message that would alert, kept apart from the window's own sounds.
 message-sounds = Message sounds
 message-sounds-note = A sound when a message would alert you, unless you’re reading its conversation.
-# Settings › Startup and window: whether Chatkord opens at sign-in, where it opens then, and what closing does.
-startup-and-window = Startup and window
-at-sign-in = Open Chatkord when you sign in to this device
-start-minimized = Start in the system tray
-close-to-tray = Closing the window keeps Chatkord running
-close-to-tray-hint = Quit from the tray icon.
+start-minimized = Start minimized
+close-to-tray = Close to tray
 no-tray = Some Linux desktops show no tray. There, closing the window quits Chatkord.
-# The About page of this device's settings and of a server's: what the build is, its licence and where its source is,
+# The About page of this device's settings and of a server's: what the build is, its license and where its source is,
 # and the projects it is built with.
 about = About
 about-version = Version
 about-protocol = Protocol
-about-licence = Licence
+about-licence = License
 about-source = Source
 about-client = Client
-about-servers = Servers
 about-server = Server
 # Where this build's source is: a release's tag ("tag v0.9.0"), the commit a pre-release was built from, or neither
 # for a build run from its own tree.
 source-tag = tag { $tag }
 source-commit = commit { $commit }
 source-local = a local build
-# Text: the licence, under the client's facts.
+# Text: the license, under the client's facts.
 free-software = Chatkord is free software: you may share and change it under the GNU General Public License, version 3 or later.
 built-with = Built with
-built-with-body = These projects are part of Chatkord, each under its own licence.
+built-with-body = These projects are part of Chatkord, each under its own license.
 notices-in-package = The notices come with the installed package.
 # About Chatkord's debug report: the row, its dialog and the file it saves. The report holds only counts, words and
 # product names, never a name, an address or a message.
@@ -677,8 +650,6 @@ report-too-many = Too many requests. Try again shortly.
 report-gone = The report is no longer there. Ask for it again.
 # The report's dialog lists a log's newest lines: how many are shown, of how many the log holds.
 report-log-cut = Showing the last { $shown } of { $total } lines; the file holds them all.
-# About Chatkord's Updates: where this build's update stands, and the switch that has Chatkord check by itself.
-updates = Updates
 update-unchecked = Chatkord has not checked for updates yet.
 update-checking = Checking for updates…
 update-up-to-date = Chatkord is up to date.
@@ -687,8 +658,6 @@ update-version-waits = Version { $version } is ready. It waits until you leave t
 update-not-checked = Couldn't check for updates. Try again later.
 updates-in-package = Updates come with the installed package.
 check-for-updates = Check for updates
-auto-update = Download updates automatically
-auto-update-hint = Chatkord checks when it starts and every few hours.
 # The tray icon's menu; its Mute and Deafen are the call bar's words.
 tray-open = Open Chatkord
 tray-quit = Quit Chatkord
@@ -724,6 +693,9 @@ refused-store-full = The server’s disk is full.
 refused-list-changed = The list changed meanwhile; try again.
 refused-no-voice-address = This server can’t take calls until its public address is set.
 refused-no-voice-address-manage = Set this server’s public address in Server settings › Hosting so calls can connect.
+# A join to a voice channel at its user limit, and a camera asked for past the room's camera limit.
+refused-room-full = This voice channel is at its user limit. Try again later or join a different channel.
+refused-cameras-full = This channel is at its camera limit.
 voice-channel-closed = The voice channel was closed.
 closed-signed-out = This session was ended elsewhere; sign in again.
 closed-session-expired = This session expired; sign in again.
@@ -924,7 +896,7 @@ identity-changed = The identity of { $server } has changed
 # Why a server's panel asks for the password: this device signed out of it.
 signed-out-here = You signed out of { $server } on this device.
 sign-out-of = Sign out of { $server }
-sign-out-title = Sign out of { $server }?
+sign-out-title = Sign out?
 remove-title = Remove { $server } from this device?
 remove-action = Remove { $server }
 # The deleted account's panel's one way on.
@@ -1175,7 +1147,7 @@ drop-note = Files go to #{ $channel }, up to { $most } each.
 # Server settings › Emoji.
 emoji = Emoji
 upload-emoji = Upload emoji
-emoji-note = Everyone on { $server } can use these in messages and reactions. PNG, JPEG or WebP, up to 256 KB.
+emoji-note = Everyone on { $server } can use these in messages and reactions. PNG, JPEG or WebP, up to { $size }.
 # The Emoji table's column of who added each.
 emoji-added-by-head = Added by
 rename-emoji = Rename :{ $name }:
@@ -1279,7 +1251,7 @@ inherit = Inherit
 allow = Allow
 only-words-you-hold = You can change only the words you hold.
 overwrite-refused = That change wasn’t saved: you no longer hold Manage roles.
-colour-refused = That colour wasn’t saved, so the old one is back.
+colour-refused = That color wasn’t saved, so the old one is back.
 # The lock on a private channel's icon.
 private-mark = Private
 # A private channel's start, under its welcome.
@@ -1384,17 +1356,9 @@ you-colon = You:
 no-longer-here = { $name } is no longer on this server.
 # Over the first message of a conversation.
 conversation-start = This is the start of your conversation with { $name }.
-# Settings › Notifications: popups and do not disturb.
-show-popups = Show desktop notifications
-show-popups-note = When a message would alert you and Chatkord isn’t in front.
 do-not-disturb = Do not disturb
 # Settings › Notifications: do not disturb is the account's status; its note says whether it is on, and its button opens
 # the status.
-do-not-disturb-on = On: no popups or sounds on any of your devices.
-do-not-disturb-on-until = On until { $when }: no popups or sounds on any of your devices.
-do-not-disturb-on-until-tomorrow = On until tomorrow { $when }: no popups or sounds on any of your devices.
-do-not-disturb-off-note = Your status: choose Do not disturb in it, and none of your devices alerts.
-choose-status = Choose a status
 # The account's status, as its popover offers it and the account bar says it, and how long a status lasts.
 status = Status
 status-away = Away
@@ -1481,7 +1445,7 @@ webhook-url = Webhook URL
 webhook-url-once = Copy it now: it won’t be shown again.
 webhook-example = Server alerts
 regenerate-webhook-body = The URL it has now stops working at once. You get a new one to paste into the app.
-delete-webhook-body = The app can’t post with it any more. What it posted stays.
+delete-webhook-body = The app can’t post with it anymore. What it posted stays.
 # The badge beside the name of an app's post.
 app-badge = APP
 # The dialogs about one webhook, by the name it posts under.
@@ -1530,7 +1494,7 @@ figure-ms = { $n } ms
 figure-under-ms = under 1 ms
 # Where nothing was measured.
 figure-none = —
-figure-percent = { $n } %
+figure-percent = { $n }%
 # A picture's size: its width by its height.
 figure-dimensions = { $w } × { $h }
 figure-fps = { $n } fps
@@ -1540,3 +1504,151 @@ figure-p = { $n }p
 figure-clock = { $hour }:{ $minute }
 # How much a draft holds of the most a message may.
 figure-of-most = { $count } / { $most }
+
+# Settings list.
+app-settings = App settings
+# The open server's account group.
+your-account = Your account
+edit-your-profile = Edit your profile
+search-settings = Search settings
+search-settings-placeholder = Search settings…
+no-settings-found = No settings found
+# Text: under "No settings found".
+no-settings-found-hint = Try searching for something like "theme", "notifications", or "privacy"
+settings-found = Found { $results ->
+    [one] { $results } result
+   *[other] { $results } results
+} in { $pages ->
+    [one] { $pages } category
+   *[other] { $pages } categories
+}
+settings-matches = { $count ->
+    [one] { $count } match
+   *[other] { $count } matches
+}
+settings-more = +{ $count }
+open-page = Open
+go-back = Go back
+unsaved-changes = You have unsaved changes.
+reset = Reset
+save-changes = Save changes
+click-to-copy = Click to copy
+licences = Licenses
+# The footer's lines.
+channel-stable = Stable
+channel-dev = Dev
+desktop-build = { $channel } Desktop { $version }
+protocol-line = Protocol { $protocol }
+system-line = { $name } { $version } ({ $arch })
+server-build-line = { $server } { $build }
+# Page names.
+profile = Profile
+themes = Themes
+chat = Chat
+accessibility = Accessibility
+linux-app = Linux app
+windows-app = Windows app
+desktop-app = Desktop app
+advanced = Advanced
+# Profile.
+profile-customization = Profile customization
+display-name = Display name
+avatar = Avatar
+change-avatar = Change avatar
+remove-avatar = Remove avatar
+accent-color = Accent color
+# Account.
+sign-in-details = Sign-in details
+danger-zone = Danger zone
+delete-account = Delete account
+delete-account-note = Permanently delete your account on { $server }. This action cannot be undone.
+# Appearance.
+theme-moved = You can pick a dark or light theme in "Themes".
+app-zoom-level = App zoom level
+reset-zoom = Reset zoom
+chat-font-size = Chat font size
+reset-font-size = Reset font size
+reset-spacing = Reset spacing
+pixel-figure = { $px }px
+# Themes.
+base-theme = Base theme
+dark-theme = Dark theme
+light-theme = Light theme
+theme-system-short = System
+use-dark-theme = Use dark theme
+use-light-theme = Use light theme
+# Text: the System circle's tooltip while the system prefers dark.
+system-dark-theme = System: dark theme (automatically sync with your system’s dark/light preference)
+# Text: the same while it prefers light.
+system-light-theme = System: light theme (automatically sync with your system’s dark/light preference)
+# Notifications.
+general = General
+enable-desktop-notifications = Enable desktop notifications
+# Text: under it.
+enable-desktop-notifications-note = Uses the OS notification center. For per-channel/per-server controls, right-click a server icon and open notification settings.
+sounds = Sounds
+# Chat.
+link-previews = Link previews
+# Voice & video.
+audio = Audio
+input-and-output = Input and output
+input-device = Input device
+output-device = Output device
+input-volume = Input volume
+reset-slider = Reset slider to default value
+automatic-gain-control = Automatic gain control
+automatic-gain-control-note = Evens out your mic volume so you are not too quiet.
+suppression-none = None
+suppression-webrtc = WebRTC
+mic-test = Mic test
+start-mic-test = Start mic test
+stop-mic-test = Stop mic test
+video = Video
+camera-quality = Camera quality
+# Accessibility.
+motion = Motion
+sync-reduced-motion = Sync reduced motion setting with system
+# Text: under it.
+sync-reduced-motion-note = Use this device’s system reduced motion preference, or customize it below.
+reduce-motion = Reduce motion
+reduce-motion-note = Disable animations and transitions throughout the app.
+reduce-motion-synced = Disable animations and transitions. Currently controlled by your system setting.
+# Language.
+interface-language = Interface language
+# Linux app / Windows app.
+desktop-window = Desktop window
+launch-at-login = Launch Chatkord at login
+start-minimized-note = When launched at login, start in the system tray instead of opening the window
+# Advanced.
+advanced-desktop = Desktop
+disable-automatic-updates = Disable automatic updates
+# Text: search words.
+search-sign-in-details = Account, Password, Credentials, Login, Change password
+# Text: search words.
+search-danger-zone = Delete account, Close account, Account removal, Permanent deletion, Leave
+# Text: search words.
+search-theme = Theme, Dark mode
+# Text: search words.
+search-app-zoom-level = Zoom, Scale, App zoom, Interface size, Display scaling
+# Text: search words.
+search-messages-page = Messages, Display, Font, Size, Text size, Chat font, Spacing, Gap, Space between, Message spacing, Message groups
+# Text: search words.
+search-base-theme = Theme, Dark mode, Light mode, Dark, Light, Color scheme, System theme
+# Text: search words.
+search-notifications-general = Notifications, Desktop, Alerts, Popup, Toast, Notify
+# Text: search words.
+search-sounds = Sounds, Audio, Notification sound, Alert sound, Mute, Message sound, Sound effect, New message, Mute sounds, Silence, Quiet, Deafen
+# Text: search words.
+search-chat-display = Link previews, Website previews, Previews, Links, URL preview, Link preview
+# Text: search words.
+search-audio = Audio, Voice, Microphone, Mic, Input, Input device, Device, Speaker, Output, Output device, Headphones, Volume, Input volume, Noise, Suppression, Noise suppression, Echo, Echo cancellation, Background noise, Mic test, Microphone test
+# Text: search words.
+search-video = Camera, Webcam, Video, Camera preview, Camera test, Camera quality, Resolution, Frame rate
+# Text: search words.
+search-motion = Motion, Animation, Reduced motion, Accessibility, Animations, Sync motion, Sync reduced motion, System motion, System reduced motion, Prefers reduced motion
+# Text: search words.
+search-language = Language, Locale, Translation
+# Text: search words.
+search-desktop-window = Startup, Login, Autostart, Tray, System tray, Minimized, Close
+# Text: search words.
+search-advanced-desktop = Updates, Automatic updates, Debug, Report

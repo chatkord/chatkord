@@ -1,8 +1,7 @@
-// Settings › Voice and video: the microphones with how loud the one in use is, what it goes through before it is sent,
-// the speakers with a test sound, and the cameras with the picture asked, a preview and the mirror.
+// Settings › Voice and video: the microphone's level with its test and the camera's picture with its test; the rest
+// of the page is the generic rows.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { ButtonVariant } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Callout, CalloutView, Tone } from "../components/callout.slint";
@@ -10,15 +9,9 @@ import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { Pictures } from "../components/avatar.slint";
 import { Spinner } from "../components/spinner.slint";
-import { ChoiceTrack } from "../components/forms/choice_track.slint";
-import { FiguredSlider, FiguredView } from "../components/forms/figured_slider.slint";
-import { FieldRow, RowInset } from "../components/forms/form_row.slint";
 import { LevelMeter } from "../components/forms/level_meter.slint";
-import { OptionRows, OptionView } from "../components/forms/option_list.slint";
-import { PageHeading, PageStack, QuietLine, Section } from "../components/forms/section.slint";
-import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
+import { QuietLine } from "../components/forms/section.slint";
 import { Well } from "../components/well.slint";
-import { MenuChoice } from "../components/menu.slint";
 
 /// How loud the microphone is, as Rust says it.
 export struct MeterView {
@@ -68,58 +61,16 @@ export struct PreviewView {
 export struct VoiceSheetView {
     /// What the engine said about the devices.
     notices: [CalloutView],
-    /// The Microphone heading, its devices and the meter.
-    microphone-heading: string,
-    microphones: [OptionView],
+    /// How loud the microphone is.
     meter: MeterView,
-    /// The Speaker heading, the test sound's button, whether it can be played and the devices.
-    speaker-heading: string,
-    play: string,
-    can-play: bool,
-    speakers: [OptionView],
-    /// The processing heading.
-    processing-heading: string,
-    echo-label: string,
-    echo-note: string,
-    echo: bool,
-    suppression-label: string,
-    suppression: [MenuChoice],
-    suppression-note: string,
-    gain-label: string,
-    gain-note: string,
-    gain: bool,
-    volume-label: string,
-    volume: FiguredView,
-    volume-note: string,
-    gate-label: string,
-    gate-note: string,
-    gate: bool,
-    threshold-label: string,
-    threshold: FiguredView,
-    room: string,
-    room-offered: bool,
-    /// The Camera heading, its devices, the picture and rate asked of it, the preview and the mirror.
-    camera-heading: string,
-    cameras: [OptionView],
-    resolution-label: string,
-    resolutions: [MenuChoice],
-    rate-label: string,
-    rates: [MenuChoice],
+    /// The camera's preview.
     preview: PreviewView,
-    mirror-label: string,
-    mirror: bool,
 }
 
 /// What a person does on the page that carries no more than which.
 export enum VoiceDid {
-    play-test-sound,
     test-microphone,
-    echo,
-    automatic-gain,
-    noise-gate,
-    gate-from-room,
     test-camera,
-    mirror,
 }
 
 /// The voice page's view, and what a person does in it.
@@ -127,18 +78,6 @@ export global VoiceSheet {
     /// What it shows now.
     in property <VoiceSheetView> view;
     callback did(did: VoiceDid);
-    callback microphone-picked(index: int);
-    callback speaker-picked(index: int);
-    callback camera-picked(index: int);
-    callback suppression-picked(index: int);
-    callback resolution-picked(index: int);
-    callback rate-picked(index: int);
-    /// The volume dragged to a whole dB, and the dB it rests at.
-    callback volume-tuned(db: int);
-    callback volume-settled(db: int);
-    /// The threshold dragged to a whole dB, and the dB it rests at.
-    callback threshold-tuned(db: int);
-    callback threshold-settled(db: int);
     /// A notice's ✕, by its place.
     callback notice-dismissed(index: int);
 }
@@ -163,15 +102,15 @@ component Preview inherits Well {
             cross-axis-alignment: center;
             alignment: center;
             Icon {
-                source: Icons.video-off;
+                source: Icons.video-camera-slash-fill;
                 size: Size.icon-l;
-                tint: Colors.content-secondary;
+                tint: Colors.content-muted;
             }
         }
         Label {
             text: view.said;
             look: view.shows == PreviewShows.failed ? Type.body-strong : Type.small;
-            color: view.shows == PreviewShows.failed ? Colors.content-primary : Colors.content-secondary;
+            color: view.shows == PreviewShows.failed ? Colors.content-primary : Colors.content-muted;
             horizontal-alignment: center;
         }
     }
@@ -192,241 +131,69 @@ component Preview inherits Well {
     }
 }
 
-/// The page.
-export component VoicePage inherits PageStack {
-    if VoiceSheet.view.notices.length > 0: VerticalLayout {
-        spacing: Size.space-l + Size.space-xs;
-        padding-bottom: Size.space-xl;
-        for notice[index] in VoiceSheet.view.notices: Callout {
-            view: notice;
-            dismissed => {
-                VoiceSheet.notice-dismissed(index);
+/// What the engine said about the devices, above the page.
+export component VoiceNotices inherits VerticalLayout {
+    spacing: Size.space-l-plus;
+    padding-bottom: Size.space-xl;
+    for notice[index] in VoiceSheet.view.notices: Callout {
+        view: notice;
+        dismissed => {
+            VoiceSheet.notice-dismissed(index);
+        }
+    }
+}
+
+/// The microphone's level, the gate's mark on it, and the test's button with what to do to see the bar.
+export component MicTestPart inherits VerticalLayout {
+    spacing: Size.space-xs;
+    if VoiceSheet.view.meter.failed == "": HorizontalLayout {
+        spacing: Size.space-s;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            LevelMeter {
+                level: VoiceSheet.view.meter.level;
+                marked: VoiceSheet.view.meter.marked;
+                mark: VoiceSheet.view.meter.mark;
+            }
+        }
+        if VoiceSheet.view.meter.figure != "": Label {
+            text: VoiceSheet.view.meter.figure;
+            look: Type.mono;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+        }
+        Button {
+            text: VoiceSheet.view.meter.test;
+            size: ButtonHeight.compact;
+            enabled: VoiceSheet.view.meter.testable;
+            clicked => {
+                VoiceSheet.did(VoiceDid.test-microphone);
             }
         }
     }
-
-    Section {
-        first: true;
-        heading: VoiceSheet.view.microphone-heading;
-        SettingGroup {
-            if VoiceSheet.view.meter.failed == "": RowInset {
-                spacing: Size.space-xs;
-                HorizontalLayout {
-                    spacing: Size.space-s;
-                    VerticalLayout {
-                        alignment: center;
-                        horizontal-stretch: 1;
-                        LevelMeter {
-                            level: VoiceSheet.view.meter.level;
-                            marked: VoiceSheet.view.meter.marked;
-                            mark: VoiceSheet.view.meter.mark;
-                        }
-                    }
-                    if VoiceSheet.view.meter.figure != "": Label {
-                        text: VoiceSheet.view.meter.figure;
-                        look: Type.mono;
-                        color: Colors.content-secondary;
-                        wrap: no-wrap;
-                    }
-                    Button {
-                        text: VoiceSheet.view.meter.test;
-                        size: ButtonHeight.compact;
-                        enabled: VoiceSheet.view.meter.testable;
-                        clicked => {
-                            VoiceSheet.did(VoiceDid.test-microphone);
-                        }
-                    }
-                }
-                QuietLine {
-                    text: VoiceSheet.view.meter.hint;
-                }
-            }
-            OptionRows {
-                options: VoiceSheet.view.microphones;
-                picked(index) => {
-                    VoiceSheet.microphone-picked(index);
-                }
-            }
-        }
-        if VoiceSheet.view.meter.failed != "": Callout {
-            view: { shown: true, tone: Tone.danger, title: "", said: VoiceSheet.view.meter.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
-        }
+    if VoiceSheet.view.meter.failed == "": QuietLine {
+        text: VoiceSheet.view.meter.hint;
     }
-
-    Section {
-        heading: VoiceSheet.view.processing-heading;
-        SettingGroup {
-            SwitchRow {
-                title: VoiceSheet.view.echo-label;
-                note: VoiceSheet.view.echo-note;
-                on: VoiceSheet.view.echo;
-                toggled => {
-                    VoiceSheet.did(VoiceDid.echo);
-                }
-            }
-            FieldRow {
-                name: VoiceSheet.view.suppression-label;
-                hint: VoiceSheet.view.suppression-note;
-                ChoiceTrack {
-                    label: VoiceSheet.view.suppression-label;
-                    choices: VoiceSheet.view.suppression;
-                    picked(index) => {
-                        VoiceSheet.suppression-picked(index);
-                    }
-                }
-            }
-            SwitchRow {
-                title: VoiceSheet.view.gain-label;
-                note: VoiceSheet.view.gain-note;
-                on: VoiceSheet.view.gain;
-                toggled => {
-                    VoiceSheet.did(VoiceDid.automatic-gain);
-                }
-            }
-            RowInset {
-                spacing: Size.space-xs;
-                Label {
-                    text: VoiceSheet.view.volume-label;
-                    look: Type.body-strong;
-                    color: VoiceSheet.view.volume.enabled ? Colors.content-primary : Colors.content-disabled;
-                    accessible-role: none;
-                }
-                FiguredSlider {
-                    view: VoiceSheet.view.volume;
-                    label: VoiceSheet.view.volume-label;
-                    tuned(db) => {
-                        VoiceSheet.volume-tuned(db);
-                    }
-                    settled(db) => {
-                        VoiceSheet.volume-settled(db);
-                    }
-                }
-                if VoiceSheet.view.volume-note != "": QuietLine {
-                    text: VoiceSheet.view.volume-note;
-                }
-            }
-            SwitchRow {
-                title: VoiceSheet.view.gate-label;
-                note: VoiceSheet.view.gate-note;
-                on: VoiceSheet.view.gate;
-                toggled => {
-                    VoiceSheet.did(VoiceDid.noise-gate);
-                }
-            }
-            if VoiceSheet.view.gate: RowInset {
-                padding-top: 0;
-                spacing: Size.space-s;
-                Label {
-                    text: VoiceSheet.view.threshold-label;
-                    look: Type.label;
-                    accessible-role: none;
-                }
-                FiguredSlider {
-                    view: VoiceSheet.view.threshold;
-                    label: VoiceSheet.view.threshold-label;
-                    tuned(db) => {
-                        VoiceSheet.threshold-tuned(db);
-                    }
-                    settled(db) => {
-                        VoiceSheet.threshold-settled(db);
-                    }
-                }
-                HorizontalLayout {
-                    alignment: start;
-                    Button {
-                        text: VoiceSheet.view.room;
-                        size: ButtonHeight.compact;
-                        enabled: VoiceSheet.view.room-offered;
-                        clicked => {
-                            VoiceSheet.did(VoiceDid.gate-from-room);
-                        }
-                    }
-                }
-            }
-        }
+    if VoiceSheet.view.meter.failed != "": Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: VoiceSheet.view.meter.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
     }
+}
 
-    Section {
-        HorizontalLayout {
-            spacing: Size.space-s;
-            // With the room the section keeps between what it holds, the room under a section's title.
-            padding-bottom: Size.space-xs;
-            PageHeading {
-                text: VoiceSheet.view.speaker-heading;
-                look: Type.page-header;
-                horizontal-stretch: 1;
-            }
-            Button {
-                text: VoiceSheet.view.play;
-                size: ButtonHeight.compact;
-                enabled: VoiceSheet.view.can-play;
-                clicked => {
-                    VoiceSheet.did(VoiceDid.play-test-sound);
-                }
-            }
-        }
-        SettingGroup {
-            OptionRows {
-                options: VoiceSheet.view.speakers;
-                picked(index) => {
-                    VoiceSheet.speaker-picked(index);
-                }
-            }
-        }
+/// The camera's picture, and the test's button under it while no call sends the camera.
+export component CameraTestPart inherits VerticalLayout {
+    spacing: Size.space-s;
+    Preview {
+        view: VoiceSheet.view.preview;
     }
-
-    Section {
-        heading: VoiceSheet.view.camera-heading;
-        SettingGroup {
-            OptionRows {
-                options: VoiceSheet.view.cameras;
-                picked(index) => {
-                    VoiceSheet.camera-picked(index);
-                }
-            }
-            FieldRow {
-                name: VoiceSheet.view.resolution-label;
-                ChoiceTrack {
-                    label: VoiceSheet.view.resolution-label;
-                    choices: VoiceSheet.view.resolutions;
-                    picked(index) => {
-                        VoiceSheet.resolution-picked(index);
-                    }
-                }
-            }
-            FieldRow {
-                name: VoiceSheet.view.rate-label;
-                ChoiceTrack {
-                    label: VoiceSheet.view.rate-label;
-                    choices: VoiceSheet.view.rates;
-                    picked(index) => {
-                        VoiceSheet.rate-picked(index);
-                    }
-                }
-            }
-            RowInset {
-                spacing: Size.space-s;
-                Preview {
-                    view: VoiceSheet.view.preview;
-                }
-                if VoiceSheet.view.preview.test != "": HorizontalLayout {
-                    alignment: start;
-                    Button {
-                        text: VoiceSheet.view.preview.test;
-                        size: ButtonHeight.compact;
-                        enabled: VoiceSheet.view.preview.testable;
-                        clicked => {
-                            VoiceSheet.did(VoiceDid.test-camera);
-                        }
-                    }
-                }
-            }
-            SwitchRow {
-                title: VoiceSheet.view.mirror-label;
-                on: VoiceSheet.view.mirror;
-                toggled => {
-                    VoiceSheet.did(VoiceDid.mirror);
-                }
+    if VoiceSheet.view.preview.test != "": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: VoiceSheet.view.preview.test;
+            size: ButtonHeight.compact;
+            enabled: VoiceSheet.view.preview.testable;
+            clicked => {
+                VoiceSheet.did(VoiceDid.test-camera);
             }
         }
     }

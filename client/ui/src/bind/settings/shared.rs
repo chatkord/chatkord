@@ -73,7 +73,7 @@ pub(in crate::bind) fn colour_picker(
         area_label: phrase(words, Phrase::ColourArea),
         hue_label: phrase(words, Phrase::ColourHue),
         hex_label: phrase(words, Phrase::ColourHex),
-        reset: phrase(words, Phrase::ZoomReset),
+        reset: phrase(words, Phrase::Reset),
         done: phrase(words, Phrase::Done),
     }
 }

@@ -35,7 +35,8 @@ export component VolumeRow {
         spacing: Size.space-s + Size.space-xxs;
         IconButton {
             text: view.mute-label;
-            icon: view.muted ? Icons.volume-x : Icons.volume-2;
+            glyph-size: Size.icon-s;
+            icon: view.muted ? Icons.speaker-x-fill : Icons.speaker-high-fill;
             clicked => {
                 root.mute();
             }

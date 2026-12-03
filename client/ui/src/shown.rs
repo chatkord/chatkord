@@ -38,7 +38,7 @@ impl Shown {
         *self.out_painted.borrow_mut() = bind::pop_out::painted(window);
     }
 
-    /// Sets the look (scheme, accent, contrast, zoom, motion), when it changed.
+    /// Sets the look (scheme, zoom, motion), when it changed.
     pub fn look(&self, look: theme::Look) {
         if self.held.look.get() != Some(look) {
             self.held.look.set(Some(look));

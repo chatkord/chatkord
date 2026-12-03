@@ -104,8 +104,8 @@ pub(crate) enum Ink {
 pub(crate) enum Backing {
     /// A mention, a role without a colour or a channel.
     Mark,
-    /// A role's mention: its colour laid thinly over the base.
-    Picked(Rgb),
+    /// A role's mention: its colour thinly, with a hairline inside.
+    Picked(MarkLook),
     /// Code.
     Code,
     /// A spoiler still hidden.
@@ -661,7 +661,7 @@ fn backing_of(span: &Span, look: Option<MarkLook>) -> Option<Backing> {
         (Some(veil), _, _) if veil.hidden => Some(Backing::Hidden),
         (Some(_), _, _) => Some(Backing::Shown),
         (None, Some(Ground::Link), _) => None,
-        (None, Some(_), _) => Some(look.map_or(Backing::Mark, |look| Backing::Picked(look.ground))),
+        (None, Some(_), _) => Some(look.map_or(Backing::Mark, Backing::Picked)),
         (None, None, Some(Code::Inline)) => Some(Backing::Code),
         (None, None, Some(Code::Block) | None) => None,
     }
@@ -872,12 +872,13 @@ impl Ink {
 }
 
 impl Backing {
-    /// The ground as Slint draws it, and the colour of a picked one (transparent for the others, which read a token).
-    fn drawn(self) -> (BodyGroundKind, slint::Color) {
-        let token = |kind| (kind, slint::Color::default());
+    /// The ground as Slint draws it, and the colour and edge of a picked one (transparent for the others, which read a
+    /// token).
+    fn drawn(self) -> (BodyGroundKind, slint::Color, slint::Color) {
+        let token = |kind| (kind, slint::Color::default(), slint::Color::default());
         match self {
             Backing::Mark => token(BodyGroundKind::Mark),
-            Backing::Picked(colour) => (BodyGroundKind::Picked, theme::rgb(colour)),
+            Backing::Picked(look) => (BodyGroundKind::Picked, theme::rgba(look.ground), theme::rgba(look.edge)),
             Backing::Code => token(BodyGroundKind::Code),
             Backing::Hidden => token(BodyGroundKind::Hidden),
             Backing::Shown => token(BodyGroundKind::Shown),
@@ -934,8 +935,8 @@ impl From<Pieces> for BodyLaid {
                     .grounds
                     .into_iter()
                     .map(|ground| {
-                        let (kind, picked) = ground.backing.drawn();
-                        BodyGround { kind, picked, rect: ground.rect.into() }
+                        let (kind, picked, edge) = ground.backing.drawn();
+                        BodyGround { kind, picked, edge, rect: ground.rect.into() }
                     })
                     .collect(),
             ),
@@ -1016,7 +1017,7 @@ mod tests {
     }
 
     fn palette() -> Palette {
-        Palette::new(design::Scheme::Dark, design::Accent::DEFAULT)
+        Palette::new(design::Scheme::Dark)
     }
 
     fn flow_of(body: &Body) -> Flow {
@@ -1106,7 +1107,7 @@ mod tests {
         let semi_bold = f32::from(Weight::SemiBold.number());
         assert!(pieces.runs.iter().filter(|run| run.text.starts_with('@')).all(|run| run.weight == semi_bold));
         let grounds: Vec<Backing> = pieces.grounds.iter().map(|ground| ground.backing).collect();
-        assert_eq!(grounds, vec![Backing::Picked(look.ground), Backing::Mark]);
+        assert_eq!(grounds, vec![Backing::Picked(look), Backing::Mark]);
     }
 
     #[test]

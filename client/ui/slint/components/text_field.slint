@@ -44,13 +44,15 @@ export component TextField {
     /// Whether it shows its text without taking edits: the text can be selected and copied.
     in property <bool> read-only;
     /// The type it is set in.
-    in property <TypeLook> look: Type.body;
+    in property <TypeLook> look: Type.field;
     /// Room kept at its end for a control drawn over it.
     in property <length> trailing-room;
     /// An icon at its start, in the placeholder's colour: a search field's magnifier.
     in property <image> leading;
     /// Its corners.
     in property <length> radius: Size.input-radius;
+    /// The least it is tall: a search field's is shorter.
+    in property <length> least-height: Size.field-height;
     /// A mark either side of what is typed, never part of it: an emoji name's colons.
     in property <string> around;
     /// Whether it takes the focus a turn after it is built: the field a dialog or form is typed into first, over
@@ -69,8 +71,9 @@ export component TextField {
     property <int> end: input.text.character-count * 4;
 
     forward-focus: input;
-    min-height: Size.control-height;
+    min-height: least-height;
     horizontal-stretch: 1;
+    opacity: enabled ? 1 : Size.control-dim;
     accessible-role: text-input;
     accessible-label: label;
     accessible-value: input.text;
@@ -116,8 +119,8 @@ export component TextField {
     }
 
     HorizontalLayout {
-        padding-left: Size.space-m;
-        padding-right: Size.space-m + trailing-room;
+        padding-left: Size.space-l;
+        padding-right: Size.space-l + trailing-room;
         spacing: root.around != "" ? Size.space-xxs : Size.space-xs + Size.space-xxs;
         if root.around != "": Mark {
             text: root.around;
@@ -129,7 +132,7 @@ export component TextField {
             Icon {
                 source: leading;
                 size: Size.icon-s;
-                tint: drawn.placeholder;
+                tint: Colors.content-tertiary;
             }
         }
         Rectangle {

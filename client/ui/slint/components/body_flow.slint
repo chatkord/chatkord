@@ -66,6 +66,8 @@ export struct BodyGround {
     kind: BodyGroundKind,
     /// The colour of a `picked` ground.
     picked: color,
+    /// The hairline inside a `picked` ground.
+    edge: color,
     rect: BodyRect,
 }
 
@@ -195,15 +197,16 @@ export component BodyFlow inherits Rectangle {
         height: self.block ? ground.rect.height : ground.rect.height - Size.mark-pad;
         border-radius: ground.kind == BodyGroundKind.quote ? Size.radius-none
             : ground.kind == BodyGroundKind.code-block ? Size.radius-s : Size.mark-radius;
-        border-width: ground.kind == BodyGroundKind.code-block ? Size.border-width : 0;
-        border-color: Colors.border-subtle;
-        background: ground.kind == BodyGroundKind.mark ? Colors.accent-tint
+        border-width: ground.kind == BodyGroundKind.code-block || ground.kind == BodyGroundKind.picked
+            ? Size.border-width : 0;
+        border-color: ground.kind == BodyGroundKind.picked ? ground.edge : Colors.border-subtle;
+        background: ground.kind == BodyGroundKind.mark ? Colors.markup-mention
             : ground.kind == BodyGroundKind.picked ? ground.picked
             : ground.kind == BodyGroundKind.code ? Colors.surface-inset
             : ground.kind == BodyGroundKind.code-block ? Colors.surface-raised
             : ground.kind == BodyGroundKind.hidden ? Colors.surface-pressed
             : ground.kind == BodyGroundKind.shown ? Colors.surface-hover
-            : Colors.border-strong;
+            : Colors.markup-quote;
     }
     for run in root.laid.runs: Text {
         // Slint centres a line in the box it is given, so the box is put where the line's baseline falls on the layout's.
@@ -221,7 +224,7 @@ export component BodyFlow inherits Rectangle {
         vertical-alignment: center;
         color: run.ink == BodyInk.picked ? run.picked
             : run.ink == BodyInk.accent ? Colors.accent-text
-            : run.ink == BodyInk.secondary ? Colors.content-secondary
+            : run.ink == BodyInk.secondary ? Colors.content-muted
             : Colors.content-primary;
         accessible-role: none;
     }
@@ -233,7 +236,7 @@ export component BodyFlow inherits Rectangle {
         height: max(stroke.rect.height, 1phx);
         background: stroke.ink == BodyInk.picked ? stroke.picked
             : stroke.ink == BodyInk.accent ? Colors.accent-text
-            : stroke.ink == BodyInk.secondary ? Colors.content-secondary
+            : stroke.ink == BodyInk.secondary ? Colors.content-muted
             : Colors.content-primary;
     }
     for picture in root.laid.pictures: Image {

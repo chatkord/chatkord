@@ -2,7 +2,7 @@
 # Each task is one bash script (Git Bash on Windows) under scripts/gate, so the same line runs under sh and cmd.
 ["gate:fast"]
 description = "The git hooks, the privacy guard, formatting, links, the lints and dependencies"
-depends = ["gate:hooks", "gate:privacy", "gate:fmt", "gate:links", "gate:lints", "gate:deny", "gate:rules"]
+depends = ["gate:hooks", "gate:privacy", "gate:fmt", "gate:links", "gate:lints", "gate:deny", "gate:rules", "gate:android"]
 run = "echo 'GATE: pass (fast)'"
 
 [gate]
@@ -22,6 +22,11 @@ run = "rustup toolchain install --no-self-update"
 # protocol/ is the pinned commit, unchanged: the stages after it run its scripts and build its crates.
 ["gate:pinned"]
 run = "bash scripts/gate/pinned.sh"
+
+# The portable core builds for Android: nothing in it may need a desktop.
+["gate:android"]
+depends = ["gate:pinned", "gate:toolchain"]
+run = "bash scripts/gate/android.sh"
 
 # The hooks lefthook.yml names are installed and executable, put back by [hooks] when they are not.
 ["gate:hooks"]

@@ -88,7 +88,7 @@ export component MembersColumn inherits Rectangle {
             accessible-role: none;
             IconButton {
                 text: Members.view.hide;
-                icon: Icons.x;
+                icon: Icons.x-bold;
                 glyph-size: Size.icon-bar;
                 clicked => {
                     Members.close();
@@ -130,7 +130,7 @@ export component MembersColumn inherits Rectangle {
                         person: line.face;
                         picture: AvatarSize.m;
                         name: line.text;
-                        name-tone: line.offline ? Colors.content-secondary : Colors.content-primary;
+                        name-tone: line.offline ? Colors.content-muted : Colors.content-primary;
                         clicked => {
                             Members.opened(index);
                         }

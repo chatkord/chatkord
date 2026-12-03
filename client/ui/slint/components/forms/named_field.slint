@@ -37,7 +37,7 @@ export component NamedField inherits VerticalLayout {
         if root.aside != "" && !root.aside-rule: Label {
             text: root.aside;
             look: Type.caption;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
             horizontal-stretch: 0;
             vertical-alignment: center;
             accessible-role: none;
@@ -53,6 +53,6 @@ export component NamedField inherits VerticalLayout {
     if root.hint != "": Label {
         text: root.hint;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
 }

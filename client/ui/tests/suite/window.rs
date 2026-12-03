@@ -15,13 +15,7 @@ fn each_window_has_its_least_from_the_design_and_it_grows_with_the_zoom() {
     assert_eq!(least(drawn.shown.component()), WINDOW_LEAST);
     assert_eq!(least(drawn.shown.pop_out()), POP_OUT_LEAST, "a screen's own window may be smaller");
     let zoom = Zoom::of_percent(200).unwrap();
-    drawn.shown.look(ui::theme::Look {
-        scheme: design::Scheme::Dark,
-        accent: design::Accent::DEFAULT,
-        contrast: design::Contrast::Standard,
-        zoom,
-        motion: design::MotionPreference::Reduced,
-    });
+    drawn.shown.look(ui::theme::Look { scheme: design::Scheme::Dark, zoom, motion: design::MotionPreference::Reduced });
     let grown = |(width, height): (f32, f32)| (width * zoom.factor(), height * zoom.factor());
     assert_eq!(least(drawn.shown.component()), grown(WINDOW_LEAST));
     assert_eq!(least(drawn.shown.pop_out()), grown(POP_OUT_LEAST));

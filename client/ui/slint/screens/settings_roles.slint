@@ -151,9 +151,9 @@ component RoleRow inherits ListRow {
             width: Size.icon-s;
             height: Size.icon-s;
             if role.mark != RoleMark.none: Icon {
-                source: role.mark == RoleMark.grip ? Icons.grip-vertical : Icons.lock;
+                source: role.mark == RoleMark.grip ? Icons.dots-six-vertical-bold : Icons.lock;
                 size: Size.icon-s;
-                tint: Colors.content-secondary;
+                tint: Colors.content-muted;
             }
         }
     }
@@ -167,7 +167,7 @@ component RoleRow inherits ListRow {
     Label {
         text: role.name;
         look: role.chosen ? Type.body-strong : Type.body;
-        color: role.mark == RoleMark.lock ? Colors.content-secondary : root.look.text;
+        color: role.mark == RoleMark.lock ? Colors.content-muted : root.look.text;
         wrap: no-wrap;
         overflow: elide;
         accessible-role: none;
@@ -175,7 +175,7 @@ component RoleRow inherits ListRow {
     if role.note != "": Label {
         text: role.note;
         look: Type.caption;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
         accessible-role: none;
     }

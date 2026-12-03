@@ -11,7 +11,7 @@ use crate::{
     CardView, CellView, EndView, Glyph, GridView, OverShows, Send, SourcesView, StatTone, StateLineView, StatsView,
     ToolView,
 };
-use design::{Accent, Palette, PersonColour, PersonLook, Scheme};
+use design::{Palette, PersonColour, PersonLook, Scheme};
 use screens::{
     Call, CallMessage, Can, CanCamera, Device, Over, OwnCamera, Place, PlaceId, Sending, Stage, StateLine, Strip,
     Window, WindowMessage,
@@ -51,8 +51,8 @@ impl Ctx<'_> {
     /// The colours of one person in the look set.
     pub(super) fn person(&self, colour: PersonColour) -> PersonLook {
         match self.look {
-            Some(look) => Palette::with_contrast(look.scheme, look.accent, look.contrast).person(colour),
-            None => Palette::new(Scheme::Dark, Accent::DEFAULT).person(colour),
+            Some(look) => Palette::new(look.scheme).person(colour),
+            None => Palette::new(Scheme::Dark).person(colour),
         }
     }
 }

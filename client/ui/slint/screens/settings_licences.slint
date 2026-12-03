@@ -1,0 +1,140 @@
+// Settings › Licenses: this build's facts and the projects it is built with.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { SettingRow } from "../components/forms/form_row.slint";
+import { QuietLine } from "../components/forms/section.slint";
+import { SettingGroup } from "../components/forms/setting_card.slint";
+
+/// A fact of a build: its name and its value.
+export struct FactView {
+    /// What the fact is.
+    name: string,
+    /// What it says, in mono.
+    value: string,
+}
+
+/// A project the build carries, folded or open.
+export struct NoticeView {
+    /// Its name.
+    name: string,
+    /// What it is.
+    what: string,
+    /// Its licence's id.
+    licence: string,
+    /// Whether it is open.
+    open: bool,
+    /// Where it was built from, while open; empty for none.
+    source: string,
+    /// Its licence's text, while open.
+    text: string,
+}
+
+/// Settings › Licenses, as Rust says it.
+export struct LicencesView {
+    /// The client's facts, and the line on free software.
+    client: [FactView],
+    free: string,
+    /// The projects, and what stands in place of them.
+    notices: [NoticeView],
+    notices-absent: string,
+}
+
+/// The client's facts, one under another, and the line on free software.
+export component ClientFactsPart inherits VerticalLayout {
+    /// What it shows.
+    in property <LicencesView> view;
+    spacing: Size.space-s;
+    SettingGroup {
+        for fact[index] in view.client: SettingRow {
+            title: fact.name;
+            Label {
+                text: fact.value;
+                look: Type.mono;
+                color: Colors.content-muted;
+                wrap: no-wrap;
+            }
+        }
+    }
+    QuietLine {
+        text: view.free;
+    }
+}
+
+/// The projects the client is built with, each folded or open.
+export component BuiltWithPart inherits VerticalLayout {
+    /// What it shows.
+    in property <LicencesView> view;
+    /// A project's row pressed, which opens or folds it.
+    callback notice-toggled(index: int);
+    spacing: Size.space-s;
+    if view.notices-absent != "": QuietLine {
+        text: view.notices-absent;
+    }
+    if view.notices.length > 0: SettingGroup {
+        for notice[index] in view.notices: VerticalLayout {
+            ListRow {
+                label: notice.name + ", " + notice.what + ", " + notice.licence;
+                row-height: Size.field-height;
+                // It folds its notice open.
+                accessible-expandable: true;
+                accessible-expanded: notice.open;
+                clicked => {
+                    root.notice-toggled(index);
+                }
+                Label {
+                    text: notice.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+                Label {
+                    text: notice.what;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+                Label {
+                    text: notice.licence;
+                    look: Type.mono-caption;
+                    color: Colors.content-muted;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+                Icon {
+                    source: notice.open ? Icons.caret-up-bold : Icons.caret-down-bold;
+                    tint: Colors.content-muted;
+                }
+            }
+            if notice.open: VerticalLayout {
+                padding-left: Size.row-inset;
+                padding-right: Size.row-inset;
+                padding-top: Size.space-m;
+                padding-bottom: Size.space-m;
+                spacing: Size.space-s;
+                if notice.source != "": Label {
+                    text: notice.source;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                }
+                Rectangle {
+                    height: Size.licence-text-height;
+                    ScrollArea {
+                        fill-height: false;
+                        Label {
+                            text: notice.text;
+                            look: Type.mono-caption;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

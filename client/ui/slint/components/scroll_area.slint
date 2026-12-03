@@ -20,7 +20,8 @@ export component ScrollThumb {
         height: max(Size.small-target, root.height * root.height / max(1px, root.content-height));
         y: (root.height - self.height) * (-root.content-y / max(1px, root.reach));
         border-radius: self.width / 2;
-        background: thumb.pressed || thumb.has-hover ? Colors.content-secondary : Colors.border-strong;
+        background: thumb.pressed || thumb.has-hover ? Colors.control-scroller-hover
+            : Colors.control-scroller;
         thumb := TouchArea {
             property <length> grabbed;
             property <length> from;

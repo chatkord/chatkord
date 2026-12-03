@@ -82,7 +82,7 @@ component EmojiPicture inherits Rectangle {
     if !card.pictured: Label {
         text: card.name;
         look: Type.caption;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         horizontal-alignment: center;
         accessible-role: none;
     }
@@ -184,7 +184,7 @@ export component EmojiPage inherits PageStack {
                             Label {
                                 text: EmojiSheet.view.hint-escape;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                             }
                             Button {
@@ -197,7 +197,7 @@ export component EmojiPage inherits PageStack {
                             Label {
                                 text: EmojiSheet.view.hint-enter;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                             }
                             Button {
@@ -223,7 +223,7 @@ export component EmojiPage inherits PageStack {
                 Label {
                     text: card.added;
                     look: Type.small;
-                    color: Colors.content-secondary;
+                    color: Colors.content-muted;
                     wrap: no-wrap;
                     overflow: elide;
                     horizontal-stretch: 1;
@@ -232,14 +232,16 @@ export component EmojiPage inherits PageStack {
             if !card.editing: Actions {
                 IconButton {
                     text: card.rename;
-                    icon: Icons.pencil;
+                    glyph-size: Size.icon-s;
+                    icon: Icons.pencil-simple-fill;
                     clicked => {
                         EmojiSheet.rename(index);
                     }
                 }
                 IconButton {
                     text: card.delete;
-                    icon: Icons.trash;
+                    glyph-size: Size.icon-s;
+                    icon: Icons.x-bold;
                     clicked => {
                         EmojiSheet.delete(index);
                     }

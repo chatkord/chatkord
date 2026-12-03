@@ -176,7 +176,7 @@ mod tests {
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::ToggleMute));
         assert_eq!(fault(&window), None, "pressed: a new try");
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(None)));
-        window.update(crate::WindowMessage::DismissToast, clock.at());
+        window.update(crate::WindowMessage::ToastAct, clock.at());
         tell(&mut window, &clock, place, microphone(Sentence::Said("late".into())));
         assert!(window.toast().is_none(), "a call that is over says nothing more");
     }

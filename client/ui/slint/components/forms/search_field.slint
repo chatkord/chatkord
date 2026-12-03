@@ -1,12 +1,12 @@
 // A field that searches, with a ✕ that clears it.
 
-import { Size } from "@tokens/tokens.slint";
+import { Size, Type, TypeLook } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
 import { IconButton } from "../icon_button.slint";
 import { TextField } from "../text_field.slint";
 
 /// A search field: what is typed is `edited`, the ✕ is `cleared`, and so is Escape while it holds text; an empty
-/// field leaves Escape to the page.
+/// field leaves Escape to the page, or, with `escape-blurs`, Escape leaves the field and keeps its text.
 export component SearchField inherits Rectangle {
     /// What the model holds.
     in property <string> text;
@@ -14,41 +14,65 @@ export component SearchField inherits Rectangle {
     in property <string> label;
     in property <string> placeholder;
     in property <string> clear;
+    /// Whether Escape leaves the field with its text kept, the ✕ still clearing it.
+    in property <bool> escape-blurs: false;
+    /// The field's height and the type of what is typed in it.
+    in property <length> field-height: Size.field-height;
+    in property <TypeLook> look: Type.field;
     /// The whole text after an edit.
     callback edited(text: string);
     /// The ✕ pressed.
     callback cleared();
-    min-height: Size.control-height;
+    /// Puts the caret in the field.
+    public function focus-field() {
+        field.focus();
+    }
+
+    min-height: field-height;
     horizontal-stretch: 1;
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         key-pressed(event) => {
+            if event.text == Key.Escape && root.escape-blurs {
+                // Focus is handed to what draws nothing, which is how a field is left.
+                sink.focus();
+                return accept;
+            }
             if event.text == Key.Escape && root.text != "" {
                 root.cleared();
                 return accept;
             }
             reject
         }
-        TextField {
+        field := TextField {
             width: parent.width;
             height: parent.height;
+            least-height: root.field-height;
+            look: root.look;
             text: root.text;
             label: root.label;
             placeholder: root.placeholder;
-            trailing-room: Size.control-height;
-            leading: Icons.search;
+            trailing-room: root.field-height;
+            leading: Icons.magnifying-glass-bold;
             radius: Size.search-radius;
             edited(text) => {
                 root.edited(text);
             }
         }
     }
+    sink := FocusScope {
+        width: 0;
+        height: 0;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+    }
     if root.text != "": IconButton {
         x: parent.width - self.width - Size.space-xxs;
         y: (parent.height - self.height) / 2;
         text: root.clear;
-        icon: Icons.x;
+        glyph-size: Size.icon-line;
+        icon: Icons.x-bold;
         clicked => {
             root.cleared();
         }

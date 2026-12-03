@@ -110,6 +110,17 @@ impl NameField {
         &self.typed
     }
 
+    /// Whether what is typed is not the saved text, as a save would send it: trimmed.
+    pub fn differs(&self) -> bool {
+        self.changed().is_some()
+    }
+
+    /// What is typed put back to the saved text; nothing is asked.
+    pub(crate) fn reset(&mut self) {
+        self.typed.clone_from(&self.saved);
+        self.save = Save::Idle;
+    }
+
     /// What the field says now: a check of what is typed first, then the server's last answer.
     pub fn note(&self) -> FieldNote {
         match (self.changed(), self.save) {
@@ -151,7 +162,7 @@ impl NameField {
         }
     }
 
-    /// The name to save, when one is ready and nothing is asked yet: also what leaving the page sends.
+    /// The name to save, when one is ready and nothing is asked yet.
     pub(crate) fn ask(&mut self) -> Option<Option<String>> {
         if self.save == Save::Asking {
             return None;

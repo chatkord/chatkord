@@ -1,8 +1,10 @@
 //! Sizes and times, in logical pixels and durations: the host multiplies by the window's scale
 //! factor, so a token means the same size on every screen.
 
+use crate::color::{Rgb, Rgba};
 use crate::listed;
 use crate::role::Surface;
+use crate::scheme::Scheme;
 
 /// The most lines the composer grows to before it scrolls.
 pub const COMPOSER_ROWS: u16 = 8;
@@ -10,9 +12,6 @@ pub const COMPOSER_ROWS: u16 = 8;
 pub const DASH: [f32; 2] = [4.0, 3.0];
 /// The least window, inside the frame the system draws, in logical pixels before the zoom.
 pub const WINDOW_LEAST: (f32, f32) = (360.0, 294.0);
-
-/// A check box's corners: rounded, never so far as to read as a radio's circle.
-pub const CHECK_BOX_RADIUS: Radius = Radius::S;
 
 /// The colour picker's area of saturation and brightness.
 pub const COLOUR_PICKER_AREA: (f32, f32) = (240.0, 150.0);
@@ -54,15 +53,17 @@ listed! {
         Mark,
         /// The alert circle before a refusal under a field.
         Field,
-        /// The glyph before a line of a popover, in one column.
+        /// The glyph before a line of a popover, in one column, and a search field's clear.
         Line,
-        /// An icon beside a line of text, and an icon-only button's glyph.
+        /// An icon beside a line of text, and a small glyph button's: a reply's close, a row's remove.
         S,
-        /// The call bar's controls.
+        /// The call bar's controls, and a password's reveal.
         Bar,
-        /// A button's icon beside its label.
+        /// A button's icon beside its label, and a message's tools.
         M,
-        /// The mark on a card or a notice: a call's end, a server not answering.
+        /// A composer button's glyph.
+        Composer,
+        /// The mark on a card or a notice, and a header's glyph button: a call's end, a server not answering.
         L,
     }
 }
@@ -77,15 +78,8 @@ impl IconSize {
             IconSize::S => 16.0,
             IconSize::Bar => 18.0,
             IconSize::M => 20.0,
+            IconSize::Composer => 22.0,
             IconSize::L => 24.0,
-        }
-    }
-
-    /// Whether it is drawn with [`ICON_HEAVY_STROKE`], so a glyph that small still reads.
-    pub const fn heavy(self) -> bool {
-        match self {
-            IconSize::Mark | IconSize::Field | IconSize::Line => true,
-            IconSize::S | IconSize::Bar | IconSize::M | IconSize::L => false,
         }
     }
 }
@@ -191,12 +185,16 @@ listed! {
         Xxs,
         /// The second step.
         Xs,
+        /// Between the second and the third: an icon's gap to its label.
+        XsPlus,
         /// The third step.
         S,
         /// The fourth step.
         M,
         /// The fifth step.
         L,
+        /// Between the fifth and the sixth: a toast's sides.
+        LPlus,
         /// The sixth step.
         Xl,
         /// The widest gap.
@@ -210,9 +208,11 @@ impl Space {
         match self {
             Space::Xxs => 2.0,
             Space::Xs => 4.0,
+            Space::XsPlus => 6.0,
             Space::S => 8.0,
             Space::M => 12.0,
             Space::L => 16.0,
+            Space::LPlus => 20.0,
             Space::Xl => 24.0,
             Space::Xxl => 32.0,
         }
@@ -366,6 +366,8 @@ listed! {
         PageTitle,
         /// A part's heading within a page: About Chatkord's "Built with".
         Subheading,
+        /// A sub-heading within a settings section, over its rows.
+        SettingsSub,
         /// A settings card's title and a section's title.
         PageHeader,
         /// The same where the card is the whole window.
@@ -380,6 +382,22 @@ listed! {
         DisplayLarge,
         /// The product's name beside its logo.
         Wordmark,
+        /// What is typed in a field or shown in a select.
+        Field,
+        /// A dialog's title.
+        DialogTitle,
+        /// A toast's words.
+        Toast,
+        /// A segmented tab.
+        Tab,
+        /// A radio option's name.
+        OptionLabel,
+        /// A value under a slider's mark.
+        SliderMark,
+        /// What the build is and the links under it, at the settings list's foot.
+        Footnote,
+        /// The server's name atop its settings list, as Fluxer's 1.067rem.
+        ListTitle,
         /// A message's words in a text channel: the body's size, a little more leading for running lines.
         Message,
         /// The name over a run of one author's messages.
@@ -396,15 +414,19 @@ impl TypeStyle {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
             TypeStyle::Stamp => 12.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
-            TypeStyle::Section | TypeStyle::RowTitle | TypeStyle::RowNote => 14.0,
-            TypeStyle::PageHeader => 18.0,
+            TypeStyle::Section | TypeStyle::RowTitle | TypeStyle::RowNote | TypeStyle::Field | TypeStyle::Tab => 14.0,
+            TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
+            TypeStyle::ListTitle => 17.0,
+            TypeStyle::OptionLabel | TypeStyle::SettingsSub => 15.0,
+            TypeStyle::PageHeader | TypeStyle::DialogTitle => 18.0,
             TypeStyle::Body
             | TypeStyle::BodyStrong
             | TypeStyle::HeaderTitle
             | TypeStyle::PanelTitle
             | TypeStyle::Message
             | TypeStyle::Author
-            | TypeStyle::PageHeaderNarrow => 16.0,
+            | TypeStyle::PageHeaderNarrow
+            | TypeStyle::Toast => 16.0,
             TypeStyle::Subheading => 17.0,
             TypeStyle::Title => 20.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
@@ -417,7 +439,13 @@ impl TypeStyle {
     pub const fn line_height(self) -> f32 {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 16.0,
-            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 18.0,
+            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::Tab => 18.0,
+            TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
+            TypeStyle::ListTitle => 22.0,
+            TypeStyle::Field | TypeStyle::DialogTitle => 20.0,
+            TypeStyle::SettingsSub => 19.5,
+            TypeStyle::OptionLabel => 21.0,
+            TypeStyle::Toast => 22.0,
             TypeStyle::Section
             | TypeStyle::Body
             | TypeStyle::BodyStrong
@@ -446,15 +474,27 @@ impl TypeStyle {
             | TypeStyle::MonoCaption
             | TypeStyle::Message
             | TypeStyle::Stamp
-            | TypeStyle::RowNote => Weight::Regular,
-            TypeStyle::Label | TypeStyle::HeaderTitle | TypeStyle::Author | TypeStyle::RowTitle => Weight::Medium,
+            | TypeStyle::RowNote
+            | TypeStyle::Field
+            | TypeStyle::Footnote => Weight::Regular,
+            TypeStyle::Label
+            | TypeStyle::HeaderTitle
+            | TypeStyle::Author
+            | TypeStyle::RowTitle
+            | TypeStyle::OptionLabel
+            | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
             | TypeStyle::BodyStrong
             | TypeStyle::PanelTitle
             | TypeStyle::PageHeader
             | TypeStyle::PageHeaderNarrow
-            | TypeStyle::Section => Weight::SemiBold,
+            | TypeStyle::Section
+            | TypeStyle::DialogTitle
+            | TypeStyle::Toast
+            | TypeStyle::Tab
+            | TypeStyle::SettingsSub
+            | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
             | TypeStyle::PageTitle
@@ -492,25 +532,36 @@ impl TypeStyle {
             | TypeStyle::Heading
             | TypeStyle::PageTitle
             | TypeStyle::Subheading
+            | TypeStyle::SettingsSub
             | TypeStyle::PageHeader
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::Field
+            | TypeStyle::DialogTitle
+            | TypeStyle::Toast
+            | TypeStyle::Tab
+            | TypeStyle::OptionLabel
+            | TypeStyle::SliderMark
+            | TypeStyle::Footnote
+            | TypeStyle::ListTitle
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Face::Sans,
         }
     }
 }
 
-/// A drop shadow, in logical pixels, black at `alpha`.
+/// One layer of a shadow, in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shadow {
-    /// How far below the shape it falls, in logical pixels.
+    /// How far below the shape it falls.
     pub offset_y: f32,
-    /// How far it spreads, in logical pixels.
+    /// How far it blurs.
     pub blur: f32,
-    /// How dark it is: 0 is none, 255 black.
-    pub alpha: u8,
+    /// How much larger than the shape it is cast, or smaller where negative.
+    pub spread: f32,
+    /// Its colour.
+    pub color: Rgba,
 }
 
 /// How far something stands above the window.
@@ -533,13 +584,56 @@ impl Elevation {
             Elevation::Overlay => Surface::Overlay,
         }
     }
+}
 
-    /// The shadow it casts: only what floats off the window, in both schemes; a panel shows its place by its surface
-    /// alone, as Fluxer draws its side panes.
-    pub const fn shadow(self) -> Option<Shadow> {
-        match self {
-            Elevation::Flat | Elevation::Raised => None,
-            Elevation::Overlay => Some(Shadow { offset_y: 20.0, blur: 48.0, alpha: 89 }),
+const fn layer(offset_y: f32, blur: f32, spread: f32, alpha: u8) -> Shadow {
+    Shadow { offset_y, blur, spread, color: Rgba::new(Rgb::BLACK, alpha) }
+}
+
+const MENU_DARK: [Shadow; 1] = [layer(8.0, 16.0, 0.0, 61)];
+const MENU_LIGHT: [Shadow; 1] = [layer(8.0, 16.0, 0.0, 36)];
+const TOOLTIP_DARK: [Shadow; 1] = [layer(8.0, 16.0, 0.0, 56)];
+const TOOLTIP_LIGHT: [Shadow; 1] = [layer(8.0, 16.0, 0.0, 31)];
+const DIALOG: [Shadow; 2] = [layer(8.0, 24.0, -4.0, 64), layer(20.0, 48.0, -8.0, 51)];
+const TOAST: [Shadow; 2] = [layer(4.0, 6.0, -4.0, 26), layer(10.0, 15.0, -3.0, 26)];
+const KNOB: [Shadow; 1] = [layer(1.0, 2.0, 0.0, 51)];
+const HANDLE: [Shadow; 1] = [layer(6.0, 14.0, 0.0, 46)];
+const THUMB: [Shadow; 1] = [layer(1.0, 2.0, 0.0, 20)];
+
+listed! {
+    /// What a floating thing is, which sets the shadow it casts, as Fluxer's.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum Lift {
+        /// A menu, a popover, a select's list.
+        Menu,
+        /// A tooltip.
+        Tooltip,
+        /// A dialog and the settings card.
+        Dialog,
+        /// A toast.
+        Toast,
+        /// A switch's knob.
+        Knob,
+        /// A slider's handle.
+        Handle,
+        /// The chosen tab's thumb on a segmented track.
+        Thumb,
+    }
+}
+
+impl Lift {
+    /// Its shadow's layers in `scheme`, the nearest first.
+    pub const fn layers(self, scheme: Scheme) -> &'static [Shadow] {
+        match (self, scheme) {
+            (Lift::Menu, Scheme::Dark) => &MENU_DARK,
+            (Lift::Menu, Scheme::Light) => &MENU_LIGHT,
+            (Lift::Tooltip, Scheme::Dark) => &TOOLTIP_DARK,
+            (Lift::Tooltip, Scheme::Light) => &TOOLTIP_LIGHT,
+            (Lift::Dialog, _) => &DIALOG,
+            (Lift::Toast, _) => &TOAST,
+            (Lift::Knob, _) => &KNOB,
+            (Lift::Handle, _) => &HANDLE,
+            (Lift::Thumb, _) => &THUMB,
         }
     }
 }
@@ -550,10 +644,15 @@ mod tests {
 
     #[test]
     fn the_scales_grow_and_text_fits_its_line() {
-        let spaces = [Space::Xxs, Space::Xs, Space::S, Space::M, Space::L, Space::Xl, Space::Xxl].map(Space::px);
+        let spaces =
+            [Space::Xxs, Space::Xs, Space::XsPlus, Space::S, Space::M, Space::L, Space::LPlus, Space::Xl, Space::Xxl]
+                .map(Space::px);
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
-            assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
+            // Fluxer sets a dialog's title on a line tighter than the rest.
+            if style != TypeStyle::DialogTitle {
+                assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
+            }
             if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge) {
                 assert!(style.line_height() <= HIT_TARGET, "{style:?}: a line fits a target");
             }
@@ -607,14 +706,68 @@ crate::sized! {
     pub const CENTRE_MARK_SMALL: f32 = 40.0;
     /// The badge on a control of a call that failed.
     pub const FAULT_BADGE: f32 = 14.0;
-    /// A text field's and a button's height; an icon-only button is as wide.
-    pub const CONTROL_HEIGHT: f32 = 40.0;
-    /// The widest a dialog is made.
-    pub const DIALOG_WIDTH: f32 = 480.0;
+    /// A text field's and a select's least height.
+    pub const FIELD_HEIGHT: f32 = 44.0;
+    /// A compact select's height.
+    pub const SELECT_COMPACT_HEIGHT: f32 = 34.0;
+    /// The least and the widest a small select at a settings row's end is, as Fluxer's.
+    pub const SELECT_SMALL_LEAST: f32 = 128.0;
+    /// Its widest.
+    pub const SELECT_SMALL_MOST: f32 = 192.0;
+    /// The least a medium one is.
+    pub const SELECT_MEDIUM_LEAST: f32 = 176.0;
+    /// Its widest.
+    pub const SELECT_MEDIUM_MOST: f32 = 288.0;
+    /// The least a wide one is.
+    pub const SELECT_WIDE_LEAST: f32 = 288.0;
+    /// Its widest.
+    pub const SELECT_WIDE_MOST: f32 = 448.0;
+    /// The square a select's caret stands in.
+    pub const SELECT_CARET: f32 = 28.0;
+    /// A button's height.
+    pub const BUTTON_HEIGHT: f32 = 36.0;
+    /// A small button's height.
+    pub const BUTTON_SMALL_HEIGHT: f32 = 34.0;
+    /// A compact button's height.
+    pub const BUTTON_COMPACT_HEIGHT: f32 = 32.0;
+    /// A tiny button's height.
+    pub const BUTTON_TINY_HEIGHT: f32 = 26.0;
+    /// A button's least width.
+    pub const BUTTON_LEAST: f32 = 72.0;
+    /// A small button's least width.
+    pub const BUTTON_SMALL_LEAST: f32 = 56.0;
+    /// A compact button's least width.
+    pub const BUTTON_COMPACT_LEAST: f32 = 52.0;
+    /// The room each side of a button's words.
+    pub const BUTTON_PAD: f32 = 12.0;
+    /// The same on a small and a compact button.
+    pub const BUTTON_PAD_TIGHT: f32 = 10.0;
+    /// The same on a tiny button.
+    pub const BUTTON_PAD_TINY: f32 = 7.0;
+    /// A small dialog's width.
+    pub const DIALOG_SMALL_WIDTH: f32 = 440.0;
+    /// A medium dialog's width.
+    pub const DIALOG_MEDIUM_WIDTH: f32 = 600.0;
+    /// A large dialog's width.
+    pub const DIALOG_LARGE_WIDTH: f32 = 800.0;
+    /// A medium dialog's least height.
+    pub const DIALOG_MEDIUM_LEAST_HEIGHT: f32 = 400.0;
     /// The room between a dialog's heading, the lines of its body and its buttons.
     pub const DIALOG_GAP: f32 = Space::M.px() + Space::Xxs.px();
-    /// A menu's width.
-    pub const MENU_WIDTH: f32 = 260.0;
+    /// A menu's least width.
+    pub const MENU_LEAST: f32 = 208.0;
+    /// A menu's widest.
+    pub const MENU_MOST: f32 = 344.0;
+    /// The room inside a menu's card.
+    pub const MENU_INSET: f32 = 6.0;
+    /// The room each side of a menu item's words.
+    pub const MENU_ITEM_PAD: f32 = 8.0;
+    /// A tooltip's widest.
+    pub const TOOLTIP_MOST: f32 = 190.0;
+    /// The room each side of a tooltip's words.
+    pub const TOOLTIP_PAD_X: f32 = 10.0;
+    /// The room above and below a tooltip's words.
+    pub const TOOLTIP_PAD_Y: f32 = 7.0;
     /// A menu whose rows carry a long name and a note under it, as a device's.
     pub const MENU_WIDE_WIDTH: f32 = 340.0;
     /// A submenu's width, beside the item that opens it.
@@ -626,7 +779,7 @@ crate::sized! {
     /// A count of mentions on its pill: its height.
     pub const MENTION_BADGE: f32 = 18.0;
     /// A menu item's height.
-    pub const MENU_ITEM_HEIGHT: f32 = 34.0;
+    pub const MENU_ITEM_HEIGHT: f32 = 32.0;
     /// The server rail at the window's edge.
     pub const RAIL_WIDTH: f32 = 72.0;
     /// The server pane beside the rail at its narrowest: what its account strip's controls need.
@@ -686,6 +839,10 @@ crate::sized! {
     pub const DRAG_EDGE: f32 = 32.0;
     /// How fast a drag held at a list's edge scrolls it, in pixels a second; slower the farther from the edge.
     pub const DRAG_SCROLL: f32 = 600.0;
+    /// How far a finger may move on a press before it is no longer a long press, as Fluxer's.
+    pub const LONG_PRESS_SLOP: f32 = 10.0;
+    /// The widest a settings page shown alone stands, its gutters included, as Fluxer's phone page.
+    pub const SETTINGS_MOBILE_PAGE_MOST: f32 = 696.0;
     /// The pane's header (the server's name) and the content's header.
     pub const PANE_HEADER_HEIGHT: f32 = 56.0;
     /// The account strip under the server pane.
@@ -698,12 +855,26 @@ crate::sized! {
     pub const SETTINGS_CLOSE_SIZE: f32 = 34.0;
     /// The Back button of a page shown alone.
     pub const SETTINGS_BACK_HEIGHT: f32 = 32.0;
-    /// The icon on a settings list's item.
-    pub const SETTINGS_NAV_ICON: f32 = 16.0;
-    /// The box that icon is centred in, so the words line up whatever the glyph's width.
-    pub const SETTINGS_NAV_ICON_BOX: f32 = 20.0;
-    /// The widest a settings page's column of a form is.
-    pub const SETTINGS_COLUMN_MOST: f32 = 800.0;
+    /// The settings list's search field.
+    pub const SETTINGS_SEARCH_HEIGHT: f32 = 34.0;
+    /// The settings search's empty state: its least height.
+    pub const SETTINGS_EMPTY_HEIGHT: f32 = 128.0;
+    /// Its widest.
+    pub const SETTINGS_EMPTY_WIDTH: f32 = 320.0;
+    /// Appearance's messages preview: a card this tall, what does not fit cut off, as Fluxer's.
+    pub const MESSAGES_PREVIEW_HEIGHT: f32 = 176.0;
+    /// The fade at that card's foot into its ground, as Fluxer's.
+    pub const MESSAGES_PREVIEW_FADE: f32 = 32.0;
+    /// A base theme's circle on Themes.
+    pub const THEME_CIRCLE: f32 = 56.0;
+    /// Its edge.
+    pub const THEME_CIRCLE_EDGE: f32 = 2.0;
+    /// The icon on a settings list's item, drawn in Fluxer's 1.25rem box.
+    pub const SETTINGS_NAV_ICON: f32 = 20.0;
+    /// The room between a settings list's items, and between a group's title and its first: Fluxer's 0.1875rem.
+    pub const SETTINGS_NAV_GAP: f32 = 3.0;
+    /// Under a settings list group's title: Fluxer's 0.1875rem padding and 0.0625rem margin.
+    pub const SETTINGS_NAV_TITLE_BELOW: f32 = 4.0;
     /// A settings page's pill in that list.
     pub const NAV_ITEM_HEIGHT: f32 = 34.0;
     /// A switch's track.
@@ -715,23 +886,65 @@ crate::sized! {
     /// The room round a switch's knob: what the knob leaves of the track's height.
     pub const SWITCH_PAD: f32 = (SWITCH_HEIGHT - SWITCH_KNOB) / 2.0;
     /// A slider's rail, the line its handle runs along.
-    pub const SLIDER_RAIL: f32 = 4.0;
+    pub const SLIDER_RAIL: f32 = 6.0;
     /// The round handle on it.
     pub const SLIDER_HANDLE: f32 = 16.0;
     /// A slider's height, its handle and the room a pointer takes it in.
-    pub const SLIDER_HEIGHT: f32 = 24.0;
+    pub const SLIDER_HEIGHT: f32 = 26.0;
+    /// A slider handle's edge.
+    pub const SLIDER_HANDLE_EDGE: f32 = 2.0;
+    /// A slider's handle while dragged is drawn this much larger, as Fluxer's.
+    pub const SLIDER_DRAG_SCALE: f32 = 1.06;
+    /// The dash under a step slider's rail at each stop, as Fluxer's mark: its height.
+    pub const SLIDER_DASH: f32 = 8.0;
+    /// Its width.
+    pub const SLIDER_DASH_WIDTH: f32 = 2.0;
+    /// The room between a stop's dash and its figure under it.
+    pub const SLIDER_DASH_GAP: f32 = 3.0;
+    /// The square reset button in a slider's heading.
+    pub const SLIDER_RESET: f32 = 24.0;
     /// The figure beside a volume's slider, room for "100 %".
     pub const VOLUME_FIGURE: f32 = 44.0;
     /// A radio mark's ring.
-    pub const RADIO_SIZE: f32 = 16.0;
+    pub const RADIO_SIZE: f32 = 18.0;
     /// The thickness of a radio mark's ring.
-    pub const RADIO_RING: f32 = 2.0;
+    pub const RADIO_RING: f32 = 0.9;
     /// A check box's side, beside a choice of which any are taken.
-    pub const CHECK_BOX: f32 = 16.0;
+    pub const CHECK_BOX: f32 = 24.0;
     /// The edge of a check box not ticked.
-    pub const CHECK_BOX_EDGE: f32 = 1.5;
+    pub const CHECK_BOX_EDGE: f32 = 1.0;
+    /// The check inside a checked box.
+    pub const CHECK_MARK: f32 = 18.0;
+    /// A check box's corners: rounded, never so far as to read as a radio's circle.
+    pub const CHECK_BOX_RADIUS: f32 = 3.0;
     /// The dot a chosen radio mark holds.
-    pub const RADIO_DOT: f32 = 6.0;
+    pub const RADIO_DOT: f32 = 7.2;
+    /// The mark on a switch's knob while on.
+    pub const SWITCH_CHECK: f32 = 12.0;
+    /// The mark on a switch's knob while off.
+    pub const SWITCH_CROSS: f32 = 10.0;
+    /// A segmented track's corners.
+    pub const SEGMENT_RADIUS: f32 = 10.0;
+    /// The room round a segmented track's tabs.
+    pub const SEGMENT_PAD: f32 = 3.0;
+    /// The keyboard's focus ring, drawn outside the control at its corners plus this.
+    pub const FOCUS_RING: f32 = 4.0;
+    /// A dialog's close button.
+    pub const CLOSE_SIZE: f32 = 32.0;
+    /// A button, field, select, switch or menu item that cannot be used is drawn at this.
+    pub const CONTROL_DIM: f32 = 0.5;
+    /// A slider that cannot be used is drawn at this.
+    pub const SLIDER_DIM: f32 = 0.55;
+    /// A radio that cannot be used is drawn at this.
+    pub const RADIO_DIM: f32 = 0.55;
+    /// A check box that cannot be used is drawn at this.
+    pub const CHECK_DIM: f32 = 0.6;
+    /// A menu's divider is drawn at this.
+    pub const MENU_RULE_DIM: f32 = 0.55;
+    /// A dialog's close button that cannot be used is drawn at this.
+    pub const CLOSE_DIM: f32 = 0.5;
+    /// A dialog's close button while pressed is drawn at this.
+    pub const CLOSE_PRESSED_DIM: f32 = 0.8;
     /// The column of cards on a settings page made of cards: this device's pages and a server's About.
     pub const DEVICE_COLUMN_WIDTH: f32 = 440.0;
     /// The camera's preview on the voice settings page: 16:9 across that column, inside its box's edge and row inset.
@@ -740,8 +953,6 @@ crate::sized! {
     pub const LEVEL_BAR_HEIGHT: f32 = 8.0;
     /// The mark on that bar where the noise gate opens.
     pub const LEVEL_MARK_WIDTH: f32 = 2.0;
-    /// The figure beside a slider in dB, wide enough for "-70 dB" in the mono face.
-    pub const DECIBEL_FIGURE: f32 = 52.0;
     /// The circle that turns while something is waited for.
     pub const SPINNER_SIZE: f32 = 28.0;
     /// A list a settings page holds on its own, such as the members.
@@ -872,12 +1083,9 @@ crate::sized! {
     pub const SCROLLER: f32 = 4.0;
     /// How far that row is set in.
     pub const PERSON_ROW_INDENT: f32 = 26.0;
-    /// An icon's stroke on its 24-unit grid at a size that is [`IconSize::heavy`], over Lucide's own 2.
-    pub const ICON_HEAVY_STROKE: f32 = 2.6;
     /// The width of a control's edge.
     pub const BORDER_WIDTH: f32 = 1.0;
-    /// The width of an emphasised edge: a focused field's, a chosen card's, the ring round a rail picture or a presence
-    /// dot. Keyboard focus on any other control shows as its hover fill, with no ring.
+    /// The width of an emphasised edge: a chosen card's, the ring round a rail picture or a presence dot.
     pub const RING_WIDTH: f32 = 2.0;
     /// A dot of the typing line's three, round.
     pub const TYPING_DOT: f32 = 5.0;
@@ -910,4 +1118,16 @@ crate::sized! {
     pub const TYPING_PULSE: std::time::Duration = std::time::Duration::from_millis(1200);
     /// How much later each dot pulses than the one before it.
     pub const TYPING_STAGGER: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long a finger rests on a row before the press is a long press, as Fluxer's.
+    pub const LONG_PRESS_HOLD: std::time::Duration = std::time::Duration::from_millis(500);
+    /// How long a press rests before its row shows pressed, so a scroll's touch does not flash it.
+    pub const LONG_PRESS_LIT: std::time::Duration = std::time::Duration::from_millis(100);
+    /// How long after a long press the click its release makes is ignored.
+    pub const LONG_PRESS_CLICK_IGNORED: std::time::Duration = std::time::Duration::from_millis(750);
+    /// How long after the last keystroke the settings search applies what is typed: Fluxer's.
+    pub const SETTINGS_SEARCH_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
+    /// How long the unsaved-changes bar flashes when a person tries to leave it: Fluxer's.
+    pub const UNSAVED_FLASH: std::time::Duration = std::time::Duration::from_millis(300);
+    /// How long the narrow settings header takes to fade to the unsaved-changes words and back: Fluxer's.
+    pub const UNSAVED_FADE: std::time::Duration = std::time::Duration::from_millis(250);
 }

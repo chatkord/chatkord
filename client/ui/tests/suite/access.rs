@@ -72,7 +72,7 @@ fn everything(drawn: &ui::headless::Drawn) -> Vec<i_slint_backend_testing::Eleme
 fn a_failure_is_read_out_at_once_and_other_news_in_its_turn() {
     let failure = WORDS.say(&Sentence::Said("The microphone stopped answering.".into()));
     let drawn = shown(microphone_failed());
-    let news = control(&drawn, AccessibleRole::Text, &failure);
+    let news = control(&drawn, AccessibleRole::Button, &failure);
     assert_eq!(
         news.element.accessible_live_region(),
         Some(AccessibleLiveness::Assertive),
@@ -81,7 +81,7 @@ fn a_failure_is_read_out_at_once_and_other_news_in_its_turn() {
 
     let said = WORDS.say(&Sentence::SoundGone { was: "Headset".into(), now: Some("Desk".into()) });
     let drawn = shown(microphone_changed());
-    let news = control(&drawn, AccessibleRole::Text, &said);
+    let news = control(&drawn, AccessibleRole::Button, &said);
     assert_eq!(news.element.accessible_live_region(), Some(AccessibleLiveness::Polite), "other news in its turn");
 }
 
@@ -117,11 +117,11 @@ fn a_call_button_with_a_menu_leaves_the_opening_to_its_arrow() {
 
 #[test]
 fn a_plain_field_s_value_is_what_it_holds_and_an_empty_one_has_none() {
-    let name = WORDS.phrase(Phrase::NameOthersSee);
+    let name = WORDS.phrase(Phrase::DisplayName);
     let field = |typed: Option<&str>| {
         let mut window = listed(voices());
         let id = first(&window);
-        tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenAccount));
+        tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenAccount(screens::AccountPage::Profile)));
         if let Some(typed) = typed {
             let typed = screens::NameFieldMessage::Typed(typed.into());
             tell(&mut window, id, PlaceMessage::Page(PageMessage::Name(typed)));

@@ -361,8 +361,8 @@ enum Step {
     Closed(End),
     /// The server ended this account's own picture of that kind: its roles no longer allow one.
     Denied(Video),
-    /// Whether anyone takes this account's own picture of that kind now.
-    Watched(Video, bool),
+    /// Whether anyone takes this account's own screen now: a camera's watchers are never told.
+    ScreenWatched(bool),
 }
 
 /// What the server answered of a hold or a start of a watched stream.
@@ -441,16 +441,24 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
         Some(event::Kind::RoomSnapshot(whole)) if whole.channel_id == channel_id => {
             let streams = whole.streams.iter().filter_map(stream_of).collect();
             let mut steps = vec![Step::Whole(joined(&whole.members, &whole.streams), streams)];
-            for video in [Video::Screen, Video::Camera] {
-                steps.push(Step::Watched(video, whole.watched.contains(&i32::from(video.kind()))));
-            }
+            let own_screen_taken = whole.watchers.iter().any(|told| {
+                me.is_some_and(|me| me.as_str() == told.user_id)
+                    && told.kind == i32::from(TrackKind::ScreenVideo)
+                    && !told.watchers.is_empty()
+            });
+            steps.push(Step::ScreenWatched(own_screen_taken));
             steps
         }
         // Told to this account alone, of its own tracks, in the call it is in.
-        Some(event::Kind::ShareWatched(told)) => match TrackKind::try_from(told.kind).ok().and_then(Video::of) {
-            Some(video) => vec![Step::Watched(video, told.watched)],
-            None => Vec::new(),
-        },
+        Some(event::Kind::StreamWatchers(told)) if told.channel_id == channel_id => {
+            let own = me.is_some_and(|me| me.as_str() == told.user_id);
+            // Another member's list or a screen's sound: the window shows no watcher list.
+            if own && told.kind == i32::from(TrackKind::ScreenVideo) {
+                vec![Step::ScreenWatched(!told.watchers.is_empty())]
+            } else {
+                Vec::new()
+            }
+        }
         Some(event::Kind::MemberState(state)) if state.channel_id == channel_id => {
             let state_of = State { mic_muted: state.mic_muted, deafened: state.deafened };
             let Some(user_id) = MemberId::parse(&state.user_id) else { return Vec::new() };
@@ -494,7 +502,11 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
             | event::Kind::ConversationOpened(_)
             | event::Kind::TimelineStanding(_)
             | event::Kind::DeviceInUse(_)
-            | event::Kind::StatusChosen(_),
+            | event::Kind::StatusChosen(_)
+            | event::Kind::ChannelTopicChanged(_)
+            | event::Kind::ChannelLimitChanged(_)
+            | event::Kind::NoteChanged(_)
+            | event::Kind::ProfileChanged(_),
         ) => vec![Step::Heard(Event { cursor: Vec::new(), kind })],
         Some(
             event::Kind::MemberJoined(_)
@@ -503,6 +515,7 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
             | event::Kind::ProducerClosed(_)
             | event::Kind::RoomSnapshot(_)
             | event::Kind::MemberState(_)
+            | event::Kind::StreamWatchers(_)
             | event::Kind::VoiceClosed(_),
         )
         | None => Vec::new(),
@@ -679,8 +692,7 @@ impl Driver<'_> {
             OwnAct::CameraStop => self.camera.stop(),
             OwnAct::Denied(Video::Screen) => self.own.denied(),
             OwnAct::Denied(Video::Camera) => self.camera.denied(),
-            OwnAct::OwnWatched(Video::Screen, watched) => self.own.watched(watched),
-            OwnAct::OwnWatched(Video::Camera, watched) => self.camera.watched(watched),
+            OwnAct::ScreenWatched(watched) => self.own.watched(watched),
             OwnAct::ShareSoundOf(app) => self.share_sound_of(app, report),
         }
         Carried::Done
@@ -1571,7 +1583,7 @@ fn over_by_link(report: &mut impl FnMut(Report), ended: Ended) -> Stopped {
 mod tests {
     use super::*;
     use proto::chatkord_v1::{
-        ChannelRenamed, MemberJoined, MemberState, ProducerClosed, ProducerJoined, RoomSnapshot, ShareWatched,
+        ChannelRenamed, MemberJoined, MemberState, ProducerClosed, ProducerJoined, RoomSnapshot, StreamWatchers,
         VoiceClosed,
     };
 
@@ -1769,37 +1781,41 @@ mod tests {
     #[test]
     fn whether_ones_own_screen_is_watched_is_told_by_its_event_and_by_a_snapshot() {
         let screen = i32::from(TrackKind::ScreenVideo);
+        let sound = i32::from(TrackKind::ScreenAudio);
         let ada = member(ADA);
         let told = |kind| steps(&booth(), Some(&ada), event(kind));
-        let watched_as = |video: Video, steps: &[Step]| {
+        let screen_watched = |steps: &[Step]| {
             steps.iter().find_map(|step| match step {
-                Step::Watched(of, watched) if *of == video => Some(*watched),
+                Step::ScreenWatched(watched) => Some(*watched),
                 _ => None,
             })
         };
-        let watched = |steps: Vec<Step>| watched_as(Video::Screen, &steps);
-        let camera = i32::from(TrackKind::Camera);
-        let camera_told = told(event::Kind::ShareWatched(ShareWatched { kind: camera, watched: true }));
+        let watched = |steps: Vec<Step>| screen_watched(&steps);
+        let list = |user: &str, kind: i32, who: &[&str]| StreamWatchers {
+            channel_id: BOOTH.into(),
+            user_id: user.into(),
+            kind,
+            watchers: who.iter().map(|each| (*each).to_owned()).collect(),
+        };
+        assert_eq!(watched(told(event::Kind::StreamWatchers(list(ADA, screen, &[OTHER])))), Some(true));
+        assert_eq!(watched(told(event::Kind::StreamWatchers(list(ADA, screen, &[])))), Some(false));
         assert_eq!(
-            (watched_as(Video::Camera, &camera_told), watched_as(Video::Screen, &camera_told)),
-            (Some(true), None)
+            watched(told(event::Kind::StreamWatchers(list(ADA, sound, &[OTHER])))),
+            None,
+            "only the screen's own"
         );
-        assert_eq!(watched(told(event::Kind::ShareWatched(ShareWatched { kind: screen, watched: true }))), Some(true));
         assert_eq!(
-            watched(told(event::Kind::ShareWatched(ShareWatched { kind: screen, watched: false }))),
-            Some(false)
+            watched(told(event::Kind::StreamWatchers(list(OTHER, screen, &[ADA])))),
+            None,
+            "another member's list"
         );
-        let sound = i32::from(TrackKind::ScreenAudio);
-        assert_eq!(watched(told(event::Kind::ShareWatched(ShareWatched { kind: sound, watched: true }))), None);
-        let whole = |watched: Vec<i32>| RoomSnapshot { channel_id: BOOTH.into(), watched, ..Default::default() };
-        assert_eq!(watched(told(event::Kind::RoomSnapshot(whole(vec![screen])))), Some(true));
-        assert_eq!(watched(told(event::Kind::RoomSnapshot(whole(vec![sound])))), Some(false), "only the screen's own");
-        let both = told(event::Kind::RoomSnapshot(whole(vec![screen])));
-        assert_eq!(
-            (watched_as(Video::Screen, &both), watched_as(Video::Camera, &both)),
-            (Some(true), Some(false)),
-            "a snapshot tells each of the two, so an unwatched camera is told unwatched"
-        );
+        let whole =
+            |watchers: Vec<StreamWatchers>| RoomSnapshot { channel_id: BOOTH.into(), watchers, ..Default::default() };
+        let taken = told(event::Kind::RoomSnapshot(whole(vec![list(ADA, screen, &[OTHER])])));
+        assert_eq!(screen_watched(&taken), Some(true), "its own screen's list");
+        let alone =
+            told(event::Kind::RoomSnapshot(whole(vec![list(OTHER, screen, &[ADA]), list(ADA, sound, &[OTHER])])));
+        assert_eq!(screen_watched(&alone), Some(false), "only its own screen's list counts");
     }
 
     #[test]
@@ -1810,6 +1826,7 @@ mod tests {
             mic_muted: true,
             deafened: false,
             admin_muted: false,
+            ..Default::default()
         };
         assert_eq!(
             steps(&booth(), None, event(event::Kind::MemberState(state))),
@@ -1831,6 +1848,7 @@ mod tests {
             mic_muted: true,
             deafened: false,
             admin_muted: true,
+            ..Default::default()
         };
         let steps = steps(&booth(), None, event(event::Kind::MemberState(state)));
         assert!(steps.contains(&Step::Room(RoomEvent::Held { user_id: member(ADA), held: true })), "{steps:?}");

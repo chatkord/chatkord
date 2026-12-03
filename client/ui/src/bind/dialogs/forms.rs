@@ -127,6 +127,7 @@ pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models
             most: f32::from(u16::try_from(Uses::MOST.count()).unwrap_or(u16::MAX)),
             figure: said(inviting.uses().slid_to().count().to_string()),
             enabled: true,
+            marks: ModelRc::default(),
         },
         uses_typed: typed,
         uses_note: match inviting.uses_refused() {

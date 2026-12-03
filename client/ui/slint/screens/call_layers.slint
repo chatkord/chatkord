@@ -72,7 +72,7 @@ component StatLine inherits Rectangle {
             Label {
                 text: stat.name;
                 look: Type.small;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 wrap: no-wrap;
                 horizontal-stretch: 1;
             }
@@ -100,7 +100,7 @@ component StatBlock inherits VerticalLayout {
     if block.note != "": Label {
         text: block.note;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     for each in block.rows: StatLine {
         stat: each;
@@ -150,7 +150,7 @@ export component StatsPopover inherits Popover {
         Label {
             text: Call.stats.caption;
             look: Type.small;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
         }
         LineGraph {
             view: Call.stats.graph;
@@ -195,7 +195,7 @@ export component StatsPopover inherits Popover {
             for row in Call.stats.totals.rows: Label {
                 text: row.value;
                 look: Type.mono;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 wrap: no-wrap;
             }
         }
@@ -271,7 +271,7 @@ component SourceCard inherits Rectangle {
             if card.note != "": Label {
                 text: card.note;
                 look: Type.small;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
                 wrap: no-wrap;
                 accessible-role: none;
             }

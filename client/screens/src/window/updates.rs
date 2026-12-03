@@ -99,6 +99,26 @@ mod tests {
         told(window, clock, UpdateMessage::Placed);
     }
 
+    /// Advanced's one button checks, and once a version is in place restarts; its switch turns the checks off, and its
+    /// debug report's Download starts the report.
+    #[test]
+    fn advanced_s_rows_check_restart_switch_the_checks_off_and_open_the_report() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        window.update(Message::OpenDevice(DevicePage::Advanced), clock.at());
+        let row = |window: &mut Window, id, did| window.update(Message::SettingsRow(id, did), clock.at());
+        told(&mut window, &clock, UpdateMessage::Offered(wall(Duration::ZERO)));
+        let todo = row(&mut window, crate::RowId::CheckForUpdates, crate::RowDid::Pressed);
+        assert_eq!(update_asks(&todo), [UpdateAsk::Check, UpdateAsk::Schedule(None)], "the timed one waits for it");
+        ready(&mut window, &clock);
+        let todo = row(&mut window, crate::RowId::CheckForUpdates, crate::RowDid::Pressed);
+        assert_eq!(update_asks(&todo), [UpdateAsk::Restart]);
+        row(&mut window, crate::RowId::DisableAutoUpdates, crate::RowDid::Toggled);
+        assert_eq!(window.update_card().automatic, Some(AutoUpdate::Off));
+        let todo = row(&mut window, crate::RowId::DebugReport, crate::RowDid::Pressed);
+        assert!(matches!(todo.first(), Some(Ask::ReadLog)), "the report is made, from the log first: {todo:?}");
+    }
+
     #[test]
     fn a_window_whose_build_has_no_channel_offers_no_update_and_its_switch_does_nothing() {
         let clock = Clock(Instant::now());
@@ -166,7 +186,7 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, place) = ada_in_call(&clock);
         assert_eq!(update_asks(&told(&mut window, &clock, UpdateMessage::Offered(wall(Duration::ZERO)))), [first()]);
-        for message in [Message::NextMute, Message::Tick, Message::OpenDevice(DevicePage::AboutChatkord)] {
+        for message in [Message::NextMute, Message::Tick, Message::OpenDevice(DevicePage::Licences)] {
             let todo = window.update(message, clock.at());
             assert!(update_asks(&todo).is_empty(), "{todo:?}");
         }
@@ -176,6 +196,22 @@ mod tests {
         let found = UpdateMessage::Checked { at: wall(FIRST_CHECK), found: UpdateFound::Nothing };
         let todo = told(&mut window, &clock, found);
         assert_eq!(update_asks(&todo), [UpdateAsk::Schedule(Some(wall(FIRST_CHECK + CHECK_EVERY)))]);
+    }
+
+    /// In a call, Advanced's button still names the restart that waits, and cannot be pressed until the call is left.
+    #[test]
+    fn advanced_s_button_holds_the_restart_while_a_call_runs() {
+        let clock = Clock(Instant::now());
+        let (mut window, place) = ada_in_call(&clock);
+        ready(&mut window, &clock);
+        let button = |window: &Window| match window.row(crate::RowId::CheckForUpdates) {
+            Some(crate::settings_catalogue::Control::Button { label, enabled, .. }) => (label, enabled),
+            other => panic!("the button: {other:?}"),
+        };
+        assert_eq!(button(&window), (words::Phrase::UpdateRestart, false));
+        crate::harness::call_says(&mut window, &clock, place, CallMessage::Leave);
+        crate::harness::call_says(&mut window, &clock, place, CallMessage::CallOver(None));
+        assert_eq!(button(&window), (words::Phrase::UpdateRestart, true));
     }
 
     #[test]

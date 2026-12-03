@@ -113,7 +113,7 @@ export component AddWhom inherits Rectangle {
         text: menu.button;
         variant: ButtonVariant.quiet;
         size: ButtonHeight.target;
-        icon: Icons.plus;
+        icon: Icons.plus-bold;
         clicked => {
             root.toggle();
         }
@@ -134,7 +134,7 @@ export component AddWhom inherits Rectangle {
             if menu.roles.length > 0: Label {
                 text: menu.roles-heading;
                 look: Type.caption-strong;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
             }
             for role[index] in menu.roles: ListRow {
                 label: role.name;
@@ -163,7 +163,7 @@ export component AddWhom inherits Rectangle {
             Label {
                 text: menu.members-heading;
                 look: Type.caption-strong;
-                color: Colors.content-secondary;
+                color: Colors.content-muted;
             }
             SearchField {
                 text: menu.query;
@@ -209,7 +209,7 @@ export component AddWhom inherits Rectangle {
                         if menu.none != "": Label {
                             text: menu.none;
                             look: Type.small;
-                            color: Colors.content-secondary;
+                            color: Colors.content-muted;
                         }
                     }
                 }

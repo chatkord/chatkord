@@ -33,7 +33,7 @@ export component FieldNote inherits VerticalLayout {
     in property <NoteView> note;
     property <color> tint: note.tone == NoteTone.refusal ? Colors.status-danger-text
         : note.tone == NoteTone.warning ? Colors.status-warning-text
-        : note.tone == NoteTone.met ? Colors.status-success-text : Colors.content-secondary;
+        : note.tone == NoteTone.met ? Colors.status-success-text : Colors.content-muted;
     if note.tone != NoteTone.none: HorizontalLayout {
         accessible-role: AccessibleRole.text;
         accessible-label: note.said;
@@ -43,7 +43,7 @@ export component FieldNote inherits VerticalLayout {
             padding-top: (Type.caption.line-height - Size.icon-field) / 2;
             alignment: start;
             Icon {
-                source: note.tone == NoteTone.refusal ? Icons.circle-alert : Icons.triangle-alert;
+                source: note.tone == NoteTone.refusal ? Icons.warning-circle-fill : Icons.warning-fill;
                 size: Size.icon-field;
                 tint: tint;
             }

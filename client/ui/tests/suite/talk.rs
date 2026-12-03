@@ -507,22 +507,20 @@ fn the_volume_popup_of_a_call_card_is_the_name_and_the_volume_alone() {
 }
 
 #[test]
-fn the_notifications_page_switches_popups_and_points_to_the_status_which_says_its_end() {
-    let (mut drawn, owls) = with_status();
+fn the_notifications_page_switches_desktop_notifications() {
+    let (mut drawn, _) = with_status();
     go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Notifications));
     matches_both(&mut drawn, "talk-notifications");
-    let popups = word(words::Phrase::ShowPopups);
+    let popups = word(words::Phrase::EnableDesktopNotifications);
     assert_eq!(control(&drawn, AccessibleRole::Switch, &popups).element.accessible_checked(), Some(true));
     let pressing = pressed(&drawn, AccessibleRole::Switch, &popups);
-    assert!(matches!(&pressing[..], [WindowMessage::TogglePopups]), "{pressing:?}");
-    let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::ChooseStatus));
-    assert!(matches!(&pressing[..], [WindowMessage::Status(StatusMessage::Choose)]), "{pressing:?}");
-    chosen(&mut drawn, owls, Choice::DoNotDisturb, Some(harness::WALL + 3_600));
-    let note = "On until 13:00: no popups or sounds on any of your devices.";
-    assert!(texts(&drawn).iter().any(|said| said == note), "the status's end is said: {:#?}", texts(&drawn));
-    go(&mut drawn, WindowMessage::Status(StatusMessage::Choose));
-    assert_eq!(drawn.window.person().map(|card| card.open.from), Some(PersonFrom::AccountBar));
-    assert!(shows(&drawn, AccessibleRole::Groupbox, "Ada"), "the account's popover shows: {:#?}", labels(&drawn));
+    assert!(
+        matches!(
+            &pressing[..],
+            [WindowMessage::SettingsRow(screens::RowId::DesktopNotifications, screens::RowDid::Toggled)]
+        ),
+        "{pressing:?}"
+    );
 }
 
 #[test]

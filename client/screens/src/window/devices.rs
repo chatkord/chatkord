@@ -587,7 +587,12 @@ mod tests {
         let todo = window.update(Message::Open(books), clock.at());
         assert!(!todo.iter().any(|done| matches!(done, Ask::Probe(_))), "another server opened: {todo:?}");
         assert!(window.voice_probe().is_some());
-        let todo = tell(&mut window, &clock, books, place::Message::Page(place::PageMessage::OpenAccount));
+        let todo = tell(
+            &mut window,
+            &clock,
+            books,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+        );
         assert!(matches!(&todo[..], [Ask::Probe(ProbeAsk::Close)]), "a server's own page replaces it: {todo:?}");
         assert!(window.voice_probe().is_none());
     }

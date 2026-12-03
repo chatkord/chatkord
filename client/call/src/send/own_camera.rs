@@ -28,6 +28,7 @@ impl Kind for Camera {
     type Said = CameraSent;
 
     const WHAT: &'static str = "the camera";
+    const WATCHERS_TOLD: bool = false;
 
     fn send_within() -> Duration {
         start_within()

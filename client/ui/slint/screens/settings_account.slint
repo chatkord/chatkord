@@ -1,27 +1,15 @@
-// Settings › Account: the username, the name others see, the picture and the colour, then the sign-in section.
+// Settings › Profile: the parts the generic rows leave to it, the name others see, the picture and the colour.
 
-import { ButtonVariant } from "@tokens/looks.slint";
-import { Button, ButtonHeight } from "../components/button.slint";
 import { NoteView } from "../components/field_note.slint";
 import { TextField } from "../components/text_field.slint";
 import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
 import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
-import { PageStack, Section } from "../components/forms/section.slint";
-import { FieldRow, SettingRow } from "../components/forms/form_row.slint";
-import { SettingGroup } from "../components/forms/setting_card.slint";
+import { FieldRow } from "../components/forms/form_row.slint";
 
-/// Settings › Account, as Rust says it.
+/// Settings › Profile's parts, as Rust says them.
 export struct AccountSheetView {
-    /// The Profile heading.
-    profile-heading: string,
-    /// The username's name, its value and what is said beside it.
-    username-label: string,
-    username: string,
-    username-aside: string,
-    /// The name others see: its name, what is said beside it, what is typed, the placeholder, the line under it and
-    /// whether it is refused.
+    /// The name others see: its name, what is typed, the placeholder, the line under it and whether it is refused.
     name-label: string,
-    name-aside: string,
     name: string,
     name-placeholder: string,
     name-note: NoteView,
@@ -32,28 +20,16 @@ export struct AccountSheetView {
     /// Whether the server keeps a colour, and its picker.
     has-colour: bool,
     colour: ColourPickerView,
-    /// The Sign-in heading and its rows.
-    sign-in-heading: string,
-    password-label: string,
-    change-password: string,
-    sign-out-label: string,
-    sign-out-note: string,
-    sign-out: string,
-    leave-label: string,
-    leave: string,
 }
 
 /// What a person does on the page that carries no more than which.
 export enum AccountDid {
-    change-password,
-    sign-out,
-    leave,
     picture-choose,
     picture-remove,
     name-save,
 }
 
-/// The account page's view, and what a person does in it.
+/// The profile parts' view, and what a person does in them.
 export global AccountSheet {
     /// What it shows now.
     in property <AccountSheetView> view;
@@ -64,94 +40,44 @@ export global AccountSheet {
     callback colour(act: ColourAct, x: float, y: float, text: string);
 }
 
-/// The page.
-export component AccountPage inherits PageStack {
-    Section {
-        first: true;
-        heading: AccountSheet.view.profile-heading;
-        SettingGroup {
-            FieldRow {
-                name: AccountSheet.view.username-label;
-                aside: AccountSheet.view.username-aside;
-                TextField {
-                    text: AccountSheet.view.username;
-                    label: AccountSheet.view.username-label;
-                    read-only: true;
-                }
-            }
-            FieldRow {
-                name: AccountSheet.view.name-label;
-                aside: AccountSheet.view.name-aside;
-                note: AccountSheet.view.name-note;
-                TextField {
-                    text: AccountSheet.view.name;
-                    label: AccountSheet.view.name-label;
-                    placeholder: AccountSheet.view.name-placeholder;
-                    invalid: AccountSheet.view.name-invalid;
-                    edited(text) => {
-                        AccountSheet.name-edited(text);
-                    }
-                    accepted => {
-                        AccountSheet.did(AccountDid.name-save);
-                    }
-                }
-            }
-            FieldRow {
-                name: AccountSheet.view.picture-label;
-                PictureRow {
-                    view: AccountSheet.view.picture;
-                    choose => {
-                        AccountSheet.did(AccountDid.picture-choose);
-                    }
-                    remove => {
-                        AccountSheet.did(AccountDid.picture-remove);
-                    }
-                }
-            }
-            if AccountSheet.view.has-colour: ColourRow {
-                view: AccountSheet.view.colour;
-                acted(act, x, y, text) => {
-                    AccountSheet.colour(act, x, y, text);
-                }
-            }
+/// The display name: its field, and the line under it that refuses or helps.
+export component DisplayNamePart inherits FieldRow {
+    name: AccountSheet.view.name-label;
+    note: AccountSheet.view.name-note;
+    TextField {
+        text: AccountSheet.view.name;
+        label: AccountSheet.view.name-label;
+        placeholder: AccountSheet.view.name-placeholder;
+        invalid: AccountSheet.view.name-invalid;
+        edited(text) => {
+            AccountSheet.name-edited(text);
+        }
+        accepted => {
+            AccountSheet.did(AccountDid.name-save);
         }
     }
-    Section {
-        heading: AccountSheet.view.sign-in-heading;
-        SettingGroup {
-            SettingRow {
-                title: AccountSheet.view.password-label;
-                Button {
-                    text: AccountSheet.view.change-password;
-                    size: ButtonHeight.compact;
-                    clicked => {
-                        AccountSheet.did(AccountDid.change-password);
-                    }
-                }
-            }
-            SettingRow {
-                title: AccountSheet.view.sign-out-label;
-                note: AccountSheet.view.sign-out-note;
-                Button {
-                    text: AccountSheet.view.sign-out;
-                    size: ButtonHeight.compact;
-                    clicked => {
-                        AccountSheet.did(AccountDid.sign-out);
-                    }
-                }
-            }
-            SettingRow {
-                title: AccountSheet.view.leave-label;
-                danger: true;
-                Button {
-                    text: AccountSheet.view.leave;
-                    size: ButtonHeight.compact;
-                    variant: ButtonVariant.danger;
-                    clicked => {
-                        AccountSheet.did(AccountDid.leave);
-                    }
-                }
-            }
+}
+
+/// The avatar: the picture with its Change and Remove.
+export component AvatarPart inherits FieldRow {
+    name: AccountSheet.view.picture-label;
+    PictureRow {
+        view: AccountSheet.view.picture;
+        choose => {
+            AccountSheet.did(AccountDid.picture-choose);
+        }
+        remove => {
+            AccountSheet.did(AccountDid.picture-remove);
+        }
+    }
+}
+
+/// The accent colour, while the server keeps one.
+export component AccentColorPart inherits VerticalLayout {
+    if AccountSheet.view.has-colour: ColourRow {
+        view: AccountSheet.view.colour;
+        acted(act, x, y, text) => {
+            AccountSheet.colour(act, x, y, text);
         }
     }
 }

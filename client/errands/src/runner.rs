@@ -711,7 +711,10 @@ mod tests {
         let platform = platform::Platform::default().config_in(folder.to_path_buf());
         let (mut runner, _inbox) =
             runner(Builder::new_current_thread().enable_all().build().unwrap(), platform.clone());
-        let look = choices::Look { contrast: design::Contrast::More, ..choices::Look::default() };
+        let look = choices::Look {
+            motion: choices::Motion::Own(design::MotionPreference::Reduced),
+            ..choices::Look::default()
+        };
         assert_ne!(runner.block_on(platform::look::look(&platform)), look, "a fresh folder keeps the default");
 
         runner.start(Ask::Keep(screens::Keep::Look(look)));

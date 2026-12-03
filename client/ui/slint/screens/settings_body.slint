@@ -1,0 +1,124 @@
+// A page of the person's settings: its sections, each with its sub-headings and rows, and the parts its rows hold.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../components/label.slint";
+import { RowAct, SettingKind, RowPart, SettingsRow } from "../components/forms/settings_row.slint";
+import { RowView } from "../components/forms/settings_row.slint";
+import { Section } from "../components/forms/section.slint";
+import { AccentColorPart, AvatarPart, DisplayNamePart } from "settings_account.slint";
+import { MessagesPreviewPart, PreviewCardView, ThemeLinkPart } from "settings_appearance.slint";
+import { BuiltWithPart, ClientFactsPart, LicencesView } from "settings_licences.slint";
+import { ThemesView, BaseThemePart } from "settings_themes.slint";
+import { CameraTestPart, MicTestPart } from "settings_voice.slint";
+
+/// A run of rows under one sub-heading, which is empty where the rows have none.
+export struct SubView {
+    /// The sub-heading.
+    heading: string,
+    /// Its rows.
+    rows: [RowView],
+}
+
+/// A section: its heading, the words under it and its subs.
+export struct SectionView {
+    /// The heading; empty for none.
+    heading: string,
+    /// The words under the heading; empty for none.
+    description: string,
+    /// Its subs, in order.
+    subs: [SubView],
+    /// Whether its rows stand in one card, a rule between them.
+    carded: bool,
+}
+
+/// The sections of a page, one under another.
+export component SettingsBody inherits VerticalLayout {
+    /// The page's sections.
+    in property <[SectionView]> sections;
+    /// Whether the list stands beside the page, where the messages preview shows.
+    in property <bool> beside;
+    /// What the parts show that no global of their own carries.
+    in property <PreviewCardView> preview;
+    in property <ThemesView> themes;
+    in property <LicencesView> licences;
+    /// A person's act on a row, with the place of the choice or stop, or the slider's value.
+    callback did(index: int, act: RowAct, value: int);
+    /// A base theme's circle taken.
+    callback theme-picked(index: int);
+    /// A project's row pressed, which opens or folds it.
+    callback notice-toggled(index: int);
+
+    for section[at] in sections: Section {
+        first: at == 0;
+        heading: section.heading;
+        description: section.description;
+        VerticalLayout {
+            spacing: Size.space-l-plus;
+            for sub in section.subs: VerticalLayout {
+                spacing: Size.space-m;
+                if sub.heading != "": Label {
+                    text: sub.heading;
+                    look: Type.settings-sub;
+                    accessible-role: AccessibleRole.text;
+                }
+                // In a card the rows touch, a rule between them, each padded inside its edge, as Fluxer's account rows.
+                Rectangle {
+                    border-width: section.carded ? Size.border-width : 0;
+                    border-color: Colors.border-subtle;
+                    border-radius: section.carded ? Size.radius-xl : 0;
+                    VerticalLayout {
+                        spacing: section.carded ? 0 : Size.space-l-plus;
+                        for row[index] in sub.rows: VerticalLayout {
+                            if section.carded && index > 0: Rectangle {
+                                height: Size.border-width;
+                                background: Colors.border-subtle;
+                            }
+                            VerticalLayout {
+                                padding-top: section.carded ? Size.space-m : 0;
+                                padding-bottom: section.carded ? Size.space-m : 0;
+                                padding-left: section.carded ? Size.space-l : 0;
+                                padding-right: section.carded ? Size.space-l : 0;
+                                SettingsRow {
+                                    setting: row;
+                                    carded: section.carded;
+                                    did(index, act, value) => {
+                                        root.did(index, act, value);
+                                    }
+                                }
+                                if row.kind == SettingKind.part && row.part == RowPart.display-name: DisplayNamePart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.avatar: AvatarPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.accent-color: AccentColorPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.messages-preview && root.beside: MessagesPreviewPart {
+                                    view: root.preview;
+                                }
+                                if row.kind == SettingKind.part && row.part == RowPart.theme-link: ThemeLinkPart {
+                                    text: row.label;
+                                    pressed => {
+                                        root.did(row.index, RowAct.pressed, 0);
+                                    }
+                                }
+                                if row.kind == SettingKind.part && row.part == RowPart.base-theme: BaseThemePart {
+                                    view: root.themes;
+                                    picked(index) => {
+                                        root.theme-picked(index);
+                                    }
+                                }
+                                if row.kind == SettingKind.part && row.part == RowPart.mic-test: MicTestPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.camera-test: CameraTestPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.client-facts: ClientFactsPart {
+                                    view: root.licences;
+                                }
+                                if row.kind == SettingKind.part && row.part == RowPart.built-with: BuiltWithPart {
+                                    view: root.licences;
+                                    notice-toggled(index) => {
+                                        root.notice-toggled(index);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

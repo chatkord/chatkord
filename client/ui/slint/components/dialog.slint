@@ -1,13 +1,12 @@
 // A dialog over the window.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { Icons } from "@tokens/icons.slint";
-import { Elevation, Surface } from "panel.slint";
+import { Lift, Surface } from "panel.slint";
 import { Button } from "button.slint";
-import { IconButton } from "icon_button.slint";
 import { Label } from "label.slint";
 import { ScrollArea } from "scroll_area.slint";
 import { Opening, OpeningWatch } from "opening.slint";
+import { CloseButton, CloseKind } from "close_button.slint";
 
 /// A dialog's, a step's or a form's buttons in a row, a little clear of what is above them: Back at the start where
 /// `back-label` names it, `@children` (Cancel, then the main action) at the end.
@@ -46,7 +45,7 @@ export component Dialog inherits Rectangle {
     /// The ✕'s name.
     in property <string> close-label;
     /// How wide its panel is.
-    in property <length> wide: Size.dialog-width;
+    in property <length> wide: Size.dialog-small-width;
     /// Escape, or the ✕.
     callback close();
     /// A press on the scrim.
@@ -102,9 +101,11 @@ export component Dialog inherits Rectangle {
                 }
 
                 panel := Surface {
-                    elevation: Elevation.overlay;
-                    radius: Size.dialog-radius;
+                    fill: Colors.surface-raised;
+                    lift: Lift.dialog;
                     edged: true;
+                    edge: Colors.border-dialog;
+                    radius: Size.radius-l;
                     width: min(root.wide, root.width - 2 * Size.space-l);
                     height: min(self.preferred-height, root.height - 2 * Size.space-l);
                     x: (root.width - self.width) / 2;
@@ -118,24 +119,24 @@ export component Dialog inherits Rectangle {
                     ScrollArea {
                         fill-height: false;
                         VerticalLayout {
-                            padding: Size.space-xl;
+                            padding: Size.space-l;
                             spacing: Size.dialog-gap;
                             if root.headed: HorizontalLayout {
                                 padding-right: Size.space-xxl;
                                 Label {
                                     text: root.title;
-                                    look: Type.title;
+                                    look: Type.dialog-title;
                                 }
                             }
                             @children
                         }
                     }
 
-                    IconButton {
-                        x: parent.width - self.width - Size.space-m;
-                        y: Size.space-m;
-                        text: root.close-label;
-                        icon: Icons.x;
+                    CloseButton {
+                        kind: CloseKind.dialog;
+                        x: parent.width - self.width - Size.space-l;
+                        y: Size.space-l;
+                        label: root.close-label;
                         clicked => {
                             root.close();
                         }

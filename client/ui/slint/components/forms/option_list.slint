@@ -26,7 +26,8 @@ export component RadioMark inherits Rectangle {
     height: Size.radio-size;
     border-radius: self.width / 2;
     border-width: Size.radio-ring;
-    border-color: on ? Colors.accent-fill : Colors.border-strong;
+    border-color: on ? Colors.control-radio-edge-on : Colors.control-check-edge;
+    background: on ? Colors.accent-fill : Colors.control-radio-fill;
     accessible-role: none;
     if on: Rectangle {
         width: Size.radio-dot;
@@ -34,7 +35,7 @@ export component RadioMark inherits Rectangle {
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: self.width / 2;
-        background: Colors.accent-fill;
+        background: Colors.accent-on-fill;
     }
 }
 
@@ -45,12 +46,13 @@ export component OptionRow inherits ListRow {
     kind: RowKind.plain;
     enabled: !option.away;
     label: option.note == "" ? option.label : option.label + ", " + option.note;
-    row-height: Size.control-height;
+    row-height: Size.field-height;
+    opacity: option.away ? Size.radio-dim : 1;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: option.ticked;
     HorizontalLayout {
-        spacing: Size.space-s + Size.space-xxs;
+        spacing: Size.space-s;
         cross-axis-alignment: center;
         VerticalLayout {
             alignment: center;
@@ -60,16 +62,16 @@ export component OptionRow inherits ListRow {
         }
         Label {
             text: option.label;
-            look: Type.body;
-            color: option.away ? Colors.content-disabled : root.look.text;
+            look: Type.option-label;
+            color: root.look.text;
             wrap: no-wrap;
             overflow: elide;
             accessible-role: none;
         }
         if option.note != "": Label {
             text: option.note;
-            look: Type.small;
-            color: option.away ? Colors.content-disabled : Colors.content-secondary;
+            look: Type.row-note;
+            color: Colors.content-muted;
             wrap: no-wrap;
             accessible-role: none;
         }

@@ -458,21 +458,20 @@ fn a_tab_of_one_s_own_video_sends_the_video_it_shows_and_names_the_group_for_a_s
 }
 
 #[test]
-fn a_toast_that_offers_to_share_again_has_its_button_beside_the_sentence() {
+fn a_toast_that_offers_to_share_again_shares_again_when_pressed() {
     let (mut window, place) = sharer_in_call(&clock());
     tell(&mut window, place, CallMessage::Starting);
     tell(&mut window, place, CallMessage::Shared(Shared::Failed(words::Failure::ScreenSilent)));
     let drawn = shown(window);
     let toast = drawn.window.toast().expect("the share failed, and says so");
     let sentence = WORDS.say(toast.said());
-    let action = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::ShareAgain));
-    let away = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Dismiss));
-    let line = control(&drawn, AccessibleRole::Text, &sentence);
-    assert!((action.centre.y - line.centre.y).abs() < line.size.height, "beside the sentence");
-    assert!(action.centre.x > line.centre.x && action.centre.x < away.centre.x, "the action, then the \u{2715}");
-    let heard = sweep(&drawn, 200, entered);
-    let first = heard.iter().find(|message| matches!(message, WindowMessage::ToastAct | WindowMessage::DismissToast));
-    assert!(matches!(first, Some(WindowMessage::ToastAct)), "the action comes first, then the \u{2715}: {first:?}");
+    let pill = control(&drawn, AccessibleRole::Button, &sentence);
+    let again = WORDS.phrase(Phrase::ShareAgain);
+    assert_eq!(pill.element.accessible_description().unwrap_or_default().as_str(), again.as_ref());
+    assert!(!shows(&drawn, AccessibleRole::Button, &again), "the pill is the one thing to press");
+    pill.element.invoke_accessible_default_action();
+    let heard = said(&drawn);
+    assert!(matches!(&heard[..], [WindowMessage::ToastAct]), "{heard:?}");
 }
 
 /// `card` told to the model of `drawn` and the window shown again.
@@ -574,15 +573,17 @@ fn the_stats_popover_says_ones_own_camera_is_software_encoded() {
 
 #[test]
 fn a_card_the_keyboard_reaches_is_ringed() {
-    let ring =
-        design::Palette::with_contrast(design::Scheme::Dark, design::Accent::DEFAULT, design::Contrast::Standard)
-            .color(design::Role::Accent(design::AccentRole::Ring));
+    let ring = design::Palette::new(design::Scheme::Dark).color(design::Role::Focus).rgb;
     let mut drawn = shown(watching_bo(&clock()).0);
     let card = control(&drawn, AccessibleRole::Groupbox, &screen_of("Bo"));
     let ringed = |drawn: &Drawn| {
         let (frame, width) = (drawn.draw(), SIZE.width as usize);
-        (card.at.y as usize..(card.at.y + card.size.height) as usize)
-            .flat_map(|y| (card.at.x as usize..(card.at.x + card.size.width) as usize).map(move |x| y * width + x))
+        let reach = design::FOCUS_RING.ceil() as usize;
+        let (x0, y0) = ((card.at.x as usize).saturating_sub(reach), (card.at.y as usize).saturating_sub(reach));
+        let (x1, y1) =
+            ((card.at.x + card.size.width) as usize + reach, (card.at.y + card.size.height) as usize + reach);
+        (y0..y1)
+            .flat_map(|y| (x0..x1).map(move |x| y * width + x))
             .filter(|at| {
                 let pixel = frame[*at];
                 pixel.r.abs_diff(ring.r) <= 8 && pixel.g.abs_diff(ring.g) <= 8 && pixel.b.abs_diff(ring.b) <= 8
@@ -868,9 +869,7 @@ fn a_toast_that_offers_to_share_again_is_the_reference_in_both_schemes() {
     for scheme in design::Scheme::ALL {
         let toast = |drawn: &Drawn| {
             let said = WORDS.say(drawn.window.toast().expect("the share failed, and says so").said());
-            let line = control(drawn, AccessibleRole::Text, &said);
-            let away = control(drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Dismiss));
-            crate::common::union(&[line, away])
+            control(drawn, AccessibleRole::Button, &said)
         };
         strip("toast-share-again", scheme, &[cut(failed(), scheme, still, toast)]);
     }

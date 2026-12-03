@@ -88,6 +88,21 @@ impl Product {
             graphics: gpu.graphics.clone(),
         };
         window.update(WindowMessage::Machine(machine), errands::moment(Instant::now()));
+        let system = platform::system::read();
+        let said = screens::SystemSaid {
+            name: system.name.to_string(),
+            version: system.version.to_string(),
+            arch: std::env::consts::ARCH.to_string(),
+            os: if cfg!(windows) {
+                screens::Os::Windows
+            } else if cfg!(target_os = "linux") {
+                screens::Os::Linux
+            } else {
+                screens::Os::Other
+            },
+        };
+        window.update(WindowMessage::System(said), errands::moment(Instant::now()));
+        window.update(WindowMessage::SystemAppearance(appearance), errands::moment(Instant::now()));
         let languages = WindowMessage::SystemLanguages(platform::language::preferred());
         window.update(languages, errands::moment(Instant::now()));
         let tray = runner.show_tray(window.tray_menu());
@@ -292,6 +307,7 @@ impl Product {
     /// The system's appearance changed.
     pub(crate) fn appearance(&mut self, appearance: Appearance) {
         self.appearance = appearance;
+        self.window.update(WindowMessage::SystemAppearance(appearance), errands::moment(Instant::now()));
     }
 
     /// The windowing system says whether the window is over the whole monitor now; where it gave a full screen back
@@ -368,15 +384,12 @@ impl Product {
 }
 
 /// The look of a window `chosen` by the person on a system of `appearance`: the scheme the person chose, else the
-/// system's, and the motion the system asks for; always Chatkord's accent, since a server's colour is on its picture
-/// only.
+/// system's, and the motion the system asks for unless the person chose their own.
 fn look(chosen: choices::Look, appearance: Appearance) -> ui::theme::Look {
     ui::theme::Look {
         scheme: chosen.theme.resolve(appearance),
-        accent: design::Accent::DEFAULT,
-        contrast: chosen.contrast,
         zoom: chosen.zoom,
-        motion: appearance.motion,
+        motion: chosen.motion.resolve(appearance.motion),
     }
 }
 
@@ -385,7 +398,8 @@ fn look(chosen: choices::Look, appearance: Appearance) -> ui::theme::Look {
 fn remembered(runner: &Runner<Held>, platform: &Platform) -> (Window, Vec<screens::Ask>, Option<choices::Startup>) {
     let rows = runner.block_on(platform::state::servers(platform));
     let open = runner.block_on(platform::state::opened(platform));
-    let (window, todo) = Window::launch(errands::opened_at(rows), open.as_ref(), Instant::now());
+    let (mut window, todo) = Window::launch(errands::opened_at(rows), open.as_ref(), Instant::now());
+    window.set_input(platform::input::primary());
     let chosen = runner.block_on(platform::voice::choice(platform));
     let share = runner.block_on(platform::share::quality(platform));
     let look = runner.block_on(platform::look::look(platform));
@@ -427,6 +441,10 @@ mod tests {
         let reduced = look(chosen, light(MotionPreference::Reduced));
         assert_eq!((reduced.scheme, reduced.motion, reduced.zoom), (Scheme::Dark, MotionPreference::Reduced, zoom));
         assert_eq!(look(chosen, light(MotionPreference::Full)).motion, MotionPreference::Full);
+        let own = choices::Look { motion: choices::Motion::Own(MotionPreference::Reduced), ..chosen };
+        assert_eq!(look(own, light(MotionPreference::Full)).motion, MotionPreference::Reduced);
+        let full = choices::Look { motion: choices::Motion::Own(MotionPreference::Full), ..chosen };
+        assert_eq!(look(full, light(MotionPreference::Reduced)).motion, MotionPreference::Full);
         let left_to_the_system = choices::Look { theme: Preference::System, ..chosen };
         assert_eq!(look(left_to_the_system, light(MotionPreference::Full)).scheme, Scheme::Light);
     }

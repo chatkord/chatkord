@@ -1,0 +1,315 @@
+// One row of a settings page, drawn by its kind from what Rust says of it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Label } from "../label.slint";
+import { MenuChoice } from "../menu.slint";
+import { Select } from "../select.slint";
+import { FiguredSlider, FiguredView } from "figured_slider.slint";
+import { SettingRow } from "form_row.slint";
+import { QuietLine } from "section.slint";
+import { SwitchRow } from "setting_card.slint";
+import { StepSlider, StepView } from "step_slider.slint";
+
+/// Which control a row has.
+export enum SettingKind {
+    /// On or off.
+    switch,
+    /// One of a list.
+    select,
+    /// A slider over a few named stops.
+    steps,
+    /// A slider over a range.
+    slider,
+    /// A press.
+    button,
+    /// A fixed value.
+    value,
+    /// Drawn by its page.
+    part,
+}
+
+/// Which part of its page a `part` row is.
+export enum RowPart {
+    /// Not a part.
+    none,
+    /// The profile's display name.
+    display-name,
+    /// The profile's picture.
+    avatar,
+    /// The profile's colour.
+    accent-color,
+    /// The messages preview.
+    messages-preview,
+    /// The sentence that sends to Themes.
+    theme-link,
+    /// The three theme circles.
+    base-theme,
+    /// The microphone's level and its test.
+    mic-test,
+    /// The camera's picture and its test.
+    camera-test,
+    /// The client's facts.
+    client-facts,
+    /// The projects the client is built with.
+    built-with,
+}
+
+/// How wide a select stands.
+export enum SelectWidth {
+    /// A short word or two.
+    small,
+    /// A name.
+    medium,
+    /// A device's name.
+    wide,
+}
+
+/// What a person did on a row.
+export enum RowAct {
+    /// A switch flipped.
+    toggled,
+    /// A select opened or shut.
+    opened,
+    /// A select dismissed.
+    dismissed,
+    /// A choice taken, by its place in `value`.
+    chose,
+    /// A stop taken, by its place in `value`.
+    stepped,
+    /// A step slider's reset.
+    reset,
+    /// A slider moved to `value`.
+    slid,
+    /// A slider let go at `value`.
+    settled,
+    /// A button pressed.
+    pressed,
+}
+
+/// A row as Rust says it.
+export struct RowView {
+    /// Which control it is, and which part of its page when it is one.
+    kind: SettingKind,
+    part: RowPart,
+    /// Its place among the page's rows, which is how an act on it is told.
+    index: int,
+    /// Its name; shown while `titled`, else the control's name for a screen reader.
+    label: string,
+    titled: bool,
+    /// The words under it; empty for none.
+    note: string,
+    /// A switch's state, whether the control can be used now, whether its button is a danger's.
+    on: bool,
+    enabled: bool,
+    danger: bool,
+    /// A select's choices, the one shown, whether its menu is open and how wide it stands.
+    choices: [MenuChoice],
+    shown: string,
+    open: bool,
+    width: SelectWidth,
+    /// A step slider's stops, the one taken and the reset's name; empty for none.
+    steps: [StepView],
+    at: int,
+    reset: string,
+    /// A slider's state.
+    slider: FiguredView,
+    /// A button's words, and a value's.
+    button: string,
+    value: string,
+}
+
+/// The room a select of each width has.
+global SelectRoom {
+    public pure function least(width: SelectWidth) -> length {
+        return width == SelectWidth.small ? Size.select-small-least
+            : width == SelectWidth.medium ? Size.select-medium-least
+            : Size.select-wide-least;
+    }
+    public pure function most(width: SelectWidth) -> length {
+        return width == SelectWidth.small ? Size.select-small-most
+            : width == SelectWidth.medium ? Size.select-medium-most
+            : Size.select-wide-most;
+    }
+}
+
+/// One row of a settings page, by its kind; a `part` row draws nothing here, its page places it.
+export component SettingsRow inherits VerticalLayout {
+    /// What it shows.
+    in property <RowView> setting;
+    /// A person's act on it, with the place of the choice or stop, or the slider's value.
+    callback did(index: int, act: RowAct, value: int);
+    /// Whether it stands in a card with the rest of its section.
+    in property <bool> carded;
+
+    if setting.kind == SettingKind.switch: SwitchRow {
+        title: setting.label;
+        note: setting.note;
+        on: setting.on;
+        enabled: setting.enabled;
+        toggled => {
+            root.did(setting.index, RowAct.toggled, 0);
+        }
+    }
+    // A device's name takes the column's width under its label, as Fluxer's.
+    if setting.kind == SettingKind.select && setting.titled && setting.width == SelectWidth.wide: VerticalLayout {
+        spacing: Size.space-s;
+        Label {
+            text: setting.label;
+            look: Type.row-title;
+            color: setting.enabled ? Colors.content-primary : Colors.content-disabled;
+            accessible-role: none;
+        }
+        Select {
+            label: setting.label;
+            shown: setting.shown;
+            choices: setting.choices;
+            open: setting.open;
+            enabled: setting.enabled;
+            horizontal-stretch: 1;
+            toggle => {
+                root.did(setting.index, RowAct.opened, 0);
+            }
+            dismissed => {
+                root.did(setting.index, RowAct.dismissed, 0);
+            }
+            chose(choice) => {
+                root.did(setting.index, RowAct.chose, choice);
+            }
+        }
+        if setting.note != "": QuietLine {
+            text: setting.note;
+        }
+    }
+    if setting.kind == SettingKind.select && setting.titled && setting.width != SelectWidth.wide: SettingRow {
+        carded: root.carded;
+        title: setting.label;
+        note: setting.note;
+        Select {
+            label: setting.label;
+            shown: setting.shown;
+            choices: setting.choices;
+            open: setting.open;
+            enabled: setting.enabled;
+            // Its width's least is what it takes; in a phone's row it gives way to its words, to a small select's.
+            min-width: Size.select-small-least;
+            preferred-width: SelectRoom.least(setting.width);
+            max-width: SelectRoom.most(setting.width);
+            toggle => {
+                root.did(setting.index, RowAct.opened, 0);
+            }
+            dismissed => {
+                root.did(setting.index, RowAct.dismissed, 0);
+            }
+            chose(choice) => {
+                root.did(setting.index, RowAct.chose, choice);
+            }
+        }
+    }
+    if setting.kind == SettingKind.select && !setting.titled: VerticalLayout {
+        spacing: Size.space-xs;
+        HorizontalLayout {
+            Select {
+                label: setting.label;
+                shown: setting.shown;
+                choices: setting.choices;
+                open: setting.open;
+                enabled: setting.enabled;
+                max-width: SelectRoom.most(setting.width);
+                horizontal-stretch: 1;
+                toggle => {
+                    root.did(setting.index, RowAct.opened, 0);
+                }
+                dismissed => {
+                    root.did(setting.index, RowAct.dismissed, 0);
+                }
+                chose(choice) => {
+                    root.did(setting.index, RowAct.chose, choice);
+                }
+            }
+        }
+        if setting.note != "": QuietLine {
+            text: setting.note;
+        }
+    }
+    if setting.kind == SettingKind.steps: StepSlider {
+        label: setting.label;
+        titled: setting.titled;
+        steps: setting.steps;
+        at: setting.at;
+        reset: setting.reset;
+        stepped(stop) => {
+            root.did(setting.index, RowAct.stepped, stop);
+        }
+        reset-pressed => {
+            root.did(setting.index, RowAct.reset, 0);
+        }
+    }
+    if setting.kind == SettingKind.slider: VerticalLayout {
+        spacing: Size.space-xs;
+        FiguredSlider {
+            view: setting.slider;
+            label: setting.label;
+            titled: setting.titled;
+            reset: setting.reset;
+            reset-pressed => {
+                root.did(setting.index, RowAct.reset, 0);
+            }
+            tuned(db) => {
+                root.did(setting.index, RowAct.slid, db);
+            }
+            settled(db) => {
+                root.did(setting.index, RowAct.settled, db);
+            }
+        }
+        if setting.note != "": QuietLine {
+            text: setting.note;
+        }
+    }
+    if setting.kind == SettingKind.button && setting.titled: SettingRow {
+        carded: root.carded;
+        title: setting.label;
+        note: setting.note;
+        read: true;
+        Button {
+            text: setting.button;
+            size: ButtonHeight.compact;
+            variant: setting.danger ? ButtonVariant.danger : ButtonVariant.secondary;
+            enabled: setting.enabled;
+            clicked => {
+                root.did(setting.index, RowAct.pressed, 0);
+            }
+        }
+    }
+    if setting.kind == SettingKind.button && !setting.titled: VerticalLayout {
+        spacing: Size.space-xs;
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: setting.button;
+                size: ButtonHeight.compact;
+                variant: setting.danger ? ButtonVariant.danger : ButtonVariant.secondary;
+                enabled: setting.enabled;
+                clicked => {
+                    root.did(setting.index, RowAct.pressed, 0);
+                }
+            }
+        }
+        if setting.note != "": QuietLine {
+            text: setting.note;
+        }
+    }
+    if setting.kind == SettingKind.value: SettingRow {
+        carded: root.carded;
+        title: setting.label;
+        note: setting.note;
+        read: true;
+        Label {
+            text: setting.value;
+            look: Type.row-title;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+        }
+    }
+}

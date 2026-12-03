@@ -198,7 +198,7 @@ export component DayLine inherits HorizontalLayout {
     Label {
         text: root.day;
         look: Type.caption-strong;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
         accessible-role: none;
     }
@@ -377,7 +377,7 @@ export component MessageRow inherits Rectangle {
                             height: Size.reply-connector-height;
                             viewbox-width: self.width / 1px;
                             viewbox-height: self.height / 1px;
-                            stroke: Colors.border-strong;
+                            stroke: Colors.markup-reply-spine;
                             stroke-width: Size.reply-connector-stroke;
                             MoveTo {
                                 x: Size.reply-connector-inset / 1px;
@@ -415,7 +415,7 @@ export component MessageRow inherits Rectangle {
                         text: message.quote-text;
                         look: Type.small;
                         font-italic: message.quote-name == "";
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         wrap: no-wrap;
                         overflow: elide;
                         horizontal-stretch: 1;
@@ -461,7 +461,7 @@ export component MessageRow inherits Rectangle {
                         text: message.stamp;
                         look: root.stamp-look;
                         height: root.message-look.line-height;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                         opacity: tools ? 1 : 0;
                         horizontal-alignment: center;
                         wrap: no-wrap;
@@ -511,7 +511,7 @@ export component MessageRow inherits Rectangle {
                         Label {
                             text: message.stamp;
                             look: root.stamp-look;
-                            color: Colors.content-secondary;
+                            color: Colors.content-muted;
                             wrap: no-wrap;
                             accessible-role: none;
                         }
@@ -519,7 +519,7 @@ export component MessageRow inherits Rectangle {
                     if message.deleted != "": Label {
                         text: message.deleted;
                         look: root.message-look;
-                        color: Colors.content-secondary;
+                        color: Colors.content-muted;
                     }
                     if message.deleted == "" && message.editing: VerticalLayout {
                         spacing: Size.space-xs;
@@ -554,7 +554,7 @@ export component MessageRow inherits Rectangle {
                             Label {
                                 text: message.edit-escape;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                             }
                             Button {
@@ -568,7 +568,7 @@ export component MessageRow inherits Rectangle {
                             Label {
                                 text: message.edit-enter;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                             }
                             Button {
@@ -683,13 +683,13 @@ export component MessageRow inherits Rectangle {
                                     Label {
                                         text: file.note;
                                         look: Type.stamp;
-                                        color: Colors.content-secondary;
+                                        color: Colors.content-muted;
                                         accessible-role: none;
                                     }
                                 }
                                 Button {
                                     text: file.save;
-                                    icon: Icons.download;
+                                    icon: Icons.download-simple-bold;
                                     variant: ButtonVariant.secondary;
                                     size: ButtonHeight.small;
                                     clicked => {
@@ -716,7 +716,7 @@ export component MessageRow inherits Rectangle {
                             Label {
                                 text: message.card.host;
                                 look: Type.caption;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 wrap: no-wrap;
                                 accessible-role: none;
                             }
@@ -732,7 +732,7 @@ export component MessageRow inherits Rectangle {
                             if message.card.description != "": Label {
                                 text: message.card.description;
                                 look: Type.small;
-                                color: Colors.content-secondary;
+                                color: Colors.content-muted;
                                 max-height: Size.preview-description-lines * self.look.line-height;
                                 overflow: elide;
                                 vertical-alignment: top;
@@ -794,7 +794,8 @@ export component MessageRow inherits Rectangle {
                         }
                         if message.add-reaction != "" && tools: IconButton {
                             text: message.add-reaction;
-                            icon: Icons.smile-plus;
+                            glyph-size: Size.icon-m;
+                            icon: Icons.smiley-fill;
                             size: ButtonHeight.small;
                             clicked => {
                                 Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
@@ -836,7 +837,8 @@ export component MessageRow inherits Rectangle {
                 spacing: 0;
                 if message.react != "": IconButton {
                     text: message.react;
-                    icon: Icons.smile-plus;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.smiley-fill;
                     clicked => {
                         Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
                         root.react-pressed();
@@ -844,14 +846,16 @@ export component MessageRow inherits Rectangle {
                 }
                 if message.reply != "": IconButton {
                     text: message.reply;
-                    icon: Icons.reply;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.arrow-bend-up-left-fill;
                     clicked => {
                         root.reply-pressed();
                     }
                 }
                 IconButton {
                     text: message.more;
-                    icon: Icons.ellipsis;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.dots-three-bold;
                     clicked => {
                         Menus.anchor-at(self.absolute-position.x, self.absolute-position.y + self.height);
                         root.menu-asked();
@@ -875,7 +879,7 @@ export component Beginning inherits VerticalLayout {
     /// Whether the picture is a person's.
     in property <bool> person;
     /// The mark of a channel's start: its header's glyph.
-    in property <image> glyph: Icons.hash;
+    in property <image> glyph: Icons.hash-bold;
     /// The room either side, as the frame decides.
     in property <length> side: Size.message-side;
     padding-top: Size.space-xl;
@@ -890,7 +894,7 @@ export component Beginning inherits VerticalLayout {
     if !person: Icon {
         source: glyph;
         size: Size.icon-l;
-        tint: Colors.content-secondary;
+        tint: Colors.content-muted;
     }
     Label {
         text: welcome;
@@ -899,6 +903,6 @@ export component Beginning inherits VerticalLayout {
     Label {
         text: start;
         look: Type.body;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
 }

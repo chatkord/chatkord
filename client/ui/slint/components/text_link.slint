@@ -1,0 +1,65 @@
+// Words that are a link, as Fluxer's: in the link colour, underlined under the pointer. Slint has no link role, so a
+// screen reader hears a button.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Label } from "label.slint";
+
+/// A link's words, wrapping at the width it is given, in a box at least as tall as a small target so a finger finds it.
+export component TextLink inherits Rectangle {
+    /// Its words.
+    in property <string> text;
+    /// How they are set.
+    in property <TypeLook> look: Type.row-note;
+    /// Pressed, by a click, Space or Enter.
+    callback pressed();
+    min-height: max(Size.small-target, line.preferred-height);
+    preferred-height: self.min-height;
+    preferred-width: line.preferred-width;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        pressed();
+    }
+    line := Label {
+        x: 0;
+        y: (root.height - self.height) / 2;
+        width: root.width;
+        height: self.preferred-height;
+        horizontal-alignment: left;
+        wrap: word-wrap;
+        text: root.text;
+        look: root.look;
+        color: Colors.accent-text;
+        accessible-role: none;
+    }
+    // Slint's text draws no underline: a rule the width of its one line stands in.
+    if touch.has-hover: Rectangle {
+        x: 0;
+        y: line.y + line.height - Size.border-width;
+        width: min(line.preferred-width, root.width);
+        height: Size.border-width;
+        background: Colors.accent-text;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.pressed();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.radius-s;
+    }
+}

@@ -1,17 +1,7 @@
-//! What a call paints keeps the contract: a person's initials on their colour, the text on their tile, the icon of
-//! every call control in every state, and the muted mark on the scrim, in both schemes and under any accent.
+//! A person's tile and initials, and the call controls: what reads on a picked colour, and every control answering
+//! the pointer.
 
-use design::{
-    Accent, CallControl, Contrast, Interaction, Oklch, Palette, PersonColour, Ratio, Rgb, Role, Scheme, Swatch,
-    call_button,
-};
-
-fn accents() -> impl Iterator<Item = Accent> {
-    (0..360).step_by(15).flat_map(|hue| {
-        [(0.0, 0.5), (0.15, 0.6), (0.3, 0.95), (0.15, 0.2)]
-            .map(move |(chroma, l)| Accent::from(Oklch { l, c: chroma, h: f64::from(hue) }.to_rgb()))
-    })
-}
+use design::{CallControl, Interaction, Oklch, Palette, PersonColour, Ratio, Rgb, Role, Scheme, Swatch, call_button};
 
 /// Colours a person may pick: a sweep of hue, lightness and chroma, and the ones that try hardest to break a tile.
 fn picked() -> impl Iterator<Item = PersonColour> {
@@ -24,9 +14,7 @@ fn picked() -> impl Iterator<Item = PersonColour> {
 }
 
 fn palettes() -> impl Iterator<Item = Palette> {
-    Scheme::ALL.into_iter().flat_map(|scheme| {
-        Contrast::ALL.into_iter().map(move |contrast| Palette::with_contrast(scheme, Accent::DEFAULT, contrast))
-    })
+    Scheme::ALL.map(Palette::new).into_iter()
 }
 
 #[test]
@@ -40,18 +28,13 @@ fn initials_are_readable_on_any_colour_a_person_picks() {
 }
 
 #[test]
-fn the_text_on_anyone_s_tile_keeps_the_contrast_whatever_they_picked() {
+fn the_text_on_anyone_s_tile_reads_whatever_they_picked() {
     for palette in palettes() {
         for colour in picked() {
             let ground = palette.person(colour).ground;
-            for content in [design::Content::Primary, design::Content::Secondary] {
-                let found = Ratio::between(palette.color(Role::Content(content)), ground);
-                assert!(
-                    found.meets(palette.contrast().text()),
-                    "{content:?} on {colour:?} in {:?}/{:?}: {found:?}",
-                    palette.scheme(),
-                    palette.contrast()
-                );
+            for content in [design::Content::Primary, design::Content::Muted] {
+                let found = Ratio::between(palette.color(Role::Content(content)).rgb, ground);
+                assert!(found.meets(Ratio::TEXT), "{content:?} on {colour:?} in {:?}: {found:?}", palette.scheme());
             }
         }
     }
@@ -60,33 +43,13 @@ fn the_text_on_anyone_s_tile_keeps_the_contrast_whatever_they_picked() {
 #[test]
 fn a_tile_is_told_from_the_window_and_from_the_others() {
     for scheme in Scheme::ALL {
-        let palette = Palette::new(scheme, Accent::DEFAULT);
-        let base = palette.color(Role::Surface(design::Surface::Base));
+        let palette = Palette::new(scheme);
+        let base = palette.color(Role::Surface(design::Surface::Base)).rgb;
         let grounds: Vec<_> =
             Swatch::ALL.iter().map(|swatch| palette.person(PersonColour::Swatch(*swatch)).ground).collect();
         for (at, ground) in grounds.iter().enumerate() {
             assert_ne!(*ground, base, "{scheme:?}: {:?} shows against the window", Swatch::ALL[at]);
             assert_eq!(grounds.iter().filter(|other| *other == ground).count(), 1, "{scheme:?}: one tile each");
-        }
-    }
-}
-
-#[test]
-fn every_call_control_icon_is_found_on_its_fill_in_every_state() {
-    for accent in accents() {
-        for scheme in Scheme::ALL {
-            let palette = Palette::new(scheme, accent);
-            for control in CallControl::ALL {
-                for interaction in Interaction::ALL {
-                    let look = call_button(control, interaction);
-                    let minimum = if interaction == Interaction::Disabled { Ratio::DISABLED } else { Ratio::NON_TEXT };
-                    let found = Ratio::between(palette.color(look.icon), palette.color(look.fill));
-                    assert!(
-                        found.meets(minimum),
-                        "{control:?}/{interaction:?} in {scheme:?} under {accent:?}: {found:?}"
-                    );
-                }
-            }
         }
     }
 }

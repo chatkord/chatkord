@@ -52,8 +52,6 @@ impl Placed {
 pub(super) fn palette(held: &Held) -> Rc<Palette> {
     let look = held.look.get().unwrap_or(Look {
         scheme: design::Scheme::Dark,
-        accent: design::Accent::DEFAULT,
-        contrast: design::Contrast::Standard,
         zoom: design::Zoom::DEFAULT,
         motion: design::MotionPreference::Full,
     });
@@ -61,7 +59,7 @@ pub(super) fn palette(held: &Held) -> Rc<Palette> {
     match kept.as_ref() {
         Some((made, palette)) if *made == look => palette.clone(),
         _ => {
-            let palette = Rc::new(Palette::with_contrast(look.scheme, look.accent, look.contrast));
+            let palette = Rc::new(Palette::new(look.scheme));
             *kept = Some((look, palette.clone()));
             palette
         }
@@ -95,7 +93,7 @@ pub(super) fn person_avatar(
         }
         Colouring::Plain => {
             let plain = design::plain_avatar();
-            (palette.color(plain.fill), palette.color(plain.text))
+            (palette.color(plain.fill).rgb, palette.color(plain.text).rgb)
         }
     };
     let slot = picture

@@ -6,7 +6,7 @@ use crate::{
     AppWindow, Column, ContentShows, Frame, FrameShape, FrameView, Send, Showing, Split, SplitterPick, ZoomKey,
 };
 use choices::{LookPick, ZoomPick};
-use screens::frame::{MembersColumn, PanePick, Room, Shape};
+use screens::frame::{Fold, MembersColumn, PanePick, Room};
 use screens::{Panel, Window, WindowMessage};
 use slint::ComponentHandle;
 use std::rc::Rc;
@@ -64,12 +64,12 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
     let words = window.words();
     FrameView {
         showing,
-        shape: match frame.shape {
-            Shape::Docked => FrameShape::Docked,
-            Shape::PaneDrawer => FrameShape::PaneDrawer,
-            Shape::Drawer => FrameShape::Drawer,
+        shape: match frame.fold {
+            Fold::Docked => FrameShape::Docked,
+            Fold::PaneDrawer => FrameShape::PaneDrawer,
+            Fold::Drawer => FrameShape::Drawer,
         },
-        rail: frame.shape != Shape::Drawer,
+        rail: frame.fold != Fold::Drawer,
         pane: place.is_some() && frame.pane.is_some() && !frame.folded(),
         pane_width: frame.pane.unwrap_or(0.0) * zoom,
         pane_most: frame.pane_most * zoom,

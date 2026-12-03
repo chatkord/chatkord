@@ -1,0 +1,188 @@
+// What the settings show and what a person does in them: the view Rust sets and the callbacks it answers.
+
+import { CalloutView } from "../components/callout.slint";
+import { AvatarView } from "../components/avatar.slint";
+import { RowAct } from "../components/forms/settings_row.slint";
+import { SectionView } from "settings_body.slint";
+import { PreviewCardView } from "settings_appearance.slint";
+import { LicencesView } from "settings_licences.slint";
+import { FoundView } from "settings_search.slint";
+import { SettingsPage } from "settings_pages.slint";
+import { ThemesView } from "settings_themes.slint";
+
+/// Whose settings the list holds.
+export enum SettingsOwner {
+    /// The person's own: the search over it and what this build is under it.
+    own,
+    /// The open server's: neither.
+    server,
+}
+
+/// Which of the list and the open page show.
+export enum SettingsShown {
+    /// The list beside the page.
+    beside,
+    /// The list alone, the whole room wide.
+    list,
+    /// The page alone, with Back to the list.
+    page,
+}
+
+/// A page of the list.
+export struct NavItem {
+    /// Its name.
+    label: string,
+    /// The page open now.
+    current: bool,
+    /// Which page it is, which picks its icon.
+    page: SettingsPage,
+}
+
+/// A group of the list's pages, under its heading.
+export struct NavGroup {
+    /// Its heading; empty for none, where it is named by the list's name.
+    heading: string,
+    /// Its pages.
+    pages: [NavItem],
+    /// Where its first page stands in the whole list, which is how a page pressed is told.
+    first: int,
+}
+
+/// The card above the list that opens the profile.
+export struct ProfileCardView {
+    /// Whether it shows.
+    shown: bool,
+    /// The name, and what is said under it.
+    name: string,
+    hint: string,
+    /// The person's picture.
+    avatar: AvatarView,
+    /// Whether the profile is the page open.
+    chosen: bool,
+}
+
+/// The bar that says a change is not saved.
+export struct UnsavedView {
+    /// Whether it replaces the header's title.
+    shown: bool,
+    /// Whether it flashes: a leave was refused a moment ago.
+    flashing: bool,
+    /// What it says, and its two buttons.
+    words: string,
+    reset: string,
+    save: string,
+}
+
+/// What the settings shows, as Rust says it.
+export struct SettingsView {
+    /// What shows.
+    shown: SettingsShown,
+    /// The page open.
+    page: SettingsPage,
+    /// Whether it stands at the wide measure, else the device column.
+    wide: bool,
+    /// The list's name, and whose settings it holds.
+    title: string,
+    owner: SettingsOwner,
+    /// The open page's name, on its heading line.
+    heading: string,
+    /// Close's name for a screen reader, and Back's words.
+    close-name: string,
+    go-back: string,
+    /// The list's groups.
+    nav: [NavGroup],
+    /// The search field: what it holds, its placeholder, its name and the ✕'s name, whether a search is applied, and
+    /// the words for a search that found no page.
+    search: string,
+    search-placeholder: string,
+    search-label: string,
+    search-clear: string,
+    searching: bool,
+    none-found: string,
+    /// The profile card, Sign out's words (empty for none) and the footer's lines, its tooltip and its link.
+    profile: ProfileCardView,
+    sign-out: string,
+    footer: [string],
+    copy-tip: string,
+    licences: string,
+    /// The page's main action on the heading line, another beside it, whether each can be pressed, and what is said
+    /// beside them (whether it warns); empty for none.
+    action: string,
+    action-enabled: bool,
+    also: string,
+    also-enabled: bool,
+    note: string,
+    note-warns: bool,
+    /// The page's list, in place of its title, with Back to it; empty for none.
+    heading-back: string,
+    /// What the page says of itself under its heading; empty for none.
+    description: string,
+    /// What the open page says of itself.
+    notices: [CalloutView],
+    /// The width each side of a page, zoomed, and the widest a form page's column stands.
+    gutter: length,
+    column-most: length,
+    /// Where the card stands in the window, how big it is and how round, and how wide the list beside the page is,
+    /// zoomed.
+    card-x: length,
+    card-y: length,
+    card-width: length,
+    card-height: length,
+    card-radius: length,
+    nav-width: length,
+    /// The header's height, whether it has Close, and whether the list alone has Back, which leaves settings.
+    bar-height: length,
+    close: bool,
+    list-back: bool,
+    /// The unsaved changes bar.
+    unsaved: UnsavedView,
+    /// The open person's page: its sections, what its parts show, and what a search found.
+    body: [SectionView],
+    preview: PreviewCardView,
+    themes: ThemesView,
+    licences-facts: LicencesView,
+    found: FoundView,
+}
+
+/// The settings's view, and what a person does in it.
+export global Settings {
+    /// What it shows now.
+    in property <SettingsView> view;
+    /// The window as it was when settings opened, drawn under the scrim.
+    in property <image> behind;
+    /// Raised each time the search is asked for by key, which puts the caret in it.
+    in-out property <int> search-asked;
+    /// A page of the list pressed, by its place among all its pages.
+    callback nav(index: int);
+    /// Close, or Escape.
+    callback close();
+    /// Back: from the list alone out of settings, from a page alone to the list.
+    callback back();
+    /// The page's main action, and the one beside it.
+    callback action();
+    callback also();
+    /// Back to the page's own list, from its heading.
+    callback heading-back();
+    /// A notice's ✕, by its place.
+    callback notice-dismissed(index: int);
+    /// A person's act on a row of the page, by the row's place, with a choice's or stop's place or a slider's value.
+    callback row-did(index: int, act: RowAct, value: int);
+    /// A base theme's circle taken, by its place.
+    callback theme-picked(index: int);
+    /// A project's row pressed, which opens or folds it.
+    callback notice-toggled(index: int);
+    /// The search's text after an edit, and its ✕.
+    callback search-edited(text: string);
+    callback search-cleared();
+    /// A found page's card pressed, and one of its items opened on its page.
+    callback card-toggled(index: int);
+    callback card-open(index: int, row: int);
+    /// The profile card, Sign out, the footer and its Licenses link pressed.
+    callback profile();
+    callback sign-out();
+    callback copy-info();
+    callback licences();
+    /// The unsaved bar's Reset and Save.
+    callback unsaved-reset();
+    callback unsaved-save();
+}

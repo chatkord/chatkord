@@ -521,7 +521,7 @@ impl Window {
                 self.at(id, told, at)
             }
             Next::Copies(text, what) => {
-                self.desk.copying = Some(Copying { place: id, text, what });
+                self.desk.copying = Some(Copying { place: Some(id), text, what });
                 Vec::new()
             }
             Next::Opens(page) => {

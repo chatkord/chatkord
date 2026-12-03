@@ -228,11 +228,8 @@ mod tests {
         assert!(phrases.len() > 300, "{}", phrases.len());
         for message in phrases {
             let said = words.format(&message.id, None);
-            assert!(
-                !said.trim().is_empty() && said.chars().count() <= MOST_CHARS && !said.contains('\n'),
-                "{}",
-                message.id
-            );
+            let bounded = message.used() == catalog::Use::Text || said.chars().count() <= MOST_CHARS;
+            assert!(!said.trim().is_empty() && bounded && !said.contains('\n'), "{}", message.id);
         }
     }
 
@@ -269,10 +266,7 @@ mod tests {
             Phrase::UpdateUpToDate,
             Phrase::UpdateNotChecked,
             Phrase::UpdatesInPackage,
-            Phrase::AutoUpdateHint,
             Phrase::PickVoiceChannel,
-            Phrase::DoNotDisturbOn,
-            Phrase::DoNotDisturbOffNote,
             Phrase::PaneNotAnswering,
             Phrase::PaneSignedOut,
             Phrase::PickAnother,
@@ -293,7 +287,6 @@ mod tests {
             Phrase::ColourHexHint,
             Phrase::NameNotAllowed,
             Phrase::SetUpBody,
-            Phrase::ZoomKeys,
             Phrase::OnThisDevice,
             Phrase::DeletedBody,
             Phrase::PasswordChanged,

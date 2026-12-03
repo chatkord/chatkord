@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, clippy::panic, reason = "a harness: a failed step ends the run with its message")]
 
 use crate::theme::Look;
-use design::{Accent, Contrast, MotionPreference, Scheme, Zoom};
+use design::{MotionPreference, Scheme, Zoom};
 use i_slint_backend_testing::{ElementHandle, ElementRoot};
 use i_slint_core::item_tree::{ItemRc, ItemTreeRc};
 use i_slint_core::window::{PopupWindowLocation, WindowInner};
@@ -95,7 +95,7 @@ pub struct Drawn {
 }
 
 impl Drawn {
-    /// `window` shown in `scheme` at the default accent, contrast and zoom, with motion reduced so a frame is still,
+    /// `window` shown in `scheme` at the default zoom, with motion reduced so a frame is still,
     /// in a window of `size` logical pixels at a scale of one.
     pub fn new(window: Window, scheme: Scheme, size: PhysicalSize) -> Drawn {
         Drawn::scaled(window, scheme, size, 1.0)
@@ -113,13 +113,7 @@ impl Drawn {
         let drawn = size.to_logical(1.0).to_physical(scale);
         adapter.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: scale });
         adapter.set_size(drawn);
-        shown.look(Look {
-            scheme,
-            accent: Accent::DEFAULT,
-            contrast: Contrast::Standard,
-            zoom: Zoom::DEFAULT,
-            motion: MotionPreference::Reduced,
-        });
+        shown.look(Look { scheme, zoom: Zoom::DEFAULT, motion: MotionPreference::Reduced });
         window.set_room(shown.room());
         // Up before what it shows, as a host's window is: what opens with the state is placed in a laid-out window.
         shown.component().show().unwrap();
@@ -171,6 +165,9 @@ impl Drawn {
     /// Draws, hands the model what the window said and shows it again, as the host's loop does, until the window
     /// says nothing more and no timer is due; the last frame.
     pub fn settle(&mut self, at: impl Fn() -> Moment) -> Vec<Rgb8Pixel> {
+        // As a host does before each turn: a window resized since is told its room, which may change its shape.
+        self.window.set_room(self.shown.room());
+        self.shown.show(&self.window);
         for _ in 0..SETTLE_MOST {
             let pixels = self.draw();
             let said: Vec<_> = self.said.borrow_mut().drain(..).collect();
@@ -182,6 +179,7 @@ impl Drawn {
                 continue;
             }
             for message in said {
+                self.window.set_room(self.shown.room());
                 self.window.update(message, at());
             }
             self.shown.show(&self.window);

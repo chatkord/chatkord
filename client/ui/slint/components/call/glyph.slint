@@ -42,37 +42,37 @@ export enum Glyph {
 export global Glyphs {
     /// The icon `glyph` draws.
     public pure function image(glyph: Glyph) -> image {
-        if glyph == Glyph.mic { return Icons.mic; }
-        if glyph == Glyph.mic-off { return Icons.mic-off; }
-        if glyph == Glyph.headphones { return Icons.headphones; }
-        if glyph == Glyph.headphones-off { return Icons.headphone-off; }
-        if glyph == Glyph.video { return Icons.video; }
-        if glyph == Glyph.video-off { return Icons.video-off; }
-        if glyph == Glyph.screen-share { return Icons.screen-share; }
-        if glyph == Glyph.screen-share-off { return Icons.screen-share-off; }
-        if glyph == Glyph.phone-off { return Icons.phone-off; }
-        if glyph == Glyph.signal { return Icons.signal; }
-        if glyph == Glyph.picture-in-picture { return Icons.picture-in-picture-2; }
-        if glyph == Glyph.volume { return Icons.volume-2; }
-        if glyph == Glyph.volume-off { return Icons.volume-x; }
-        if glyph == Glyph.pause { return Icons.pause; }
-        if glyph == Glyph.play { return Icons.play; }
-        if glyph == Glyph.zoom-in { return Icons.zoom-in; }
-        if glyph == Glyph.zoom-out { return Icons.zoom-out; }
-        if glyph == Glyph.maximize { return Icons.maximize; }
-        if glyph == Glyph.minimize { return Icons.minimize; }
-        if glyph == Glyph.pin { return Icons.pin; }
-        if glyph == Glyph.pin-off { return Icons.pin-off; }
-        if glyph == Glyph.close { return Icons.x; }
-        if glyph == Glyph.go-to-call { return Icons.arrow-down-left; }
-        if glyph == Glyph.reset-position { return Icons.rotate-ccw; }
-        if glyph == Glyph.monitor { return Icons.monitor; }
-        if glyph == Glyph.chevron-down { return Icons.chevron-down; }
-        if glyph == Glyph.chevron-up { return Icons.chevron-up; }
+        if glyph == Glyph.mic { return Icons.microphone-fill; }
+        if glyph == Glyph.mic-off { return Icons.microphone-slash-fill; }
+        if glyph == Glyph.headphones { return Icons.speaker-high-fill; }
+        if glyph == Glyph.headphones-off { return Icons.speaker-slash-fill; }
+        if glyph == Glyph.video { return Icons.camera-fill; }
+        if glyph == Glyph.video-off { return Icons.camera-slash-fill; }
+        if glyph == Glyph.screen-share { return Icons.monitor-play-fill; }
+        if glyph == Glyph.screen-share-off { return Icons.monitor-play-fill; }
+        if glyph == Glyph.phone-off { return Icons.phone-x-fill; }
+        if glyph == Glyph.signal { return Icons.chart-bar; }
+        if glyph == Glyph.picture-in-picture { return Icons.picture-in-picture-bold; }
+        if glyph == Glyph.volume { return Icons.speaker-high-fill; }
+        if glyph == Glyph.volume-off { return Icons.speaker-x-fill; }
+        if glyph == Glyph.pause { return Icons.pause-fill; }
+        if glyph == Glyph.play { return Icons.play-fill; }
+        if glyph == Glyph.zoom-in { return Icons.magnifying-glass-plus-bold; }
+        if glyph == Glyph.zoom-out { return Icons.magnifying-glass-minus-bold; }
+        if glyph == Glyph.maximize { return Icons.corners-out-bold; }
+        if glyph == Glyph.minimize { return Icons.corners-in-bold; }
+        if glyph == Glyph.pin { return Icons.push-pin-fill; }
+        if glyph == Glyph.pin-off { return Icons.push-pin-slash-fill; }
+        if glyph == Glyph.close { return Icons.x-bold; }
+        if glyph == Glyph.go-to-call { return Icons.arrow-left-bold; }
+        if glyph == Glyph.reset-position { return Icons.arrow-counter-clockwise-bold; }
+        if glyph == Glyph.monitor { return Icons.monitor-play-fill; }
+        if glyph == Glyph.chevron-down { return Icons.caret-down-bold; }
+        if glyph == Glyph.chevron-up { return Icons.caret-up-bold; }
         if glyph == Glyph.gauge { return Icons.gauge; }
         if glyph == Glyph.cpu { return Icons.cpu; }
         if glyph == Glyph.code { return Icons.code; }
-        if glyph == Glyph.triangle-alert { return Icons.triangle-alert; }
-        return Icons.info;
+        if glyph == Glyph.triangle-alert { return Icons.warning-fill; }
+        return Icons.info-bold;
     }
 }

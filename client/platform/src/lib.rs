@@ -16,6 +16,7 @@ pub mod event_target;
 pub mod folds;
 pub mod forget;
 pub mod idle;
+pub mod input;
 pub mod instance;
 pub mod kept;
 pub mod keyring;

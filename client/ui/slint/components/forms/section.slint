@@ -14,7 +14,7 @@ export component PageHeading inherits Label {
 /// A line of small, quiet words under a box or a field, or inside a row.
 export component QuietLine inherits Label {
     look: Type.small;
-    color: Colors.content-secondary;
+    color: Colors.content-muted;
 }
 
 /// What a settings page holds, its sections one under another; each section carries its own room.
@@ -54,7 +54,7 @@ export component Section inherits VerticalLayout {
         Label {
             text: root.description;
             look: Type.row-note;
-            color: Colors.content-secondary;
+            color: Colors.content-muted;
         }
     }
     if root.heading != "" && root.page: Rectangle {

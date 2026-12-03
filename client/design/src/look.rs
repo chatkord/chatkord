@@ -1,8 +1,11 @@
 //! How each component looks in each state, as roles. A front end resolves a role through the palette and never
-//! picks a colour, so the contrast contract covers every state of every component drawn from here.
+//! picks a colour.
 
 use crate::listed;
-use crate::role::{AccentRole, Border, Content, DestructiveRole, ReversedRole, Role, Status, StatusRole, Surface};
+use crate::role::{
+    AccentRole, Border, ButtonRole, Content, ControlRole, DestructiveRole, PresenceRole, Role, Status, StatusRole,
+    Surface,
+};
 use crate::scale::{BORDER_WIDTH, RING_WIDTH, Radius};
 
 listed! {
@@ -17,16 +20,14 @@ listed! {
         Danger,
         /// An action with no weight of its own: a toolbar's.
         Ghost,
-        /// A lesser action beside a stronger one, in secondary text until a pointer is on it: a picture's Remove.
+        /// A lesser action beside a stronger one, in muted text until a pointer is on it: a picture's Remove.
         Quiet,
-        /// An action inside a line of text, underlined in the accent's text colour.
+        /// An action inside a line of text, in the accent's text colour, underlined under the pointer.
         Link,
         /// A glyph on the scrim over a picture: a card's bar of controls, light in both schemes.
         OnScrim,
         /// An action with an edge on a picture's black ground, light in both schemes: a card's Stop sharing.
         OnPicture,
-        /// The accent's fill of the other scheme, for an action on the reversed ground of a toast.
-        OnReversed,
     }
 }
 
@@ -41,7 +42,7 @@ listed! {
         Hover,
         /// Pressed, by a pointer or a key.
         Pressed,
-        /// Cannot be used now.
+        /// Cannot be used now: drawn as at rest, dimmed whole by the front end.
         Disabled,
         /// The action is under way: it looks as it did, takes no input, and says so in its label.
         Loading,
@@ -75,114 +76,86 @@ const fn surface(surface: Surface) -> Option<Role> {
     Some(Role::Surface(surface))
 }
 
-/// A destructive button: solid danger, as the design draws removing, leaving and stopping.
-const fn danger(fill: DestructiveRole) -> ButtonLook {
-    ButtonLook { fill: Some(Role::Destructive(fill)), text: Role::Destructive(DestructiveRole::OnFill), border: None }
+/// The look of a button variant in an interaction, as Fluxer draws it. One that cannot be used looks as at rest; the
+/// front end dims it.
+pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonLook {
+    let pressed = matches!(interaction, Interaction::Pressed);
+    let hover = matches!(interaction, Interaction::Hover);
+    match variant {
+        ButtonVariant::Primary => {
+            let (fill, edge) = match interaction {
+                Interaction::Hover => (AccentRole::FillHover, ButtonRole::PrimaryEdgeHover),
+                Interaction::Pressed => (AccentRole::FillPressed, ButtonRole::PrimaryEdgeHover),
+                Interaction::Idle | Interaction::Loading | Interaction::Disabled => {
+                    (AccentRole::Fill, ButtonRole::PrimaryEdge)
+                }
+            };
+            ButtonLook {
+                fill: Some(Role::Accent(fill)),
+                text: Role::Accent(AccentRole::OnFill),
+                border: Some(Role::Button(edge)),
+            }
+        }
+        ButtonVariant::Secondary => {
+            if hover || pressed {
+                ButtonLook {
+                    fill: Some(Role::Button(ButtonRole::SecondaryFillHover)),
+                    text: Role::Button(ButtonRole::SecondaryText),
+                    border: Some(Role::Button(ButtonRole::SecondaryEdgeHover)),
+                }
+            } else {
+                ButtonLook {
+                    fill: surface(Surface::Overlay),
+                    text: Role::Button(ButtonRole::SecondaryText),
+                    border: Some(Role::Border(Border::Subtle)),
+                }
+            }
+        }
+        ButtonVariant::Danger => {
+            let (fill, edge) = match interaction {
+                Interaction::Hover => (DestructiveRole::FillHover, ButtonRole::DangerEdgeHover),
+                Interaction::Pressed => (DestructiveRole::FillPressed, ButtonRole::DangerEdgeHover),
+                Interaction::Idle | Interaction::Loading | Interaction::Disabled => {
+                    (DestructiveRole::Fill, ButtonRole::DangerEdge)
+                }
+            };
+            ButtonLook {
+                fill: Some(Role::Destructive(fill)),
+                text: Role::Destructive(DestructiveRole::OnFill),
+                border: Some(Role::Button(edge)),
+            }
+        }
+        ButtonVariant::Ghost => {
+            ButtonLook { fill: ghost_fill(interaction), text: Role::Content(Content::Primary), border: None }
+        }
+        ButtonVariant::Quiet => ButtonLook {
+            fill: ghost_fill(interaction),
+            text: Role::Content(if hover || pressed { Content::Primary } else { Content::Muted }),
+            border: None,
+        },
+        ButtonVariant::Link => ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None },
+        ButtonVariant::OnScrim => ButtonLook { fill: scrim_fill(interaction), text: Role::OnScrim, border: None },
+        ButtonVariant::OnPicture => {
+            ButtonLook { fill: scrim_fill(interaction), text: Role::OnScrim, border: Some(Role::PictureEdge) }
+        }
+    }
 }
 
-/// The look of a button variant in an interaction. A hovered and a pressed control differ from the
-/// idle one and from each other, so the change is seen without relying on a colour's hue.
-pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonLook {
-    let primary = Role::Content(Content::Primary);
-    let disabled = Role::Content(Content::Disabled);
-    match (variant, interaction) {
-        (ButtonVariant::Primary, Interaction::Disabled)
-        | (ButtonVariant::Secondary, Interaction::Disabled)
-        | (ButtonVariant::Danger, Interaction::Disabled) => {
-            ButtonLook { fill: Some(Role::DisabledFill), text: disabled, border: None }
-        }
-        (ButtonVariant::Ghost | ButtonVariant::Quiet | ButtonVariant::Link, Interaction::Disabled) => {
-            ButtonLook { fill: None, text: disabled, border: None }
-        }
-        (ButtonVariant::Primary, Interaction::Idle | Interaction::Loading) => ButtonLook {
-            fill: Some(Role::Accent(AccentRole::Fill)),
-            text: Role::Accent(AccentRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::Primary, Interaction::Hover) => ButtonLook {
-            fill: Some(Role::Accent(AccentRole::FillHover)),
-            text: Role::Accent(AccentRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::Primary, Interaction::Pressed) => ButtonLook {
-            fill: Some(Role::Accent(AccentRole::FillPressed)),
-            text: Role::Accent(AccentRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::Secondary, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: primary, border: Some(Role::Border(Border::Strong)) }
-        }
-        (ButtonVariant::Secondary, Interaction::Hover) => {
-            ButtonLook { fill: surface(Surface::Hover), text: primary, border: Some(Role::Border(Border::Strong)) }
-        }
-        (ButtonVariant::Secondary, Interaction::Pressed) => {
-            ButtonLook { fill: surface(Surface::Pressed), text: primary, border: Some(Role::Border(Border::Strong)) }
-        }
-        (ButtonVariant::Danger, Interaction::Idle | Interaction::Loading) => danger(DestructiveRole::Fill),
-        (ButtonVariant::Danger, Interaction::Hover) => danger(DestructiveRole::FillHover),
-        (ButtonVariant::Danger, Interaction::Pressed) => danger(DestructiveRole::FillPressed),
-        (ButtonVariant::Ghost, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: primary, border: None }
-        }
-        (ButtonVariant::Quiet, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: Role::Content(Content::Secondary), border: None }
-        }
-        (ButtonVariant::Ghost | ButtonVariant::Quiet, Interaction::Hover) => {
-            ButtonLook { fill: surface(Surface::Hover), text: primary, border: None }
-        }
-        (ButtonVariant::Ghost | ButtonVariant::Quiet, Interaction::Pressed) => {
-            ButtonLook { fill: surface(Surface::Pressed), text: primary, border: None }
-        }
-        (ButtonVariant::OnScrim, Interaction::Disabled) => {
-            ButtonLook { fill: None, text: Role::OnScrimDisabled, border: None }
-        }
-        (ButtonVariant::OnScrim, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: Role::OnScrim, border: None }
-        }
-        (ButtonVariant::OnScrim, Interaction::Hover) => {
-            ButtonLook { fill: Some(Role::ScrimHover), text: Role::OnScrim, border: None }
-        }
-        (ButtonVariant::OnScrim, Interaction::Pressed) => {
-            ButtonLook { fill: Some(Role::ScrimPressed), text: Role::OnScrim, border: None }
-        }
-        (ButtonVariant::OnPicture, Interaction::Disabled) => {
-            ButtonLook { fill: None, text: Role::OnScrimDisabled, border: Some(Role::PictureEdge) }
-        }
-        (ButtonVariant::OnPicture, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: Role::OnScrim, border: Some(Role::PictureEdge) }
-        }
-        (ButtonVariant::OnPicture, Interaction::Hover) => {
-            ButtonLook { fill: Some(Role::ScrimHover), text: Role::OnScrim, border: Some(Role::PictureEdge) }
-        }
-        (ButtonVariant::OnPicture, Interaction::Pressed) => {
-            ButtonLook { fill: Some(Role::ScrimPressed), text: Role::OnScrim, border: Some(Role::PictureEdge) }
-        }
-        (ButtonVariant::OnReversed, Interaction::Disabled) => {
-            ButtonLook { fill: Some(Role::DisabledFill), text: disabled, border: None }
-        }
-        (ButtonVariant::OnReversed, Interaction::Idle | Interaction::Loading) => ButtonLook {
-            fill: Some(Role::Reversed(ReversedRole::Fill)),
-            text: Role::Reversed(ReversedRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::OnReversed, Interaction::Hover) => ButtonLook {
-            fill: Some(Role::Reversed(ReversedRole::FillHover)),
-            text: Role::Reversed(ReversedRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::OnReversed, Interaction::Pressed) => ButtonLook {
-            fill: Some(Role::Reversed(ReversedRole::FillPressed)),
-            text: Role::Reversed(ReversedRole::OnFill),
-            border: None,
-        },
-        (ButtonVariant::Link, Interaction::Idle | Interaction::Loading) => {
-            ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None }
-        }
-        // A link is underlined and fills nothing; the pointer and the keyboard's focus answer in its colour.
-        (ButtonVariant::Link, Interaction::Hover) => ButtonLook { fill: None, text: primary, border: None },
-        (ButtonVariant::Link, Interaction::Pressed) => {
-            ButtonLook { fill: None, text: Role::Content(Content::Secondary), border: None }
-        }
+/// The fill a ghost or quiet button takes: none at rest, its text colour thin under the pointer.
+const fn ghost_fill(interaction: Interaction) -> Option<Role> {
+    match interaction {
+        Interaction::Hover => Some(Role::Button(ButtonRole::GhostHover)),
+        Interaction::Pressed => Some(Role::Button(ButtonRole::GhostPressed)),
+        Interaction::Idle | Interaction::Loading | Interaction::Disabled => None,
+    }
+}
+
+/// The fill a button on a picture takes: none at rest, white thin under the pointer.
+const fn scrim_fill(interaction: Interaction) -> Option<Role> {
+    match interaction {
+        Interaction::Hover => Some(Role::ScrimHover),
+        Interaction::Pressed => Some(Role::ScrimPressed),
+        Interaction::Idle | Interaction::Loading | Interaction::Disabled => None,
     }
 }
 
@@ -240,54 +213,21 @@ pub const fn preedit() -> PreeditLook {
     PreeditLook { fill: field.fill, text: field.text, underline_width: RING_WIDTH }
 }
 
-/// The look of a text field. Focus is a thicker edge in the ring's colour and a fault an edge in danger's, beside
-/// a sentence, so neither is told by hue alone. A disabled field is only disabled, valid or not.
+/// The look of a text field: Fluxer's edge, which turns stronger with focus and danger's with a fault; never thicker.
+/// One that cannot be typed in looks as at rest; the front end dims it.
 pub const fn input(state: InputState, invalid: bool) -> InputLook {
-    let inset = Role::Surface(Surface::Inset);
-    let danger = Role::Status(Status::Danger, StatusRole::Text);
-    match (state, invalid) {
-        (InputState::Disabled, _) => InputLook {
-            fill: Role::Surface(Surface::Base),
-            text: Role::Content(Content::Disabled),
-            placeholder: Role::Content(Content::Disabled),
-            border: Role::Border(Border::Subtle),
-            border_width: BORDER_WIDTH,
-        },
-        (InputState::Idle, false) => InputLook {
-            fill: inset,
-            text: Role::Content(Content::Primary),
-            placeholder: Role::Content(Content::Secondary),
-            border: Role::Border(Border::Strong),
-            border_width: BORDER_WIDTH,
-        },
-        (InputState::Hover, false) => InputLook {
-            fill: inset,
-            text: Role::Content(Content::Primary),
-            placeholder: Role::Content(Content::Secondary),
-            border: Role::Content(Content::Secondary),
-            border_width: BORDER_WIDTH,
-        },
-        (InputState::Focused, false) => InputLook {
-            fill: inset,
-            text: Role::Content(Content::Primary),
-            placeholder: Role::Content(Content::Secondary),
-            border: Role::Accent(AccentRole::Ring),
-            border_width: RING_WIDTH,
-        },
-        (InputState::Idle | InputState::Hover, true) => InputLook {
-            fill: inset,
-            text: Role::Content(Content::Primary),
-            placeholder: Role::Content(Content::Secondary),
-            border: danger,
-            border_width: BORDER_WIDTH,
-        },
-        (InputState::Focused, true) => InputLook {
-            fill: inset,
-            text: Role::Content(Content::Primary),
-            placeholder: Role::Content(Content::Secondary),
-            border: danger,
-            border_width: RING_WIDTH,
-        },
+    let border = match (state, invalid) {
+        (InputState::Disabled, _) => Role::Border(Border::Subtle),
+        (_, true) => Role::Status(Status::Danger, StatusRole::Fill),
+        (InputState::Focused, false) => Role::Border(Border::Focus),
+        (InputState::Idle | InputState::Hover, false) => Role::Border(Border::Subtle),
+    };
+    InputLook {
+        fill: Role::Surface(Surface::Overlay),
+        text: Role::Content(Content::Primary),
+        placeholder: Role::Content(Content::Tertiary),
+        border,
+        border_width: BORDER_WIDTH,
     }
 }
 
@@ -309,7 +249,7 @@ listed! {
     /// A pill among pills: one choice of a few, or one page of a few.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum PillKind {
-        /// On a track: the chosen one raised in the inset surface with the accent's text.
+        /// A segmented tab on a track: the chosen one raised in the primary text, the others in the secondary.
         Choice,
         /// In a page list: the current one on the pressed surface, never strong.
         Page,
@@ -326,13 +266,15 @@ listed! {
 /// The look of a pill, chosen (or current) or not, in an interaction. One not chosen is quiet until the pointer is
 /// on it; a chosen one is told by weight as well as by its fill, but for a list's current page, by its fill alone.
 pub const fn pill(kind: PillKind, chosen: bool, interaction: Interaction) -> RowLook {
-    let quiet = Role::Content(Content::Secondary);
+    let quiet = Role::Content(Content::Muted);
     let primary = Role::Content(Content::Primary);
     match (kind, chosen, interaction) {
         (_, _, Interaction::Disabled) => RowLook { fill: None, text: Role::Content(Content::Disabled), strong: chosen },
-        (PillKind::Choice, true, Interaction::Idle | Interaction::Loading) => {
-            RowLook { fill: surface(Surface::Inset), text: Role::Accent(AccentRole::Text), strong: true }
-        }
+        // A segmented tab, as Fluxer's: the chosen one raised in the primary text, the others in the secondary until
+        // pressed, never filled under the pointer, every one at the tab's own weight.
+        (PillKind::Choice, true, _) => RowLook { fill: surface(Surface::Raised), text: primary, strong: true },
+        (PillKind::Choice, false, Interaction::Pressed) => RowLook { fill: None, text: primary, strong: true },
+        (PillKind::Choice, false, _) => RowLook { fill: None, text: Role::Content(Content::Secondary), strong: true },
         (PillKind::Page, true, _) => RowLook { fill: surface(Surface::Pressed), text: primary, strong: false },
         (PillKind::Denied, true, Interaction::Idle | Interaction::Loading) => RowLook {
             fill: Some(Role::Status(Status::Danger, StatusRole::Tint)),
@@ -347,10 +289,7 @@ pub const fn pill(kind: PillKind, chosen: bool, interaction: Interaction) -> Row
             text: Role::Status(Status::Success, StatusRole::Text),
             strong: true,
         },
-        // Under the pointer or the keyboard's focus a chosen one answers too; a choice keeps its accent text.
-        (PillKind::Choice, true, Interaction::Hover) => {
-            RowLook { fill: surface(Surface::Hover), text: Role::Accent(AccentRole::Text), strong: true }
-        }
+        // Under the pointer or the keyboard's focus a chosen one answers too.
         (PillKind::Kept, true, Interaction::Hover) => {
             RowLook { fill: surface(Surface::Hover), text: primary, strong: true }
         }
@@ -378,27 +317,17 @@ pub struct SwitchLook {
     pub track: Role,
     /// The knob.
     pub knob: Role,
-    /// How much of both shows, out of 255: all of it, or [`DISABLED_ALPHA`] while it cannot be taken.
-    pub alpha: u8,
 }
 
-/// The share of a control that shows while it cannot be taken, out of 255: the canvas's 45 %, so a switch held on
-/// still reads as on.
-pub const DISABLED_ALPHA: u8 = 115;
-
-/// A switch, on or off: on is the accent's fill, off the strong edge colour, and the knob is the accent's own text
-/// colour on both, so the knob is found on the track and the two are told apart by colour as well as by where it is.
+/// A switch, on or off: the accent's fill when on, Fluxer's grey when off, the knob white on both.
 pub const fn switch(on: bool, interaction: Interaction) -> SwitchLook {
     let hovered = matches!(interaction, Interaction::Hover | Interaction::Pressed);
-    let alpha = if matches!(interaction, Interaction::Disabled) { DISABLED_ALPHA } else { u8::MAX };
-    let (track, knob) = match (on, hovered) {
-        (true, false) => (Role::Accent(AccentRole::Fill), Role::Accent(AccentRole::OnFill)),
-        (true, true) => (Role::Accent(AccentRole::FillHover), Role::Accent(AccentRole::OnFill)),
-        (false, false) => (Role::Border(Border::Strong), Role::Accent(AccentRole::OnFill)),
-        // A step stronger under the pointer or the keyboard's focus.
-        (false, true) => (Role::Content(Content::Secondary), Role::Accent(AccentRole::OnFill)),
+    let track = match (on, hovered) {
+        (true, false) => Role::Accent(AccentRole::Fill),
+        (true, true) => Role::Accent(AccentRole::FillHover),
+        (false, _) => Role::Control(ControlRole::SwitchOff),
     };
-    SwitchLook { track, knob, alpha }
+    SwitchLook { track, knob: Role::Accent(AccentRole::OnFill) }
 }
 
 /// The roles a slider is painted with: its rail up to the handle, the rest of it, and the handle.
@@ -406,24 +335,29 @@ pub const fn switch(on: bool, interaction: Interaction) -> SwitchLook {
 pub struct SliderLook {
     /// The rail from the start up to the handle: how much is set.
     pub filled: Role,
+    /// Where the filled part's gradient ends.
+    pub filled_end: Role,
     /// The rail past the handle.
     pub rest: Role,
     /// The handle.
     pub handle: Role,
+    /// The handle's edge.
+    pub edge: Role,
 }
 
-/// A slider: the accent up to its handle and on it, the strong edge colour past it, a step stronger under the pointer,
-/// the keyboard's focus or a drag, as a switch is.
+/// A slider as Fluxer draws it: a gradient from the accent up to its white handle, Fluxer's track past it.
 pub const fn slider(interaction: Interaction) -> SliderLook {
-    let fill = match interaction {
-        Interaction::Hover | Interaction::Pressed => AccentRole::FillHover,
-        Interaction::Disabled => {
-            let disabled = Role::Content(Content::Disabled);
-            return SliderLook { filled: disabled, rest: Role::Border(Border::Strong), handle: disabled };
-        }
-        Interaction::Idle | Interaction::Loading => AccentRole::Fill,
+    let edge = match interaction {
+        Interaction::Hover | Interaction::Pressed => ControlRole::SliderHandleEdgeHover,
+        Interaction::Idle | Interaction::Loading | Interaction::Disabled => ControlRole::SliderHandleEdge,
     };
-    SliderLook { filled: Role::Accent(fill), rest: Role::Border(Border::Strong), handle: Role::Accent(fill) }
+    SliderLook {
+        filled: Role::Accent(AccentRole::Fill),
+        filled_end: Role::Control(ControlRole::SliderFillEnd),
+        rest: Role::Control(ControlRole::SliderTrack),
+        handle: Role::OnScrim,
+        edge: Role::Control(edge),
+    }
 }
 
 /// The roles a card that is chosen by a press is painted with (a source in our own picker).
@@ -437,8 +371,8 @@ pub struct CardLook {
     pub edge_width: f32,
 }
 
-/// A card chosen by a press: on the raised surface with the subtle edge, the pointer's fills and the strong edge under
-/// it; selected, on the selected fill (a selected row's) in the accent's ring.
+/// A card chosen by a press: on the raised surface with the subtle edge, the pointer's fills and the focus edge under
+/// it; selected, on the selected fill (a selected row's) in the accent's edge.
 pub const fn source_card(selected: bool, interaction: Interaction) -> CardLook {
     let fill = match (selected, interaction) {
         (_, Interaction::Pressed) | (true, Interaction::Hover) => Surface::Pressed,
@@ -446,8 +380,8 @@ pub const fn source_card(selected: bool, interaction: Interaction) -> CardLook {
         (false, Interaction::Idle | Interaction::Disabled | Interaction::Loading) => Surface::Raised,
     };
     let (edge, edge_width) = match (selected, interaction) {
-        (true, _) => (Role::Accent(AccentRole::Ring), RING_WIDTH),
-        (false, Interaction::Hover | Interaction::Pressed) => (Role::Border(Border::Strong), BORDER_WIDTH),
+        (true, _) => (Role::Accent(AccentRole::Fill), RING_WIDTH),
+        (false, Interaction::Hover | Interaction::Pressed) => (Role::Border(Border::Focus), BORDER_WIDTH),
         (false, Interaction::Idle | Interaction::Disabled | Interaction::Loading) => {
             (Role::Border(Border::Subtle), BORDER_WIDTH)
         }
@@ -472,13 +406,15 @@ pub const fn row(selected: bool, interaction: Interaction) -> RowLook {
     }
 }
 
-/// A row whose action removes or leaves something (a menu's Leave): its name in the danger colour and the strong
-/// weight, filled like any row under the pointer.
+/// A row whose action removes or leaves something (a menu's Leave): its name in the danger colour, on the danger's own
+/// hover fill under the pointer, as Fluxer's menu.
 pub const fn danger_row(interaction: Interaction) -> RowLook {
+    let text = Role::Status(Status::Danger, StatusRole::Text);
     match interaction {
         Interaction::Disabled => row(false, interaction),
-        Interaction::Idle | Interaction::Loading | Interaction::Hover | Interaction::Pressed => {
-            RowLook { text: Role::Status(Status::Danger, StatusRole::Text), strong: true, ..row(false, interaction) }
+        Interaction::Idle | Interaction::Loading => RowLook { fill: None, text, strong: false },
+        Interaction::Hover | Interaction::Pressed => {
+            RowLook { fill: Some(Role::Control(ControlRole::MenuDangerHover)), text, strong: false }
         }
     }
 }
@@ -497,7 +433,7 @@ pub const fn chosen_row(interaction: Interaction) -> RowLook {
 pub const fn quiet_row(selected: bool, interaction: Interaction) -> RowLook {
     match (selected, interaction) {
         (false, Interaction::Idle | Interaction::Loading) => {
-            RowLook { fill: None, text: Role::Content(Content::Secondary), strong: false }
+            RowLook { fill: None, text: Role::Content(Content::Muted), strong: false }
         }
         _ => row(selected, interaction),
     }
@@ -558,7 +494,7 @@ listed! {
         Away,
         /// Not to be disturbed: a bar across it.
         DoNotDisturb,
-        /// Signed in on no device: a whole dot of the strong edge.
+        /// Signed in on no device: a whole dot in the offline grey.
         Offline,
         /// The account's own invisible choice: a ring with nothing in it.
         Hollow,
@@ -589,18 +525,14 @@ pub struct StatusLook {
 
 /// The look of the dot that marks `mark`.
 pub const fn status_mark(mark: StatusMark) -> StatusLook {
-    let (status, cut) = match mark {
-        StatusMark::Online => (Some(Status::Success), StatusCut::Whole),
-        StatusMark::Away => (Some(Status::Warning), StatusCut::Notch),
-        StatusMark::DoNotDisturb => (Some(Status::Danger), StatusCut::Bar),
-        StatusMark::Offline => (None, StatusCut::Whole),
-        StatusMark::Hollow => (None, StatusCut::Hollow),
+    let (presence, cut) = match mark {
+        StatusMark::Online => (PresenceRole::Online, StatusCut::Whole),
+        StatusMark::Away => (PresenceRole::Idle, StatusCut::Notch),
+        StatusMark::DoNotDisturb => (PresenceRole::DoNotDisturb, StatusCut::Bar),
+        StatusMark::Offline => (PresenceRole::Offline, StatusCut::Whole),
+        StatusMark::Hollow => (PresenceRole::Offline, StatusCut::Hollow),
     };
-    let fill = match status {
-        Some(status) => Role::Status(status, StatusRole::Fill),
-        None => Role::Border(Border::Strong),
-    };
-    StatusLook { fill, cut }
+    StatusLook { fill: Role::Presence(presence), cut }
 }
 
 /// The roles a picture of someone with no colour known is painted with: an app, a former member.
@@ -612,10 +544,9 @@ pub struct AvatarLook {
     pub text: Role,
 }
 
-/// The look of a picture with no colour known. Its disc is told apart from every surface it can sit on: a card
-/// on the inset surface, the chrome, a row under the pointer.
+/// A picture with no colour known: Fluxer's grey with white initials.
 pub const fn plain_avatar() -> AvatarLook {
-    AvatarLook { fill: Role::Surface(Surface::Pressed), text: Role::Content(Content::Primary) }
+    AvatarLook { fill: Role::NoColour, text: Role::OnScrim }
 }
 
 /// What a round control in a call stands for. The icon says how things are now, the colour what kind of control it is.
@@ -691,7 +622,7 @@ pub const fn call_button(control: CallControl, interaction: Interaction) -> Call
             CallLook { fill: Role::Surface(Surface::Pressed), icon: Role::Content(Content::Primary) }
         }
         (CallControl::RestQuiet, false) => {
-            CallLook { fill: Role::Surface(Surface::Chrome), icon: Role::Content(Content::Secondary) }
+            CallLook { fill: Role::Surface(Surface::Chrome), icon: Role::Content(Content::Muted) }
         }
         (CallControl::RestQuiet, true) => {
             CallLook { fill: Role::Surface(Surface::Hover), icon: Role::Content(Content::Primary) }
@@ -725,7 +656,7 @@ pub const fn call_button(control: CallControl, interaction: Interaction) -> Call
             }),
             icon: match status {
                 Some(status) => Role::Status(status, StatusRole::Text),
-                None => Role::Content(Content::Secondary),
+                None => Role::Content(Content::Muted),
             },
         },
     }

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use design::{Accent, Contrast, Palette, Role, Scheme, Status, StatusRole};
+use design::{Palette, Role, Scheme, Status, StatusRole};
 use i_slint_backend_testing::AccessibleRole;
 use screens::harness::{self, Clock, watching_bo};
 use screens::{CallMessage, PlaceMessage, Route, ShareCard, Watched};
@@ -26,8 +26,7 @@ fn warned(card: &ShareCard) -> usize {
         .collect();
     assert_eq!(popovers.len(), 1, "one popover about the picture");
     let popover = popovers.remove(0);
-    let warning = Palette::with_contrast(Scheme::Dark, Accent::DEFAULT, Contrast::Standard)
-        .color(Role::Status(Status::Warning, StatusRole::Text));
+    let warning = Palette::new(Scheme::Dark).color(Role::Status(Status::Warning, StatusRole::Text)).rgb;
     let (frame, width) = (drawn.draw(), SIZE.width as usize);
     (popover.at.y as usize..(popover.at.y + popover.size.height) as usize)
         .flat_map(|y| (popover.at.x as usize..(popover.at.x + popover.size.width) as usize).map(move |x| y * width + x))

@@ -144,7 +144,7 @@ export component ColourPicker inherits VerticalLayout {
         alignment: start;
         swatch := Rectangle {
             width: Size.swatch-width;
-            height: Size.control-height;
+            height: Size.field-height;
             border-radius: Size.input-radius;
             background: view.swatch;
             border-width: Size.border-width;
@@ -158,7 +158,7 @@ export component ColourPicker inherits VerticalLayout {
                 background: Colors.scrim-hover;
                 border-radius: parent.border-radius;
                 Icon {
-                    source: Icons.pencil;
+                    source: Icons.eyedropper-fill;
                     size: Size.icon-s;
                     tint: Colors.on-scrim;
                 }
@@ -179,7 +179,7 @@ export component ColourPicker inherits VerticalLayout {
     if view.help != "": Label {
         text: view.help;
         look: Type.small;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
     }
     if view.open: HorizontalLayout {
         alignment: start;

@@ -85,7 +85,7 @@ export component LineGraph {
         y: 0;
         text: view.top;
         look: Type.mono;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
     }
     Label {
@@ -93,7 +93,7 @@ export component LineGraph {
         y: view.plot / 2 - self.height / 2;
         text: view.middle;
         look: Type.mono;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
     }
     Label {
@@ -101,13 +101,13 @@ export component LineGraph {
         y: view.plot - self.height;
         text: view.zero;
         look: Type.mono;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
     }
     for minute in view.minutes: Label {
         text: minute.word;
         look: Type.caption;
-        color: Colors.content-secondary;
+        color: Colors.content-muted;
         wrap: no-wrap;
         y: view.plot + (view.marks - self.height) / 2;
         x: minute.latest ? wide - self.width : max(0px, min(wide - self.width, view.stroke / 2 + minute.x * (wide - view.stroke) - self.width / 2));

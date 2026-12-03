@@ -66,6 +66,10 @@ case "${1:-}" in
     format=(); [[ "$runtime" == podman ]] && format=(--format docker)
     dir=$(context)
     "$runtime" build "${format[@]}" --target builder --tag "$(image)" --file "$dir/$DOCKERFILE" "$dir"
+    name=$(image)
+    # One builder a machine: an older recipe's image, 4 GB each, is made again if an old commit asks for it.
+    "$runtime" images --format '{{.Repository}}:{{.Tag}}' | grep "^${name%:*}:" | grep -vxF "$name" |
+      xargs -r "$runtime" rmi > /dev/null || true
     [[ "${1:-}" == --push ]] && "$runtime" push "$(image)"
     echo "builder: $(image)" ;;
   run)

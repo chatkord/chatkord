@@ -97,12 +97,14 @@ case "${1:-}" in
       args+=(-v /var/run/docker.sock:/var/run/docker.sock --user "$(id -u):$(id -g)" --group-add "$(stat -c %g /var/run/docker.sock)")
     fi
     # Passed by name, so no value is ever on a command line; no secret is passed: none reaches a build.
-    passed=(GATE_BUILD_JOBS GATE_CHECK_JOBS NEXTEST_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_LOG
-      GATE_NO_CONTAINERS GATE_WORKSPACES GATE_KEEP_GOING CI PRIVACY_TERMS_UNAVAILABLE CHATKORD_UPDATES
+    passed=(CARGO_BUILD_JOBS GATE_BUILD_JOBS GATE_CHECK_JOBS NEXTEST_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG
+      CARGO_LOG GATE_NO_CONTAINERS GATE_WORKSPACES GATE_KEEP_GOING CI PRIVACY_TERMS_UNAVAILABLE CHATKORD_UPDATES
       CHATKORD_CHANNEL CHATKORD_VERSION CHATKORD_SERVER_BASE)
     for var in "${passed[@]}"; do
       [[ -n "${!var:-}" ]] && args+=(-e "$var")
     done
+    # A container runs in a cgroup of its own, outside the scope the guard made, so it is bounded alike.
+    [[ "${CHATKORD_BUDGET:-}" =~ ^[0-9]+$ ]] && args+=(--memory "$CHATKORD_BUDGET" --memory-swap "$CHATKORD_BUDGET")
     [[ -t 0 ]] && args+=(-it)
     exec "$runtime" run "${args[@]}" "$name" "$@" ;;
   *) echo "usage: builder.sh tag | build [--push] | run CMD..."; exit 2 ;;

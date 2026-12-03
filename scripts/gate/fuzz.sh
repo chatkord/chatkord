@@ -6,6 +6,8 @@
 # Never a gate stage: the gate lints the targets and replays the seeds in their owners' tests. In the builder, from
 # fuzz/.
 set -euo pipefail
+# shellcheck source=../../protocol/scripts/cargo/guarded.sh
+. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 [[ -n "${CHATKORD_IN_BUILDER:-}" ]] || exec scripts/ci/builder.sh run scripts/gate/fuzz.sh "$@"
 seconds="${2:-60}"

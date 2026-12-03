@@ -5,40 +5,25 @@
 # it did not earn. A pass on a clean tree is recorded by its tree's id with what it left out
 # (protocol/scripts/gate/record.py), for the next gate and for a push.
 set -euo pipefail
+# shellcheck source=../../protocol/scripts/cargo/guarded.sh
+. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # A reference image is written instead of compared while UPDATE_REFS is set, so every such test would pass.
 [[ -z "${UPDATE_REFS+set}" ]] || { echo "FAIL: UPDATE_REFS is set, so the reference images would be written, not compared"; exit 1; }
 case "$(uname -s)" in MINGW* | MSYS*) windows=1; system=windows ;; *) windows=0; system=linux ;; esac
 in_builder="${CHATKORD_IN_BUILDER:-}"
 
-# The gate shares the machine with whatever else is running. The defaults are this machine's own: GATE_MEM is five
-# eighths of its memory; clippy runs one rustc per core; a test build links ~500 MB binaries at about 1.1 GB each, so
-# GATE_BUILD_JOBS is half the cores and never more than one per 2 GB of that ceiling. Each is an override when set.
-# Windows commits memory without overcommit, so twelve links beside Podman's machine ran out (os error 1455).
-mem_gb=$(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) * 5 / 8 / 1024 / 1024 ))
-build_jobs=$(( $(nproc) / 2 < mem_gb / 2 ? $(nproc) / 2 : mem_gb / 2 ))
-set_check_jobs="${GATE_CHECK_JOBS:-}" set_build_jobs="${GATE_BUILD_JOBS:-}"
-export GATE_CHECK_JOBS="${GATE_CHECK_JOBS:-$(nproc)}"
-export GATE_BUILD_JOBS="${GATE_BUILD_JOBS:-$(( build_jobs > 0 ? build_jobs : 1 ))}"
-# On Linux it gets its own memory ceiling too: inside a cgroup scope the kernel kills the gate's own heaviest process
-# when it goes over, never something outside it. A runner or the builder is single-purpose and sets GATE_SCOPED.
-if (( ! windows )); then
-  if [[ -z "${GATE_SCOPED:-}" && -z "$in_builder" ]]; then
-    for tool in systemd-run ld.lld; do
-      command -v "$tool" > /dev/null || { echo "FAIL: $tool is required (the memory ceiling, the client's linker)"; exit 1; }
-    done
-    export GATE_SCOPED=1
-    exec systemd-run --user --scope --quiet --collect \
-      -p "MemoryMax=${GATE_MEM:-${mem_gb}G}" -p MemorySwapMax=0 -- "$0" "$@"
-  fi
+if (( ! windows )) && [[ -z "$in_builder" ]]; then
+  command -v ld.lld > /dev/null || { echo "FAIL: ld.lld is required (the client's linker)"; exit 1; }
 fi
 # In the builder already (CI), a stage runs here; elsewhere it runs in the builder. On Windows that is Podman's machine,
-# another machine, which sizes its own jobs unless a person set them.
+# another machine, which sizes the jobs a person did not set.
 builder() {
   if [[ -n "$in_builder" ]]; then
     "$@"
   elif (( windows )); then
-    GATE_CHECK_JOBS="$set_check_jobs" GATE_BUILD_JOBS="$set_build_jobs" scripts/ci/builder.sh run "$@"
+    # shellcheck disable=SC2086  # a word list of names
+    (unset ${CHATKORD_BUDGET_JOBS:-}; scripts/ci/builder.sh run "$@")
   else
     scripts/ci/builder.sh run "$@"
   fi

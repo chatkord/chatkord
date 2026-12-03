@@ -12,6 +12,8 @@
 # CHATKORD_CHANNEL names the channel built (stable by default). CHATKORD_UPDATES, when set, is the update channel the
 # binary is built with; a build without it, as any local one, has none.
 set -euo pipefail
+# shellcheck source=../../protocol/scripts/cargo/guarded.sh
+. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # shellcheck source=channel.sh
 . scripts/package/channel.sh

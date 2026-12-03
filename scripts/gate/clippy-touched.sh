@@ -3,6 +3,8 @@
 # those that depend on them (scripts/gate/clippy_touched.py), warnings denied, where the gate lints each workspace:
 # the fuzz targets in the builder, the client on this machine after the native dependencies.
 set -euo pipefail
+# shellcheck source=../../protocol/scripts/cargo/guarded.sh
+. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # shellcheck source=../../protocol/scripts/find-python.sh
 . protocol/scripts/find-python.sh

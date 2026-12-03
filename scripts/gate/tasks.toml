@@ -78,3 +78,10 @@ run = "bash scripts/release/dev.sh"
 ["release:dev:windows"]
 description = "Build the Windows setup at HEAD, the commit of the dev release TAG, and add it to that pre-release"
 run = "bash scripts/release/dev-windows.sh"
+
+# Not a stage: any command under the build's memory budget, run where the person stands: e.g.
+# in client/, `mise run guarded -- cargo build -p ui`.
+[guarded]
+description = "Run a command under the build's memory budget, one build at a time"
+dir = "{{cwd}}"
+run = 'bash "{{config_root}}/protocol/scripts/cargo/run.sh"'

@@ -392,48 +392,50 @@ export component SettingsContent inherits Rectangle {
     y: Settings.view.card-y;
     width: Settings.view.card-width;
     height: Settings.view.card-height;
-    background: Colors.surface-raised;
-    border-radius: Settings.view.card-radius;
-    border-width: beside ? Size.border-width : 0;
-    border-color: Colors.border-subtle;
-    drop-shadow-offset-y: beside ? Shadows.dialog[1].offset-y : 0;
-    drop-shadow-blur: beside ? Shadows.dialog[1].blur : 0;
-    drop-shadow-color: beside ? Shadows.dialog[1].color : transparent;
     accessible-role: main;
     forward-focus: keys;
 
-    keys := FocusScope {
-        focus-on-click: false;
-        init => {
-            self.focus();
-        }
-        key-pressed(event) => {
-            if event.text == Key.Escape {
-                Settings.close();
-                return accept;
+    card := Rectangle {
+        background: Colors.surface-raised;
+        border-radius: Settings.view.card-radius;
+        border-width: beside ? Size.border-width : 0;
+        border-color: Colors.border-subtle;
+        drop-shadow-offset-y: beside ? Shadows.dialog[1].offset-y : 0;
+        drop-shadow-blur: beside ? Shadows.dialog[1].blur : 0;
+        drop-shadow-color: beside ? Shadows.dialog[1].color : transparent;
+        keys := FocusScope {
+            focus-on-click: false;
+            init => {
+                self.focus();
             }
-            if event.modifiers.control && event.text == "f" && root.beside {
-                Settings.search-asked += 1;
-                return accept;
-            }
-            reject
-        }
-        Rectangle {
-            clip: true;
-            border-radius: root.border-radius;
-            if Settings.view.shown == SettingsShown.list: MobileList { }
-            if Settings.view.shown == SettingsShown.beside: HorizontalLayout {
-                Sidebar {
-                    width: Settings.view.nav-width;
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    Settings.close();
+                    return accept;
                 }
-                VerticalDivider { }
-                Rectangle {
-                    horizontal-stretch: 1;
-                    background: Colors.surface-page;
-                    PageArea { }
+                if event.modifiers.control && event.text == "f" && root.beside {
+                    Settings.search-asked += 1;
+                    return accept;
                 }
+                reject
             }
-            if Settings.view.shown == SettingsShown.page: PageArea { }
+            Rectangle {
+                clip: true;
+                border-radius: card.border-radius;
+                if Settings.view.shown == SettingsShown.list: MobileList { }
+                if Settings.view.shown == SettingsShown.beside: HorizontalLayout {
+                    Sidebar {
+                        width: Settings.view.nav-width;
+                    }
+                    VerticalDivider { }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Colors.surface-page;
+                        PageArea { }
+                    }
+                }
+                if Settings.view.shown == SettingsShown.page: PageArea { }
+            }
         }
     }
 }

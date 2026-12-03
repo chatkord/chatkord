@@ -71,7 +71,6 @@ export component Select {
     min-height: Size.field-height;
     // Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
     preferred-width: row.preferred-width;
-    opacity: enabled ? 1 : Size.control-dim;
     forward-focus: scope;
     accessible-role: combobox;
     accessible-label: label;
@@ -86,96 +85,99 @@ export component Select {
         root.toggle();
     }
 
-    face := Rectangle {
-        background: drawn.fill;
-        border-color: open ? Colors.border-focus : drawn.border;
-        border-width: drawn.border-width;
-        border-radius: Size.input-radius;
-    }
-    row := HorizontalLayout {
-        cross-axis-alignment: center;
-        padding-left: Size.space-l;
-        padding-right: Size.space-xs-plus;
-        spacing: Size.space-s;
-        if icon.width > 0: Icon {
-            source: icon;
-            size: Size.icon-s;
-            tint: Colors.content-tertiary;
+    dim := Rectangle {
+        opacity: enabled ? 1 : Size.control-dim;
+        face := Rectangle {
+            background: drawn.fill;
+            border-color: open ? Colors.border-focus : drawn.border;
+            border-width: drawn.border-width;
+            border-radius: Size.input-radius;
         }
-        if dotted: ColourDot {
-            colour: dot-colour;
-            coloured: dot-coloured;
-        }
-        Label {
-            text: shown;
-            look: Type.field;
-            color: drawn.text;
-            wrap: no-wrap;
-            overflow: elide;
-            horizontal-stretch: 1;
-            accessible-role: none;
-        }
-        Rectangle {
-            width: Size.select-caret;
-            height: Size.select-caret;
-            border-radius: Size.radius-m;
-            background: touch.has-hover ? Colors.surface-hover : transparent;
-            Icon {
-                source: Icons.caret-down-bold;
+        row := HorizontalLayout {
+            cross-axis-alignment: center;
+            padding-left: Size.space-l;
+            padding-right: Size.space-xs-plus;
+            spacing: Size.space-s;
+            if icon.width > 0: Icon {
+                source: icon;
                 size: Size.icon-s;
-                tint: touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-                transform-origin: { x: self.width / 2, y: self.height / 2 };
-                transform-rotation: open ? 180deg : 0deg;
+                tint: Colors.content-tertiary;
+            }
+            if dotted: ColourDot {
+                colour: dot-colour;
+                coloured: dot-coloured;
+            }
+            Label {
+                text: shown;
+                look: Type.field;
+                color: drawn.text;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            Rectangle {
+                width: Size.select-caret;
+                height: Size.select-caret;
+                border-radius: Size.radius-m;
+                background: touch.has-hover ? Colors.surface-hover : transparent;
+                Icon {
+                    source: Icons.caret-down-bold;
+                    size: Size.icon-s;
+                    tint: touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    transform-origin: { x: self.width / 2, y: self.height / 2 };
+                    transform-rotation: open ? 180deg : 0deg;
+                }
             }
         }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            root.toggle();
-        }
-    }
-    scope := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if open && event.text == Key.Escape {
-                root.dismissed();
-                return accept;
-            }
-            if event.text == " " || event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow {
-                root.toggle();
-                return accept;
-            }
-            reject
-        }
-    }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: face.border-radius;
-    }
-    menu := PopupMenu {
-        x: 0;
-        y: Hang.y(root.absolute-position.y, root.height, Size.space-xs + Size.space-xxs, self.preferred-height);
-        width: root.width;
-        title: root.label;
-        count: root.choices.length;
-        activated(index) => {
-            root.chose(index);
-        }
-        for choice[index] in root.choices: MenuEntryRow {
-            choice: choice;
-            ticks-first: true;
-            highlighted: menu.current == index;
-            place: index;
-            changed hovered => {
-                menu.hovered(index, self.hovered);
-            }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
             clicked => {
+                root.toggle();
+            }
+        }
+        scope := FocusScope {
+            enabled: root.enabled;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if open && event.text == Key.Escape {
+                    root.dismissed();
+                    return accept;
+                }
+                if event.text == " " || event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow {
+                    root.toggle();
+                    return accept;
+                }
+                reject
+            }
+        }
+        FocusRing {
+            shown: scope.has-focus;
+            radius: face.border-radius;
+        }
+        menu := PopupMenu {
+            x: 0;
+            y: Hang.y(root.absolute-position.y, root.height, Size.space-xs + Size.space-xxs, self.preferred-height);
+            width: root.width;
+            title: root.label;
+            count: root.choices.length;
+            activated(index) => {
                 root.chose(index);
+            }
+            for choice[index] in root.choices: MenuEntryRow {
+                choice: choice;
+                ticks-first: true;
+                highlighted: menu.current == index;
+                place: index;
+                changed hovered => {
+                    menu.hovered(index, self.hovered);
+                }
+                clicked => {
+                    root.chose(index);
+                }
             }
         }
     }

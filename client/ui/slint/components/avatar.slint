@@ -31,7 +31,7 @@ export global Pictures {
 }
 
 /// The picture `view` names at `size`: its own where it has one and the host painted it, else its letters on its disc.
-export component Avatar inherits Rectangle {
+export component Avatar {
     /// What it shows.
     in property <AvatarView> view;
     /// How big it is.
@@ -40,26 +40,29 @@ export component Avatar inherits Rectangle {
     property <image> painted: view.pictured ? Pictures.slots[view.picture] : @image-url("");
     width: look.side;
     height: look.side;
-    border-radius: view.square ? Size.rail-radius : self.width / 2;
-    clip: true;
-    background: painted.width > 0 ? transparent : view.fill;
-    opacity: view.faint;
     accessible-role: image;
     accessible-label: view.name;
 
-    if painted.width > 0: Image {
-        width: 100%;
-        height: 100%;
-        source: painted;
-        image-fit: cover;
-        accessible-role: none;
-    }
-    if painted.width == 0: Label {
-        text: view.letters;
-        look: look.initials;
-        color: view.ink;
-        wrap: no-wrap;
-        horizontal-alignment: center;
-        accessible-role: none;
+    Rectangle {
+        border-radius: view.square ? Size.rail-radius : self.width / 2;
+        clip: true;
+        background: painted.width > 0 ? transparent : view.fill;
+        opacity: view.faint;
+
+        if painted.width > 0: Image {
+            width: 100%;
+            height: 100%;
+            source: painted;
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if painted.width == 0: Label {
+            text: view.letters;
+            look: look.initials;
+            color: view.ink;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
     }
 }

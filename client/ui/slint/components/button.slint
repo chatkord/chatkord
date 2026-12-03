@@ -89,7 +89,6 @@ export component Button {
     preferred-height: self.min-height;
     // Never narrower than its words, so a row too narrow for them wraps or scrolls instead of cutting them.
     min-width: link || icon-only ? inside.min-width : max(inside.min-width, least);
-    opacity: enabled || loading ? 1 : Size.control-dim;
     accessible-role: button;
     accessible-label: name == "" ? text : name;
     accessible-enabled: active;
@@ -100,77 +99,81 @@ export component Button {
         }
     }
 
-    face := Rectangle {
-        background: look.fill;
-        border-color: look.border;
-        border-width: Size.border-width;
-        border-radius: size == ButtonHeight.small ? Size.radius-m
-            : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
-    }
-
-    inside := HorizontalLayout {
-        cross-axis-alignment: center;
-        padding-left: side;
-        padding-right: side;
-        spacing: Size.space-xs-plus;
-        alignment: center;
-        if has-icon: Icon {
-            source: icon;
-            size: glyph;
-            tint: tone;
+    // Dimmed inside, not at its root, so Slint builds this component once instead of copying it into each use.
+    dim := Rectangle {
+        opacity: enabled || loading ? 1 : Size.control-dim;
+        face := Rectangle {
+            background: look.fill;
+            border-color: look.border;
+            border-width: Size.border-width;
+            border-radius: size == ButtonHeight.small ? Size.radius-m
+                : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
         }
-        if !icon-only: VerticalLayout {
+
+        inside := HorizontalLayout {
+            cross-axis-alignment: center;
+            padding-left: side;
+            padding-right: side;
+            spacing: Size.space-xs-plus;
             alignment: center;
-            spacing: 0;
-            Label {
-                text: loading ? root.text + "…" : root.text;
-                look: type;
-                color: look.text;
-                wrap: link ? word-wrap : no-wrap;
-                horizontal-alignment: link ? left : center;
-                accessible-role: none;
+            if has-icon: Icon {
+                source: icon;
+                size: glyph;
+                tint: tone;
             }
-            // Underlined under the pointer, as Fluxer's links; its accent ink tells it from the words around it.
-            if link: Rectangle {
-                height: Size.border-width;
-                background: touch.has-hover ? look.text : transparent;
+            if !icon-only: VerticalLayout {
+                alignment: center;
+                spacing: 0;
+                Label {
+                    text: loading ? root.text + "…" : root.text;
+                    look: type;
+                    color: look.text;
+                    wrap: link ? word-wrap : no-wrap;
+                    horizontal-alignment: link ? left : center;
+                    accessible-role: none;
+                }
+                // Underlined under the pointer, as Fluxer's links; its accent ink tells it from the words around it.
+                if link: Rectangle {
+                    height: Size.border-width;
+                    background: touch.has-hover ? look.text : transparent;
+                }
+            }
+            if icon-after.width > 0 && !icon-only: Icon {
+                source: icon-after;
+                size: glyph;
+                tint: tone;
             }
         }
-        if icon-after.width > 0 && !icon-only: Icon {
-            source: icon-after;
-            size: glyph;
-            tint: tone;
-        }
-    }
 
-    touch := TouchArea {
-        enabled: active;
-        mouse-cursor: active ? pointer : default;
-        clicked => {
-            root.clicked();
-        }
-    }
-
-    scope := FocusScope {
-        enabled: active;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
+        touch := TouchArea {
+            enabled: active;
+            mouse-cursor: active ? pointer : default;
+            clicked => {
                 root.clicked();
-                return accept;
             }
-            reject
         }
-    }
 
-    if icon-only: Tooltip {
-        TooltipBubble {
-            text: root.why == "" ? root.text : root.why;
+        scope := FocusScope {
+            enabled: active;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.clicked();
+                    return accept;
+                }
+                reject
+            }
         }
-    }
 
-    FocusRing {
-        shown: scope.has-focus;
-        radius: face.border-radius;
+        if icon-only: Tooltip {
+            TooltipBubble {
+                text: root.why == "" ? root.text : root.why;
+            }
+        }
+
+        FocusRing {
+            shown: scope.has-focus;
+            radius: face.border-radius;
+        }
     }
 }

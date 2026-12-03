@@ -90,78 +90,80 @@ export component CallBar inherits Rectangle {
 /// places it at its foot while a call is live.
 export component CallPanel inherits Rectangle {
     height: Call.panel.shown ? Size.call-panel-height + Size.space-s : 0;
-    visible: Call.panel.shown;
     clip: true;
     accessible-role: groupbox;
     accessible-label: Call.panel.place;
 
-    if Call.panel.shown: Rectangle {
-        x: Size.space-s;
-        width: parent.width - 2 * Size.space-s;
-        height: Size.call-panel-height;
-        y: 0;
-        background: Colors.surface-base;
-        border-radius: Size.radius-l;
-        border-width: Size.border-width;
-        border-color: Colors.border-subtle;
-        HorizontalLayout {
-            padding-left: Size.space-s + Size.space-xxs;
-            padding-right: Size.space-s;
-            spacing: Size.space-xs;
-            alignment: stretch;
-            cross-axis-alignment: center;
-            CallButton {
-                view: Call.panel.bars;
-                size: CallSize.pane;
-                clicked => {
-                    Call.did(CallDid.stats);
-                }
-            }
-            ListRow {
-                kind: RowKind.inline;
-                label: Call.panel.open;
-                accessible-role: button;
-                horizontal-stretch: 1;
-                clicked => {
-                    Call.did(CallDid.open-call);
-                }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Label {
-                        text: Call.panel.place;
-                        look: Type.small-strong;
-                        wrap: no-wrap;
-                        overflow: elide;
-                        accessible-role: none;
-                    }
-                    Label {
-                        text: Call.panel.server;
-                        look: Type.caption;
-                        color: Colors.content-muted;
-                        wrap: no-wrap;
-                        overflow: elide;
-                        accessible-role: none;
-                    }
-                }
-            }
+    Rectangle {
+        visible: Call.panel.shown;
+        if Call.panel.shown: Rectangle {
+            x: Size.space-s;
+            width: parent.width - 2 * Size.space-s;
+            height: Size.call-panel-height;
+            y: 0;
+            background: Colors.surface-base;
+            border-radius: Size.radius-l;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
             HorizontalLayout {
+                padding-left: Size.space-s + Size.space-xxs;
+                padding-right: Size.space-s;
                 spacing: Size.space-xs;
-                horizontal-stretch: 0;
-                alignment: start;
+                alignment: stretch;
                 cross-axis-alignment: center;
                 CallButton {
-                    view: Call.panel.share;
+                    view: Call.panel.bars;
                     size: CallSize.pane;
                     clicked => {
-                        Call.did(CallDid.panel-share);
+                        Call.did(CallDid.stats);
                     }
                 }
-                CallButton {
-                    view: Call.panel.leave;
-                    size: CallSize.pane;
+                ListRow {
+                    kind: RowKind.inline;
+                    label: Call.panel.open;
+                    accessible-role: button;
+                    horizontal-stretch: 1;
                     clicked => {
-                        Call.did(CallDid.panel-leave);
+                        Call.did(CallDid.open-call);
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Label {
+                            text: Call.panel.place;
+                            look: Type.small-strong;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                        Label {
+                            text: Call.panel.server;
+                            look: Type.caption;
+                            color: Colors.content-muted;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Size.space-xs;
+                    horizontal-stretch: 0;
+                    alignment: start;
+                    cross-axis-alignment: center;
+                    CallButton {
+                        view: Call.panel.share;
+                        size: CallSize.pane;
+                        clicked => {
+                            Call.did(CallDid.panel-share);
+                        }
+                    }
+                    CallButton {
+                        view: Call.panel.leave;
+                        size: CallSize.pane;
+                        clicked => {
+                            Call.did(CallDid.panel-leave);
+                        }
                     }
                 }
             }

@@ -42,7 +42,6 @@ export component CheckRow {
 
 
     forward-focus: scope;
-    opacity: enabled ? 1 : Size.check-dim;
     accessible-role: checkbox;
     accessible-label: note == "" ? text : text + " " + note;
     accessible-checkable: true;
@@ -54,52 +53,55 @@ export component CheckRow {
         }
     }
 
-    HorizontalLayout {
-        spacing: Size.space-s;
-        alignment: start;
-        VerticalLayout {
-            padding-top: Size.space-xxs;
+    dim := Rectangle {
+        opacity: enabled ? 1 : Size.check-dim;
+        HorizontalLayout {
+            spacing: Size.space-s;
             alignment: start;
-            CheckBox {
-                on: root.on;
+            VerticalLayout {
+                padding-top: Size.space-xxs;
+                alignment: start;
+                CheckBox {
+                    on: root.on;
+                }
+            }
+            VerticalLayout {
+                spacing: Size.space-xxs;
+                Label {
+                    text: root.text;
+                    look: Type.row-title;
+                    color: Colors.content-primary;
+                    accessible-role: none;
+                }
+                if root.note != "": Label {
+                    text: root.note;
+                    look: Type.row-note;
+                    color: Colors.content-muted;
+                    accessible-role: none;
+                }
             }
         }
-        VerticalLayout {
-            spacing: Size.space-xxs;
-            Label {
-                text: root.text;
-                look: Type.row-title;
-                color: Colors.content-primary;
-                accessible-role: none;
-            }
-            if root.note != "": Label {
-                text: root.note;
-                look: Type.row-note;
-                color: Colors.content-muted;
-                accessible-role: none;
-            }
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            root.toggled();
-        }
-    }
-    scope := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " {
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
                 root.toggled();
-                return accept;
             }
-            reject
         }
-    }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: Size.check-box-radius;
+        scope := FocusScope {
+            enabled: root.enabled;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " {
+                    root.toggled();
+                    return accept;
+                }
+                reject
+            }
+        }
+        FocusRing {
+            shown: scope.has-focus;
+            radius: Size.check-box-radius;
+        }
     }
 }

@@ -47,7 +47,7 @@ export component OptionRow inherits ListRow {
     enabled: !option.away;
     label: option.note == "" ? option.label : option.label + ", " + option.note;
     row-height: Size.field-height;
-    opacity: option.away ? Size.radio-dim : 1;
+    dim: option.away ? Size.radio-dim : 1;
     accessible-role: radio-button;
     accessible-checkable: true;
     accessible-checked: option.ticked;

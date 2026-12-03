@@ -73,7 +73,6 @@ export component TextField {
     forward-focus: input;
     min-height: least-height;
     horizontal-stretch: 1;
-    opacity: enabled ? 1 : Size.control-dim;
     accessible-role: text-input;
     accessible-label: label;
     accessible-value: input.text;
@@ -107,76 +106,79 @@ export component TextField {
         }
     }
 
-    touch := TouchArea {
-        mouse-cursor: MouseCursor.text;
-    }
-
-    Rectangle {
-        background: drawn.fill;
-        border-color: drawn.border;
-        border-width: drawn.border-width;
-        border-radius: root.radius;
-    }
-
-    HorizontalLayout {
-        padding-left: Size.space-l;
-        padding-right: Size.space-l + trailing-room;
-        spacing: root.around != "" ? Size.space-xxs : Size.space-xs + Size.space-xxs;
-        if root.around != "": Mark {
-            text: root.around;
-            look: root.look;
-            color: drawn.placeholder;
+    dim := Rectangle {
+        opacity: enabled ? 1 : Size.control-dim;
+        touch := TouchArea {
+            mouse-cursor: MouseCursor.text;
         }
-        if has-leading: VerticalLayout {
-            alignment: center;
-            Icon {
-                source: leading;
-                size: Size.icon-s;
-                tint: Colors.content-tertiary;
-            }
-        }
+
         Rectangle {
-            horizontal-stretch: 1;
-            clip: true;
-            // However long the text, the field keeps the width it is given and its input scrolls within it.
-            min-width: 0;
-            Text {
-                visible: input.text == "" && input.preedit-text == "";
-                text: placeholder;
-                color: drawn.placeholder;
-                font-size: look.size;
-                font-weight: look.weight;
-                font-family: look.family;
-                vertical-alignment: center;
-                width: 100%;
-                overflow: elide;
-                accessible-role: none;
-            }
-            input := TextInput {
-                enabled: root.enabled;
-                read-only: root.read-only;
-                color: drawn.text;
-                font-size: look.size;
-                font-weight: look.weight;
-                font-family: look.family;
-                vertical-alignment: center;
-                single-line: true;
-                selection-background-color: Colors.selection;
-                selection-foreground-color: drawn.text;
-                width: 100%;
-                accessible-role: none;
-                edited => {
-                    root.edited(self.text);
-                }
-                accepted => {
-                    root.accepted();
-                }
-            }
+            background: drawn.fill;
+            border-color: drawn.border;
+            border-width: drawn.border-width;
+            border-radius: root.radius;
         }
-        if root.around != "": Mark {
-            text: root.around;
-            look: root.look;
-            color: drawn.placeholder;
+
+        HorizontalLayout {
+            padding-left: Size.space-l;
+            padding-right: Size.space-l + trailing-room;
+            spacing: root.around != "" ? Size.space-xxs : Size.space-xs + Size.space-xxs;
+            if root.around != "": Mark {
+                text: root.around;
+                look: root.look;
+                color: drawn.placeholder;
+            }
+            if has-leading: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: leading;
+                    size: Size.icon-s;
+                    tint: Colors.content-tertiary;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                clip: true;
+                // However long the text, the field keeps the width it is given and its input scrolls within it.
+                min-width: 0;
+                Text {
+                    visible: input.text == "" && input.preedit-text == "";
+                    text: placeholder;
+                    color: drawn.placeholder;
+                    font-size: look.size;
+                    font-weight: look.weight;
+                    font-family: look.family;
+                    vertical-alignment: center;
+                    width: 100%;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                input := TextInput {
+                    enabled: root.enabled;
+                    read-only: root.read-only;
+                    color: drawn.text;
+                    font-size: look.size;
+                    font-weight: look.weight;
+                    font-family: look.family;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Colors.selection;
+                    selection-foreground-color: drawn.text;
+                    width: 100%;
+                    accessible-role: none;
+                    edited => {
+                        root.edited(self.text);
+                    }
+                    accepted => {
+                        root.accepted();
+                    }
+                }
+            }
+            if root.around != "": Mark {
+                text: root.around;
+                look: root.look;
+                color: drawn.placeholder;
+            }
         }
     }
 }

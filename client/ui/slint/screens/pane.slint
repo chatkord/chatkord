@@ -231,7 +231,7 @@ component ChannelRow inherits ListRow {
     label: item.label == "" ? item.name : item.label;
     accessible-description: item.tip;
     density: RowDensity.standard;
-    opacity: item.faint ? Size.offline-dim : 1;
+    dim: item.faint ? Size.offline-dim : 1;
     Icon {
         source: item.glyph == PaneGlyph.hash ? Icons.hash-bold
             : item.glyph == PaneGlyph.hash-lock ? Icons.hash-lock

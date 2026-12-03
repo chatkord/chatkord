@@ -1,0 +1,16 @@
+//! The window's generated Rust stays small enough for one rustc to build it beside the desktop.
+
+/// The most bytes Slint's generated `app.rs` may reach. Near 49.6 MB its one rustc peaked at 6.0 GB, which
+/// `scripts/gate/budget.toml` states for the build budget; a window past this has outgrown that figure.
+const GENERATED_MOST: u64 = 55_000_000;
+
+#[test]
+fn the_generated_window_stays_within_its_budget() {
+    let path = concat!(env!("OUT_DIR"), "/app.rs");
+    let size = std::fs::metadata(path).unwrap().len();
+    assert!(
+        size <= GENERATED_MOST,
+        "Slint generated {size} B, past {GENERATED_MOST} B: a component whose root binds opacity, visible or a \
+         drop shadow is copied into every use; move that binding inside it"
+    );
+}

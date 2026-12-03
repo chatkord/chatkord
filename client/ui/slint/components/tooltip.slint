@@ -4,26 +4,28 @@ import { Colors, Shadows, Size, Type } from "@tokens/tokens.slint";
 import { Label } from "label.slint";
 
 /// A tooltip's bubble, for the content of Slint's `Tooltip` element: a control's name on the overlay surface.
-export component TooltipBubble inherits Rectangle {
+export component TooltipBubble {
     /// What it says.
     in property <string> text;
-    background: Colors.surface-overlay;
-    border-radius: Size.radius-l;
-    border-width: Size.border-width;
-    border-color: Colors.border-subtle;
-    drop-shadow-offset-y: Shadows.tooltip[0].offset-y;
-    drop-shadow-blur: Shadows.tooltip[0].blur;
-    drop-shadow-color: Shadows.tooltip[0].color;
-    HorizontalLayout {
-        padding-left: Size.tooltip-pad-x;
-        padding-right: Size.tooltip-pad-x;
-        padding-top: Size.tooltip-pad-y;
-        padding-bottom: Size.tooltip-pad-y;
-        Label {
-            text: root.text;
-            look: Type.label;
-            color: Colors.content-primary;
-            max-width: Size.tooltip-most;
+    Rectangle {
+        background: Colors.surface-overlay;
+        border-radius: Size.radius-l;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        drop-shadow-offset-y: Shadows.tooltip[0].offset-y;
+        drop-shadow-blur: Shadows.tooltip[0].blur;
+        drop-shadow-color: Shadows.tooltip[0].color;
+        HorizontalLayout {
+            padding-left: Size.tooltip-pad-x;
+            padding-right: Size.tooltip-pad-x;
+            padding-top: Size.tooltip-pad-y;
+            padding-bottom: Size.tooltip-pad-y;
+            Label {
+                text: root.text;
+                look: Type.label;
+                color: Colors.content-primary;
+                max-width: Size.tooltip-most;
+            }
         }
     }
 }

@@ -102,6 +102,10 @@ allow_attributes = "warn"
 debug = false
 strip = "debuginfo"
 
+# The window's generated code in fewer units: its one rustc 6.0 GB and 124 s against 6.4 GB and 131 s at the default.
+[profile.dev.package.ui]
+codegen-units = 16
+
 # `design`'s tests search a palette for every accent on the hue circle: 23 s of the gate unoptimised, about 3 s here.
 [profile.dev.package.design]
 opt-level = 3

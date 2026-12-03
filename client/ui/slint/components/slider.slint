@@ -42,7 +42,6 @@ export component Slider {
     forward-focus: scope;
     height: Size.slider-height;
     horizontal-stretch: 1;
-    opacity: enabled ? 1 : Size.slider-dim;
     accessible-role: slider;
     accessible-label: label;
     accessible-value: said;
@@ -60,93 +59,96 @@ export component Slider {
         root.released();
     }
 
-    Rectangle {
-        x: Size.slider-handle / 2;
-        width: room;
-        height: Size.slider-rail;
-        border-radius: self.height / 2;
-        background: look.rest;
-    }
-    Rectangle {
-        x: Size.slider-handle / 2;
-        width: room * share;
-        height: Size.slider-rail;
-        border-radius: self.height / 2;
-        background: @linear-gradient(90deg, look.filled 0%, look.filled-end 100%);
-    }
-    handle := Rectangle {
-        x: room * share;
-        width: Size.slider-handle;
-        height: Size.slider-handle;
-        border-radius: self.width / 2;
-        background: look.handle;
-        border-width: Size.slider-handle-edge;
-        border-color: look.edge;
-        drop-shadow-offset-y: Shadows.handle[0].offset-y;
-        drop-shadow-blur: Shadows.handle[0].blur;
-        drop-shadow-color: Shadows.handle[0].color;
-        transform-scale: touch.pressed ? Size.slider-drag-scale : 1;
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        pointer-event(event) => {
-            if event.button != PointerEventButton.left {
-                return;
+    dim := Rectangle {
+        opacity: enabled ? 1 : Size.slider-dim;
+        Rectangle {
+            x: Size.slider-handle / 2;
+            width: room;
+            height: Size.slider-rail;
+            border-radius: self.height / 2;
+            background: look.rest;
+        }
+        Rectangle {
+            x: Size.slider-handle / 2;
+            width: room * share;
+            height: Size.slider-rail;
+            border-radius: self.height / 2;
+            background: @linear-gradient(90deg, look.filled 0%, look.filled-end 100%);
+        }
+        handle := Rectangle {
+            x: room * share;
+            width: Size.slider-handle;
+            height: Size.slider-handle;
+            border-radius: self.width / 2;
+            background: look.handle;
+            border-width: Size.slider-handle-edge;
+            border-color: look.edge;
+            drop-shadow-offset-y: Shadows.handle[0].offset-y;
+            drop-shadow-blur: Shadows.handle[0].blur;
+            drop-shadow-color: Shadows.handle[0].color;
+            transform-scale: touch.pressed ? Size.slider-drag-scale : 1;
+        }
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            pointer-event(event) => {
+                if event.button != PointerEventButton.left {
+                    return;
+                }
+                if event.kind == PointerEventKind.down {
+                    at(self.mouse-x);
+                }
+                if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    root.released();
+                }
             }
-            if event.kind == PointerEventKind.down {
-                at(self.mouse-x);
-            }
-            if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
-                root.released();
+            moved => {
+                if self.pressed {
+                    at(self.mouse-x);
+                }
             }
         }
-        moved => {
-            if self.pressed {
-                at(self.mouse-x);
+        scope := FocusScope {
+            enabled: root.enabled;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == Key.RightArrow || event.text == Key.UpArrow {
+                    root.moved(min(maximum, value + step));
+                    return accept;
+                }
+                if event.text == Key.LeftArrow || event.text == Key.DownArrow {
+                    root.moved(max(minimum, value - step));
+                    return accept;
+                }
+                if event.text == Key.Home {
+                    root.moved(minimum);
+                    return accept;
+                }
+                if event.text == Key.End {
+                    root.moved(maximum);
+                    return accept;
+                }
+                reject
+            }
+            key-released(event) => {
+                if event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.LeftArrow
+                    || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End {
+                    root.released();
+                    return accept;
+                }
+                reject
             }
         }
-    }
-    scope := FocusScope {
-        enabled: root.enabled;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == Key.RightArrow || event.text == Key.UpArrow {
-                root.moved(min(maximum, value + step));
-                return accept;
+        // Beside the handle, not in it: a ring in the handle would take its shadow.
+        Rectangle {
+            x: handle.x;
+            y: handle.y;
+            width: handle.width;
+            height: handle.height;
+            FocusRing {
+                shown: scope.has-focus;
+                radius: handle.border-radius;
             }
-            if event.text == Key.LeftArrow || event.text == Key.DownArrow {
-                root.moved(max(minimum, value - step));
-                return accept;
-            }
-            if event.text == Key.Home {
-                root.moved(minimum);
-                return accept;
-            }
-            if event.text == Key.End {
-                root.moved(maximum);
-                return accept;
-            }
-            reject
-        }
-        key-released(event) => {
-            if event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.LeftArrow
-                || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End {
-                root.released();
-                return accept;
-            }
-            reject
-        }
-    }
-    // Beside the handle, not in it: a ring in the handle would take its shadow.
-    Rectangle {
-        x: handle.x;
-        y: handle.y;
-        width: handle.width;
-        height: handle.height;
-        FocusRing {
-            shown: scope.has-focus;
-            radius: handle.border-radius;
         }
     }
 }

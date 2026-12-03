@@ -28,6 +28,7 @@ mod emoji_page;
 mod fixtures;
 mod focus;
 mod forms;
+mod generated;
 mod layers;
 mod marks;
 mod popover;

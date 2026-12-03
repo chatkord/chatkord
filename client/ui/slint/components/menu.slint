@@ -67,7 +67,7 @@ export component MenuRow inherits ListRow {
     row-height: Size.menu-item-height;
     inset: Size.menu-item-pad;
     radius: Size.radius-m;
-    opacity: root.enabled ? 1 : Size.control-dim;
+    dim: root.enabled ? 1 : Size.control-dim;
     accessible-role: list-item;
     // A row with a box is a check: a screen reader says whether it is ticked.
     accessible-checkable: choice.boxed;

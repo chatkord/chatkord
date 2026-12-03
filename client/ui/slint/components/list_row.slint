@@ -44,6 +44,8 @@ export component ListRow {
     in property <length> inset: kind == RowKind.inline ? Size.space-xxs : Size.space-s;
     /// The row's corners: none where it runs edge to edge.
     in property <length> radius: Size.row-radius;
+    /// How opaque the whole row draws.
+    in property <float> dim: 1;
     /// Pressed, by a click, Space or Enter.
     callback clicked();
     /// A right press, or the menu key or Shift+F10: its menu, where it has one, hung at `x` and `y` in the window: where the pointer
@@ -71,51 +73,54 @@ export component ListRow {
         }
     }
 
-    face := Rectangle {
-        background: look.fill;
-        border-radius: root.radius;
-    }
-
-    touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            root.clicked();
+    shade := Rectangle {
+        opacity: dim;
+        face := Rectangle {
+            background: look.fill;
+            border-radius: root.radius;
         }
-        pointer-event(event) => {
-            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
-                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
 
-    // Laid out at their own height, centred: a box layout puts a child shorter than its row at the row's top.
-    HorizontalLayout {
-        padding-left: inset;
-        padding-right: inset;
-        spacing: Size.space-s;
-        cross-axis-alignment: center;
-        @children
-    }
-
-    scope := FocusScope {
-        enabled: root.enabled && !root.in-menu;
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
                 root.clicked();
-                return accept;
             }
-            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
-                root.menu(root.absolute-position.x + Size.space-xl, root.absolute-position.y + root.height);
-                return accept;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                    root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
             }
-            reject
         }
-    }
 
-    FocusRing {
-        shown: scope.has-focus;
-        radius: face.border-radius;
+        // Laid out at their own height, centred: a box layout puts a child shorter than its row at the row's top.
+        HorizontalLayout {
+            padding-left: inset;
+            padding-right: inset;
+            spacing: Size.space-s;
+            cross-axis-alignment: center;
+            @children
+        }
+
+        scope := FocusScope {
+            enabled: root.enabled && !root.in-menu;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.clicked();
+                    return accept;
+                }
+                if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                    root.menu(root.absolute-position.x + Size.space-xl, root.absolute-position.y + root.height);
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        FocusRing {
+            shown: scope.has-focus;
+            radius: face.border-radius;
+        }
     }
 }

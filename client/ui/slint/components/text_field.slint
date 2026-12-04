@@ -49,6 +49,8 @@ export component TextField {
     in property <length> trailing-room;
     /// An icon at its start, in the placeholder's colour: a search field's magnifier.
     in property <image> leading;
+    /// Whether it draws no ground and edge of its own, for a box that holds it beside another control.
+    in property <bool> bare;
     /// Its corners.
     in property <length> radius: Size.input-radius;
     /// The least it is tall: a search field's is shorter.
@@ -113,9 +115,9 @@ export component TextField {
         }
 
         Rectangle {
-            background: drawn.fill;
+            background: root.bare ? transparent : drawn.fill;
             border-color: drawn.border;
-            border-width: drawn.border-width;
+            border-width: root.bare ? 0 : drawn.border-width;
             border-radius: root.radius;
         }
 

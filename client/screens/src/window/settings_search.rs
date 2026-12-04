@@ -168,7 +168,7 @@ impl Window {
                     SettingsTarget::Device(page) => self.open_device(page),
                     SettingsTarget::Profile => self.open_account_page(AccountPage::Profile, at),
                     SettingsTarget::Account => self.open_account_page(AccountPage::Account, at),
-                    SettingsTarget::Server(_) => Vec::new(),
+                    SettingsTarget::Server(_) | SettingsTarget::Channel(_) => Vec::new(),
                 }
             }
         }

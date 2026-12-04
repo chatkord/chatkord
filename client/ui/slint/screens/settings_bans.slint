@@ -1,0 +1,179 @@
+// Server settings › Bans: the banned, found by a search, each with Revoke ban.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Divider } from "../components/divider.slint";
+import { Label } from "../components/label.slint";
+import { Loads, QuietLine, Section } from "../components/forms/section.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { TableCard, TableEmpty, TableLoading } from "../components/forms/table.slint";
+
+/// A banned member of the list.
+export struct BanRowView {
+    /// Their picture, their name and their username.
+    avatar: AvatarView,
+    name: string,
+    handle: string,
+    /// Whether Revoke ban is offered to this account, and its name for a screen reader.
+    may-revoke: bool,
+    revoke-name: string,
+}
+
+/// Server settings › Bans, as Rust says it.
+export struct BansSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// The line under the page's heading, which is the list's name.
+    note: string,
+    /// The search field's name, placeholder, text and the ✕'s name.
+    search-label: string,
+    search: string,
+    search-clear: string,
+    /// The list's name, its rows, what it says while they are on their way, with none, and the line under that.
+    list-label: string,
+    bans: [BanRowView],
+    loading: string,
+    none: string,
+    none-note: string,
+    /// Revoke ban's words.
+    revoke: string,
+    /// Whether the buttons stand at the row's end, else under the name.
+    beside: bool,
+}
+
+/// The bans page's view, and what a person does in it.
+export global BansSheet {
+    /// What it shows now.
+    in property <BansSheetView> view;
+    callback searched(text: string);
+    callback search-cleared();
+    /// Revoke ban pressed, by the member's place.
+    callback revoke(row: int);
+}
+
+/// A banned member's row.
+component BanRow inherits Rectangle {
+    in property <BanRowView> ban;
+    in property <int> at;
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    min-height: body.min-height;
+    preferred-height: body.preferred-height;
+    body := VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        padding-top: Size.space-m;
+        padding-bottom: Size.space-m;
+        spacing: Size.space-s;
+        HorizontalLayout {
+            spacing: Size.space-m;
+            alignment: stretch;
+            Avatar {
+                view: ban.avatar;
+                size: AvatarSize.row;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Label {
+                    text: ban.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Label {
+                    text: ban.handle;
+                    look: Type.caption;
+                    color: Colors.content-muted;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+            }
+            if BansSheet.view.beside && ban.may-revoke: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button {
+                    text: BansSheet.view.revoke;
+                    name: ban.revoke-name;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        BansSheet.revoke(root.at);
+                    }
+                }
+            }
+        }
+        if !BansSheet.view.beside && ban.may-revoke: HorizontalLayout {
+            padding-left: Size.avatar-row + Size.space-m;
+            alignment: start;
+            Button {
+                text: BansSheet.view.revoke;
+                name: ban.revoke-name;
+                size: ButtonHeight.compact;
+                clicked => {
+                    BansSheet.revoke(root.at);
+                }
+            }
+        }
+    }
+}
+
+/// The page: its heading and the line under it, the search, and the banned in a table.
+export component BansPage inherits VerticalLayout {
+    spacing: Size.space-m;
+    if BansSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: BansSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if BansSheet.view.loads != Loads.failed: Section {
+        first: true;
+        heading: BansSheet.view.list-label;
+        description: BansSheet.view.note;
+    }
+    if BansSheet.view.loads == Loads.ready: SearchField {
+        text: BansSheet.view.search;
+        label: BansSheet.view.search-label;
+        placeholder: BansSheet.view.search-label;
+        clear: BansSheet.view.search-clear;
+        edited(text) => {
+            BansSheet.searched(text);
+        }
+        cleared => {
+            BansSheet.search-cleared();
+        }
+    }
+    if BansSheet.view.loads != Loads.failed: TableCard {
+        label: BansSheet.view.list-label;
+        if BansSheet.view.loads == Loads.loading: TableLoading {
+            ruled: false;
+            text: BansSheet.view.loading;
+        }
+        for ban[row] in BansSheet.view.bans: VerticalLayout {
+            if row > 0: Divider { }
+            BanRow {
+                ban: ban;
+                at: row;
+            }
+        }
+        if BansSheet.view.loads == Loads.ready && BansSheet.view.bans.length == 0: VerticalLayout {
+            TableEmpty {
+                ruled: false;
+                text: BansSheet.view.none;
+            }
+            if BansSheet.view.none-note != "": VerticalLayout {
+                padding-left: Size.row-inset;
+                padding-right: Size.row-inset;
+                padding-bottom: Size.space-l;
+                QuietLine {
+                    text: BansSheet.view.none-note;
+                }
+            }
+        }
+    }
+}

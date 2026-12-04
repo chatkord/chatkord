@@ -7,6 +7,7 @@ mod account;
 mod asked;
 mod call;
 pub mod channel_settings;
+pub mod channel_window;
 mod channels;
 mod chime;
 mod chosen;
@@ -15,6 +16,7 @@ mod closed;
 pub mod colour;
 mod discussion;
 mod door;
+pub(crate) mod draft;
 /// The channel model the front end draws from: its messages, rows and their days.
 pub use chat;
 pub mod frame;
@@ -27,7 +29,6 @@ mod invite;
 mod loaded;
 mod look;
 mod members;
-mod name_field;
 pub mod notice;
 mod order;
 mod overview;
@@ -56,7 +57,8 @@ mod window;
 
 pub use about::{About, Line, LineKind, Note, encoder_row, protocol_said};
 pub use account::{
-    Account, AccountPage, ChangingPassword, Field, Message as AccountMessage, Problem as PasswordProblem, same_as_now,
+    Account, AccountPage, ChangingPassword, Field, Message as AccountMessage, Problem as PasswordProblem, ProfileField,
+    ProfileMessage, ProfileProblem, ProfileValues, same_as_now,
 };
 pub use asked::Asked;
 pub use call::camera::{CameraSent, CanCamera, ListedCamera, OwnCamera};
@@ -76,6 +78,14 @@ pub use call::sources::{
 };
 pub use call::voice::{CameraSeen, Card, Connection, Grid, Pinned, Preview, Stage, Tile, grid};
 pub use call::voice_settings::{CameraTest, ProbeAsk, ProbeHeard, VoiceProbe};
+pub use channel_window::access::{
+    AccessEditor, AccessGroup, AccessPage, AccessSet, Message as AccessMessage, OverrideRow, RowKind as AccessRowKind,
+    Step as AccessStep, WordStateView,
+};
+pub use channel_window::overview::{
+    ChannelOverview, ChannelValues, Message as ChannelOverviewMessage, OverviewKind, OverviewProblem,
+};
+pub use channel_window::{ChannelPage, ChannelWindow};
 pub use channels::{
     ChannelAction, ChannelProblem, Deleting, DeletingCategory, Making, MakingMessage, Named as NameFor, Naming,
 };
@@ -89,32 +99,34 @@ pub use door::{
     Admitted, Arrival, Ask as DoorAsk, Door, Errand, Found, Heard, Invite, Message, NameNote, Opening, Problem, Server,
     Shown, Step, Unvouched, Work, route_warning,
 };
+pub use draft::{Draft, Merge};
 pub use invite::{
-    Days, DeleteInviteRefused, DeletingInvite, InviteMessage, InviteProblem, Inviting, ListedInvite, Made, RoleOption,
-    Uses, UsesChoice, UsesMessage, UsesRefused,
+    Expiry, InviteDates, InviteMenu, InviteMessage, InviteProblem, InviteTerms, Inviting, ListedInvite, Made, MostUses,
+    RoleOption, Stage as InviteStage,
 };
 pub use loaded::Loaded;
 pub use look::{PreviewMessage, preview, theme_phrase};
 pub use members::{
-    BanAsk, Banning, Finding, Kicking, ListedMember, MemberAction, MemberMenu, MemberTab, Message as MembersMessage,
-    Offered, Resetting, Transferring, counts as member_counts,
+    BanAsk, BanFinding, BanMessage, Banning, Finding, Kicking, ListedMember, MemberAction, MemberMenu,
+    Message as MembersMessage, NoBans, Offered, Resetting, Transferring, counts as member_counts,
 };
-pub use name_field::{FieldNote, Message as NameFieldMessage, NameField};
 pub use net::Jitter;
 pub use notice::{Notice, Subject};
 pub use order::Moved;
-pub use overview::{Message as OverviewMessage, Overview, Toggle};
+pub use overview::{
+    Candidate, Message as OverviewMessage, NameProblem, Overview, ServerValues, Transfer, TransferMessage,
+};
 pub use paged::{Cursor, Paged};
 pub use people::{colour_of, initials, presence_phrase};
 pub use place::{
     Access, Answer as PlaceAnswer, Ask as PlaceAsk, Asked as PlaceAsked, Call, CallMessage, CallReturn, CardTool,
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, Composing, Control, Directory, Discussion,
-    DiscussionMessage, Early, EditStage, Editing, EndCard, Fold, FullScreen, History, ListEntry, ListKey, ListMove,
-    Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named, Occupant, Offers, Out, OutSound,
-    Over, PageMessage, PaneRow, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId, Placement,
-    RailState, Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage, RosterRow, Row, Sending,
-    ServerMessage, SessionMessage, Sight, SignedIn, Spot, Status, Strip, TextChannel, Unsent, WayBack, Whom, listed,
-    person_of, read_message, wire_colour,
+    DiscussionMessage, Early, EditStage, Editing, EndCard, Fold, Form, FullScreen, History, ListEntry, ListKey,
+    ListMove, Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named, Occupant, Offers, Out,
+    OutSound, Over, PageMessage, PaneRow, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId,
+    Placement, RailState, Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage, RosterRow, Row,
+    Sending, ServerMessage, SessionMessage, Sight, SignedIn, Spot, Status, Strip, TextChannel, Unsent, WayBack, Whom,
+    listed, person_of, read_message, wire_colour,
 };
 pub use place::{
     AttachState, Attaching, CHOICES_SHOWN, ChannelLevel, Choice, Choosing, Compose, EmojiList, EmojiMessage, EmojiPage,
@@ -139,12 +151,12 @@ pub use proof::{Leaving, Proof, Refused};
 pub use proto::rules::Place as RolePlace;
 pub use report::Side as ReportSide;
 pub use roles::{
-    Creating as CreatingRole, DeletingRole, Editor as RoleEditor, ListedRole, Message as RolesMessage, RoleKind,
-    RoleList, RoleProblem, Roles, RolesView, WORD_GROUPS, grant_words,
+    DeletingRole, ListedRole, Message as RolesMessage, RoleEditorView, RoleKind, RoleList, RoleOrder, RoleProblem,
+    RoleRow, RoleValues, Roles, RolesView, WORD_GROUPS, WordGroupView, WordRowView, grant_words,
 };
 pub use server_about::{Message as ServerAboutMessage, ServerAbout};
 pub use server_report::{ReportLine, ServerReport};
-pub use settings::{Measure, Page, ServerSettings};
+pub use settings::{Measure, OverridePanel, PAGES, Page, PageGroup, ServerPageEntry, ServerSettings};
 pub use setup::{Message as SetUpMessage, SetUp};
 pub use sign_in::{Effect, Input, Refusal, Report, SignIn, Standing, Target};
 pub use startup::{TrayItem, TrayMenu, TrayPick};
@@ -158,9 +170,9 @@ pub use update::{
 };
 pub use window::{
     Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, Carried, Clicked, DevicePage, Dialog, DialogMessage,
-    DropTarget, Entry, FullView, LanguageSaid, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom,
+    DropTarget, Entry, FullView, LanguageSaid, ListButton, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom,
     Message as WindowMessage, NotCopied, Origin, PersonCard, PersonFrom, PersonOpen, Pick, PoppedOut, ReportDialog,
-    Revision, RoleBadge, RoleShown, Stated, Window, whole_seconds,
+    Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Stated, Window, whole_seconds,
 };
 pub use window::{
     Awake, Badge, BadgeShown, IDLE_AFTER, IdleRun, IdleWatch, POPUP_BODY_MAX, POPUP_ID_MAX, POPUP_TITLE_MAX, PopupId,
@@ -176,8 +188,9 @@ pub use settings_catalogue::{
 };
 pub use window::{DeletingEmoji, DeletingMessage};
 pub use window::{
-    Found as SettingsFound, FoundItem, Os, PageFound, ProfileCard, SearchMessage as SettingsSearchMessage, Searching,
-    SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle, SystemSaid, Unsaved,
-    UnsavedMessage,
+    Found as SettingsFound, FoundItem, LinkItem, Os, OverrideList, Overrides, PageFound, ProfileCard, ProjectLink,
+    ScrollTo, SearchMessage as SettingsSearchMessage, Searching, SectionItem, SectionTree, SettingsFoot, SettingsGroup,
+    SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle, SpyMessage, SystemSaid, TitleKind,
+    Unsaved, UnsavedMessage,
 };
 pub use window::{ListSub, SubItem, SubMenuView};

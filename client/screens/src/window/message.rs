@@ -77,20 +77,28 @@ pub enum Message {
     /// The deleted account's "Remove … from this device", or the changed key's "Remove from this device", which ask
     /// nothing more.
     Remove(PlaceId),
-    /// Delete on a row of a server’s invites: asked first.
+    /// Revoke on a row of a server's or a channel's invites: done at once.
     DeleteInvite(PlaceId, InviteId),
+    /// The invite dialog for a channel: "Create invite" on a channel window's Invites tab, where the link is made at once.
+    InviteTo(PlaceId, ChannelId),
     /// An entry of a member's menu, or Unban on their row, by the id others see them by.
     Member(PlaceId, MemberAction, MemberId),
-    /// Create channel on the channels page, or the pane's "+".
+    /// The pane's "+" on the channels list.
     CreateChannel(PlaceId),
     /// A category's "+" in the side pane: a channel is made in it.
     CreateChannelIn(PlaceId, terms::CategoryId),
-    /// Create category on the channels page.
+    /// The pane's menu's Create category.
     CreateCategory(PlaceId),
     /// A channel's or a category's menu asked for: a right press, its gear or the menu key.
     ListMenu(PlaceId, place::ListKey),
     /// An item of a channel's or a category's menu.
     ListPick(PlaceId, place::ListKey, ListPick),
+    /// A button at the end of a channel's or a category's row.
+    ListButton(PlaceId, place::ListKey, super::ListButton),
+    /// A role's or an override's row menu asked for: a right press, a long press or the menu key. The row is chosen.
+    RowMenu(PlaceId, super::SettingsRow),
+    /// An item of a settings row's menu.
+    RowPick(PlaceId, super::SettingsRow, super::RowPick),
     /// A person pressed where they show: their popover opens, or closes.
     Person(PlaceId, MemberId, PersonFrom),
     /// An app's name pressed beside its post: its About opens, or closes.
@@ -105,11 +113,11 @@ pub enum Message {
     CloseMembers,
     /// The splitter on the members column's edge.
     MembersWidth(PanePick),
-    /// A button on a channel's row, by the channel's id.
+    /// A button of a channel's settings window or menu, by the channel's id.
     Channel(PlaceId, ChannelAction, ChannelId),
-    /// A button of a category chosen on the channels page, by the category's id.
+    /// A button of a category's settings window or menu, by the category's id.
     Category(PlaceId, ChannelAction, terms::CategoryId),
-    /// Create role on the roles page.
+    /// Create role on the roles tab: a role is made at once.
     CreateRole(PlaceId),
     /// Delete role, under the chosen role: asked first.
     DeleteRole(PlaceId),
@@ -119,6 +127,12 @@ pub enum Message {
     SettingsRow(crate::settings_catalogue::RowId, crate::settings_catalogue::RowDid),
     /// The settings search typed in or acted on.
     SettingsSearch(super::SearchMessage),
+    /// The scroll of the open settings page, or a press in its section tree.
+    Spy(super::spy::SpyMessage),
+    /// A link row at the foot of the person's settings pressed: it opens in the browser.
+    OpenLink(super::settings_list::ProjectLink),
+    /// The host could not open the link it was asked to.
+    LinkNotOpened,
     /// The unsaved changes bar acted on.
     Unsaved(super::UnsavedMessage),
     /// What the system says of itself, told by the host once at the start.
@@ -275,6 +289,9 @@ pub enum Ask {
     SaveReport(Download),
     /// Check for, fetch or start Chatkord's own update, or read the wall clock it is checked by.
     Update(UpdateAsk),
+    /// Open this address in the browser, a window-level ask: it belongs to no server. The host reports
+    /// [`Message::LinkNotOpened`] when the system would not.
+    OpenLink(String),
     /// Show a desktop popup under this id, in place of one shown under it before; a click is
     /// [`Message::PopupClicked`]. Its title and body are already within what the desktop takes.
     Popup {

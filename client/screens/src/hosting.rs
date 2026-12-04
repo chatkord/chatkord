@@ -1,4 +1,4 @@
-//! Server settings › Overview › Hosting, an admin's: where clients reach the server and the files it takes. Each
+//! Server settings › About › Hosting, an admin's: where clients reach the server and the files it takes. Each
 //! field is saved on Enter, the whole being sent with that one field changed; what is typed is read as
 //! `proto::rules::Hosting` reads it, so a value out of its bounds is refused here in the same terms as at the server.
 

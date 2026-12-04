@@ -1,8 +1,10 @@
 // A dialog over the window.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
 import { Lift, Surface } from "panel.slint";
 import { Button } from "button.slint";
+import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { ScrollArea } from "scroll_area.slint";
 import { Opening, OpeningWatch } from "opening.slint";
@@ -44,6 +46,11 @@ export component Dialog inherits Rectangle {
     in property <bool> headed: true;
     /// The ✕'s name.
     in property <string> close-label;
+    /// A line under the title naming where the dialog leads: its words, the name after them, and whether that name is a
+    /// voice channel's; empty words for none.
+    in property <string> lead;
+    in property <string> lead-name;
+    in property <bool> lead-voice;
     /// How wide its panel is.
     in property <length> wide: Size.dialog-small-width;
     /// Escape, or the ✕.
@@ -121,11 +128,37 @@ export component Dialog inherits Rectangle {
                         VerticalLayout {
                             padding: Size.space-l;
                             spacing: Size.dialog-gap;
-                            if root.headed: HorizontalLayout {
-                                padding-right: Size.space-xxl;
-                                Label {
-                                    text: root.title;
-                                    look: Type.dialog-title;
+                            if root.headed: VerticalLayout {
+                                spacing: Size.space-xs;
+                                HorizontalLayout {
+                                    padding-right: Size.space-xxl;
+                                    Label {
+                                        text: root.title;
+                                        look: Type.dialog-title;
+                                    }
+                                }
+                                if root.lead != "": HorizontalLayout {
+                                    spacing: Size.space-xs-plus;
+                                    alignment: start;
+                                    cross-axis-alignment: center;
+                                    Label {
+                                        text: root.lead;
+                                        look: Type.caption;
+                                        color: Colors.content-secondary;
+                                        wrap: no-wrap;
+                                    }
+                                    Icon {
+                                        source: root.lead-voice ? Icons.speaker-high-fill : Icons.hash-bold;
+                                        size: Size.icon-line;
+                                        tint: Colors.content-secondary;
+                                    }
+                                    Label {
+                                        text: root.lead-name;
+                                        look: Type.caption;
+                                        color: Colors.content-secondary;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                    }
                                 }
                             }
                             @children

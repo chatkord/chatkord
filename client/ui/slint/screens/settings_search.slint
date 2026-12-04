@@ -9,7 +9,7 @@ import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { RowAct, RowView, SettingsRow } from "../components/forms/settings_row.slint";
 import { SettingRow } from "../components/forms/form_row.slint";
-import { NavIcons, SettingsPage } from "settings_pages.slint";
+import { NavIcon, NavIcons } from "settings_pages.slint";
 
 /// A section or a part of a found page, which the card opens the page to.
 export struct OpenView {
@@ -22,7 +22,7 @@ export struct OpenView {
 /// A page that matched, as Rust says it.
 export struct SettingsCardView {
     /// The page, which picks its icon, and its name.
-    icon: SettingsPage,
+    icon: NavIcon,
     name: string,
     /// How many items matched, and the first of them by name, and how many more there are.
     count: string,

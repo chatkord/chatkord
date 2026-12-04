@@ -70,6 +70,8 @@ pub(super) struct Desk {
     pub(super) copying: Option<Copying>,
     /// A role's members, open from its mention.
     pub(super) role_open: Option<(PlaceId, terms::RoleId)>,
+    /// The channel a newcomer's invite named, opened once their server lists its channels.
+    pub(super) landing: Option<(PlaceId, ChannelId)>,
 }
 
 impl Window {
@@ -82,7 +84,15 @@ impl Window {
     /// Says `telling` of the server `place` in a toast: what went through where the person cannot see it (a copy,
     /// another device, another person's change) and what happened to them.
     pub(super) fn tell(&mut self, place: PlaceId, telling: Telling) -> Vec<Ask> {
-        let toast = Toast::new(place, telling, self.times.now);
+        let toast = Toast::new(Some(place), telling, self.times.now);
+        let until = toast.until();
+        self.desk.toast = Some(toast);
+        vec![Ask::WakeAt(until)]
+    }
+
+    /// Says `telling` in a toast that belongs to no server: the window's own news.
+    pub(super) fn tell_window(&mut self, telling: Telling) -> Vec<Ask> {
+        let toast = Toast::new(None, telling, self.times.now);
         let until = toast.until();
         self.desk.toast = Some(toast);
         vec![Ask::WakeAt(until)]
@@ -201,7 +211,7 @@ impl Window {
     /// The toast's action: what it offered is done for the server it came from, and the toast goes.
     pub(super) fn toast_act(&mut self, at: Moment) -> Vec<Ask> {
         let Some(toast) = self.desk.toast.take() else { return Vec::new() };
-        let id = toast.place;
+        let Some(id) = toast.place else { return Vec::new() };
         match toast.telling.action {
             Some(Action::ShareAgain) => self.at(id, place::Message::Call(place::CallMessage::ChooseScreen), at),
             Some(Action::TurnOnCamera) => self.at(id, place::Message::Call(place::CallMessage::ToggleCamera), at),
@@ -225,7 +235,9 @@ impl Window {
         let (mut asked, told) = place.update(message, at);
         // Channels that arrive with none open open the first text one; a server with only voice channels says so.
         if !had_channels && let Some(first) = place.first_text() {
-            asked.extend(place.open_discussion(&first, self.times.zone.clone()));
+            let landing = self.desk.landing.take_if(|(to, _)| *to == id).map(|(_, channel)| channel);
+            let named = landing.filter(|channel| matches!(place.lobby(), Some(Lobby::Ready(listed)) if listed.text.iter().any(|held| held.id == *channel)));
+            asked.extend(place.open_discussion(&named.unwrap_or(first), self.times.zone.clone()));
         }
         if told != Some(Told::Unseen) {
             self.times.revision.moved();
@@ -344,6 +356,11 @@ impl Window {
             let asking = Asking::SetUp(SetUp::new(place.server()));
             self.desk.dialog = Some(Dialog { place: id, asking, call: None });
         }
+        if matches!(adding.door.arrival(), Some(door::Arrival::Joined { .. }))
+            && let Some(door::Invite::Works { channel: Some(channel), .. }) = adding.door.invite()
+        {
+            self.desk.landing = Some((id, channel));
+        }
         let told = adding.told;
         for message in told {
             todo.extend(self.at(id, place::Message::Server(message), at));
@@ -421,6 +438,7 @@ impl Window {
         self.desk.menu = self.desk.menu.take().filter(|open| match open {
             menu::Opened::Server(menu) => menu.place != id,
             menu::Opened::List(menu) => menu.place != id,
+            menu::Opened::Row(menu) => menu.place != id,
             menu::Opened::Person(open) => open.place != id,
             menu::Opened::App(open) => open.place != id,
             menu::Opened::Language => true,
@@ -552,7 +570,10 @@ mod tests {
             door(door::Message::Where(format!("https://books.example.invalid/join#{code}"))),
         );
         tell(&mut window, &clock, adding, door(door::Message::Submit));
-        let found = door::Found { server: books(), invite: Some(door::Invite::Works { until: 0, owner: false }) };
+        let found = door::Found {
+            server: books(),
+            invite: Some(door::Invite::Works { until: Some(0), owner: false, channel: None }),
+        };
         tell(&mut window, &clock, adding, door(door::Message::Reported(Heard::Found(Ok(found)))));
         tell(&mut window, &clock, adding, door(door::Message::Submit));
         tell(&mut window, &clock, adding, door(door::Message::Username(ADA.into())));
@@ -598,7 +619,10 @@ mod tests {
         let say = |window: &mut Window, message| tell(window, &clock, adding, message);
         say(&mut window, door(door::Message::Where(format!("https://books.example.invalid/join#{code}"))));
         say(&mut window, door(door::Message::Submit));
-        let found = door::Found { server: books(), invite: Some(door::Invite::Works { until: 0, owner: false }) };
+        let found = door::Found {
+            server: books(),
+            invite: Some(door::Invite::Works { until: Some(0), owner: false, channel: None }),
+        };
         say(&mut window, door(door::Message::Reported(Heard::Found(Ok(found)))));
         say(&mut window, door(door::Message::Submit));
         say(&mut window, door(door::Message::Username(ADA.into())));
@@ -626,7 +650,10 @@ mod tests {
         let say = |window: &mut Window, message| tell(window, clock, adding, message);
         say(&mut window, door(door::Message::Where(format!("https://books.example.invalid/join#{code}"))));
         say(&mut window, door(door::Message::Submit));
-        let found = door::Found { server: books(), invite: Some(door::Invite::Works { until: 0, owner: false }) };
+        let found = door::Found {
+            server: books(),
+            invite: Some(door::Invite::Works { until: Some(0), owner: false, channel: None }),
+        };
         say(&mut window, door(door::Message::Reported(Heard::Found(Ok(found)))));
         say(&mut window, door(door::Message::Submit));
         say(&mut window, door(door::Message::Username(ADA.into())));
@@ -747,7 +774,7 @@ mod tests {
         assert!(!window.places()[0].calling(), "an ended call holds no place");
         let toast = window.toast().expect("told on the open server");
         let server = window.places()[0].server().shown().to_string();
-        assert_eq!(toast.place, owls_id, "it names the call's server, not the open one");
+        assert_eq!(toast.place, Some(owls_id), "it names the call's server, not the open one");
         assert_eq!(toast.said().in_english(), format!("An admin took you out of Lounge on {server}."));
         assert_eq!(toast.action(), Some(&Action::Again(place::WayBack::JoinAgain)));
         tell(&mut window, &clock, owls_id, place::Message::Call(place::CallMessage::CallOver(None)));
@@ -1034,7 +1061,10 @@ mod tests {
             "the invite is asked about, by the place it is for: {todo:?}"
         );
         assert_eq!(window.add_dialog().unwrap().id(), books_id);
-        let found = door::Found { server: books(), invite: Some(door::Invite::Works { until: 0, owner: false }) };
+        let found = door::Found {
+            server: books(),
+            invite: Some(door::Invite::Works { until: Some(0), owner: false, channel: None }),
+        };
         adding(&mut window, &clock, door::Message::Reported(Heard::Found(Ok(found))));
         assert_eq!(window.add_dialog().unwrap().door().step(), Step::Preview);
         adding(&mut window, &clock, door::Message::Submit);

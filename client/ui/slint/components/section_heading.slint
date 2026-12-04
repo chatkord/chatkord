@@ -1,6 +1,7 @@
 // A section's name, as the lists of the side pane and every popover are headed.
 
-import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { Divider } from "divider.slint";
 import { Label } from "label.slint";
 
 /// A list's group named as it was given (a category, a members group), quiet, over the rows it holds.
@@ -29,4 +30,23 @@ export component GroupHeading inherits VerticalLayout {
 /// A section's name, quiet, over the rows or card it names: drawn in capitals, read by a screen reader as written.
 export component SectionHeading inherits GroupHeading {
     drawn: root.text.to-uppercase();
+}
+
+/// A group of an editor's rows named as written, small and quiet, under a rule where it follows another group: the
+/// role editor's and the permissions editor's alike.
+export component CategoryHeading inherits VerticalLayout {
+    /// The name, drawn and read as written.
+    in property <string> text;
+    /// Whether a rule stands above it.
+    in property <bool> ruled;
+    spacing: Size.space-s;
+    if root.ruled: Divider { }
+    Label {
+        text: root.text;
+        look: Type.caption-strong;
+        color: Colors.content-tertiary;
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: AccessibleRole.text;
+    }
 }

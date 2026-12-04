@@ -1,25 +1,23 @@
-//! Server settings › Roles: the roles in their order beside the chosen role's name, colour and words.
+//! Server settings › Roles: the chosen role's name, colour and permissions; the list of roles is the sidebar's.
 
-use super::reorder;
-use super::shared::{self, Action, Chrome, colour_picker, send_page};
+use super::overrides;
+use super::shared::{self, colour_picker, send_page};
 use super::{phrase, said};
 use crate::bind::Held;
-use crate::bind::place_held::rgb;
 use crate::{
-    AppWindow, Loads, RoleEditing, RoleMark, RoleRowView, RolesLayout, RolesSheet, RolesSheetView, Send, WordGroupView,
-    WordRowView,
+    AppWindow, Loads, NoteTone, NoteView, RoleEditing, RolesSheet, RolesSheetView, Send, WordGroupView, WordRowView,
 };
 use proto::rules::Grant;
-use screens::frame::{Frame, RolesShown};
+use screens::frame::{EditorShown, Frame, SettingsShown};
 use screens::{
-    FieldSaid, Loaded, Moved, NameFieldMessage, PageMessage, Place, RoleKind, RoleList, RolesMessage, Window,
+    Loaded, Moved, PageMessage, Place, RoleKind, RoleOrder, RoleProblem, RolesMessage, SettingsRow, Window,
     WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use terms::RoleId;
-use words::{Phrase, Sentence, Text};
+use words::{Phrase, Sentence, Text, Words};
 
 /// What pressing a word's switch asks for: the grant and whether the role is to hold it; `None` for a grant this
 /// account may not give, whose switch asks for nothing.
@@ -27,10 +25,9 @@ type Switch = Option<(Grant, bool)>;
 
 /// The page's lists and what pressing their rows asks for.
 pub(super) struct Models {
-    roles: Rc<VecModel<RoleRowView>>,
     ids: RefCell<Vec<RoleId>>,
-    /// The list and this account's place, which say where a role may go.
-    order: RefCell<Option<(RoleList, proto::rules::Place)>>,
+    /// The order as last shown, which judges what a drag or a key may move.
+    order: RefCell<RoleOrder>,
     words: Rc<VecModel<WordGroupView>>,
     /// The words of each group, kept so a group's model is the same between shows.
     group_rows: RefCell<Vec<Rc<VecModel<WordRowView>>>>,
@@ -41,9 +38,8 @@ pub(super) struct Models {
 impl Models {
     pub(super) fn new() -> Models {
         Models {
-            roles: Rc::new(VecModel::default()),
             ids: RefCell::new(Vec::new()),
-            order: RefCell::new(None),
+            order: RefCell::new(RoleOrder::default()),
             words: Rc::new(VecModel::default()),
             group_rows: RefCell::new(Vec::new()),
             grants: RefCell::new(Vec::new()),
@@ -51,35 +47,35 @@ impl Models {
     }
 }
 
-/// What the heading line adds on the roles page.
-pub(super) fn chrome(window: &Window, place: &Place, frame: &Frame) -> Chrome {
+/// What the heading line adds on the roles page: on a narrow window the way back to the list.
+pub(super) fn chrome(window: &Window, place: &Place, frame: &Frame) -> super::shared::Chrome {
     let words = window.words();
-    let Some(shown) = window.roles_shown(frame) else { return Chrome::default() };
-    let page =
-        |message: RolesMessage| WindowMessage::At(place.id(), screens::PlaceMessage::Page(PageMessage::Roles(message)));
-    match shown {
-        RolesShown::Role => {
-            Chrome { back: Some((phrase(words, Phrase::Roles), page(RolesMessage::Back))), ..Chrome::default() }
-        }
-        RolesShown::Beside | RolesShown::List => Chrome {
-            action: Some(Action::of(phrase(words, Phrase::CreateRole), WindowMessage::CreateRole(place.id()))),
-            description: said(format!("{} {}", words.phrase(Phrase::RolesHint), words.phrase(Phrase::RolesHintMove))),
-            ..Chrome::default()
-        },
+    let back = window.editor_shown(frame) == Some(EditorShown::Editor)
+        && window.settings_shown(frame) != SettingsShown::Beside;
+    if !back {
+        return super::shared::Chrome::default();
     }
+    let page = WindowMessage::At(place.id(), screens::PlaceMessage::Page(PageMessage::Roles(RolesMessage::Back)));
+    super::shared::Chrome { back: Some((phrase(words, Phrase::Roles), page)), ..super::shared::Chrome::default() }
+}
+
+fn problem(problem: RoleProblem, name: &str, server: &str, words: &Words) -> SharedString {
+    said(match problem {
+        RoleProblem::Empty => words.phrase(Phrase::RoleNameRequired).into_owned(),
+        RoleProblem::TooLong => words.say(&Sentence::TextTooLong),
+        RoleProblem::Characters => words.phrase(Phrase::PlainTextOnly).into_owned(),
+        RoleProblem::Full => words.say(&Sentence::TooManyRoles),
+        RoleProblem::NotAllowed => words.say(&Sentence::CantChangeRole(name.to_owned())),
+        RoleProblem::TooManyTries => words.phrase(Phrase::TooManyTries).into_owned(),
+        RoleProblem::NoAnswer => words.say(&Sentence::NoAnswer(server.to_owned())),
+    })
 }
 
 /// The page of `place`.
 pub(super) fn view(window: &Window, place: &Place, frame: &Frame, models: &Models) -> RolesSheetView {
     let words = window.words();
     let Some(roles) = place.roles() else { return RolesSheetView::default() };
-    let shown = window.roles_shown(frame).unwrap_or(RolesShown::Beside);
-    let layout = match shown {
-        RolesShown::Beside => RolesLayout::Beside,
-        RolesShown::List => RolesLayout::List,
-        RolesShown::Role => RolesLayout::Role,
-    };
-    let list = match roles.listed() {
+    match roles.listed() {
         Loaded::Loading => return RolesSheetView { loads: Loads::Loading, ..RolesSheetView::default() },
         Loaded::Failed(_) => {
             return RolesSheetView {
@@ -88,171 +84,162 @@ pub(super) fn view(window: &Window, place: &Place, frame: &Frame, models: &Model
                 ..RolesSheetView::default()
             };
         }
-        Loaded::Ready(list) => list,
-    };
-    let asker = place.role_place();
-    let chosen = roles.chosen().map(|role| &role.id);
-    crate::bind::rows(
-        &models.roles,
-        list.iter().map(|role| RoleRowView {
-            name: said(&role.name),
-            note: match role.kind {
-                RoleKind::Owner => phrase(words, Phrase::ServerOwner),
-                RoleKind::Default => phrase(words, Phrase::Everyone),
-                RoleKind::Made => SharedString::default(),
-            },
-            coloured: role.colour.is_some(),
-            colour: role.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default(),
-            mark: if role.movable(asker) {
-                RoleMark::Grip
-            } else if role.changeable(asker) {
-                RoleMark::None
-            } else {
-                RoleMark::Lock
-            },
-            chosen: chosen == Some(&role.id),
-            key: said(role.id.as_str()),
-        }),
-    );
-    *models.ids.borrow_mut() = list.iter().map(|role| role.id.clone()).collect();
-    let mut order = models.order.borrow_mut();
-    if order.as_ref().is_none_or(|(kept, at)| kept != roles.list() || *at != asker) {
-        *order = Some((roles.list().clone(), asker));
+        Loaded::Ready(_) => {}
     }
-    drop(order);
+    let rows = roles.rows();
+    *models.ids.borrow_mut() = rows.iter().map(|row| row.id.clone()).collect();
+    *models.order.borrow_mut() = roles.order();
+    let narrow = window.settings_shown(frame) != SettingsShown::Beside;
+    let shown = window.editor_shown(frame);
     let mut view = RolesSheetView {
         loads: Loads::Ready,
-        layout,
-        list_label: phrase(words, Phrase::RolesHighestFirst),
-        roles: ModelRc::from(models.roles.clone()),
+        rows: overrides::rows(window, &rows),
         words: ModelRc::from(models.words.clone()),
+        list: shown == Some(EditorShown::List),
+        list_heading: phrase(words, Phrase::Roles),
+        list_action: phrase(words, Phrase::CreateRole),
+        locked_note: said(words.text(Text::RoleLocked)),
+        narrow,
+        back: if narrow { phrase(words, Phrase::BackToRoles) } else { SharedString::default() },
         ..RolesSheetView::default()
     };
-    let Some(role) = roles.chosen() else {
+    let Some(editor) = roles.editor(words).filter(|_| shown == Some(EditorShown::Editor)) else {
         models.grants.borrow_mut().clear();
         crate::bind::rows(&models.words, std::iter::empty());
         return view;
     };
-    view.title = said(&role.name);
-    view.title_coloured = role.colour.is_some();
-    view.title_colour = role.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default();
-    let Some(editor) = roles.editor().filter(|_| role.changeable(asker)) else {
+    let row = rows.iter().find(|row| row.id == editor.role);
+    view.title = said(words.say(&Sentence::EditRole(editor.name.to_string())));
+    view.note = phrase(words, Phrase::RoleEditorNote);
+    let role_name = row.map(|row| row.name.clone()).unwrap_or_default();
+    if editor.locked {
         view.editing = RoleEditing::Locked;
-        view.locked = match role.kind {
+        view.locked = match editor.kind {
             RoleKind::Owner => said(words.text(Text::OwnerRoleBody)),
-            RoleKind::Made | RoleKind::Default => said(words.say(&Sentence::RoleLocked(role.name.clone()))),
+            RoleKind::Made | RoleKind::Default => said(words.text(Text::RoleAboveYours)),
         };
         models.grants.borrow_mut().clear();
         crate::bind::rows(&models.words, std::iter::empty());
         return view;
-    };
+    }
     view.editing = RoleEditing::Open;
-    if role.kind == RoleKind::Default {
+    if editor.kind == RoleKind::Default {
         view.default_note = phrase(words, Phrase::DefaultRoleBody);
     }
-    let note = editor.name().note().said(place.server().shown());
+    view.display_heading = phrase(words, Phrase::DisplayHeading);
     view.name_label = phrase(words, Phrase::RoleName);
-    view.name = said(editor.name().typed());
-    view.name_invalid = note.as_ref().is_some_and(FieldSaid::refuses);
-    view.name_note = crate::bind::said::note(note.as_ref(), words);
-    view.colour = colour_picker(
-        phrase(words, Phrase::ColourLabel),
-        phrase(words, Phrase::RoleColourHelp),
-        editor.colour(),
-        words,
-    );
-    let grants = place.grants();
-    if !grants.holds_all(proto::rules::Grants::every()) {
+    view.name = said(editor.name);
+    view.name_invalid = editor.name_problem.is_some();
+    view.name_note = editor
+        .name_problem
+        .map(|found| NoteView {
+            tone: NoteTone::Refusal,
+            said: problem(found, &role_name, place.server().shown(), words),
+        })
+        .unwrap_or_default();
+    view.colour_label = phrase(words, Phrase::RoleColor);
+    view.colour_note = said(words.text(Text::RoleColorNote));
+    let mut picker = colour_picker(phrase(words, Phrase::RoleColor), SharedString::default(), editor.picker, words);
+    picker.written = said(editor.colour_typed);
+    picker.hex = said(editor.colour_typed);
+    picker.hex_invalid = editor.colour_refused;
+    picker.hex_hint = said(words.text(Text::ColorInvalid));
+    view.colour = picker;
+    view.clear = phrase(words, Phrase::ClearPermissions);
+    view.clear_note = said(words.text(Text::ClearPermissionsNote));
+    view.permissions_heading = phrase(words, Phrase::Permissions);
+    view.search_label = phrase(words, Phrase::SearchPermissions);
+    view.search_clear = phrase(words, Phrase::ClearSearch);
+    view.query = said(editor.query);
+    if !place.grants().holds_all(proto::rules::Grants::every()) {
         view.only_held = phrase(words, Phrase::GiveOnlyHeld);
     }
     let mut groups = Vec::new();
     let mut asks = Vec::new();
     let mut kept = models.group_rows.borrow_mut();
-    for (at, (heading, group)) in screens::WORD_GROUPS.iter().enumerate() {
-        let mut rows = Vec::new();
+    for (at, group) in editor.groups.iter().enumerate() {
+        let mut shown = Vec::new();
         let mut asked = Vec::new();
-        for grant in *group {
-            let (name, line) = screens::grant_words(*grant);
-            let on = role.grants.holds(*grant);
-            let may = grants.holds(*grant);
-            rows.push(WordRowView { label: phrase(words, name), note: phrase(words, line), on, enabled: may });
-            asked.push(may.then_some((*grant, !on)));
+        for word in &group.rows {
+            let (name, line) = screens::grant_words(word.grant);
+            shown.push(WordRowView {
+                label: phrase(words, name),
+                note: said(words.text(line)),
+                on: word.on,
+                enabled: word.enabled,
+                why: word.why.map(|why| said(words.text(why))).unwrap_or_default(),
+            });
+            asked.push(word.enabled.then_some((word.grant, !word.on)));
         }
         if kept.len() <= at {
             kept.push(Rc::new(VecModel::default()));
         }
-        crate::bind::rows(&kept[at], rows);
-        groups.push(WordGroupView { heading: phrase(words, *heading), words: ModelRc::from(kept[at].clone()) });
+        crate::bind::rows(&kept[at], shown);
+        groups.push(WordGroupView { heading: phrase(words, group.heading), words: ModelRc::from(kept[at].clone()) });
         asks.push(asked);
     }
     drop(kept);
     crate::bind::rows(&models.words, groups);
     *models.grants.borrow_mut() = asks;
-    if role.movable(asker) {
+    if editor.deletable {
         view.delete = phrase(words, Phrase::DeleteRole);
-        view.delete_action = phrase(words, Phrase::Delete);
+    }
+    if editor.none_found {
+        view.none_found = phrase(words, Phrase::NoPermissionsFound);
     }
     view
 }
 
-/// `moved`, where the list as last shown lets this account make it.
-fn allowed(models: &Models, moved: Option<Moved<RoleId>>) -> Option<Moved<RoleId>> {
-    let order = models.order.borrow();
-    let (list, asker) = order.as_ref()?;
-    moved.filter(|moved| list.may_move(moved, *asker))
+/// The move of the role at `from` to the place `to`, where the order as last shown lets this account make it.
+pub(super) fn allowed(models: &Models, from: usize, to: usize) -> Option<Moved<RoleId>> {
+    let ids = models.ids.borrow();
+    let key = ids.get(from)?.clone();
+    // Dropped further down, a role sits after the one it lands on; further up, before it.
+    let before = if from < to { ids.get(to + 1) } else { ids.get(to) }.cloned();
+    Some(Moved { key, before }).filter(|moved| models.order.borrow().may(moved))
 }
 
 /// The page's callbacks.
 pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<RolesSheet<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_chose(move |index| {
+    global.on_choose(move |index| {
         let id = usize::try_from(index).ok().and_then(|at| kept.settings.roles.ids.borrow().get(at).cloned());
         if let Some(id) = id {
             send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Choose(id)));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_moved(move |from, to| {
-        let ids = kept.settings.roles.ids.borrow();
-        let at = |index: i32| usize::try_from(index).ok();
-        let (Some(from), Some(to)) = (at(from), at(to)) else { return };
-        let Some(key) = ids.get(from).cloned() else { return };
-        // Dropped further down, a role sits after the one it lands on; further up, before it.
-        let before = if from < to { ids.get(to + 1) } else { ids.get(to) }.cloned();
-        drop(ids);
-        if let Some(moved) = allowed(&kept.settings.roles, Some(Moved { key, before })) {
-            send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Move(moved)));
+    global.on_row_menu(move |index| {
+        let id = usize::try_from(index).ok().and_then(|at| kept.settings.roles.ids.borrow().get(at).cloned());
+        if let (Some(place), Some(id)) = (kept.settings.place.get(), id) {
+            sent(WindowMessage::RowMenu(place, SettingsRow::Role(id)));
         }
     });
-    global.on_drag_data(|key| reorder::drag_data(RoleId::parse(&key)));
-    let kept = held.clone();
-    global.on_may_drop(move |data, index, below| {
-        let roles = &kept.settings.roles;
-        allowed(roles, reorder::dropped(&roles.ids.borrow(), &data, index, below)).is_some()
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_create(move || {
+        if let Some(id) = kept.settings.place.get() {
+            sent(WindowMessage::CreateRole(id));
+        }
     });
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_dropped(move |data, index, below| {
-        let roles = &kept.settings.roles;
-        let moved = allowed(roles, reorder::dropped(&roles.ids.borrow(), &data, index, below));
-        if let Some(moved) = moved {
+    global.on_moved(move |from, to| {
+        let at = |index: i32| usize::try_from(index).ok();
+        let (Some(from), Some(to)) = (at(from), at(to)) else { return };
+        if let Some(moved) = allowed(&kept.settings.roles, from, to) {
             send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Move(moved)));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_name_edited(move |text| {
-        let typed = NameFieldMessage::Typed(text.to_string());
-        send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Name(typed)));
+        send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Name(text.to_string())));
     });
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_name_saved(move || {
-        send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Name(NameFieldMessage::Save)));
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_name_left(move || send_page(&kept, &sent, PageMessage::Roles(RolesMessage::NameLeft)));
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_colour(move |act, x, y, text| {
-        send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Colour(shared::pick(act, x, y, &text))));
+    global.on_colour(move |act, x, y, text| match shared::pick(act, x, y, &text) {
+        screens::colour::Message::Typed(text) => {
+            send_page(&kept, &sent, PageMessage::Roles(RolesMessage::ColourTyped(text)));
+        }
+        other => send_page(&kept, &sent, PageMessage::Roles(RolesMessage::ColourPicker(other))),
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_word_toggled(move |group, index| {
@@ -263,6 +250,14 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Word(grant, on)));
         }
     });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_cleared(move || send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Clear)));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_query_edited(move |text| {
+        send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Query(text.to_string())))
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_back(move || send_page(&kept, &sent, PageMessage::Roles(RolesMessage::Back)));
     let (sent, kept) = (send.clone(), held.clone());
     global.on_delete(move || {
         if let Some(id) = kept.settings.place.get() {

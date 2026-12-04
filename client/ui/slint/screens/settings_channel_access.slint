@@ -1,0 +1,346 @@
+// A channel's settings window › Permissions: the chosen override's words, each denied, inherited or allowed; the list
+// of overrides stands in the sidebar's place, and the popout adds one.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Label } from "../components/label.slint";
+import { Later } from "../components/later.slint";
+import { ListRow } from "../components/list_row.slint";
+import { OverrideList, OverrideRowView } from "../components/override_list.slint";
+import { Popover } from "../components/popover.slint";
+import { TooltipBubble } from "../components/tooltip.slint";
+import { TriChoice, TriState } from "../components/tri_state.slint";
+import { EditorColumn } from "../components/forms/list_editor.slint";
+import { EditorHead } from "../components/forms/editor_head.slint";
+import { PermissionGroup, PermissionRow } from "../components/forms/permission_row.slint";
+import { Loads, QuietLine } from "../components/forms/section.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { WhomMark, WhomView } from "../components/forms/whom.slint";
+import { Menus } from "menus.slint";
+
+/// A word of the chosen override.
+export struct AccessWordView {
+    /// Its name, the line under it, which cell is on, which are offered, and why not all are.
+    label: string,
+    note: string,
+    state: TriChoice,
+    may-deny: bool,
+    may-inherit: bool,
+    may-allow: bool,
+    enabled: bool,
+    why: string,
+}
+
+/// A group of words, under its heading.
+export struct AccessGroupView {
+    /// Its heading.
+    heading: string,
+    words: [AccessWordView],
+}
+
+/// The Add override popout.
+export struct AccessAddView {
+    /// Whether it is open, its name, the search's name and text, and the ✕'s name.
+    open: bool,
+    title: string,
+    find: string,
+    query: string,
+    clear: string,
+    /// The Roles and Members headings and what each offers.
+    roles-heading: string,
+    members-heading: string,
+    roles: [WhomView],
+    members: [WhomView],
+    /// What it says where nothing is offered.
+    none: string,
+}
+
+/// Permissions, as Rust says it.
+export struct AccessSheetView {
+    /// Whether the channel's overrides are read, and why not.
+    loads: Loads,
+    failed: string,
+    /// The overrides' rows, which stand in the sidebar's place.
+    rows: [OverrideRowView],
+    /// Whether the list stands in the page (the narrow shape, before an override is chosen), and its words.
+    list: bool,
+    list-heading: string,
+    list-action: string,
+    locked-note: string,
+    /// Whether the room is narrow, and the words of the way back to the list over the editor there; empty for none.
+    narrow: bool,
+    back: string,
+    /// Whether an editor shows, and its head: the title, the line under it, and Remove override.
+    editing: bool,
+    title: string,
+    note: string,
+    locked: bool,
+    remove: string,
+    /// The set-all row: its words, the choice every shown word has and whether they have one, and the cells' names.
+    set-all: string,
+    all: TriChoice,
+    all-settled: bool,
+    deny-label: string,
+    inherit-label: string,
+    allow-label: string,
+    /// The permission search's name and text, the ✕'s name.
+    search-label: string,
+    search-clear: string,
+    query: string,
+    groups: [AccessGroupView],
+    none-found: string,
+    add: AccessAddView,
+}
+
+/// The permissions tab's view, and what a person does in it.
+export global AccessSheet {
+    /// What it shows now.
+    in property <AccessSheetView> view;
+    /// The overrides' rows, which stand in the sidebar's place.
+    out property <[OverrideRowView]> rows: view.rows;
+    /// An override chosen, by its place.
+    callback choose(index: int);
+    /// Add override pressed.
+    callback add();
+    /// An override's row menu asked for, by its place.
+    callback row-menu(index: int);
+    callback remove();
+    /// The way back to the list pressed.
+    callback back();
+    /// Every word set to a choice.
+    callback set-all(state: TriChoice);
+    /// A word set, by its group and its place in it.
+    callback set(group: int, index: int, state: TriChoice);
+    callback query-edited(text: string);
+    /// The popout's search after an edit; a role or member picked (`role` says which list); the popout put away.
+    callback add-searched(text: string);
+    callback add-picked(role: bool, index: int);
+    callback add-closed();
+}
+
+/// A word: its name and line, and its three cells; a reason as the tooltip while it is not wholly offered.
+component AccessWord inherits Rectangle {
+    in property <AccessWordView> word;
+    callback chose(state: TriChoice);
+    preferred-height: row.preferred-height;
+    min-height: row.min-height;
+    row := PermissionRow {
+        width: parent.width;
+        title: word.label;
+        note: word.note;
+        TriState {
+            name: word.label;
+            state: word.state;
+            enabled: word.enabled;
+            may-deny: word.may-deny;
+            may-inherit: word.may-inherit;
+            may-allow: word.may-allow;
+            deny-label: AccessSheet.view.deny-label;
+            inherit-label: AccessSheet.view.inherit-label;
+            allow-label: AccessSheet.view.allow-label;
+            chose(state) => {
+                root.chose(state);
+            }
+        }
+    }
+    if word.why != "": Tooltip {
+        TooltipBubble {
+            text: word.why;
+        }
+    }
+}
+
+/// The popout's list of one kind, under its heading.
+component Offers inherits VerticalLayout {
+    in property <string> heading;
+    in property <[WhomView]> offers;
+    in property <bool> role;
+    if offers.length > 0: QuietLine {
+        text: heading;
+    }
+    for offer[index] in offers: ListRow {
+        label: offer.name;
+        clicked => {
+            AccessSheet.add-picked(root.role, index);
+        }
+        HorizontalLayout {
+            spacing: Size.space-s;
+            alignment: start;
+            WhomMark {
+                whom: offer;
+            }
+            Label {
+                text: offer.name;
+                look: Type.body;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// The Add override popout: hung from the foot of the list's button, over the page, while the model is adding.
+export component AddOverridePopup inherits Rectangle {
+    if AccessSheet.view.add.open: Rectangle {
+        property <bool> showing: popup.is-open;
+        Later {
+            done => {
+                popup.show();
+            }
+        }
+        changed showing => {
+            if !showing {
+                AccessSheet.add-closed();
+            }
+        }
+        // A press below the card, in the popup's own room, is outside it.
+        // As wide as the button with the list's inset either side of it, as Fluxer's takes its padded holder's width.
+        popup := PopupWindow {
+            x: -Size.override-row-pad-x;
+            y: root.height + Size.space-xs;
+            width: root.width + 2 * Size.override-row-pad-x;
+            height: Size.picker-grid-height;
+            close-policy: close-on-click-outside;
+            TouchArea {
+                clicked => {
+                    popup.close();
+                }
+            }
+            Popover {
+                title: AccessSheet.view.add.title;
+                inset: Size.space-s;
+                gap: Size.space-s;
+                bounded: true;
+                most: parent.height;
+                y: 0;
+                SearchField {
+                    init => {
+                        self.focus-field();
+                    }
+                    text: AccessSheet.view.add.query;
+                    label: AccessSheet.view.add.find;
+                    placeholder: AccessSheet.view.add.find;
+                    clear: AccessSheet.view.add.clear;
+                    edited(text) => {
+                        AccessSheet.add-searched(text);
+                    }
+                    cleared => {
+                        AccessSheet.add-searched("");
+                    }
+                }
+                Offers {
+                    heading: AccessSheet.view.add.roles-heading;
+                    offers: AccessSheet.view.add.roles;
+                    role: true;
+                }
+                Offers {
+                    heading: AccessSheet.view.add.members-heading;
+                    offers: AccessSheet.view.add.members;
+                    role: false;
+                }
+                if AccessSheet.view.add.none != "": QuietLine {
+                    text: AccessSheet.view.add.none;
+                }
+            }
+        }
+    }
+}
+
+/// The page: the chosen override's editor, or the narrow shape's list of overrides.
+export component ChannelPermissionsPage inherits VerticalLayout {
+    if AccessSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: AccessSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if AccessSheet.view.loads == Loads.ready && AccessSheet.view.list: OverrideList {
+        heading: AccessSheet.view.list-heading;
+        action: AccessSheet.view.list-action;
+        locked-note: AccessSheet.view.locked-note;
+        rows: AccessSheet.rows;
+        draggable: false;
+        mobile: true;
+        choose(index) => {
+            AccessSheet.choose(index);
+        }
+        create => {
+            AccessSheet.add();
+        }
+        row-menu(index, x, y) => {
+            Menus.anchor-at(x, y);
+            AccessSheet.row-menu(index);
+        }
+        AddOverridePopup { }
+    }
+    if AccessSheet.view.loads == Loads.ready && AccessSheet.view.editing: EditorColumn {
+        spacing: 0;
+        if AccessSheet.view.back != "": VerticalLayout {
+            padding-bottom: Size.space-l;
+            Button {
+                text: AccessSheet.view.back;
+                size: ButtonHeight.control;
+                icon: Icons.arrow-left-bold;
+                clicked => {
+                    AccessSheet.back();
+                }
+            }
+        }
+        EditorHead {
+            title: AccessSheet.view.title;
+            note: AccessSheet.view.note;
+            action: AccessSheet.view.remove;
+            action-icon: Icons.trash-bold;
+            narrow: AccessSheet.view.narrow;
+            acted => {
+                AccessSheet.remove();
+            }
+        }
+        VerticalLayout {
+            padding-top: Size.space-l;
+            padding-bottom: Size.space-s;
+            PermissionRow {
+                note: AccessSheet.view.set-all;
+                TriState {
+                    name: AccessSheet.view.set-all;
+                    state: AccessSheet.view.all;
+                    settled: AccessSheet.view.all-settled;
+                    enabled: !AccessSheet.view.locked;
+                    deny-label: AccessSheet.view.deny-label;
+                    inherit-label: AccessSheet.view.inherit-label;
+                    allow-label: AccessSheet.view.allow-label;
+                    chose(state) => {
+                        AccessSheet.set-all(state);
+                    }
+                }
+            }
+        }
+        SearchField {
+            text: AccessSheet.view.query;
+            label: AccessSheet.view.search-label;
+            placeholder: AccessSheet.view.search-label;
+            clear: AccessSheet.view.search-clear;
+            edited(text) => {
+                AccessSheet.query-edited(text);
+            }
+            cleared => {
+                AccessSheet.query-edited("");
+            }
+        }
+        VerticalLayout {
+            padding-top: Size.space-l;
+            spacing: Size.permission-groups-gap;
+            for group[at] in AccessSheet.view.groups: PermissionGroup {
+                heading: group.heading;
+                for word[index] in group.words: AccessWord {
+                    word: word;
+                    chose(state) => {
+                        AccessSheet.set(at, index, state);
+                    }
+                }
+            }
+            if AccessSheet.view.none-found != "": QuietLine {
+                text: AccessSheet.view.none-found;
+            }
+        }
+    }
+}

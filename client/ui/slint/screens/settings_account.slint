@@ -1,9 +1,10 @@
-// Settings › Profile: the parts the generic rows leave to it, the name others see, the picture and the colour.
+// Settings › Profile: the parts the generic rows leave to it: the name others see, the avatar, the colour, the pronouns, the banner and about me.
 
 import { NoteView } from "../components/field_note.slint";
+import { TextArea } from "../components/text_area.slint";
 import { TextField } from "../components/text_field.slint";
 import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
-import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
+import { PictureRow, PicturePreview, PictureRowView } from "../components/forms/picture_row.slint";
 import { FieldRow } from "../components/forms/form_row.slint";
 
 /// Settings › Profile's parts, as Rust says them.
@@ -20,13 +21,30 @@ export struct AccountSheetView {
     /// Whether the server keeps a colour, and its picker.
     has-colour: bool,
     colour: ColourPickerView,
+    /// The pronouns: their name, what is typed, the placeholder, the line under them and whether they are refused.
+    pronouns-label: string,
+    pronouns: string,
+    pronouns-note: NoteView,
+    pronouns-invalid: bool,
+    /// The banner's name and row.
+    banner-label: string,
+    banner: PictureRowView,
+    /// About me: its name, what is typed, the placeholder, the line under it, whether it is refused, and what is left
+    /// of its count.
+    about-label: string,
+    about: string,
+    about-placeholder: string,
+    about-note: NoteView,
+    about-invalid: bool,
+    about-left: string,
 }
 
 /// What a person does on the page that carries no more than which.
 export enum AccountDid {
     picture-choose,
     picture-remove,
-    name-save,
+    banner-choose,
+    banner-remove,
 }
 
 /// The profile parts' view, and what a person does in them.
@@ -36,6 +54,8 @@ export global AccountSheet {
     callback did(did: AccountDid);
     /// The name field's text after an edit.
     callback name-edited(text: string);
+    callback pronouns-edited(text: string);
+    callback about-edited(text: string);
     /// The colour picker's act.
     callback colour(act: ColourAct, x: float, y: float, text: string);
 }
@@ -52,9 +72,6 @@ export component DisplayNamePart inherits FieldRow {
         edited(text) => {
             AccountSheet.name-edited(text);
         }
-        accepted => {
-            AccountSheet.did(AccountDid.name-save);
-        }
     }
 }
 
@@ -63,6 +80,8 @@ export component AvatarPart inherits FieldRow {
     name: AccountSheet.view.picture-label;
     PictureRow {
         view: AccountSheet.view.picture;
+        preview: PicturePreview.none;
+        primary: true;
         choose => {
             AccountSheet.did(AccountDid.picture-choose);
         }
@@ -78,6 +97,52 @@ export component AccentColorPart inherits VerticalLayout {
         view: AccountSheet.view.colour;
         acted(act, x, y, text) => {
             AccountSheet.colour(act, x, y, text);
+        }
+    }
+}
+
+/// The pronouns: their field, and the line under it that refuses.
+export component PronounsPart inherits FieldRow {
+    name: AccountSheet.view.pronouns-label;
+    note: AccountSheet.view.pronouns-note;
+    TextField {
+        text: AccountSheet.view.pronouns;
+        label: AccountSheet.view.pronouns-label;
+        invalid: AccountSheet.view.pronouns-invalid;
+        edited(text) => {
+            AccountSheet.pronouns-edited(text);
+        }
+    }
+}
+
+/// The banner: the picture with its Change and Remove.
+export component BannerPart inherits FieldRow {
+    name: AccountSheet.view.banner-label;
+    PictureRow {
+        view: AccountSheet.view.banner;
+        preview: PicturePreview.none;
+        primary: true;
+        choose => {
+            AccountSheet.did(AccountDid.banner-choose);
+        }
+        remove => {
+            AccountSheet.did(AccountDid.banner-remove);
+        }
+    }
+}
+
+/// About me: several lines, with the count of what is left.
+export component AboutMePart inherits FieldRow {
+    name: AccountSheet.view.about-label;
+    note: AccountSheet.view.about-note;
+    TextArea {
+        text: AccountSheet.view.about;
+        label: AccountSheet.view.about-label;
+        placeholder: AccountSheet.view.about-placeholder;
+        invalid: AccountSheet.view.about-invalid;
+        counter: AccountSheet.view.about-left;
+        edited(text) => {
+            AccountSheet.about-edited(text);
         }
     }
 }

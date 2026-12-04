@@ -136,6 +136,8 @@ pub struct Link {
     offered: watch::Receiver<Offered>,
     /// The name and colour it gave itself in its greeting, shaped; what a session says after is the window's to keep.
     greeted: ServerIdentity,
+    /// The banner it greeted with; none for none, or one out of shape, which is passed over.
+    banner: Option<proto::files::FileId>,
     /// How many [`Quickened`] are held; the task beats faster while any is.
     pace: Arc<watch::Sender<usize>>,
     /// Set when this client leaves, whoever else holds the connection: apart from the asks, so a goodbye never waits
@@ -207,7 +209,7 @@ impl Link {
             MaybeTlsStream::Rustls(secured) => secured.get_ref().1.handshake_kind(),
             _ => None,
         };
-        let Greeting { offered, greeted, build, protocol } =
+        let Greeting { offered, greeted, banner, build, protocol } =
             timeout(OPENING, greet(&mut socket, client_build, platform)).await.map_err(|_| LinkError::Unanswered)??;
 
         let (commands, inbox) = mpsc::channel(COMMAND_BACKLOG);
@@ -226,6 +228,7 @@ impl Link {
                 tells,
                 offered: offered.clone(),
                 greeted,
+                banner,
                 pace: Arc::new(pace),
                 leave: Arc::new(leave),
                 round_trip,
@@ -346,6 +349,11 @@ impl Link {
     /// The name and colour the server gave itself in its greeting.
     pub fn greeted(&self) -> &ServerIdentity {
         &self.greeted
+    }
+
+    /// The banner the server greeted with; none when it has none.
+    pub fn banner(&self) -> Option<&proto::files::FileId> {
+        self.banner.as_ref()
     }
 
     /// The release the server named in its greeting; none when it named none.
@@ -585,6 +593,7 @@ impl Offered {
 struct Greeting {
     offered: Offered,
     greeted: ServerIdentity,
+    banner: Option<proto::files::FileId>,
     build: Option<ServerBuild>,
     protocol: ProtoVersion,
 }
@@ -626,6 +635,7 @@ async fn greet(socket: &mut Socket, client_build: &str, platform: &str) -> Resul
                                 limits: FileLimits::of_wire(hello.attachment_max_bytes, hello.account_files_max_bytes),
                             },
                             greeted,
+                            banner: hello.banner.as_deref().and_then(|banner| proto::files::FileId::parse(banner).ok()),
                             build,
                             protocol: version,
                         }),

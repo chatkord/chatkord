@@ -267,6 +267,9 @@ impl Window {
                 button(Phrase::DownloadReport, true, false, Some(line))
             }
             RowId::DisplayName
+            | RowId::Pronouns
+            | RowId::Banner
+            | RowId::AboutMe
             | RowId::Avatar
             | RowId::AccentColor
             | RowId::MessagesPreview

@@ -1,0 +1,235 @@
+// A tab's own list of roles or channel overrides: a heading, its add button and a row for each, one of them chosen.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "avatar.slint";
+import { Button, ButtonHeight } from "button.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { ListRow, RowDensity } from "list_row.slint";
+import { DropLine } from "forms/drop_line.slint";
+import { Settings } from "../screens/settings_state.slint";
+
+/// A role or a member in the list, as Rust says it.
+export struct OverrideRowView {
+    /// What it is called.
+    name: string,
+    /// A role's colour and whether it has one; a member shows their picture.
+    colour: color,
+    coloured: bool,
+    /// Whether the asker may not change it: at or above their place.
+    locked: bool,
+    /// Whether it is the one the editor shows.
+    current: bool,
+    /// The default role, which stands last and is not moved.
+    everyone: bool,
+    /// A member, drawn by their picture.
+    member: bool,
+    avatar: AvatarView,
+}
+
+/// One row: its mark, its name, a lock when the asker may not change it; a drop beside it shows where a drag lands.
+component OverrideItem inherits DropArea {
+    in property <OverrideRowView> entry;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> draggable;
+    in property <bool> mobile;
+    /// What a screen reader says of a locked row.
+    in property <string> locked-note;
+    callback clicked();
+    callback menu(x: length, y: length);
+    callback moved(source: int, target: int);
+    // The drop is in its lower half: it lands just below.
+    property <bool> below;
+    // The chosen row's name stands on the accent; every other is as the page's text.
+    property <bool> on-fill: root.entry.current && !root.mobile;
+    property <bool> grip: root.draggable && !root.entry.locked && !root.entry.everyone;
+
+    height: item.min-height;
+    can-drop(event) => {
+        below = event.position.y > self.height / 2;
+        Settings.override-may-drop(event.data, index, below) ? DragAction.move : DragAction.none
+    }
+    dropped(event) => {
+        Settings.override-dropped(event.data, index, below);
+        DragAction.move
+    }
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            // Taken at the ends too, so a move that cannot be made does nothing else.
+            if root.grip && event.modifiers.alt && event.text == Key.UpArrow {
+                if index > 0 {
+                    root.moved(index, index - 1);
+                }
+                return accept;
+            }
+            if root.grip && event.modifiers.alt && event.text == Key.DownArrow {
+                if index < count - 1 {
+                    root.moved(index, index + 1);
+                }
+                return accept;
+            }
+            reject
+        }
+        // The whole row is grabbed; a press that never passes Slint's drag distance is the row's own.
+        DragArea {
+            width: parent.width;
+            height: parent.height;
+            enabled: root.grip;
+            allow-move: true;
+            data: Settings.override-drag-data(root.index);
+            if root.mobile: Rectangle {
+                background: Colors.surface-raised;
+                border-radius: Size.override-mobile-radius;
+            }
+            item := ListRow {
+                width: parent.width;
+                kind: root.mobile ? RowKind.plain : RowKind.filled;
+                selected: root.entry.current;
+                label: root.entry.name;
+                density: RowDensity.standard;
+                row-height: root.mobile ? Type.body.line-height + 2 * Size.override-mobile-pad-y : Size.override-row-height;
+                inset: root.mobile ? Size.override-mobile-pad-x : Size.override-row-pad-x;
+                radius: root.mobile ? Size.override-mobile-radius : Size.override-row-radius;
+                accessible-description: root.entry.locked ? root.locked-note : "";
+                clicked => {
+                    root.clicked();
+                }
+                menu(x, y) => {
+                    root.menu(x, y);
+                }
+                if !root.entry.member: Rectangle {
+                    width: Size.role-dot;
+                    height: Size.role-dot;
+                    border-radius: self.width / 2;
+                    background: root.entry.coloured ? root.entry.colour : Colors.no-colour;
+                    accessible-role: none;
+                }
+                if root.entry.member: Avatar {
+                    view: root.entry.avatar;
+                    size: AvatarSize.xs;
+                }
+                Label {
+                    text: root.entry.name;
+                    look: root.mobile ? Type.body : (root.on-fill ? Type.section : Type.field);
+                    color: root.on-fill ? item.look.text : Colors.content-primary;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+                if root.entry.locked: Icon {
+                    source: Icons.lock;
+                    size: Size.icon-s;
+                    tint: root.on-fill ? item.look.text : Colors.content-muted;
+                }
+                if root.mobile: Icon {
+                    source: Icons.caret-right-bold;
+                    size: Size.icon-m;
+                    tint: Colors.content-tertiary;
+                }
+            }
+        }
+    }
+    if root.has-drag: DropLine {
+        below: root.below;
+    }
+}
+
+/// The list: its heading, the button that adds a row, and the rows. What it is given hangs from the button.
+export component OverrideList inherits VerticalLayout {
+    /// The list's heading, and the add button's words.
+    in property <string> heading;
+    in property <string> action;
+    /// What a screen reader says of a locked row.
+    in property <string> locked-note;
+    /// The rows, in order.
+    in property <[OverrideRowView]> rows;
+    /// Whether a row may be dragged to move it; the default role and a locked one never are.
+    in property <bool> draggable;
+    /// The narrow shape's rows, padded and rounded as its cards are.
+    in property <bool> mobile;
+    /// A row chosen, by its place.
+    callback choose(index: int);
+    /// The add button pressed.
+    callback create();
+    /// A row moved from `source` to `target`, by a drop or Alt and an arrow.
+    callback moved(source: int, target: int);
+    /// A row's menu asked for, by its place, at the press `x`, `y`.
+    callback row-menu(index: int, x: length, y: length);
+    spacing: root.mobile ? Size.override-mobile-gap : Size.space-xxs;
+    if !root.mobile: HorizontalLayout {
+        padding-left: Size.override-row-pad-x;
+        padding-right: Size.override-row-pad-x;
+        padding-top: Size.override-row-pad-y;
+        padding-bottom: Size.override-row-pad-y;
+        Label {
+            text: root.heading;
+            look: Type.caption-strong;
+            color: Colors.content-tertiary;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+    HorizontalLayout {
+        padding-left: root.mobile ? 0 : Size.override-row-pad-x;
+        padding-right: root.mobile ? 0 : Size.override-row-pad-x;
+        padding-bottom: root.mobile ? 0 : Size.override-row-pad-y;
+        spacing: Size.space-m;
+        if root.mobile: Label {
+            text: root.heading;
+            look: Type.body-strong;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-stretch: 1;
+            accessible-role: AccessibleRole.text;
+        }
+        // The button fills the list's width where the list stands in the sidebar; what the list's user gives it
+        // hangs from the button's foot, over the page.
+        Rectangle {
+            horizontal-stretch: root.mobile ? 0 : 1;
+            min-width: root.mobile ? add.preferred-width : 0;
+            height: add.preferred-height;
+            add := Button {
+                width: parent.width;
+                height: parent.height;
+                text: root.action;
+                size: ButtonHeight.compact;
+                icon: Icons.plus-bold;
+                clicked => {
+                    root.create();
+                }
+            }
+            @children
+        }
+    }
+    Rectangle {
+        accessible-role: list;
+        accessible-label: root.heading;
+        VerticalLayout {
+            spacing: root.spacing;
+            for entry[index] in root.rows: OverrideItem {
+                entry: entry;
+                index: index;
+                count: root.rows.length;
+                draggable: root.draggable;
+                mobile: root.mobile;
+                locked-note: root.locked-note;
+                clicked => {
+                    root.choose(index);
+                }
+                menu(x, y) => {
+                    root.row-menu(index, x, y);
+                }
+                moved(source, target) => {
+                    root.moved(source, target);
+                }
+            }
+        }
+    }
+}

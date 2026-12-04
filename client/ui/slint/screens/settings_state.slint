@@ -7,7 +7,8 @@ import { SectionView } from "settings_body.slint";
 import { PreviewCardView } from "settings_appearance.slint";
 import { LicencesView } from "settings_licences.slint";
 import { FoundView } from "settings_search.slint";
-import { SettingsPage } from "settings_pages.slint";
+import { NavIcon, SettingsPage } from "settings_pages.slint";
+import { TreeItem } from "../components/section_tree.slint";
 import { ThemesView } from "settings_themes.slint";
 
 /// Whose settings the list holds.
@@ -16,6 +17,17 @@ export enum SettingsOwner {
     own,
     /// The open server's: neither.
     server,
+    /// A channel's or category's: its kind's icon beside its name.
+    channel,
+}
+
+/// Which kind of channel a channel window's title draws the icon of.
+export enum TitleMark {
+    /// None: the title is a name alone.
+    none,
+    text,
+    voice,
+    category,
 }
 
 /// Which of the list and the open page show.
@@ -34,8 +46,15 @@ export struct NavItem {
     label: string,
     /// The page open now.
     current: bool,
-    /// Which page it is, which picks its icon.
-    page: SettingsPage,
+    /// Its icon.
+    icon: NavIcon,
+    /// A row that opens in the browser: the arrow out ends it.
+    external: bool,
+    /// Its sections, under it, while the page is open and has two or more headed ones; and whether it is unfolded.
+    tree: [TreeItem],
+    tree-open: bool,
+    /// Whether it has a tree at all, which gives its row the chevron.
+    has-tree: bool,
 }
 
 /// A group of the list's pages, under its heading.
@@ -71,6 +90,23 @@ export struct UnsavedView {
     words: string,
     reset: string,
     save: string,
+    /// A save is out: both buttons wait for its answer.
+    saving: bool,
+}
+
+/// What stands in the sidebar's place while a tab with a list of its own is open (desktop).
+export struct OverridesView {
+    /// The tab's own list stands in the sidebar's place.
+    shown: bool,
+    /// The list was put away: the tabs show, with a way back to it above them.
+    dismissed: bool,
+    /// The list is a channel's overrides, not the roles.
+    access: bool,
+    /// The back row's words, the list's heading and its add button's words, and what a locked row says.
+    back: string,
+    heading: string,
+    action: string,
+    locked-note: string,
 }
 
 /// What the settings shows, as Rust says it.
@@ -91,6 +127,15 @@ export struct SettingsView {
     go-back: string,
     /// The list's groups.
     nav: [NavGroup],
+    /// The list's foot: the danger row of a channel window (empty for none), and the project's rows.
+    foot: string,
+    links: [NavItem],
+    /// What a screen reader is told of a row that opens in the browser.
+    opens-in-browser: string,
+    /// A tab's own list in the sidebar's place, and the way back to it.
+    overrides: OverridesView,
+    /// A channel window's title icon.
+    title-mark: TitleMark,
     /// The search field: what it holds, its placeholder, its name and the ✕'s name, whether a search is applied, and
     /// the words for a search that found no page.
     search: string,
@@ -136,6 +181,9 @@ export struct SettingsView {
     list-back: bool,
     /// The unsaved changes bar.
     unsaved: UnsavedView,
+    /// Where the page is to be scrolled to, and which ask it is: a new serial is a new ask.
+    scroll-to: length,
+    scroll-serial: int,
     /// The open person's page: its sections, what its parts show, and what a search found.
     body: [SectionView],
     preview: PreviewCardView,
@@ -185,4 +233,23 @@ export global Settings {
     /// The unsaved bar's Reset and Save.
     callback unsaved-reset();
     callback unsaved-save();
+    /// The channel window's danger row at the list's foot.
+    callback delete-channel();
+    /// A project's row pressed, by its place among `view.links`.
+    callback link(index: int);
+    /// The tab's own list put away, and brought back.
+    callback back-to-settings();
+    callback show-overrides();
+    /// The page's current row pressed again: its tree folds or unfolds; a tree's section pressed, by its place.
+    callback fold();
+    callback section(index: int);
+    /// A section of the body at `index` starts at `top` in the body.
+    callback section-top(index: int, top: length);
+    /// The page scrolled to `by` of a possible `reach`, in a view `height` tall.
+    callback scrolled(by: length, reach: length, height: length);
+    /// What a drag of the override row at `index` carries, whether it may drop on the row at `index` (in its lower half
+    /// when `below`) and move there, and its drop there.
+    pure callback override-drag-data(index: int) -> data-transfer;
+    pure callback override-may-drop(data: data-transfer, index: int, below: bool) -> bool;
+    callback override-dropped(data: data-transfer, index: int, below: bool);
 }

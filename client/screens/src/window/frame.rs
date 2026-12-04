@@ -44,6 +44,8 @@ pub(super) struct Layout {
     pub(super) settings_select: Option<crate::settings_catalogue::RowId>,
     /// Until when the unsaved changes bar flashes.
     pub(super) unsaved_flash: Option<Instant>,
+    /// Where the open settings page is scrolled and where its sections start.
+    pub(super) spy: super::spy::Spy,
 }
 
 impl Default for Layout {
@@ -63,6 +65,7 @@ impl Default for Layout {
             dragging: false,
             settings_select: None,
             unsaved_flash: None,
+            spy: super::spy::Spy::default(),
         }
     }
 }
@@ -305,31 +308,18 @@ impl Window {
         }
     }
 
-    /// What the open roles page shows in `frame`: the list beside the chosen role where both fit the page, else the
-    /// list or the role, as the person last went; none while no roles page is open.
-    pub fn roles_shown(&self, frame: &Frame) -> Option<RolesShown> {
-        let roles = self.open()?.roles()?;
-        if frame.settings_page(self.settings_shown(frame)) >= ROLES_BESIDE_FROM {
-            return Some(RolesShown::Beside);
-        }
-        Some(match roles.step() {
-            crate::roles::Step::List => RolesShown::List,
-            crate::roles::Step::Role => RolesShown::Role,
-        })
-    }
-
-    /// What the open channels page shows in `frame`, as [`Window::roles_shown`] decides for roles; none while no
-    /// channels page is open.
-    pub fn channels_shown(&self, frame: &Frame) -> Option<crate::channel_settings::Shows> {
-        use crate::channel_settings::{Shows, Step};
-        let channels = self.open()?.channel_settings()?;
-        // The same list's width beside the same form as the roles page's.
-        if frame.settings_page(self.settings_shown(frame)) >= ROLES_BESIDE_FROM {
-            return Some(Shows::Beside);
-        }
-        Some(match channels.step() {
-            Step::List => Shows::List,
-            Step::Channel => Shows::Channel,
+    /// What a tab with its own list shows in the page: on desktop always the editor (the list is in the sidebar's place
+    /// or put away), on mobile the list, or the editor once a row is chosen; none while no such tab is open.
+    pub fn editor_shown(&self, frame: &Frame) -> Option<EditorShown> {
+        let place = self.open()?;
+        let step_editor = match (place.roles(), place.channel_window().and_then(|open| open.access())) {
+            (Some(roles), _) => matches!(roles.step(), crate::roles::Step::Role),
+            (None, Some(access)) => matches!(access.step(), crate::channel_window::access::Step::Editor),
+            (None, None) => return None,
+        };
+        Some(match (self.settings_shown(frame), step_editor) {
+            (SettingsShown::Beside, _) | (_, true) => EditorShown::Editor,
+            (SettingsShown::List | SettingsShown::Page, false) => EditorShown::List,
         })
     }
 
@@ -380,32 +370,72 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{Clock, account_name, id, in_call, tell, two_signed_in};
+    use crate::harness::{Clock, id, in_call, tell, two_signed_in};
 
     const NARROW: Room = Room { width: 480.0, height: 360.0 };
 
     const WIDE: Room = Room { width: 1280.0, height: 800.0 };
 
     #[test]
-    fn a_narrow_channels_page_shows_the_list_then_a_channel_opened_from_it_and_back() {
-        use crate::channel_settings::{Message as Channels, Shows};
+    fn on_desktop_the_roles_list_stands_in_the_sidebar_and_back_to_settings_puts_it_away() {
         let clock = Clock(Instant::now());
-        let words = proto::rules::Grants::from_words(&["MANAGE_CHANNEL"]);
-        let (mut window, owls) = crate::harness::placed_holding(&clock, crate::harness::ADMIN_PLACE, words);
-        let page = |message| place::Message::Page(place::PageMessage::Channels(message));
+        let (mut window, owls) = crate::harness::placed_holding(
+            &clock,
+            crate::harness::ADMIN_PLACE,
+            proto::rules::Grants::from_words(&["MANAGE_ROLES"]),
+        );
+        window.set_room(WIDE);
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Roles)));
+        assert_eq!(window.editor_shown(&window.frame(WIDE)), Some(EditorShown::Editor));
+        let panel = |window: &Window| window.open().and_then(Place::settings).map(crate::ServerSettings::overrides);
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Shown));
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::BackToSettings));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Dismissed));
+        assert_eq!(window.editor_shown(&window.frame(WIDE)), Some(EditorShown::Editor), "the editor stays in the page");
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::ShowOverrides));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Shown));
+    }
+
+    #[test]
+    fn on_mobile_roles_shows_the_list_then_the_editor() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::placed_holding(
+            &clock,
+            crate::harness::ADMIN_PLACE,
+            proto::rules::Grants::from_words(&["MANAGE_ROLES"]),
+        );
+        crate::harness::roles_listed(&mut window, &clock, owls);
+        window.set_room(NARROW);
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Roles)));
+        let narrow = window.frame(NARROW);
+        assert_eq!(window.editor_shown(&narrow), Some(EditorShown::List));
+        let member = crate::harness::role_id(crate::harness::MEMBER_ROLE);
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Page(place::PageMessage::Roles(crate::RolesMessage::Choose(member))),
+        );
+        assert_eq!(window.editor_shown(&narrow), Some(EditorShown::Editor));
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Roles(crate::RolesMessage::Back)));
+        assert_eq!(window.editor_shown(&narrow), Some(EditorShown::List));
+    }
+
+    #[test]
+    fn a_tab_with_its_own_list_shows_the_editor_on_desktop_and_the_list_then_a_row_on_mobile() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::placed_holding(
+            &clock,
+            crate::harness::ADMIN_PLACE,
+            proto::rules::Grants::from_words(&["MANAGE_ROLES"]),
+        );
         let narrow =
             Frame::of(Viewport::first(Room { width: 360.0, height: 800.0 }, Input::Pointer), None, Drawer::Shut, None);
-        assert_eq!(window.channels_shown(&narrow), None, "no channels page open");
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Channels)));
+        assert_eq!(window.editor_shown(&narrow), None, "no such tab open");
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Roles)));
         let wide = window.frame(Room { width: 1440.0, height: 900.0 });
-        assert_eq!(window.channels_shown(&wide), Some(Shows::Beside));
-        assert_eq!(window.channels_shown(&narrow), Some(Shows::List));
-        let general = crate::harness::channel_id(crate::harness::GENERAL);
-        tell(&mut window, &clock, owls, page(Channels::Choose(general)));
-        assert_eq!(window.channels_shown(&narrow), Some(Shows::Channel));
-        assert_eq!(window.channels_shown(&wide), Some(Shows::Beside));
-        tell(&mut window, &clock, owls, page(Channels::Back));
-        assert_eq!(window.channels_shown(&narrow), Some(Shows::List));
+        assert_eq!(window.editor_shown(&wide), Some(EditorShown::Editor));
+        assert_eq!(window.editor_shown(&narrow), Some(EditorShown::List));
     }
 
     #[test]
@@ -449,7 +479,7 @@ mod tests {
     }
 
     #[test]
-    fn a_server_picked_in_the_rail_leaves_every_page_and_a_name_typed_there_is_saved() {
+    fn a_server_picked_in_the_rail_leaves_every_page() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);
         window.set_room(WIDE);
@@ -473,14 +503,6 @@ mod tests {
         assert_eq!(window.open().map(Place::id), Some(books));
         assert_eq!(window.open().unwrap().panel(), Panel::Discussion, "another server opens on its first channel");
         assert_eq!(window.place(owls).unwrap().panel(), Panel::Discussion, "and the one left keeps no page open");
-        tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount(crate::AccountPage::Account)));
-        account_name(&mut window, &clock, books, crate::name_field::Message::Typed("Countess".into()));
-        let todo = window.update(Message::Rail(owls), clock.at());
-        assert!(
-            todo.iter()
-                .any(|done| matches!(done, Ask::At(at, ask) if *at == books && matches!(ask.op(), Some(crate::harness::Body::SetDisplayName(set)) if set.display_name.is_some()))),
-            "{todo:?}"
-        );
     }
 
     #[test]

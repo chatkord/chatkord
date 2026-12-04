@@ -216,9 +216,11 @@ fn steps(door: &screens::Door, in_dialog: bool, words: &Words, pictures: &mut Pi
                     let owner = Callout::new(Sentence::YoullOwn(name)).titled(Sentence::Phrase(Phrase::OwnerInvite));
                     view.invite_box = callout(&owner, words);
                 }
-                Some(Invite::Works { until, owner: false }) => {
+                Some(Invite::Works { until, owner: false, .. }) => {
                     view.invite_works = phrase(words, Phrase::InviteWorks);
-                    view.invite_until = say(words, &Sentence::Until(until));
+                    if let Some(until) = until {
+                        view.invite_until = say(words, &Sentence::Until(until));
+                    }
                 }
                 Some(Invite::Refused) => {
                     let refused = Callout::new(Sentence::Text(Text::InviteRefused)).of(design::Status::Danger);

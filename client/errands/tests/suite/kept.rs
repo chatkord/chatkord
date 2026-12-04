@@ -30,7 +30,7 @@ fn kept(session: Session) -> (Kept, mpsc::UnboundedReceiver<Heard>) {
         let into = into.clone();
         async move {
             let wanted = match &heard {
-                Heard::Event(event) => matches!(event.kind, Some(event::Kind::MemberRenamed(_))),
+                Heard::Event(event) => matches!(event.kind, Some(event::Kind::MemberChanged(_))),
                 Heard::Behind | Heard::Ended(_) => true,
             };
             if wanted {
@@ -44,11 +44,17 @@ fn kept(session: Session) -> (Kept, mpsc::UnboundedReceiver<Heard>) {
 fn renamed_to(heard: &Heard) -> Option<String> {
     match heard {
         Heard::Event(event) => match &event.kind {
-            Some(event::Kind::MemberRenamed(renamed)) => Some(renamed.display_name.clone()),
+            Some(event::Kind::MemberChanged(renamed)) => Some(renamed.display_name.clone()),
             _ => None,
         },
         Heard::Behind | Heard::Ended(_) => None,
     }
+}
+
+/// The edit that gives the asker the name `name`.
+fn renamed(name: &str) -> proto::chatkord_v1::EditProfile {
+    let display_name = Some(proto::chatkord_v1::TextChange { text: Some(name.into()) });
+    proto::chatkord_v1::EditProfile { display_name, ..Default::default() }
 }
 
 /// The next rename `events` read, within `WAIT`.
@@ -74,10 +80,7 @@ mod server {
         let bea = registered(&server.url(), BEA, &invites[1]).await;
 
         let asked = Instant::now();
-        bea.link
-            .ask(proto::chatkord_v1::SetDisplayName { display_name: Some("Bea one".into()) })
-            .await
-            .expect("renamed");
+        bea.link.ask(renamed("Bea one")).await.expect("renamed");
         let heard = timeout(WAIT, old_told.recv()).await.expect("told").expect("a rename");
         let took = asked.elapsed();
         assert_eq!(renamed_to(&heard).as_deref(), Some("Bea one"));
@@ -87,10 +90,7 @@ mod server {
         let again = registered(&server.url(), "ada2", &invites[2]).await;
         let (newer, mut newer_told) = kept(again);
         drop(old);
-        bea.link
-            .ask(proto::chatkord_v1::SetDisplayName { display_name: Some("Bea two".into()) })
-            .await
-            .expect("renamed");
+        bea.link.ask(renamed("Bea two")).await.expect("renamed");
         let heard = timeout(WAIT, newer_told.recv()).await.expect("told").expect("a rename");
         assert_eq!(renamed_to(&heard).as_deref(), Some("Bea two"));
         assert!(
@@ -107,16 +107,10 @@ mod server {
         let bea = registered(&server.url(), BEA, &invites[1]).await;
 
         let mut lent = ada.lend().await.expect("lent");
-        bea.link
-            .ask(proto::chatkord_v1::SetDisplayName { display_name: Some("Bea lent".into()) })
-            .await
-            .expect("renamed");
+        bea.link.ask(renamed("Bea lent")).await.expect("renamed");
         assert_eq!(next_rename(&mut lent.events).await, "Bea lent", "the borrower reads it");
         lent.back.send(lent.events).ok().expect("given back");
-        bea.link
-            .ask(proto::chatkord_v1::SetDisplayName { display_name: Some("Bea back".into()) })
-            .await
-            .expect("renamed");
+        bea.link.ask(renamed("Bea back")).await.expect("renamed");
         let heard = timeout(WAIT, told.recv()).await.expect("told").expect("a rename");
         assert_eq!(renamed_to(&heard).as_deref(), Some("Bea back"), "nothing the borrower read is told again");
         drop((ada, server));

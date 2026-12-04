@@ -1,7 +1,7 @@
 //! What a search of the settings found: a card for each page that matched, folded or open on the rows that did.
 
 use super::rows::{self, Models as RowModels, Pool};
-use super::{icon, phrase, said};
+use super::{nav_icon, phrase, said};
 use crate::bind::Held;
 use crate::{FoundView, OpenView, RowView, Send, Settings, SettingsCardView};
 use screens::settings_catalogue::{Kind, RowEntry, SectionId, entry, row};
@@ -107,7 +107,7 @@ fn card(window: &Window, models: &Models, rows_made: &RowModels, at: usize, page
     let opens_model = models.opens.at(at);
     crate::bind::rows(&opens_model, opens);
     SettingsCardView {
-        icon: icon(page.target),
+        icon: entry(page.target).map(|entry| nav_icon(entry.icon)).unwrap_or_default(),
         name: entry(page.target).map(|entry| phrase(words, window.page_name(entry))).unwrap_or_default(),
         count: crate::bind::said::say(words, &Sentence::SettingsMatches(count)),
         chips: ModelRc::from(chips),

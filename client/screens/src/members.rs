@@ -1,6 +1,7 @@
 //! A server's members as an administrator manages them: where each stands in the roles' order, what may be done to
-//! them (only what the server allows, by the rule it applies), the banned apart, a search over both, and a reset
-//! password, whose temporary one is shown once; a kick asked first, and a ban or an unban proved by the password.
+//! them (only what the server allows, by the rule it applies), the banned on a page of their own, a search over each,
+//! and a reset password, whose temporary one is shown once; a kick asked first, and a ban or a revoked ban proved by the
+//! password; ownership handed on from Overview, proved by the password after a countdown.
 
 use crate::Asked;
 use crate::place::ops;
@@ -9,6 +10,7 @@ use crate::roles::RoleList;
 use crate::window::{Confirming, Copied, DialogMessage, Next};
 use proto::chatkord_v1::MemberEntry;
 use proto::rules::{Colour, Grant, Grants, Place};
+use std::time::{Duration, Instant};
 use terms::LinkError;
 use terms::Secret;
 use terms::{MemberId, RoleId};
@@ -68,8 +70,6 @@ pub enum MemberAction {
     TakeRole(RoleId, String),
     /// Give them a temporary password in place of theirs.
     ResetPassword,
-    /// Make them the server owner in place of the asker; offered only to the owner.
-    MakeOwner,
     /// Sign them out on every device; asked first.
     Kick,
     /// Keep them out until they are unbanned; proved by the password.
@@ -84,10 +84,9 @@ impl MemberAction {
         match self {
             MemberAction::GiveRole(_, role) | MemberAction::TakeRole(_, role) => Sentence::Said(role.clone()),
             MemberAction::ResetPassword => Sentence::Phrase(Phrase::ResetPasswordAction),
-            MemberAction::MakeOwner => Sentence::Phrase(Phrase::MakeOwner),
             MemberAction::Kick => Sentence::KickMember(name.to_string()),
             MemberAction::Ban => Sentence::BanMember(name.to_string()),
-            MemberAction::Unban => Sentence::Phrase(Phrase::Unban),
+            MemberAction::Unban => Sentence::Phrase(Phrase::RevokeBan),
         }
     }
 
@@ -136,20 +135,18 @@ impl ListedMember {
     }
 
     /// What else someone at `asker` holding `grants` may do to this member, in the order their More menu shows it: a
-    /// reset, a kick and a ban under `MANAGE_MEMBERS`, ownership as the owner. Nothing for a banned member or one not
-    /// placed below the asker.
+    /// reset, a kick and a ban under `MANAGE_MEMBERS`. Nothing for a banned member or one not placed below the asker.
     pub fn more(&self, asker: Place, grants: Grants) -> Vec<MemberAction> {
         if self.banned || !self.below(asker) {
             return Vec::new();
         }
         let manages = grants.holds(Grant::ManageMembers);
         let reset = manages.then_some(MemberAction::ResetPassword);
-        let owner = asker.is_owner().then_some(MemberAction::MakeOwner);
         let out = manages.then_some([MemberAction::Kick, MemberAction::Ban]).into_iter().flatten();
-        reset.into_iter().chain(owner).chain(out).collect()
+        reset.into_iter().chain(out).collect()
     }
 
-    /// Unban, for a banned member placed below someone at `asker` holding `MANAGE_MEMBERS`.
+    /// Revoke ban, for a banned member placed below someone at `asker` holding `MANAGE_MEMBERS`.
     pub fn unban(&self, asker: Place, grants: Grants) -> Option<MemberAction> {
         (self.banned && self.below(asker) && grants.holds(Grant::ManageMembers)).then_some(MemberAction::Unban)
     }
@@ -191,7 +188,7 @@ impl ListedMember {
     }
 
     /// Whether `query`, trimmed and lowered, is part of their name or username; an empty one finds everyone.
-    fn found(&self, query: &str) -> bool {
+    pub(crate) fn found(&self, query: &str) -> bool {
         query.is_empty() || self.name.to_lowercase().contains(query) || self.handle.to_lowercase().contains(query)
     }
 
@@ -210,30 +207,18 @@ pub(crate) fn listed(entries: Vec<MemberEntry>, me: Option<&MemberId>) -> Vec<Li
     members
 }
 
-/// Which of the members the page lists.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum MemberTab {
-    /// Everyone not banned.
-    #[default]
-    Members,
-    /// The banned.
-    Banned,
-}
-
 /// A menu on a member's row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberMenu {
     /// The roles to give or take.
     Roles,
-    /// Everything else: a reset, ownership, a kick, a ban.
+    /// Everything else: a reset, a kick, a ban.
     More,
 }
 
 /// What a person does on the members page apart from acting on a member.
 #[derive(Clone, Debug)]
 pub enum Message {
-    /// One of its two lists picked; a menu open closes.
-    Tab(MemberTab),
     /// The search's text after an edit; a menu open closes.
     Search(String),
     /// Clear search, or Escape in the search while it holds something.
@@ -244,20 +229,14 @@ pub enum Message {
     CloseMenu,
 }
 
-/// How the members page lists them: which list, what the search holds, and the menu open on a row.
+/// How the members page lists them: what the search holds, and the menu open on a row.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Finding {
-    tab: MemberTab,
     query: String,
     menu: Option<(MemberId, MemberMenu)>,
 }
 
 impl Finding {
-    /// The list shown.
-    pub fn tab(&self) -> MemberTab {
-        self.tab
-    }
-
     /// What the search holds, as typed.
     pub fn query(&self) -> &str {
         &self.query
@@ -270,10 +249,6 @@ impl Finding {
 
     pub(crate) fn update(&mut self, message: Message) {
         match message {
-            Message::Tab(tab) => {
-                self.tab = tab;
-                self.menu = None;
-            }
             Message::Search(query) => {
                 self.query = query;
                 self.menu = None;
@@ -292,19 +267,74 @@ impl Finding {
         self.menu = None;
     }
 
-    /// The members of `all` the page shows now: the list picked, those the search finds.
+    /// The members of `all` the page shows now: those not banned that the search finds.
     pub fn shown<'a>(&self, all: &'a [ListedMember]) -> Vec<&'a ListedMember> {
         let query = self.query.trim().to_lowercase();
-        let banned = self.tab == MemberTab::Banned;
-        all.iter().filter(|member| member.banned == banned && member.found(&query)).collect()
+        all.iter().filter(|member| !member.banned && member.found(&query)).collect()
     }
 
-    /// What the page says where it shows no one: that the search found no one, or that no one is banned.
+    /// What the page says where it shows no one: that the search found no one.
     pub fn none_said(&self) -> Sentence {
-        match self.query.trim() {
-            "" => Sentence::Phrase(Phrase::NoOneBanned),
-            query => Sentence::NoOneMatches(query.to_string()),
+        Sentence::NoOneMatches(self.query.trim().to_string())
+    }
+}
+
+/// What a person does on the bans page.
+#[derive(Clone, Debug)]
+pub enum BanMessage {
+    /// The search's text after an edit.
+    Query(String),
+}
+
+/// Why the bans page shows no one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoBans {
+    /// No one is banned.
+    Nobody,
+    /// The search hides everyone banned.
+    NoMatch,
+}
+
+impl NoBans {
+    /// What the page says: a heading, and under it a note where there is one.
+    pub fn said(self) -> (Phrase, Option<Phrase>) {
+        match self {
+            NoBans::Nobody => (Phrase::NoBannedUsers, Some(Phrase::NoBansNote)),
+            NoBans::NoMatch => (Phrase::NoBansFound, None),
         }
+    }
+}
+
+/// How the bans page lists the banned: what its search holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BanFinding {
+    query: String,
+}
+
+impl BanFinding {
+    /// What the search holds, as typed.
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+
+    pub(crate) fn update(&mut self, message: BanMessage) {
+        match message {
+            BanMessage::Query(query) => self.query = query,
+        }
+    }
+
+    /// The members of `all` the page shows: those banned that the search finds by name or username.
+    pub fn bans<'a>(&self, all: &'a [ListedMember]) -> Vec<&'a ListedMember> {
+        let query = self.query.trim().to_lowercase();
+        all.iter().filter(|member| member.banned && member.found(&query)).collect()
+    }
+
+    /// Why the page shows no one, when it shows none.
+    pub fn none_said(&self, all: &[ListedMember]) -> Option<NoBans> {
+        if !self.bans(all).is_empty() {
+            return None;
+        }
+        Some(if all.iter().any(|member| member.banned) { NoBans::NoMatch } else { NoBans::Nobody })
     }
 }
 
@@ -355,15 +385,33 @@ impl Resetting {
     }
 }
 
-/// Making a member the server owner, proved by the current password.
+/// How long the confirmation of handing the server on stays disabled after it opens.
+pub(crate) const TRANSFER_COUNTDOWN: Duration = Duration::from_secs(10);
+
+/// Making a member the server owner, from Overview: confirmed after a countdown, proved by the current password.
 #[derive(Debug)]
 pub struct Transferring {
     pub(crate) user_id: MemberId,
     pub(crate) name: String,
     pub(crate) proof: Proof,
+    counting_until: Instant,
+    /// The countdown was seen to end: set by [`Transferring::tick`], which the window calls on each wake and before it
+    /// takes a Confirm.
+    counted: bool,
 }
 
 impl Transferring {
+    /// The dialog asking to hand the server to `user_id`, called `name`, opened at `now`.
+    pub(crate) fn new(user_id: MemberId, name: String, now: Instant) -> Transferring {
+        Transferring {
+            user_id,
+            name,
+            proof: Proof::default(),
+            counting_until: now + TRANSFER_COUNTDOWN,
+            counted: false,
+        }
+    }
+
     /// The member's name as others see it.
     pub fn name(&self) -> &str {
         &self.name
@@ -372,6 +420,27 @@ impl Transferring {
     /// The asker's current password as typed, and how the ask stands.
     pub fn proof(&self) -> &Proof {
         &self.proof
+    }
+
+    /// Whole seconds still to wait at `now`, rounded up: what the confirm button counts; 0 once it may be pressed.
+    pub fn seconds_left(&self, now: Instant) -> u32 {
+        let left = self.counting_until.saturating_duration_since(now);
+        u32::try_from(left.as_secs() + u64::from(left.subsec_nanos() > 0)).unwrap_or(u32::MAX)
+    }
+
+    /// Whether the confirm button works at `now`: the countdown is over.
+    pub fn may_confirm(&self, now: Instant) -> bool {
+        self.seconds_left(now) == 0
+    }
+
+    /// The instant the countdown ends, which the window wakes for.
+    pub fn counting_until(&self) -> Instant {
+        self.counting_until
+    }
+
+    /// The window's clock reached `now`: a countdown that is over lets a Confirm through.
+    pub(crate) fn tick(&mut self, now: Instant) {
+        self.counted = self.counted || self.may_confirm(now);
     }
 }
 
@@ -432,6 +501,9 @@ impl Confirming for Transferring {
     }
 
     fn said(&mut self, said: DialogMessage) -> Next {
+        if matches!(said, DialogMessage::Confirm) && !self.counted {
+            return Next::Stays;
+        }
         match self.proof.heard(said) {
             Some(password) => Next::Asks(ops::transfer_ownership(&self.user_id, &password)),
             None => Next::Stays,
@@ -569,9 +641,11 @@ impl Banning {
         &self.proof
     }
 
-    /// The server's answer: the dialog closes, or says why not; a member no longer there closes it too.
+    /// The server's answer: the dialog closes, saying so for a revoked ban, or says why not; a member no longer there
+    /// closes it too.
     pub(crate) fn answered(&mut self, answer: &Result<(), LinkError>) -> Next {
         match answer.as_ref().map_err(refusal) {
+            Ok(()) if self.ask == BanAsk::Unban => Next::Done(Sentence::RevokedBan(self.name.clone())),
             Ok(()) | Err(None) => Next::Closes,
             Err(Some(refused)) => {
                 self.proof.answered(refused);
@@ -581,7 +655,7 @@ impl Banning {
     }
 }
 
-/// A ban or an unban, proved by the password.
+/// A ban or a revoked ban, proved by the password.
 impl Confirming for Banning {
     fn holds_outside(&self) -> bool {
         self.proof.kept()
@@ -760,7 +834,7 @@ mod tests {
 
     #[test]
     fn a_row_s_more_menu_offers_only_what_the_asker_s_place_and_words_allow() {
-        use MemberAction::{Ban, Kick, MakeOwner, ResetPassword};
+        use MemberAction::{Ban, Kick, ResetPassword};
         let more = |asker: RolePlace, as_who: &str, grants: Grants| -> Vec<(String, Vec<MemberAction>)> {
             listed(server(), as_who)
                 .into_iter()
@@ -771,11 +845,11 @@ mod tests {
             more(RolePlace::OWNER, "ada", every()),
             [
                 ("Ada".to_string(), vec![]),
-                ("Bo".into(), vec![ResetPassword, MakeOwner, Kick, Ban]),
-                ("Cy".into(), vec![ResetPassword, MakeOwner, Kick, Ban]),
-                ("grace".into(), vec![ResetPassword, MakeOwner, Kick, Ban]),
+                ("Bo".into(), vec![ResetPassword, Kick, Ban]),
+                ("Cy".into(), vec![ResetPassword, Kick, Ban]),
+                ("grace".into(), vec![ResetPassword, Kick, Ban]),
             ],
-            "the owner acts on everyone else"
+            "the owner acts on everyone else; ownership is handed on from Overview"
         );
         assert_eq!(
             more(ADMIN_PLACE, "grace", every()),
@@ -785,7 +859,7 @@ mod tests {
                 ("Bo".into(), vec![ResetPassword, Kick, Ban]),
                 ("Cy".into(), vec![ResetPassword, Kick, Ban]),
             ],
-            "below the asker only, and never an owner made"
+            "below the asker only"
         );
         assert_eq!(
             more(NAMED_ADMIN_PLACE, "cy", [Grant::ManageRoles].into_iter().collect())[1..],
@@ -795,7 +869,7 @@ mod tests {
     }
 
     #[test]
-    fn a_banned_member_is_offered_unban_alone_and_listed_apart_and_the_search_finds_names_and_usernames() {
+    fn a_banned_member_is_offered_revoke_ban_alone_and_the_members_search_finds_names_and_usernames() {
         let mut entries = server();
         let mut cy = entry("5", "Cyril", RolePlace::BOTTOM, &[MEMBER_ROLE], &[]);
         cy.handle = "cy".into();
@@ -813,21 +887,41 @@ mod tests {
             finding.shown(&members).into_iter().map(|member| member.name.clone()).collect()
         };
         let mut finding = Finding::default();
-        assert_eq!(names(&finding), ["Ada", "Bo", "Cy", "grace"], "the banned are apart");
-        finding.update(Message::Tab(MemberTab::Banned));
-        assert_eq!(names(&finding), ["Cyril"]);
-        finding.update(Message::Tab(MemberTab::Members));
+        assert_eq!(names(&finding), ["Ada", "Bo", "Cy", "grace"], "the banned are on their own page");
         finding.update(Message::Search(" GR ".into()));
         assert_eq!(names(&finding), ["grace"], "by name, whatever its case, trimmed");
         finding.update(Message::Search("zz".into()));
         assert!(names(&finding).is_empty());
         assert_eq!(finding.none_said(), Sentence::NoOneMatches("zz".into()));
-        finding.update(Message::Tab(MemberTab::Banned));
-        finding.update(Message::Search("cy".into()));
-        assert_eq!(names(&finding), ["Cyril"], "by username");
         finding.update(Message::ClearSearch);
         assert_eq!(finding.query(), "");
-        assert_eq!(finding.none_said(), Sentence::Phrase(Phrase::NoOneBanned));
+    }
+
+    #[test]
+    fn bans_lists_the_banned_alone_and_its_search_finds_names_and_usernames() {
+        let mut entries = server();
+        let mut cy = entry("5", "Cyril", RolePlace::BOTTOM, &[MEMBER_ROLE], &[]);
+        cy.handle = "cy".into();
+        cy.banned = true;
+        entries.push(cy);
+        let members = listed(entries, "ada");
+        let names = |finding: &BanFinding| -> Vec<String> {
+            finding.bans(&members).into_iter().map(|member| member.name.clone()).collect()
+        };
+        let mut finding = BanFinding::default();
+        assert_eq!(names(&finding), ["Cyril"], "only the banned");
+        assert_eq!(finding.none_said(&members), None);
+        finding.update(BanMessage::Query(" CYR ".into()));
+        assert_eq!(names(&finding), ["Cyril"], "by name, whatever its case, trimmed");
+        finding.update(BanMessage::Query("cy".into()));
+        assert_eq!(names(&finding), ["Cyril"], "by username");
+        finding.update(BanMessage::Query("grace".into()));
+        assert!(names(&finding).is_empty(), "a member not banned is never found");
+        assert_eq!(finding.none_said(&members), Some(NoBans::NoMatch));
+        assert_eq!(NoBans::NoMatch.said(), (Phrase::NoBansFound, None));
+        let nobody = listed(server(), "ada");
+        assert_eq!(BanFinding::default().none_said(&nobody), Some(NoBans::Nobody));
+        assert_eq!(NoBans::Nobody.said(), (Phrase::NoBannedUsers, Some(Phrase::NoBansNote)));
     }
 
     #[test]
@@ -942,7 +1036,7 @@ mod tests {
             members.iter().map(|member| (member.name.as_str(), member.actions(list, at, every()).len())).collect();
         assert_eq!(
             rows,
-            [(ADA, 0), ("Bo", 6), ("grace", 6)],
+            [(ADA, 0), ("Bo", 5), ("grace", 5)],
             "the server owner, then by name; nothing on your own row"
         );
         let (window, _) = on_members(&clock, false);
@@ -975,7 +1069,6 @@ mod tests {
     fn a_given_role_shows_in_the_list_and_a_refusal_is_the_page_s_notice_never_a_toast() {
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = on_members(&clock, false);
-        assert!(member(&mut window, &clock, owls_id, MemberAction::MakeOwner, "3").is_empty(), "not offered");
         assert!(member(&mut window, &clock, owls_id, MemberAction::ResetPassword, "2").is_empty(), "not offered");
         assert!(member(&mut window, &clock, owls_id, give(ADMIN_ROLE, "stewards"), "3").is_empty(), "not below Ada");
         let todo = member(&mut window, &clock, owls_id, give(MODERATORS, "moderators"), "3");
@@ -1071,48 +1164,42 @@ mod tests {
         assert!(window.dialog().is_none(), "Done closes it");
     }
 
-    fn transferring(window: &Window) -> &Transferring {
-        match window.dialog().map(Dialog::asking) {
-            Some(Asking::Transfer(transferring)) => transferring,
-            other => panic!("not transferring: {other:?}"),
-        }
+    fn handing_on(now: Instant) -> Transferring {
+        Transferring::new(harness::member("2"), "grace".into(), now)
     }
 
     #[test]
-    fn making_an_owner_is_proved_by_the_password_and_a_wrong_one_is_cleared() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = on_members(&clock, true);
-        member(&mut window, &clock, owls_id, MemberAction::MakeOwner, "2");
-        assert_eq!(transferring(&window).name(), "grace");
-        assert!(window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty(), "no password yet");
-        window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("wrong one".into()))), clock.at());
-        window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
-        assert!(window.dialog().is_some(), "a typed password keeps it");
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)]
-                if sends(ask, wire::TransferOwnership { user_id: "2".into(), current: "wrong one".into() })),
-            "{todo:?}"
-        );
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::Transferred(Err(refused(ErrorCode::Unauthenticated)))),
-        );
-        let proof = transferring(&window).proof();
-        assert!(proof.password().is_empty());
-        assert_eq!(proof.refused(), Some(Refused::WrongPassword));
-        window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("evening games".into()))), clock.at());
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let todo = tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Transferred(Ok(()))));
-        assert!(window.dialog().is_none());
-        assert_eq!(
-            window.toast().map(|toast| toast.said().in_english()).as_deref(),
-            None,
-            "the list shows who owns it now"
-        );
-        assert!(todo.iter().any(|done| matches!(done, Ask::At(_, place::Ask::ListMembers))), "{todo:?}");
+    fn the_transfer_counts_ten_seconds_down_before_it_may_be_confirmed() {
+        let start = Instant::now();
+        let dialog = handing_on(start);
+        assert_eq!(dialog.seconds_left(start), 10);
+        assert!(!dialog.may_confirm(start));
+        assert_eq!(dialog.seconds_left(start + Duration::from_millis(500)), 10, "rounded up");
+        assert_eq!(dialog.seconds_left(start + Duration::from_millis(9_200)), 1);
+        assert!(!dialog.may_confirm(start + Duration::from_millis(9_999)));
+        assert_eq!(dialog.seconds_left(start + Duration::from_secs(10)), 0);
+        assert!(dialog.may_confirm(start + Duration::from_secs(60)));
+        assert_eq!(dialog.counting_until(), start + TRANSFER_COUNTDOWN);
+    }
+
+    #[test]
+    fn making_an_owner_waits_out_the_countdown_and_is_proved_by_the_password_and_a_wrong_one_is_cleared() {
+        let start = Instant::now();
+        let mut dialog = handing_on(start);
+        assert_eq!(dialog.name(), "grace");
+        dialog.said(DialogMessage::Password(Secret::new("wrong one".into())));
+        dialog.tick(start + Duration::from_secs(3));
+        assert!(matches!(dialog.said(DialogMessage::Confirm), Next::Stays), "not before the countdown is over");
+        dialog.tick(start + Duration::from_secs(10));
+        let Next::Asks(ask) = dialog.said(DialogMessage::Confirm) else { panic!("not asked") };
+        assert!(sends(&ask, wire::TransferOwnership { user_id: "2".into(), current: "wrong one".into() }), "{ask:?}");
+        assert!(!format!("{ask:?}").contains("wrong one"), "the password is never printed");
+        assert!(matches!(dialog.answered(&Err(refused(ErrorCode::Unauthenticated))), Next::Stays));
+        assert!(dialog.proof().password().is_empty());
+        assert_eq!(dialog.proof().refused(), Some(Refused::WrongPassword));
+        dialog.said(DialogMessage::Password(Secret::new("evening games".into())));
+        assert!(matches!(dialog.said(DialogMessage::Confirm), Next::Asks(_)));
+        assert!(matches!(dialog.answered(&Ok(())), Next::Closes));
     }
 
     #[test]
@@ -1141,9 +1228,11 @@ mod tests {
     fn someone_elses_rename_reaches_the_members_page() {
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = on_members(&clock, true);
-        let renamed = place::Message::Server(place::ServerMessage::Renamed {
+        let renamed = place::Message::Server(place::ServerMessage::MemberChanged {
             user_id: harness::member("3"),
             name: "Bo Diddley".into(),
+            colour: None,
+            picture: None,
         });
         tell(&mut window, &clock, owls_id, renamed);
         let Loaded::Ready(listed) = window.open().unwrap().settings().unwrap().members() else { panic!("listed") };

@@ -11,7 +11,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export CHATKORD_CHANNEL=dev
-unset CHATKORD_UPDATES CHATKORD_VERSION
+unset CHATKORD_REPOSITORY CHATKORD_VERSION
 # shellcheck source=../package/channel.sh
 . scripts/package/channel.sh
 # shellcheck source=../../protocol/scripts/find-python.sh

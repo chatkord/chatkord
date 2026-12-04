@@ -35,6 +35,7 @@ impl Window {
     /// The front end put the text on the clipboard, or could not: said where the copy was asked.
     pub(super) fn copied(&mut self, written: Result<(), NotCopied>) -> Vec<Ask> {
         let done = written.is_ok();
+        let now = self.times.now;
         match self.desk.copying.take() {
             Some(Copying { place: Some(place), what: Copied::Address, .. }) if done => match self.place(place) {
                 Some(place) => self.done(place.id(), Sentence::Copied(place.server().shown().to_string())),
@@ -44,7 +45,7 @@ impl Window {
                 if let Some(Dialog { asking: Asking::Invite(inviting), .. }) =
                     self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
                 {
-                    inviting.copied(done);
+                    inviting.copy_done(done, now);
                 }
                 Vec::new()
             }

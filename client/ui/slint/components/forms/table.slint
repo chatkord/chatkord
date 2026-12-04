@@ -40,6 +40,8 @@ export component TableHead inherits HorizontalLayout {
 export component TableRow inherits Rectangle {
     /// Whether it is the row being worked on.
     in property <bool> chosen;
+    /// Whether a rule sets it apart from what stands above it: the head, or the row before.
+    in property <bool> ruled: true;
     background: chosen ? Colors.accent-tint : transparent;
     min-height: rows.min-height;
     preferred-height: rows.preferred-height;
@@ -48,7 +50,7 @@ export component TableRow inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
-        Divider { }
+        if root.ruled: Divider { }
         HorizontalLayout {
             padding-left: Size.row-inset;
             padding-right: Size.row-inset;

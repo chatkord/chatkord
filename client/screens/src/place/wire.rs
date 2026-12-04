@@ -105,8 +105,14 @@ fn added(channel: &ChannelSummary) -> Option<(Made, Placement)> {
     let placed = placement(&channel.category_id, channel.position)?;
     let timeline = TimelineId::parse(&channel.timeline_id)?;
     match Kind::from_wire(channel.kind)? {
-        Kind::Text => Some((Made::Text(TextChannel { id, name, timeline, revision: channel.revision }), placed)),
-        Kind::Voice => Some((Made::Voice(Channel { id, name, people: Vec::new(), timeline }), placed)),
+        Kind::Text => {
+            let topic = channel.topic.clone();
+            Some((Made::Text(TextChannel { id, name, timeline, revision: channel.revision, topic }), placed))
+        }
+        Kind::Voice => {
+            let limit = channel.member_limit.and_then(proto::rules::VoiceLimit::of);
+            Some((Made::Voice(Channel { id, name, people: Vec::new(), timeline, limit }), placed))
+        }
     }
 }
 
@@ -149,9 +155,14 @@ impl Message {
             // The state that follows leaves out what the people list and the open channel hold: read as falling behind.
             event::Kind::Rewound(_) => Some(Message::Session(SessionMessage::Behind)),
             event::Kind::ChannelAdded(told) => Some(changed(made(told.channel.as_ref()?)?, told.version)),
-            event::Kind::ChannelRenamed(renamed) => Some(changed(
-                ChannelChange::Renamed { id: ChannelId::parse(&renamed.channel_id)?, name: renamed.name.clone() },
-                renamed.version,
+            event::Kind::ChannelChanged(told) => Some(changed(
+                ChannelChange::Changed {
+                    id: ChannelId::parse(&told.channel_id)?,
+                    name: told.name.clone(),
+                    topic: told.topic.clone(),
+                    limit: told.limit.and_then(proto::rules::VoiceLimit::of),
+                },
+                told.version,
             )),
             event::Kind::ChannelMoved(moved) => Some(changed(
                 ChannelChange::Moved {
@@ -189,10 +200,17 @@ impl Message {
                 channel_id: ChannelId::parse(&room.channel_id)?,
                 people: occupants(&room.people),
             })),
-            event::Kind::MemberRenamed(renamed) => Some(Message::Server(ServerMessage::Renamed {
-                user_id: MemberId::parse(&renamed.user_id)?,
-                name: renamed.display_name.clone(),
-            })),
+            // Read at the edge: a colour or picture out of shape is a server not keeping the protocol, and is passed over.
+            event::Kind::MemberChanged(told) => {
+                let colour = told.colour.as_deref().map(proto::rules::Colour::parse).transpose().ok()?;
+                let picture = told.picture.as_deref().map(proto::files::FileId::parse).transpose().ok()?;
+                Some(Message::Server(ServerMessage::MemberChanged {
+                    user_id: MemberId::parse(&told.user_id)?,
+                    name: told.display_name.clone(),
+                    colour,
+                    picture,
+                }))
+            }
             event::Kind::ConversationOpened(told) => {
                 let conversation = told.conversation.as_ref()?;
                 Some(Message::Talk(TalkMessage::Opened(Box::new(conversation.clone()))))
@@ -218,11 +236,17 @@ impl Message {
             | event::Kind::RoomSnapshot(_)
             | event::Kind::MemberState(_)
             | event::Kind::StreamWatchers(_) => None,
-            // Not shown yet: no part of the window keeps a topic, a member limit, a note or a profile.
-            event::Kind::ChannelTopicChanged(_)
-            | event::Kind::ChannelLimitChanged(_)
-            | event::Kind::NoteChanged(_)
-            | event::Kind::ProfileChanged(_) => None,
+            // Not shown yet: no part of the window keeps a note.
+            event::Kind::NoteChanged(_) => None,
+            // Read at the edge: a banner out of shape is a server not keeping the protocol, and is passed over.
+            event::Kind::ProfileChanged(told) => {
+                let banner = told.banner.as_deref().map(proto::files::FileId::parse).transpose().ok()?;
+                Some(Message::Server(ServerMessage::ProfileChanged {
+                    bio: told.bio.clone(),
+                    pronouns: told.pronouns.clone(),
+                    banner,
+                }))
+            }
             // Read at the edge: one out of shape is a server not keeping the protocol, and is passed over.
             event::Kind::ReactionsOfYours(told) => {
                 let mine = told.mine.iter().map(chat::ReactionEmoji::of_wire).collect::<Option<Vec<_>>>()?;
@@ -290,19 +314,6 @@ impl Message {
                 let timeline = TimelineId::parse(&told.timeline_id)?;
                 Some(Message::Discussion(DiscussionMessage::Withdrawn { timeline, withdrawn }))
             }
-            event::Kind::MemberRecoloured(recoloured) => {
-                let colour = recoloured.colour.as_deref();
-                // A colour out of shape is a server not keeping the protocol: the change is passed over.
-                let read = colour.map(proto::rules::Colour::parse).transpose().ok()?;
-                let user_id = MemberId::parse(&recoloured.user_id)?;
-                Some(Message::Server(ServerMessage::Recoloured { user_id, colour: read }))
-            }
-            event::Kind::MemberPictured(pictured) => {
-                // A picture out of shape is a server not keeping the protocol: the change is passed over.
-                let picture = pictured.picture.as_deref().map(proto::files::FileId::parse).transpose().ok()?;
-                let user_id = MemberId::parse(&pictured.user_id)?;
-                Some(Message::People(PeopleMessage::Pictured { user_id, picture }))
-            }
             // Read at the edge: a name or colour out of shape is a server not keeping the protocol, and is passed over.
             event::Kind::ServerChanged(changed) => {
                 let (name, colour, picture) =
@@ -311,8 +322,10 @@ impl Message {
                     served: Served::read(&proto::rules::Switch::off(&changed.switched_off)),
                     limits: terms::FileLimits::of_wire(changed.attachment_max_bytes, changed.account_files_max_bytes),
                 };
+                // A banner out of shape is passed over as the whole change is.
+                let banner = changed.banner.as_deref().map(proto::files::FileId::parse).transpose().ok()?;
                 ServerIdentity::read(name, colour, picture)
-                    .map(|identity| Message::Server(ServerMessage::ServerChanged { identity, offers }))
+                    .map(|identity| Message::Server(ServerMessage::ServerChanged { identity, offers, banner }))
             }
         }
     }

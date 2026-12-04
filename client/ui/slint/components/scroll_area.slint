@@ -66,7 +66,9 @@ export component ScrollArea inherits Rectangle {
         view.content-y = -to;
     }
     // Slint's Flickable keeps its offset when what it holds gets shorter, which can leave nothing in view.
-    property <length> reach: max(0px, view.content-height - view.height);
+    /// How far the content can be scrolled, and how tall the view is.
+    out property <length> reach: max(0px, view.content-height - view.height);
+    out property <length> view-height: view.height;
     changed reach => {
         if scrolled > reach {
             scroll-to(reach);

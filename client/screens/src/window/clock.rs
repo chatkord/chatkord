@@ -111,6 +111,7 @@ impl Window {
         self.times.waking = self.times.waking.filter(|when| *when > at.now);
         self.desk.toast = self.desk.toast.take().filter(|toast| toast.shows(at.now));
         self.search.apply(at.now);
+        self.tick_dialog(at.now);
         Vec::new()
     }
 }

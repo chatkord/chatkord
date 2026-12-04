@@ -8,8 +8,8 @@ use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidt
 use design::{
     BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
     MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PREVIEW_COLUMN_LEAST,
-    RAIL_WIDTH, ROLE_LIST_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT,
-    SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
+    RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT, SETTINGS_MOBILE_PAGE_MOST,
+    STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
 };
 
 use crate::viewport::{Shape, Viewport};
@@ -329,18 +329,14 @@ fn settings_margins(width: f32, height: f32) -> (f32, f32) {
     (step.across.of(width), step.down.of(height))
 }
 
-/// The narrowest settings page that keeps the roles' list beside the chosen role's editor.
-pub const ROLES_BESIDE_FROM: f32 = ROLE_LIST_WIDTH + Space::Xl.px() + FORM_WIDTH;
-
-/// What Server settings › Roles shows, decided by the page's room and, folded, by where the person is.
+/// What a tab with a list of its own shows in the page: the editor alone on desktop (the list is in the sidebar's place
+/// or put away), on mobile the list, or the editor once a row is chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RolesShown {
-    /// The list of roles beside the chosen role.
-    Beside,
-    /// The list alone.
+pub enum EditorShown {
+    /// The list of roles or overrides.
     List,
-    /// The chosen role alone, with Back to the list in place of the page's heading.
-    Role,
+    /// The chosen role's or override's editor.
+    Editor,
 }
 
 /// The narrowest settings page Appearance keeps its preview beside its choices in.
@@ -778,7 +774,6 @@ mod tests {
         );
         let narrow = window(WINDOW_LEAST.0, 600.0);
         assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
-        assert!(narrow.settings_page(SettingsShown::Page) < ROLES_BESIDE_FROM);
         assert!(frame.search_beside(SettingsShown::Beside) && !narrow.search_beside(SettingsShown::Page));
     }
 

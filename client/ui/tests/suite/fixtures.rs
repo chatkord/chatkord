@@ -12,7 +12,13 @@ pub(crate) static WORDS: LazyLock<words::Words> = LazyLock::new(words::Words::en
 
 /// A channel named `name`, with no one in it.
 pub(crate) fn channel(id: &str, name: &str) -> Channel {
-    Channel { id: harness::channel_id(id), name: name.into(), people: Vec::new(), timeline: harness::timeline_id(id) }
+    Channel {
+        id: harness::channel_id(id),
+        name: name.into(),
+        people: Vec::new(),
+        timeline: harness::timeline_id(id),
+        limit: None,
+    }
 }
 
 /// Three voice channels, the last with a name far longer than its row.

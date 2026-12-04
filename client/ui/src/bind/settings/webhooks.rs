@@ -41,13 +41,21 @@ impl Models {
     }
 }
 
-/// What the heading line adds on the webhooks page: New webhook.
+/// What the heading line adds on a webhooks page: the note of the page, and Create webhook (New webhook in a
+/// channel's window the server's one reads as its table's).
 pub(super) fn chrome(window: &Window, place: &Place) -> Chrome {
     let make = WindowMessage::At(place.id(), screens::PlaceMessage::Page(PageMessage::Webhooks(Said::Make)));
     let words = window.words();
+    if place.channel_window().is_some_and(|open| open.webhooks().is_some()) {
+        return Chrome {
+            action: Some(Action::of(phrase(words, Phrase::CreateWebhook), make)),
+            description: said(words.text(Text::ChannelWebhooksNote)),
+            ..Chrome::default()
+        };
+    }
     Chrome {
         action: Some(Action::of(phrase(words, Phrase::NewWebhook), make)),
-        description: said(words.text(Text::WebhooksLine)),
+        description: said(words.text(Text::WebhooksNote)),
         ..Chrome::default()
     }
 }
@@ -142,8 +150,16 @@ fn confirm_dialog(confirming: &Confirming, words: &Words) -> WebhookDialogView {
 }
 
 /// The page of `place`, open on `open`.
-pub(super) fn view(window: &Window, place: &Place, open: &Webhooks, models: &Models, held: &Held) -> WebhooksSheetView {
+pub(super) fn view(
+    window: &Window,
+    place: &Place,
+    open: &Webhooks,
+    scope: Option<&ChannelId>,
+    models: &Models,
+    held: &Held,
+) -> WebhooksSheetView {
     let words = window.words();
+    let scoped = scope.is_some();
     let dialog = match open.stage() {
         Stage::Listed => WebhookDialogView::default(),
         Stage::Making(making) => making_dialog(place, making, models, words),
@@ -154,6 +170,8 @@ pub(super) fn view(window: &Window, place: &Place, open: &Webhooks, models: &Mod
     crate::bind::rows(
         &models.heads,
         [Phrase::WebhookNameHead, Phrase::WebhookChannelHead, Phrase::WebhookMadeByHead, Phrase::WebhookMadeHead]
+            .into_iter()
+            .filter(|head| !scoped || *head != Phrase::WebhookChannelHead)
             .map(|head| phrase(words, head)),
     );
     let listed = match open.list() {
@@ -163,6 +181,7 @@ pub(super) fn view(window: &Window, place: &Place, open: &Webhooks, models: &Mod
                 table: phrase(words, Phrase::Webhooks),
                 heads: ModelRc::from(models.heads.clone()),
                 loading: phrase(words, Phrase::LoadingList),
+                scoped,
                 dialog,
                 ..WebhooksSheetView::default()
             };
@@ -171,6 +190,7 @@ pub(super) fn view(window: &Window, place: &Place, open: &Webhooks, models: &Mod
             return WebhooksSheetView {
                 loads: Loads::Failed,
                 failed: said(words.say(&Sentence::NoAnswer(place.server().shown().to_string()))),
+                scoped,
                 dialog,
                 ..WebhooksSheetView::default()
             };
@@ -219,6 +239,8 @@ pub(super) fn view(window: &Window, place: &Place, open: &Webhooks, models: &Mod
         heads: ModelRc::from(models.heads.clone()),
         hooks: ModelRc::from(models.hooks.clone()),
         none: phrase(words, Phrase::NoWebhooks),
+        none_note: if scoped { said(words.text(Text::ChannelNoWebhooks)) } else { SharedString::default() },
+        scoped,
         regenerate: phrase(words, Phrase::RegenerateUrl),
         delete: phrase(words, Phrase::Delete),
         dialog,

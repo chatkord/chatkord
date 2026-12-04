@@ -563,6 +563,7 @@ design::listed! {
         Danger,
         Chosen,
         Inline,
+        Filled,
     }
 }
 
@@ -573,6 +574,7 @@ impl RowKind {
             RowKind::Quiet | RowKind::Inline => design::quiet_row(selected, interaction),
             RowKind::Danger => design::danger_row(interaction),
             RowKind::Chosen => design::chosen_row(interaction),
+            RowKind::Filled => design::filled_row(selected, interaction),
         }
     }
 }

@@ -19,14 +19,15 @@ on:
 permissions: {}
 
 jobs:
-  # The update channel a package is built with, read from the channel's file so no second copy of its path is here.
+  # The repository a package is built from, whose update feed and links the build derives; the channel is checked here,
+  # as channel.sh refuses an unknown one.
   channel:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      updates: ${{ steps.feed.outputs.updates }}
+      repository: ${{ steps.repository.outputs.repository }}
     env:
       CHATKORD_CHANNEL: ${{ inputs.channel }}
     steps:
@@ -38,10 +39,10 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       # channel.sh refuses a channel with no file, as every package script does.
-      - id: feed
+      - id: repository
         run: |
           . scripts/package/channel.sh
-          echo "updates=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/$CHANNEL_FEED" >> "$GITHUB_OUTPUT"
+          echo "repository=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" >> "$GITHUB_OUTPUT"
 
   builder:
     needs: channel
@@ -62,7 +63,7 @@ jobs:
       BUILDER: ${{ needs.builder.outputs.image }}
       CHATKORD_CHANNEL: ${{ inputs.channel }}
       CHATKORD_VERSION: ${{ inputs.version }}
-      CHATKORD_UPDATES: ${{ needs.channel.outputs.updates }}
+      CHATKORD_REPOSITORY: ${{ needs.channel.outputs.repository }}
     steps:
       # Every tag: a package names its source only at the release's tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -104,7 +105,7 @@ jobs:
     env:
       CHATKORD_CHANNEL: ${{ inputs.channel }}
       CHATKORD_VERSION: ${{ inputs.version }}
-      CHATKORD_UPDATES: ${{ needs.channel.outputs.updates }}
+      CHATKORD_REPOSITORY: ${{ needs.channel.outputs.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

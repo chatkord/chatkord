@@ -47,7 +47,7 @@ pub(crate) fn previewed(invite: Option<Invite>) -> Window {
 }
 
 pub(crate) fn works() -> Option<Invite> {
-    Some(Invite::Works { until: UNTIL, owner: false })
+    Some(Invite::Works { until: Some(UNTIL), owner: false, channel: None })
 }
 
 pub(crate) fn creating(name: &str, password: &str, again: &str) -> Window {
@@ -132,7 +132,7 @@ fn steps() -> Vec<(&'static str, Window)> {
         ("add-old-encryption", refused_to_find("old.example.invalid", LinkError::OldEncryption)),
         ("preview-trust", unvouched()),
         ("preview-invite", previewed(works())),
-        ("preview-owner", previewed(Some(Invite::Works { until: UNTIL, owner: true }))),
+        ("preview-owner", previewed(Some(Invite::Works { until: Some(UNTIL), owner: true, channel: None }))),
         ("preview-refused", previewed(Some(Invite::Refused))),
         ("preview-address", previewed(None)),
         ("preview-plain", plain()),

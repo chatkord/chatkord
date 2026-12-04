@@ -1,113 +1,220 @@
-//! Server settings › Overview, an admin's: the server's picture, set once it is sent; its name,
-//! saved on Enter or when the page is left; its colour, saved when the picker closes; the switches of what the server
-//! offers; and the facts of how it is hosted. Each follows a change made elsewhere unless it is being changed here.
+//! Server settings > Overview, an admin's: the server's picture and banner, name, colour and the switches of what it
+//! offers, all one draft saved through the window's bar as one `EditServer`; and, for the owner, who the server is
+//! handed on to. Each part follows a change made elsewhere unless it is being edited here.
 
 use crate::colour::{self, Picker};
 use crate::door::{CHATKORD, Server};
-use crate::hosting::{self, HostingForm};
-use crate::name_field::{self, NameField};
+use crate::draft::{Draft, Editing, Merge};
 use crate::picture_row::{self, PictureRow};
+use crate::place;
 use crate::place::Served;
-use proto::chatkord_v1::ServerHosting;
-use proto::files::FileId;
-use proto::rules::{Colour, Switch};
-use terms::LinkError;
+use crate::place::ops;
+use proto::chatkord_v1 as wire;
+use proto::files::{FileId, FileKind};
+use proto::rules::{Colour, MAX_NAME_CHARS, Place, Switch, TextRefused, text_shape};
+use terms::MemberId;
 
-/// A switch of what the server offers, as the page shows it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Toggle {
-    switch: Switch,
-    on: bool,
-    asking: Option<bool>,
-    refused: Option<LinkError>,
+/// How many members the transfer offers at most.
+pub(crate) const TRANSFER_OFFERS: usize = 10;
+
+/// What the server is, as the form edits it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServerValues {
+    /// Its name as typed; empty for none.
+    pub name: String,
+    /// Its colour; none for Chatkord's.
+    pub colour: Option<Colour>,
+    /// Its picture.
+    pub picture: Option<FileId>,
+    /// Its banner.
+    pub banner: Option<FileId>,
+    /// Each switch and whether it is on, in [`Switch::ALL`]'s order.
+    pub switches: Vec<(Switch, bool)>,
 }
 
-impl Toggle {
-    fn over(switch: Switch, served: &Served) -> Toggle {
-        Toggle { switch, on: served.on(switch), asking: None, refused: None }
+impl ServerValues {
+    fn switches_of(served: &Served) -> Vec<(Switch, bool)> {
+        Switch::ALL.into_iter().map(|switch| (switch, served.on(switch))).collect()
+    }
+}
+
+impl Merge for ServerValues {
+    fn merge(was: &Self, edited: &Self, now: &Self) -> Self {
+        let switches = now
+            .switches
+            .iter()
+            .map(|(switch, on)| {
+                let of =
+                    |values: &ServerValues| values.switches.iter().find(|(one, _)| one == switch).map(|(_, on)| *on);
+                let on = if of(edited) == of(was) { *on } else { of(edited).unwrap_or(*on) };
+                (*switch, on)
+            })
+            .collect();
+        ServerValues {
+            name: if edited.name == was.name { now.name.clone() } else { edited.name.clone() },
+            colour: if edited.colour == was.colour { now.colour } else { edited.colour },
+            picture: if edited.picture == was.picture { now.picture } else { edited.picture },
+            banner: if edited.banner == was.banner { now.banner } else { edited.banner },
+            switches,
+        }
+    }
+}
+
+/// Why the name cannot be sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameProblem {
+    /// Over its bound in characters.
+    TooLong,
+    /// A line break or another control character.
+    Characters,
+}
+
+/// Who the server is handed on to: the search, and the member picked.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Transfer {
+    query: String,
+    picked: Option<MemberId>,
+}
+
+/// What a person does in the transfer.
+#[derive(Clone, Debug)]
+pub enum TransferMessage {
+    /// The search's text after an edit.
+    Query(String),
+    /// A member picked.
+    Pick(MemberId),
+    /// The pick taken back.
+    Unpick,
+    /// The button pressed: the window opens its confirmation for the member picked.
+    Ask,
+}
+
+/// A member the transfer offers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Candidate {
+    /// Who.
+    pub id: MemberId,
+    /// The name others see.
+    pub name: String,
+}
+
+impl Transfer {
+    /// The search's text.
+    pub fn query(&self) -> &str {
+        &self.query
     }
 
-    /// Which switch it is.
-    pub fn switch(&self) -> Switch {
-        self.switch
+    /// The member picked.
+    pub fn picked(&self) -> Option<&MemberId> {
+        self.picked.as_ref()
     }
 
-    /// Whether it is on: while a change is asked, as asked.
-    pub fn on(&self) -> bool {
-        self.asking.unwrap_or(self.on)
+    /// The members offered: those of `people` but `me` whose name holds the search, by name, at most
+    /// [`TRANSFER_OFFERS`]; none unless `asker` is the owner.
+    pub fn candidates<'a>(
+        &self,
+        people: impl IntoIterator<Item = (&'a MemberId, &'a str)>,
+        me: &MemberId,
+        asker: Place,
+    ) -> Vec<Candidate> {
+        if !asker.is_owner() {
+            return Vec::new();
+        }
+        let query = self.query.trim().to_lowercase();
+        let mut found: Vec<Candidate> = people
+            .into_iter()
+            .filter(|(id, name)| *id != me && name.to_lowercase().contains(&query))
+            .map(|(id, name)| Candidate { id: id.clone(), name: name.to_owned() })
+            .collect();
+        found.sort_by(|a, b| {
+            a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.id.as_str().cmp(b.id.as_str()))
+        });
+        found.truncate(TRANSFER_OFFERS);
+        found
     }
 
-    /// Whether a change is asked and not yet answered, which holds it.
-    pub fn asking(&self) -> bool {
-        self.asking.is_some()
-    }
-
-    /// Why the last change was not taken, for the view to word; gone once it is changed again.
-    pub fn refused(&self) -> Option<&LinkError> {
-        self.refused.as_ref()
+    fn update(&mut self, message: TransferMessage) {
+        match message {
+            TransferMessage::Query(query) => self.query = query,
+            TransferMessage::Pick(member) => self.picked = Some(member),
+            TransferMessage::Unpick => self.picked = None,
+            TransferMessage::Ask => {}
+        }
     }
 }
 
 /// The page, open.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Overview {
-    pub(crate) picture: PictureRow,
-    pub(crate) name: NameField,
-    pub(crate) colour: Picker,
-    /// The switches, in [`Switch::ALL`]'s order.
-    pub(crate) switches: Vec<Toggle>,
-    /// The hosting facts.
-    pub(crate) hosting: HostingForm,
+    draft: Draft<ServerValues>,
+    picture: PictureRow,
+    banner: PictureRow,
+    picker: Picker,
+    name_problem: Option<NameProblem>,
+    transfer: Transfer,
 }
 
 /// What a person does on the page.
 #[derive(Clone, Debug)]
 pub enum Message {
-    /// Something done in the picture's row.
+    /// Something done in the picture's row, or the host's answer to its picker or upload.
     Picture(picture_row::Message),
-    /// Something done in the name's field.
-    Name(name_field::Message),
+    /// Something done in the banner's row.
+    Banner(picture_row::Message),
+    /// The name as typed.
+    Name(String),
     /// Something done in the colour's picker.
     Colour(colour::Message),
     /// A switch turned on (true) or off.
     Switch(Switch, bool),
-    /// Something done in the hosting form.
-    Hosting(hosting::Message),
+    /// Something done in the transfer.
+    Transfer(TransferMessage),
 }
 
-/// What the page asks: the system's picker, a picture sent; and of the server a picture, none to take it off; a name,
-/// none to leave it nameless; a colour, none for Chatkord's.
+/// What the page asks of the host: the system's picker, a picture checked and sent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    PickPicture,
-    UploadPicture(Vec<u8>),
-    Picture(Option<FileId>),
-    Name(Option<String>),
-    Colour(Option<Colour>),
-    Switch(Switch, bool),
-    Hosting(hosting::Ask),
+    Pick,
+    Upload(Vec<u8>, FileKind),
+}
+
+impl From<Ask> for place::Ask {
+    fn from(ask: Ask) -> place::Ask {
+        match ask {
+            Ask::Pick => place::Ask::PickPicture,
+            Ask::Upload(bytes, kind) => place::Ask::UploadPicture { bytes, kind },
+        }
+    }
 }
 
 impl Overview {
     /// Opened on what `server` says of itself now and `served` of what it offers.
     pub(crate) fn new(server: &Server, served: &Served) -> Overview {
+        let values = ServerValues {
+            name: server.name.clone().unwrap_or_default(),
+            colour: server.colour,
+            picture: server.picture,
+            banner: None,
+            switches: ServerValues::switches_of(served),
+        };
         Overview {
-            picture: PictureRow::new(server.picture),
-            name: NameField::new(server.name.clone().unwrap_or_default()),
-            colour: Picker::new(server.colour, CHATKORD),
-            switches: Switch::ALL.into_iter().map(|switch| Toggle::over(switch, served)).collect(),
-            hosting: HostingForm::default(),
+            picture: PictureRow::new(values.picture),
+            banner: PictureRow::of(FileKind::ServerBanner, None),
+            picker: Picker::new(values.colour, CHATKORD),
+            draft: Draft::new(values),
+            name_problem: None,
+            transfer: Transfer::default(),
         }
     }
 
-    /// The switches, in the order they show.
-    pub fn switches(&self) -> &[Toggle] {
-        &self.switches
+    /// The form: what is saved and what is edited.
+    pub fn draft(&self) -> &Draft<ServerValues> {
+        &self.draft
     }
 
-    /// The hosting form.
-    pub fn hosting(&self) -> &HostingForm {
-        &self.hosting
+    /// The switches as edited, in the order they show.
+    pub fn switches(&self) -> &[(Switch, bool)] {
+        &self.draft.edited().switches
     }
 
     /// The row of the server's picture.
@@ -115,322 +222,330 @@ impl Overview {
         &self.picture
     }
 
-    /// The field of the server's name, empty while it has none.
-    pub fn name(&self) -> &NameField {
-        &self.name
+    /// The row of the server's banner.
+    pub fn banner(&self) -> &PictureRow {
+        &self.banner
+    }
+
+    /// The name as typed.
+    pub fn name(&self) -> &str {
+        &self.draft.edited().name
+    }
+
+    /// What is wrong with the name, after a Save that stopped at it.
+    pub fn name_problem(&self) -> Option<NameProblem> {
+        self.name_problem
     }
 
     /// The picker of the server's colour, on Chatkord's while it has none.
     pub fn colour(&self) -> &Picker {
-        &self.colour
+        &self.picker
+    }
+
+    /// The transfer of ownership.
+    pub fn transfer(&self) -> &Transfer {
+        &self.transfer
+    }
+
+    fn hold(&mut self, ask: picture_row::Ask, banner: bool) -> Option<Ask> {
+        match ask {
+            picture_row::Ask::Pick => Some(Ask::Pick),
+            picture_row::Ask::Upload(bytes) => {
+                let kind = if banner { FileKind::ServerBanner } else { FileKind::ServerPicture };
+                Some(Ask::Upload(bytes, kind))
+            }
+            picture_row::Ask::Hold(held) => {
+                if let Some(values) = self.draft.edit() {
+                    if banner { values.banner = held } else { values.picture = held }
+                }
+                None
+            }
+        }
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Option<Ask> {
         match message {
-            Message::Picture(message) => self.picture.update(message).map(|asked| match asked {
-                picture_row::Ask::Pick => Ask::PickPicture,
-                picture_row::Ask::Upload(bytes) => Ask::UploadPicture(bytes),
-                picture_row::Ask::Hold(picture) => Ask::Picture(picture),
-            }),
-            Message::Name(message) => self.name.update(message).map(Ask::Name),
-            Message::Colour(message) => self.colour.update(message).map(Ask::Colour),
-            Message::Switch(switch, on) => {
-                let toggle = self.switches.iter_mut().find(|toggle| toggle.switch == switch)?;
-                if toggle.asking.is_some() || toggle.on == on {
+            Message::Picture(message) => {
+                let banner = matches!(message, picture_row::Message::Picked(_) | picture_row::Message::Uploaded(_))
+                    && self.banner.doing() != picture_row::Doing::Nothing;
+                if self.draft.saving() {
                     return None;
                 }
-                toggle.asking = Some(on);
-                toggle.refused = None;
-                Some(Ask::Switch(switch, on))
+                let asked = if banner { self.banner.update(message) } else { self.picture.update(message) }?;
+                self.hold(asked, banner)
             }
-            Message::Hosting(message) => self.hosting.update(message).map(Ask::Hosting),
+            Message::Banner(message) => {
+                if self.draft.saving() {
+                    return None;
+                }
+                let asked = self.banner.update(message)?;
+                self.hold(asked, true)
+            }
+            Message::Name(typed) => {
+                if let Some(values) = self.draft.edit() {
+                    values.name = typed;
+                    self.name_problem = None;
+                }
+                None
+            }
+            Message::Colour(message) => {
+                if self.draft.saving() {
+                    return None;
+                }
+                self.picker.update(message);
+                if let Some(values) = self.draft.edit() {
+                    values.colour = self.picker.current();
+                }
+                None
+            }
+            Message::Switch(switch, on) => {
+                if let Some(values) = self.draft.edit()
+                    && let Some(shown) = values.switches.iter_mut().find(|(one, _)| *one == switch)
+                {
+                    shown.1 = on;
+                }
+                None
+            }
+            Message::Transfer(message) => {
+                self.transfer.update(message);
+                None
+            }
         }
     }
 
-    /// The server's answer to switching `switch` to `on`.
-    pub(crate) fn switched(&mut self, switch: Switch, on: bool, answer: &Result<(), LinkError>) {
-        if let Some(toggle) = self.switches.iter_mut().find(|toggle| toggle.switch == switch) {
-            toggle.asking = None;
-            match answer {
-                Ok(()) => toggle.on = on,
-                Err(failed) => toggle.refused = Some(failed.clone()),
-            }
-        }
+    /// The server's answer to Save.
+    pub(crate) fn saved(&mut self, taken: bool) {
+        self.draft.answered(taken);
     }
 
-    /// The server said what it offers now, here or on another device: a switch nobody is turning follows it.
+    /// The server said what it offers now, here or on another device: a switch nobody has turned here follows it.
     pub(crate) fn offered(&mut self, served: &Served) {
-        for toggle in self.switches.iter_mut().filter(|toggle| toggle.asking.is_none()) {
-            toggle.on = served.on(toggle.switch);
-        }
-    }
-
-    /// The server's answer to asking how it is hosted, and which switches are off.
-    pub(crate) fn listed(&mut self, answer: &Result<ServerHosting, LinkError>) {
-        self.hosting.loaded(answer);
-        if let Ok(told) = answer {
-            let off = Switch::off(&told.switched_off);
-            for toggle in self.switches.iter_mut().filter(|toggle| toggle.asking.is_none()) {
-                toggle.on = !off.contains(&toggle.switch);
-            }
-        }
-    }
-
-    /// What leaving the page saves: a name typed and not yet sent, and a colour the open picker holds.
-    pub(crate) fn left(&mut self) -> Vec<Ask> {
-        let colour = if self.colour.is_open() { self.colour.update(colour::Message::Done) } else { None };
-        let hosting = self.hosting.left().map(Ask::Hosting);
-        [self.name.ask().map(Ask::Name), colour.map(Ask::Colour), hosting].into_iter().flatten().collect()
+        let mut now = self.draft.saved().clone();
+        now.switches = ServerValues::switches_of(served);
+        self.follow_values(now);
     }
 
     /// The server said what it is now, here or on another device.
     pub(crate) fn follow(&mut self, server: &Server) {
-        self.picture.follow(server.picture);
-        self.name.follow(server.name.clone().unwrap_or_default());
-        self.colour.follow(server.colour);
+        let mut now = self.draft.saved().clone();
+        now.name = server.name.clone().unwrap_or_default();
+        now.colour = server.colour;
+        now.picture = server.picture;
+        self.follow_values(now);
+    }
+
+    /// The server's banner, as it greeted or changed it.
+    pub(crate) fn follow_banner(&mut self, banner: Option<FileId>) {
+        let mut now = self.draft.saved().clone();
+        now.banner = banner;
+        self.follow_values(now);
+    }
+
+    fn follow_values(&mut self, now: ServerValues) {
+        self.draft.follow(now);
+        self.rest_rows();
+    }
+
+    /// The rows and the picker show the form's values again, unless one is busy or open.
+    fn rest_rows(&mut self) {
+        let edited = self.draft.edited();
+        self.picture.follow(edited.picture);
+        self.banner.follow(edited.banner);
+        if !self.picker.is_open() {
+            self.picker = Picker::new(edited.colour, CHATKORD);
+        }
+    }
+}
+
+fn shaped(name: &str) -> Result<Option<String>, NameProblem> {
+    match text_shape(name, MAX_NAME_CHARS) {
+        Ok(name) => Ok(Some(name.to_string())),
+        Err(TextRefused::Empty) => Ok(None),
+        Err(TextRefused::TooLong) => Err(NameProblem::TooLong),
+        Err(TextRefused::ControlCharacter) => Err(NameProblem::Characters),
+    }
+}
+
+impl Editing for Overview {
+    fn saving(&self) -> bool {
+        self.draft.saving()
+    }
+
+    fn unsaved(&self) -> bool {
+        self.draft.dirty()
+    }
+
+    fn reset(&mut self) {
+        self.draft.reset();
+        self.name_problem = None;
+        self.rest_rows();
+        self.picker = Picker::new(self.draft.edited().colour, CHATKORD);
+    }
+
+    fn save(&mut self) -> Option<place::Ask> {
+        if self.draft.saving() || !self.draft.dirty() {
+            return None;
+        }
+        let shaped_name = match shaped(&self.draft.edited().name) {
+            Ok(name) => name,
+            Err(problem) => {
+                self.name_problem = Some(problem);
+                return None;
+            }
+        };
+        let (saved, edited) = self.draft.ask()?;
+        let kept_name = shaped(&saved.name).ok().flatten();
+        let file = |held: Option<FileId>| wire::FileChange { file_id: held.map(|held| held.to_string()) };
+        let edit = wire::EditServer {
+            name: (shaped_name != kept_name).then_some(wire::TextChange { text: shaped_name }),
+            colour: (edited.colour != saved.colour)
+                .then(|| wire::ColourChange { colour: edited.colour.map(|colour| colour.to_string()) }),
+            picture: (edited.picture != saved.picture).then(|| file(edited.picture)),
+            banner: (edited.banner != saved.banner).then(|| file(edited.banner)),
+            switches: edited
+                .switches
+                .iter()
+                .filter(|shown| !saved.switches.contains(shown))
+                .map(|(switch, on)| wire::SwitchState { switch: switch.wire().into(), on: *on })
+                .collect(),
+        };
+        if edit == wire::EditServer::default() {
+            self.draft.answered(true);
+            return None;
+        }
+        Some(ops::edit_server(edit))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{Clock, overview_open, owls, tell};
-    use crate::harness::{sends, wire};
-    use crate::place::{self, Panel};
-    use crate::settings::Page;
-    use std::time::Instant;
+    use crate::harness::{self, sends};
+    use proto::chatkord_v1::ErrorCode;
 
-    fn night_owls(colour: Option<Colour>) -> Server {
-        Server { colour, ..owls() }
+    const OWL: FileId = FileId::from_bytes([7; FileId::LEN]);
+    const ELK: FileId = FileId::from_bytes([8; FileId::LEN]);
+    const FOX: FileId = FileId::from_bytes([9; FileId::LEN]);
+
+    fn open() -> Overview {
+        Overview::new(&harness::server("books.example.invalid", "Book club"), &Served::read(&[]))
+    }
+
+    fn pick(page: &mut Overview, banner: bool, held: FileId) {
+        let message = |m| if banner { Message::Banner(m) } else { Message::Picture(m) };
+        assert_eq!(page.update(message(picture_row::Message::Choose)), Some(Ask::Pick));
+        let bytes = vec![1, 2, 3];
+        assert_eq!(
+            page.update(Message::Picture(picture_row::Message::Picked(picture_row::Picked::File(bytes.clone())))),
+            Some(Ask::Upload(bytes, if banner { FileKind::ServerBanner } else { FileKind::ServerPicture }))
+        );
+        page.update(Message::Picture(picture_row::Message::Uploaded(Ok(held))));
     }
 
     #[test]
-    fn a_name_saves_on_enter_and_a_colour_when_the_picker_closes() {
-        let mut page = Overview::new(&night_owls(None), &Served::read(&[]));
-        assert_eq!(page.name().typed(), "Night Owls");
-        page.update(Message::Name(name_field::Message::Typed("Owls".into())));
-        assert_eq!(page.update(Message::Name(name_field::Message::Save)), Some(Ask::Name(Some("Owls".into()))));
+    fn name_colour_icon_banner_and_switches_are_one_edit_server() {
+        let mut page = open();
+        assert!(!page.unsaved() && page.save().is_none());
+        page.update(Message::Name("  Film club ".into()));
         page.update(Message::Colour(colour::Message::Toggle));
         page.update(Message::Colour(colour::Message::Typed("#3d7fd6".into())));
-        let blue = Colour::parse("#3D7FD6").ok();
-        assert_eq!(page.update(Message::Colour(colour::Message::Done)), Some(Ask::Colour(blue)));
+        page.update(Message::Colour(colour::Message::Done));
+        pick(&mut page, false, OWL);
+        pick(&mut page, true, ELK);
+        page.update(Message::Switch(Switch::Threads, false));
+        assert!(page.unsaved());
+        let ask = page.save().expect("asked");
+        let edit = wire::EditServer {
+            name: Some(wire::TextChange { text: Some("Film club".into()) }),
+            colour: Some(wire::ColourChange { colour: Some(Colour::new(0x3D, 0x7F, 0xD6).to_string()) }),
+            picture: Some(wire::FileChange { file_id: Some(OWL.to_string()) }),
+            banner: Some(wire::FileChange { file_id: Some(ELK.to_string()) }),
+            switches: vec![wire::SwitchState { switch: Switch::Threads.wire().into(), on: false }],
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        assert!(page.save().is_none() && page.update(Message::Name("x".into())).is_none());
+        assert_eq!(page.name(), "  Film club ", "nothing is typed while a save is out");
+        page.saved(false);
+        assert!(page.unsaved(), "a refused save keeps the edit");
+        assert!(page.save().is_some());
+        page.saved(true);
+        assert!(!page.unsaved());
     }
 
     #[test]
-    fn leaving_saves_what_is_typed_and_what_the_open_picker_holds() {
-        let mut page = Overview::new(&night_owls(None), &Served::read(&[]));
-        page.update(Message::Name(name_field::Message::Typed(String::new())));
+    fn an_emptied_name_and_a_removed_picture_are_cleared_and_a_bad_name_stops_save() {
+        let server = harness::server("books.example.invalid", "Book club");
+        let mut page = Overview::new(&Server { picture: Some(OWL), ..server }, &Served::read(&[]));
+        page.update(Message::Name(String::new()));
+        page.update(Message::Picture(picture_row::Message::Remove));
+        let ask = page.save().expect("asked");
+        let edit = wire::EditServer {
+            name: Some(wire::TextChange { text: None }),
+            picture: Some(wire::FileChange { file_id: None }),
+            ..Default::default()
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        page.saved(false);
+        page.update(Message::Name("n".repeat(MAX_NAME_CHARS + 1)));
+        assert!(page.save().is_none() && !page.draft().saving());
+        assert_eq!(page.name_problem(), Some(NameProblem::TooLong));
+        page.update(Message::Name("a\nb".into()));
+        assert!(page.save().is_none());
+        assert_eq!(page.name_problem(), Some(NameProblem::Characters));
+    }
+
+    #[test]
+    fn a_held_icon_is_reset_with_the_form() {
+        let mut page = open();
+        pick(&mut page, false, OWL);
+        assert_eq!(page.picture().held(), Some(OWL));
+        page.reset();
+        assert_eq!((page.picture().held(), page.draft().edited().picture), (None, None));
+        assert!(!page.unsaved());
         page.update(Message::Colour(colour::Message::Toggle));
         page.update(Message::Colour(colour::Message::Typed("#3d7fd6".into())));
-        assert_eq!(page.left(), [Ask::Name(None), Ask::Colour(Colour::parse("#3D7FD6").ok())]);
-        assert_eq!(page.left(), [], "asked once");
+        page.reset();
+        assert_eq!(page.colour().current(), None);
     }
 
     #[test]
-    fn a_picture_sent_is_asked_of_the_server_and_remove_takes_it_off() {
-        use crate::picture_row::{Message as Row, Picked};
-        let owl = FileId::from_bytes([7; FileId::LEN]);
-        let mut page = Overview::new(&night_owls(None), &Served::read(&[]));
-        assert_eq!(page.update(Message::Picture(Row::Choose)), Some(Ask::PickPicture));
-        assert_eq!(
-            page.update(Message::Picture(Row::Picked(Picked::File(vec![1])))),
-            Some(Ask::UploadPicture(vec![1]))
-        );
-        assert_eq!(page.update(Message::Picture(Row::Uploaded(Ok(owl)))), Some(Ask::Picture(Some(owl))));
-        assert_eq!(page.update(Message::Picture(Row::Remove)), Some(Ask::Picture(None)));
-    }
-
-    #[test]
-    fn a_change_from_elsewhere_moves_what_nobody_is_changing() {
-        let mut page = Overview::new(&night_owls(None), &Served::read(&[]));
-        let blue = Colour::parse("#3D7FD6").ok();
-        page.follow(&Server { name: Some("Owls".into()), ..night_owls(blue) });
-        assert_eq!((page.name().typed(), page.colour().picked()), ("Owls", Colour::parse("#3D7FD6").expect("blue")));
-    }
-
-    fn settled() -> Served {
-        Served::read(&[Switch::Conversations, Switch::LinkPreviews, Switch::Search, Switch::Welcome])
-    }
-
-    #[test]
-    fn a_switch_is_asked_once_shown_as_asked_and_kept_or_put_back_by_the_answer() {
-        let mut page = Overview::new(&night_owls(None), &settled());
-        let on = |page: &Overview, switch| page.switches().iter().find(|t| t.switch() == switch).map(Toggle::on);
-        assert_eq!((on(&page, Switch::Threads), on(&page, Switch::Search)), (Some(true), Some(false)));
-        assert_eq!(page.update(Message::Switch(Switch::Search, true)), Some(Ask::Switch(Switch::Search, true)));
-        assert_eq!(on(&page, Switch::Search), Some(true), "shown as asked");
-        assert_eq!(page.update(Message::Switch(Switch::Search, false)), None, "held while asked");
-        let refused = LinkError::Refused(proto::chatkord_v1::ErrorCode::NotAuthorized);
-        page.switched(Switch::Search, true, &Err(refused.clone()));
-        assert_eq!(on(&page, Switch::Search), Some(false), "put back");
-        assert_eq!(
-            page.switches().iter().find(|t| t.switch() == Switch::Search).and_then(Toggle::refused),
-            Some(&refused)
-        );
-        page.update(Message::Switch(Switch::Threads, false));
-        page.switched(Switch::Threads, false, &Ok(()));
-        assert_eq!(on(&page, Switch::Threads), Some(false));
-    }
-
-    #[test]
-    fn what_the_server_offers_now_moves_a_switch_nobody_is_turning() {
-        let mut page = Overview::new(&night_owls(None), &settled());
-        page.update(Message::Switch(Switch::Threads, false));
-        page.offered(&Served::read(&[Switch::Conversations, Switch::LinkPreviews, Switch::Threads, Switch::Welcome]));
-        let on = |switch| page.switches().iter().find(|t| t.switch() == switch).map(Toggle::on);
-        assert_eq!((on(Switch::Search), on(Switch::Threads)), (Some(true), Some(false)), "the asked one is held");
-    }
-
-    #[test]
-    fn opening_the_page_asks_for_the_hosting_facts() {
-        use proto::rules::Grant;
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = crate::harness::holding(&clock, [Grant::ManageServer].into_iter().collect());
-        let open = place::Message::Page(place::PageMessage::Settings(Page::Overview));
-        let todo = tell(&mut window, &clock, owls, open);
-        assert!(todo.iter().any(|done| matches!(done, crate::Ask::At(_, ask1) if crate::harness::is(ask1, crate::harness::Op::GetServerHosting))), "{todo:?}");
-    }
-
-    #[test]
-    fn the_release_the_server_greeted_with_is_the_places_to_show() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        assert_eq!(window.place(owls).unwrap().build(), None);
-        let build = terms::ServerBuild::read("0.9.0").unwrap();
-        tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::Built(build.clone())));
-        assert_eq!(window.place(owls).unwrap().build(), build.as_ref());
-    }
-
-    #[test]
-    fn the_protocol_the_server_greeted_with_is_kept_and_none_before_it_has() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        assert_eq!(window.place(owls).unwrap().protocol(), None);
-        let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
-        tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::Spoke(spoke)));
-        assert_eq!(window.place(owls).unwrap().protocol(), Some(spoke));
-    }
-
-    #[test]
-    fn about_is_the_last_page_and_holds_the_report_overview_no_longer_does() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        assert_eq!(window.place(owls).unwrap().pages().last(), Some(&Page::About));
-        assert!(window.place(owls).unwrap().server_report().is_none(), "Overview holds no report");
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(Page::About)));
-        let place = window.place(owls).unwrap();
-        assert_eq!(place.settings().map(crate::ServerSettings::page), Some(Page::About));
-        assert!(place.server_report().is_some());
-    }
-
-    #[test]
-    fn overview_is_an_admins_first_page() {
-        let clock = Clock(Instant::now());
-        let (window, owls) = overview_open(&clock);
-        let place = window.place(owls).unwrap();
-        assert_eq!(place.pages(), [Page::Overview, Page::Members, Page::About]);
-        assert!(matches!(place.panel(), Panel::Settings));
-    }
-
-    #[test]
-    fn a_name_saves_on_enter_and_leaving_overview_saves_what_the_open_picker_holds() {
-        use crate::colour::Message as Picking;
-        use crate::name_field::Message as Naming;
-        use crate::overview::Message as On;
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        tell(
-            &mut window,
-            &clock,
-            owls,
-            place::Message::Page(place::PageMessage::Overview(On::Name(Naming::Typed("Owls".into())))),
-        );
-        let todo =
-            tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Overview(On::Name(Naming::Save))));
-        assert!(
-            matches!(&todo[..], [crate::Ask::At(_, ask)] if sends(ask, wire::SetServerName { name: Some("Owls".into()) })),
-            "{todo:?}"
-        );
-        tell(
-            &mut window,
-            &clock,
-            owls,
-            place::Message::Page(place::PageMessage::Overview(On::Colour(Picking::Toggle))),
-        );
-        tell(
-            &mut window,
-            &clock,
-            owls,
-            place::Message::Page(place::PageMessage::Overview(On::Colour(Picking::Typed("#3d7fd6".into())))),
-        );
-        let todo = tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::CloseSettings));
-        let blue = proto::rules::Colour::parse("#3D7FD6").ok();
-        assert!(
-            matches!(&todo[..], [crate::Ask::At(_, ask)] if sends(ask, wire::SetServerColour { colour: blue.map(|blue| blue.to_string()) })),
-            "{todo:?}"
-        );
-    }
-
-    #[test]
-    fn a_refused_server_colour_is_said_and_the_picker_returns_to_the_saved_one() {
-        use crate::colour::Message as Picking;
-        use crate::overview::Message as On;
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        let on = |picking| place::Message::Page(place::PageMessage::Overview(On::Colour(picking)));
-        tell(&mut window, &clock, owls, on(Picking::Toggle));
-        tell(&mut window, &clock, owls, on(Picking::Typed("#3d7fd6".into())));
-        let todo = tell(&mut window, &clock, owls, on(Picking::Done));
-        assert_eq!(todo.len(), 1, "{todo:?}");
-        let refused = Err(LinkError::Refused(proto::chatkord_v1::ErrorCode::NotAuthorized));
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::ServerColourSet(refused)));
-        assert_eq!(
-            window.toast().map(|toast| toast.said().in_english()).as_deref(),
-            Some("That color wasn’t saved, so the old one is back.")
-        );
-        let page = window.place(owls).unwrap().settings().and_then(crate::settings::ServerSettings::overview).unwrap();
-        assert!(page.colour().is_fallback() && !page.colour().is_open(), "back on the one it had: none");
-    }
-
-    #[test]
-    fn a_change_the_server_tells_is_shown_kept_and_followed_by_an_open_overview() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = overview_open(&clock);
-        crate::harness::every_switch_on(&mut window, &clock, owls);
-        let identity = terms::ServerIdentity {
-            name: Some("Owls".into()),
-            colour: proto::rules::Colour::parse("#3D7FD6").ok(),
-            picture: None,
+    fn the_server_changing_reaches_the_parts_not_edited_here() {
+        let mut page = open();
+        page.update(Message::Name("Mine".into()));
+        let server = Server {
+            colour: Some(Colour::new(1, 2, 3)),
+            name: Some("Theirs".into()),
+            ..harness::server("books.example.invalid", "x")
         };
-        let event = proto::chatkord_v1::Event {
-            cursor: Vec::new(),
-            kind: Some(proto::chatkord_v1::event::Kind::ServerChanged(proto::chatkord_v1::ServerChanged {
-                name: Some("Owls".into()),
-                colour: Some("#3d7fd6".into()),
-                picture: None,
-                ..proto::chatkord_v1::ServerChanged::default()
-            })),
-        };
-        let heard = place::Message::heard(&event).expect("a change to the server");
-        let todo = tell(&mut window, &clock, owls, heard);
-        assert!(
-            matches!(&todo[..], [crate::Ask::At(_, place::Ask::RememberServer { identity: kept, .. })] if *kept == identity),
-            "{todo:?}"
-        );
-        let place = window.place(owls).unwrap();
-        assert_eq!(place.server().shown(), "Owls");
-        assert_eq!(place.server().colour(), design::Rgb::hex(0x3D7FD6));
-        let open = place.settings().and_then(crate::settings::ServerSettings::overview).unwrap();
-        assert_eq!(open.name().typed(), "Owls", "the open page follows");
-        let malformed = proto::chatkord_v1::Event {
-            cursor: Vec::new(),
-            kind: Some(proto::chatkord_v1::event::Kind::ServerChanged(proto::chatkord_v1::ServerChanged {
-                name: None,
-                colour: Some("plaid".into()),
-                picture: None,
-                ..proto::chatkord_v1::ServerChanged::default()
-            })),
-        };
-        assert!(place::Message::heard(&malformed).is_none(), "a colour out of shape is passed over");
+        page.follow(&server);
+        assert_eq!((page.name(), page.draft().edited().colour), ("Mine", Some(Colour::new(1, 2, 3))));
+        page.follow_banner(Some(FOX));
+        assert_eq!((page.banner().held(), page.draft().edited().banner), (Some(FOX), Some(FOX)));
+        page.update(Message::Switch(Switch::Search, false));
+        page.offered(&Served::read(&[Switch::Threads]));
+        let on = |switch| page.switches().iter().find(|(one, _)| *one == switch).map(|(_, on)| *on);
+        assert_eq!((on(Switch::Threads), on(Switch::Search)), (Some(false), Some(false)));
+        assert_eq!(page.draft().saved().switches.iter().filter(|(_, on)| !*on).count(), 1);
+    }
+
+    #[test]
+    fn transfer_offers_at_most_ten_members_and_only_to_the_owner() {
+        let ids: Vec<MemberId> = (0..14).map(|n| harness::member(&format!("m{n:02}"))).collect();
+        let names: Vec<String> = (0..14).map(|n| format!("Member {n:02}")).collect();
+        let people: Vec<(&MemberId, &str)> = ids.iter().zip(&names).map(|(id, name)| (id, name.as_str())).collect();
+        let me = &ids[0];
+        let mut page = open();
+        let found = |page: &Overview, asker| page.transfer().candidates(people.iter().copied(), me, asker);
+        assert_eq!(found(&page, Place::OWNER).len(), TRANSFER_OFFERS);
+        assert!(found(&page, Place::OWNER).iter().all(|candidate| &candidate.id != me));
+        assert_eq!(found(&page, Place::OWNER)[0].name, "Member 01", "by name");
+        assert!(found(&page, Place::at(3)).is_empty(), "not an owner");
+        page.update(Message::Transfer(TransferMessage::Query(" 13 ".into())));
+        assert_eq!(found(&page, Place::OWNER).iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Member 13"]);
+        page.update(Message::Transfer(TransferMessage::Pick(ids[13].clone())));
+        assert_eq!(page.transfer().picked(), Some(&ids[13]));
+        page.update(Message::Transfer(TransferMessage::Unpick));
+        assert_eq!(page.transfer().picked(), None);
+        let _ = ErrorCode::NotFound;
     }
 }

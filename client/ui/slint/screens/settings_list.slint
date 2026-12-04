@@ -6,6 +6,10 @@ import { Icons } from "@tokens/icons.slint";
 import { Avatar } from "../components/avatar.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Divider } from "../components/divider.slint";
+import { OverrideList } from "../components/override_list.slint";
+import { SectionTree } from "../components/section_tree.slint";
+import { UnsavedActions } from "../components/unsaved_actions.slint";
+import { Later } from "../components/later.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
 import { Interact } from "../components/interaction.slint";
@@ -15,7 +19,10 @@ import { SearchField } from "../components/forms/search_field.slint";
 import { TextLink } from "../components/text_link.slint";
 import { TooltipBubble } from "../components/tooltip.slint";
 import { NavIcons } from "settings_pages.slint";
-import { Settings, SettingsOwner } from "settings_state.slint";
+import { Settings, SettingsOwner, TitleMark } from "settings_state.slint";
+import { Menus } from "menus.slint";
+import { RolesSheet } from "settings_roles.slint";
+import { AccessSheet, AddOverridePopup } from "settings_channel_access.slint";
 
 /// A page of the list, beside the page: an icon and its name, tinted while it is the one open.
 component NavPage {
@@ -25,6 +32,12 @@ component NavPage {
     in property <bool> chosen;
     /// Whether it is a danger: Sign out.
     in property <bool> danger;
+    /// Whether it opens in the browser: an arrow out ends it, and a screen reader is told so.
+    in property <bool> external;
+    in property <string> external-note;
+    /// Whether it has a tree of sections under it, and whether that is unfolded.
+    in property <bool> has-tree;
+    in property <bool> tree-open;
     /// Pressed, by a click, Space or Enter.
     callback clicked();
 
@@ -33,6 +46,7 @@ component NavPage {
 
     forward-focus: scope;
     min-height: Size.nav-item-height;
+    accessible-description: external ? external-note : "";
     accessible-role: radio-button;
     accessible-label: text;
     accessible-checkable: true;
@@ -66,7 +80,25 @@ component NavPage {
             color: root.danger ? Colors.status-danger-text : root.look.text;
             wrap: no-wrap;
             overflow: elide;
+            horizontal-stretch: 1;
             accessible-role: none;
+        }
+        if root.external: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.arrow-square-out-bold;
+                size: Size.section-chevron;
+                tint: Colors.content-tertiary;
+            }
+        }
+        if root.has-tree: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.tree-open ? Icons.caret-down-bold : Icons.caret-right-bold;
+                size: Size.section-chevron;
+                tint: Colors.content-tertiary;
+                opacity: root.chosen || touch.has-hover || scope.has-focus ? 1 : 0;
+            }
         }
     }
     touch := TouchArea {
@@ -94,6 +126,13 @@ component NavPage {
 /// Sign out in the list beside the page: drawn as a page, a danger, and a button, for it opens a dialog and no page.
 component NavAction inherits NavPage {
     danger: true;
+    accessible-role: button;
+    accessible-checkable: false;
+}
+
+/// A row of the list that leaves for another program: the browser.
+component NavLink inherits NavPage {
+    external: true;
     accessible-role: button;
     accessible-checkable: false;
 }
@@ -255,8 +294,79 @@ component ClientInfo inherits VerticalLayout {
     }
 }
 
-/// The list of pages beside the page: the search, the profile card, the pages in groups under their headings, Sign out
-/// and what this build is.
+/// A tab's own list in the sidebar's place: Back to settings over it, fading in when it first shows.
+component OverridePanel inherits Rectangle {
+    property <bool> ready;
+    opacity: ready ? 1 : 0;
+    animate opacity {
+        duration: Motion.reduced ? 0ms : Time.override-panel-fade;
+        easing: ease-out;
+    }
+    preferred-height: stack.preferred-height;
+    min-height: stack.min-height;
+    Later {
+        done => {
+            root.ready = true;
+        }
+    }
+    stack := VerticalLayout {
+        spacing: Size.space-xs;
+        HorizontalLayout {
+            padding-left: Size.override-row-pad-x;
+            padding-right: Size.override-row-pad-x;
+            padding-bottom: Size.override-row-pad-x;
+            Button {
+                text: Settings.view.overrides.back;
+                size: ButtonHeight.control;
+                icon: Icons.arrow-left-bold;
+                clicked => {
+                    Settings.back-to-settings();
+                }
+            }
+        }
+        if !Settings.view.overrides.access: OverrideList {
+            heading: Settings.view.overrides.heading;
+            action: Settings.view.overrides.action;
+            locked-note: Settings.view.overrides.locked-note;
+            rows: RolesSheet.rows;
+            draggable: true;
+            choose(index) => {
+                RolesSheet.choose(index);
+            }
+            create => {
+                RolesSheet.create();
+            }
+            moved(source, target) => {
+                RolesSheet.moved(source, target);
+            }
+            row-menu(index, x, y) => {
+                Menus.anchor-at(x, y);
+                RolesSheet.row-menu(index);
+            }
+        }
+        if Settings.view.overrides.access: OverrideList {
+            heading: Settings.view.overrides.heading;
+            action: Settings.view.overrides.action;
+            locked-note: Settings.view.overrides.locked-note;
+            rows: AccessSheet.rows;
+            draggable: false;
+            choose(index) => {
+                AccessSheet.choose(index);
+            }
+            create => {
+                AccessSheet.add();
+            }
+            row-menu(index, x, y) => {
+                Menus.anchor-at(x, y);
+                AccessSheet.row-menu(index);
+            }
+            AddOverridePopup { }
+        }
+    }
+}
+
+/// The list of pages beside the page: the search, the profile card, the pages in groups under their headings, the
+/// project's links, Sign out and what this build is; or a tab's own list in its place.
 export component Sidebar inherits Rectangle {
     background: Colors.surface-overlay;
     // The build's lines and Licenses come after the list and scroll with it, at the foot while there is room, as
@@ -280,6 +390,31 @@ export component Sidebar inherits Rectangle {
                         look: Type.list-title;
                         wrap: no-wrap;
                         overflow: elide;
+                        accessible-role: AccessibleRole.text;
+                    }
+                }
+                // A channel's window: its kind's icon, then its name, in the same place.
+                if Settings.view.owner == SettingsOwner.channel: HorizontalLayout {
+                    padding-top: Size.space-xs + Size.space-xxs;
+                    padding-bottom: Size.space-xs + Size.space-xxs + Size.space-xl;
+                    padding-left: Size.space-s + Size.space-xxs;
+                    padding-right: Size.space-xs;
+                    spacing: Size.space-xs + Size.space-xxs;
+                    VerticalLayout {
+                        alignment: center;
+                        Icon {
+                            source: Settings.view.title-mark == TitleMark.text ? Icons.hash-bold
+                                : Settings.view.title-mark == TitleMark.voice ? Icons.speaker-high-fill : Icons.folder;
+                            size: Size.icon-m;
+                            tint: Colors.content-muted;
+                        }
+                    }
+                    Label {
+                        text: Settings.view.title;
+                        look: Type.list-title;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
                         accessible-role: AccessibleRole.text;
                     }
                 }
@@ -314,41 +449,91 @@ export component Sidebar inherits Rectangle {
                         }
                     }
                 }
-                for group in Settings.view.nav: Rectangle {
-                    accessible-role: groupbox;
-                    accessible-label: group.heading != "" ? group.heading : Settings.view.title;
-                    VerticalLayout {
-                        spacing: Size.settings-nav-gap;
-                        padding-bottom: Size.space-s + Size.settings-nav-gap;
-                        if group.heading != "": GroupHeading {
-                            text: group.heading;
+                if Settings.view.overrides.shown: OverridePanel { }
+                if Settings.view.overrides.dismissed: HorizontalLayout {
+                    padding-left: Size.override-row-pad-x;
+                    padding-right: Size.override-row-pad-x;
+                    padding-bottom: Size.space-s + Size.space-xxs;
+                    Button {
+                        text: Settings.view.overrides.back;
+                        size: ButtonHeight.control;
+                        icon-after: Icons.arrow-right;
+                        clicked => {
+                            Settings.show-overrides();
                         }
-                        for item[index] in group.pages: NavPage {
-                            text: item.label;
-                            icon: NavIcons.of(item.page);
-                            chosen: item.current;
-                            clicked => {
-                                Settings.nav(group.first + index);
+                    }
+                }
+                if !Settings.view.overrides.shown: VerticalLayout {
+                    for group in Settings.view.nav: Rectangle {
+                        accessible-role: groupbox;
+                        accessible-label: group.heading != "" ? group.heading : Settings.view.title;
+                        VerticalLayout {
+                            spacing: Size.settings-nav-gap;
+                            padding-bottom: Size.space-s + Size.settings-nav-gap;
+                            if group.heading != "": GroupHeading {
+                                text: group.heading;
+                            }
+                            for item[index] in group.pages: VerticalLayout {
+                                NavPage {
+                                    text: item.label;
+                                    icon: NavIcons.of(item.icon);
+                                    chosen: item.current;
+                                    has-tree: item.has-tree;
+                                    tree-open: item.tree-open;
+                                    clicked => {
+                                        if item.has-tree && item.current {
+                                            Settings.fold();
+                                        } else {
+                                            Settings.nav(group.first + index);
+                                        }
+                                    }
+                                }
+                                if item.has-tree: SectionTree {
+                                    open: item.tree-open;
+                                    items: item.tree;
+                                    pressed(at) => {
+                                        Settings.section(at);
+                                    }
+                                }
                             }
                         }
                     }
-                }
-                if Settings.view.searching && Settings.view.nav.length == 0: VerticalLayout {
-                    padding-left: Size.space-s + Size.space-xxs;
-                    padding-right: Size.space-s + Size.space-xxs;
-                    padding-top: Size.space-xs;
-                    padding-bottom: Size.space-xs;
-                    Label {
-                        text: Settings.view.none-found;
-                        look: Type.label;
-                        color: Colors.content-muted;
+                    if Settings.view.searching && Settings.view.nav.length == 0: VerticalLayout {
+                        padding-left: Size.space-s + Size.space-xxs;
+                        padding-right: Size.space-s + Size.space-xxs;
+                        padding-top: Size.space-xs;
+                        padding-bottom: Size.space-xs;
+                        Label {
+                            text: Settings.view.none-found;
+                            look: Type.label;
+                            color: Colors.content-muted;
+                        }
                     }
-                }
-                if Settings.view.sign-out != "": NavAction {
-                    text: Settings.view.sign-out;
-                    icon: Icons.sign-out-fill;
-                    clicked => {
-                        Settings.sign-out();
+                    if Settings.view.links.length > 0: VerticalLayout {
+                        spacing: Size.settings-nav-gap;
+                        padding-bottom: Size.space-s + Size.settings-nav-gap;
+                        for link[index] in Settings.view.links: NavLink {
+                            text: link.label;
+                            icon: NavIcons.of(link.icon);
+                            external-note: Settings.view.opens-in-browser;
+                            clicked => {
+                                Settings.link(index);
+                            }
+                        }
+                    }
+                    if Settings.view.sign-out != "": NavAction {
+                        text: Settings.view.sign-out;
+                        icon: Icons.sign-out-fill;
+                        clicked => {
+                            Settings.sign-out();
+                        }
+                    }
+                    if Settings.view.foot != "": NavAction {
+                        text: Settings.view.foot;
+                        icon: Icons.trash-bold;
+                        clicked => {
+                            Settings.delete-channel();
+                        }
                     }
                 }
             }
@@ -473,25 +658,15 @@ export component MobileHeader inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                VerticalLayout {
-                    alignment: center;
-                    Button {
-                        text: Settings.view.unsaved.reset;
-                        size: ButtonHeight.compact;
-                        clicked => {
-                            Settings.unsaved-reset();
-                        }
+                UnsavedActions {
+                    reset-text: Settings.view.unsaved.reset;
+                    save-text: Settings.view.unsaved.save;
+                    saving: Settings.view.unsaved.saving;
+                    reset => {
+                        Settings.unsaved-reset();
                     }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Button {
-                        text: Settings.view.unsaved.save;
-                        size: ButtonHeight.compact;
-                        variant: ButtonVariant.primary;
-                        clicked => {
-                            Settings.unsaved-save();
-                        }
+                    save => {
+                        Settings.unsaved-save();
                     }
                 }
             }
@@ -513,6 +688,9 @@ component ListPage {
     in property <bool> chosen;
     /// Whether it is a danger: Sign out.
     in property <bool> danger;
+    /// Whether it opens in the browser: its end is the arrow out, and a screen reader is told so.
+    in property <bool> external;
+    in property <string> external-note;
     /// Pressed, by a click, Space or Enter.
     callback clicked();
 
@@ -521,6 +699,7 @@ component ListPage {
 
     forward-focus: scope;
     min-height: Size.settings-row-height;
+    accessible-description: external ? external-note : "";
     accessible-role: radio-button;
     accessible-label: text;
     accessible-checkable: true;
@@ -558,9 +737,9 @@ component ListPage {
         VerticalLayout {
             alignment: center;
             Icon {
-                source: Icons.arrow-right;
+                source: root.external ? Icons.arrow-square-out-bold : Icons.arrow-right;
                 size: Size.icon-s;
-                tint: Colors.content-disabled;
+                tint: root.external ? Colors.content-tertiary : Colors.content-disabled;
             }
         }
     }
@@ -590,6 +769,13 @@ component ListPage {
 /// Sign out in the list alone: as [`NavAction`] is beside the page.
 component ListAction inherits ListPage {
     danger: true;
+    accessible-role: button;
+    accessible-checkable: false;
+}
+
+/// A row of the narrow list that leaves for the browser.
+component ListLink inherits ListPage {
+    external: true;
     accessible-role: button;
     accessible-checkable: false;
 }
@@ -708,13 +894,39 @@ export component MobileList inherits VerticalLayout {
                             }
                             ListPage {
                                 text: item.label;
-                                icon: NavIcons.of(item.page);
+                                icon: NavIcons.of(item.icon);
                                 chosen: item.current;
                                 clicked => {
                                     Settings.nav(group.first + index);
                                 }
                             }
                         }
+                    }
+                }
+            }
+            if Settings.view.links.length > 0: ListCard {
+                for link[index] in Settings.view.links: VerticalLayout {
+                    if index > 0: HorizontalLayout {
+                        padding-left: Size.space-m;
+                        padding-right: Size.space-m;
+                        Divider { }
+                    }
+                    ListLink {
+                        text: link.label;
+                        icon: NavIcons.of(link.icon);
+                        external-note: Settings.view.opens-in-browser;
+                        clicked => {
+                            Settings.link(index);
+                        }
+                    }
+                }
+            }
+            if Settings.view.foot != "": ListCard {
+                ListAction {
+                    text: Settings.view.foot;
+                    icon: Icons.trash-bold;
+                    clicked => {
+                        Settings.delete-channel();
                     }
                 }
             }

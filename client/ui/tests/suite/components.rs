@@ -68,15 +68,15 @@ fn owner() -> (Window, PlaceId) {
 }
 
 fn invites_page() -> Window {
-    let row = |id: &str, uses, max_uses, note: Option<&str>| proto::chatkord_v1::InviteSummary {
+    let row = |id: &str, uses, most_uses, note: Option<&str>| proto::chatkord_v1::InviteSummary {
         invite_id: id.into(),
         uses,
-        max_uses,
-        expires_at: 1_793_491_200,
+        most_uses,
+        expires_at: Some(1_793_491_200),
         note: note.map(str::to_string),
         ..Default::default()
     };
-    let listed = vec![row("1", 2, 5, Some("for Grace")), row("2", 0, 1, None)];
+    let listed = vec![row("1", 2, Some(5), Some("for Grace")), row("2", 0, Some(1), None)];
     invites_listing(listed)
 }
 
@@ -265,25 +265,6 @@ fn a_clipboard_writer_writes_once_and_says_how_it_went() {
 }
 
 #[test]
-fn a_choice_says_which_is_taken_and_each_option_is_taken_by_the_keyboard() {
-    let (mut window, id) = owner();
-    let _ = window.update(WindowMessage::Pick(id, screens::Pick::Invite), now());
-    let drawn = shown(window);
-    let wanted: Vec<String> =
-        screens::Uses::PRESETS.iter().map(|uses| WORDS.say(&Sentence::People(uses.count()))).collect();
-    let found = radios(&drawn);
-    let ticked: Vec<_> = wanted.iter().filter(|name| found.contains(&((*name).clone(), true))).collect();
-    assert_eq!(ticked.len(), 1, "one option is taken: {found:?}");
-    for name in &wanted {
-        assert!(found.iter().any(|(label, _)| label == name), "{name} in {found:?}");
-    }
-    let taken = |message: &WindowMessage| {
-        matches!(message, WindowMessage::Dialog(screens::DialogMessage::Invite(screens::InviteMessage::Uses(_))))
-    };
-    assert!(tab_until(&drawn, taken), "Tab reaches an option and Enter takes it");
-}
-
-#[test]
 fn settings_say_their_pages_in_groups_and_send_what_is_pressed() {
     let mut drawn = shown(invites_page());
     let server = drawn.window.places()[0].server().shown().to_string();
@@ -304,13 +285,9 @@ fn settings_say_their_pages_in_groups_and_send_what_is_pressed() {
     control(&drawn, AccessibleRole::RadioButton, &other).element.invoke_accessible_default_action();
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::At(_, PlaceMessage::Page(PageMessage::Settings(_)))]), "{sent:?}");
-    let new = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::NewInvite));
-    new.element.invoke_accessible_default_action();
-    let sent = said(&drawn);
-    assert!(matches!(&sent[..], [WindowMessage::Pick(_, screens::Pick::Invite)]), "{sent:?}");
-    let delete = all(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Delete));
-    assert_eq!(delete.len(), 2, "one for each invite");
-    delete[0].element.invoke_accessible_default_action();
+    let revoke = all(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::RevokeInvite));
+    assert_eq!(revoke.len(), 2, "one for each invite");
+    revoke[0].element.invoke_accessible_default_action();
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::DeleteInvite(..)]), "{sent:?}");
 }
@@ -347,8 +324,8 @@ fn a_button_is_as_tall_as_its_size_says_with_or_without_an_icon() {
         let button = control(&drawn, AccessibleRole::Button, &name);
         assert_eq!(button.size.height, design::BUTTON_HEIGHT, "{name}");
     }
-    let drawn = shown(invites_page());
-    let compact = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::NewInvite));
+    let drawn = shown(voice_settings());
+    let compact = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::PlayTestSound));
     assert_eq!(compact.size.height, design::NAV_ITEM_HEIGHT);
     let drawn = shown(updated(listed(voices()), UpdateMessage::Placed));
     let small = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::UpdateRestart));
@@ -488,16 +465,18 @@ fn the_spinner_holds_still_when_the_system_asks_for_less_motion() {
 
 #[test]
 fn a_scrolled_settings_page_keeps_its_heading_line_in_place() {
-    // Short enough that the two invites overflow the page under its heading line.
+    // Short enough that the invites' table overflows the page under its heading line.
     let mut drawn = ui::headless::Drawn::new(invites_page(), design::Scheme::Dark, slint::PhysicalSize::new(1280, 240));
     settle(&mut drawn);
     let close = WORDS.phrase(Phrase::CloseServerSettings);
     let heading = WORDS.phrase(Phrase::Invites);
     let place = |drawn: &Drawn| {
-        let (title, close) =
-            (control(drawn, AccessibleRole::Text, &heading).at, control(drawn, AccessibleRole::Button, &close).at);
-        let row = all(drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Delete))[0].at;
-        (title, close, row)
+        // The heading line's title is the topmost of the two: the page's own heading scrolls with it.
+        let titles = all(drawn, AccessibleRole::Text, &heading);
+        let title = titles.iter().map(|found| found.at).min_by(|a, b| a.y.total_cmp(&b.y)).expect("the title");
+        let close = control(drawn, AccessibleRole::Button, &close).at;
+        let table = control(drawn, AccessibleRole::Table, &heading).at;
+        (title, close, table)
     };
     let before = place(&drawn);
     drawn.shown.component().window().dispatch_event(WindowEvent::PointerScrolled {
@@ -1096,19 +1075,18 @@ fn folded_lost(scheme: design::Scheme) -> ui::refs::Frame {
     cropped(&drawn, &boxed(&offer, offer.centre.x - 260.0, offer.centre.y - 210.0, 520.0, 300.0), 0.0)
 }
 
-/// The new invite's dialog: its tracks of choices, how long it works and for how many.
-fn invite_dialog() -> Window {
-    let mut window = invites_page();
-    let id = first(&window);
-    let _ = window.update(WindowMessage::Pick(id, screens::Pick::Invite), now());
+/// The new channel's dialog: its track of choices, the kind of channel.
+fn make_channel_dialog() -> Window {
+    let (mut window, id) = owner();
+    let _ = window.update(WindowMessage::CreateChannel(id), now());
     window
 }
 
 #[test]
 fn a_choice_in_each_state_is_the_reference() {
     row_of("choice", |scheme| {
-        let label = WORDS.phrase(Phrase::WorksFor);
-        let drawn = drawn_in(invite_dialog(), scheme);
+        let label = WORDS.phrase(Phrase::KindOfChannel);
+        let drawn = drawn_in(make_channel_dialog(), scheme);
         let group = control(&drawn, AccessibleRole::Groupbox, &label);
         let track = |drawn: &Drawn| cropped(drawn, &group, 4.0);
         let inside = |found: &Found| {

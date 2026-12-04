@@ -10,6 +10,7 @@ import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
 import { IconButton } from "../components/icon_button.slint";
 import { Label } from "../components/label.slint";
+import { RowGlyph } from "../components/row_glyph.slint";
 import { GroupHeading } from "../components/section_heading.slint";
 import { ListRow, RowDensity } from "../components/list_row.slint";
 import { PaneHeader } from "../components/pane_header.slint";
@@ -110,6 +111,16 @@ export struct PaneRowView {
     create-label: string,
     /// Whether it has a menu.
     has-menu: bool,
+    /// Its menu is open now.
+    menu-open: bool,
+    /// It shows Invite members while pointed at, focused, chosen or its menu open.
+    can-invite: bool,
+    /// The invite button's name.
+    invite-label: string,
+    /// It shows its settings button, as `can-invite` shows that one.
+    can-edit: bool,
+    /// The settings button's name: Channel settings, or Edit category.
+    edit-label: string,
     /// Whether it stands in from the edge, under a category.
     inset: bool,
     /// Whether a drag may move it.
@@ -207,6 +218,10 @@ export global Pane {
     callback step(index: int, down: bool);
     /// The plus of a category pressed.
     callback create-in(index: int);
+    /// A row's invite button pressed.
+    callback invite(index: int);
+    /// A row's settings button pressed.
+    callback edit(index: int);
     /// The list pressed with the right button where no row is: what is made in the list.
     callback list-menu();
     /// Retry the list.
@@ -225,7 +240,17 @@ export global Pane {
 component ChannelRow inherits ListRow {
     /// What it shows.
     in property <PaneRowView> item;
+    /// Its invite button pressed.
+    callback invite();
+    /// Its settings button pressed.
+    callback edit();
     property <bool> mark: item.unread && item.kind != PaneKind.voice;
+    // A glyph keeps them shown while the pointer or the focus is on it, off the row's own area.
+    property <bool> on-invite;
+    property <bool> on-edit;
+    property <bool> revealed: (item.can-invite || item.can-edit)
+        && (item.selected || item.menu-open || root.hovered || root.has-focus
+            || (on-invite && item.can-invite) || (on-edit && item.can-edit));
     kind: RowKind.quiet;
     selected: item.selected;
     label: item.label == "" ? item.name : item.label;
@@ -251,8 +276,45 @@ component ChannelRow inherits ListRow {
         accessible-role: none;
     }
     if mark && item.count == "": UnreadDot { }
-    if item.count != "": CountBadge {
+    if item.count != "" && !revealed: CountBadge {
         text: item.count;
+    }
+    if revealed: HorizontalLayout {
+        spacing: Size.space-xs;
+        if item.can-invite: RowGlyph {
+            text: item.invite-label;
+            icon: Icons.user-plus;
+            chosen: item.selected;
+            init => {
+                root.on-invite = false;
+            }
+            changed hovered => {
+                root.on-invite = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-invite = self.hovered || self.has-focus;
+            }
+            clicked => {
+                root.invite();
+            }
+        }
+        if item.can-edit: RowGlyph {
+            text: item.edit-label;
+            icon: Icons.gear;
+            chosen: item.selected;
+            init => {
+                root.on-edit = false;
+            }
+            changed hovered => {
+                root.on-edit = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-edit = self.hovered || self.has-focus;
+            }
+            clicked => {
+                root.edit();
+            }
+        }
     }
 }
 
@@ -290,8 +352,13 @@ component CategoryHeading inherits Rectangle {
     callback pressed();
     /// The plus pressed.
     callback create();
+    /// Its settings button pressed.
+    callback edit();
     /// Its menu asked for.
     callback menu();
+    // The pointer or the focus on the heading, or on its gear, which keeps the gear shown.
+    property <bool> on-heading;
+    property <bool> on-glyph;
     HorizontalLayout {
         padding-right: Size.space-xs;
         spacing: Size.space-xs;
@@ -321,6 +388,12 @@ component CategoryHeading inherits Rectangle {
                 Menus.anchor-at(x, y);
                 root.menu();
             }
+            changed hovered => {
+                root.on-heading = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-heading = self.hovered || self.has-focus;
+            }
             HeadingFace {
                 item: root.item;
             }
@@ -332,6 +405,25 @@ component CategoryHeading inherits Rectangle {
             size: ButtonHeight.small;
             clicked => {
                 root.create();
+            }
+        }
+        if item.can-edit && (item.menu-open || on-heading || on-glyph): VerticalLayout {
+            alignment: center;
+            RowGlyph {
+                text: item.edit-label;
+                icon: Icons.gear;
+                init => {
+                    root.on-glyph = false;
+                }
+                changed hovered => {
+                    root.on-glyph = self.hovered || self.has-focus;
+                }
+                changed has-focus => {
+                    root.on-glyph = self.hovered || self.has-focus;
+                }
+                clicked => {
+                    root.edit();
+                }
             }
         }
     }
@@ -441,6 +533,9 @@ component Block inherits DropArea {
                     create => {
                         Pane.create-in(index);
                     }
+                    edit => {
+                        Pane.edit(index);
+                    }
                     menu => {
                         Pane.menu(index);
                     }
@@ -455,6 +550,12 @@ component Block inherits DropArea {
                             Menus.anchor-at(x, y);
                             Pane.menu(index);
                         }
+                    }
+                    invite => {
+                        Pane.invite(index);
+                    }
+                    edit => {
+                        Pane.edit(index);
                     }
                 }
                 for seat[at] in item.seats: VerticalLayout {

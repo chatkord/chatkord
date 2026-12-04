@@ -129,11 +129,11 @@ impl Place {
     pub(crate) fn open_discussion(&mut self, channel_id: &ChannelId, zone: TimeZone) -> Vec<Ask> {
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         if signed.content.discussion().is_some_and(|open| open.owner == Owner::Channel(channel_id.clone())) {
-            return close_page(signed, &self.roles);
+            return close_page(signed);
         }
         let Some((open, first)) = reading(signed, &self.held, channel_id, zone) else { return Vec::new() };
         self.held.entry(open.compose.clone()).or_default().composing.focus_asked += 1;
-        let mut todo = signed.show(Content::seated(open), &mut self.held, &self.roles);
+        let mut todo = signed.show(Content::seated(open), &mut self.held);
         todo.push(first);
         todo
     }
@@ -188,6 +188,7 @@ pub(crate) fn timeline_of(listed: &ChannelList, id: &ChannelId) -> Option<TextCh
         Some(TextChannel {
             id: voice.id.clone(),
             name: voice.name.clone(),
+            topic: None,
             timeline: voice.timeline.clone(),
             revision: 0,
         })

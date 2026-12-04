@@ -5,13 +5,11 @@
 use design::Scheme;
 use i_slint_backend_testing::AccessibleRole;
 use proto::rules::{Grant, Place};
-use screens::channel_settings::Message as Channels;
 use screens::harness::{self, ADMIN_PLACE, role_entry};
 use screens::{ListKey, Moved, Page, PageMessage, PlaceMessage, RolesMessage, Window, WindowMessage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, SharedString};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
 use terms::RoleId;
-use ui::ChannelsSheet;
 use ui::headless::Drawn;
 
 use crate::common::{Found, SIZE, chord, control, focus_on, key, said, settle};
@@ -123,9 +121,9 @@ fn drag_to(drawn: &Drawn, role: &str, to: LogicalPosition) -> Vec<Asked> {
 #[test]
 fn a_grip_dropped_in_a_gap_moves_its_role_before_the_lower_and_a_gap_it_may_not_reach_moves_nothing() {
     let drawn = ordered();
-    let (owner, admin, mods) = (row(&drawn, "Owner Server owner"), row(&drawn, "Admin"), row(&drawn, "Moderators"));
-    let (regulars, member) = (row(&drawn, "Regulars"), row(&drawn, "Member Everyone"));
-    let list = control(&drawn, AccessibleRole::List, "Roles, highest first");
+    let (owner, admin, mods) = (row(&drawn, "Owner"), row(&drawn, "Admin"), row(&drawn, "Moderators"));
+    let (regulars, member) = (row(&drawn, "Regulars"), row(&drawn, "Member"));
+    let list = control(&drawn, AccessibleRole::List, "Roles");
     for each in [&owner, &admin, &mods, &regulars, &member] {
         let inside = each.at.y >= list.at.y && each.at.y + each.size.height <= list.at.y + list.size.height + 0.5;
         assert!(inside, "a row of the one list: {:?} in {:?}", each.at, list.at);
@@ -191,14 +189,9 @@ fn alt_and_an_arrow_move_the_focused_role_one_place_where_it_may_go_and_nothing_
     focus(&drawn, "Regulars");
     alt(&drawn, Key::DownArrow);
     assert_eq!(asked(&drawn), [], "nor lower than over the default role");
-    focus(&drawn, "Member Everyone");
+    focus(&drawn, "Member");
     alt(&drawn, Key::DownArrow);
     assert_eq!(asked(&drawn), [], "the last row goes no lower");
-}
-
-/// The channels page of the server whose owner orders its channels, its first channel chosen as it opens.
-fn channels_ordered() -> Drawn {
-    owned(Some(Page::Channels))
 }
 
 /// The server whose owner orders its channels, open at its settings `page`, or at the list beside the stage.
@@ -214,21 +207,6 @@ fn owned(page: Option<Page>) -> Drawn {
     let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(SIZE.width, 2600));
     settle(&mut drawn);
     drawn
-}
-
-#[test]
-fn a_press_on_a_channels_grip_that_hardly_moves_chooses_its_channel() {
-    let drawn = channels_ordered();
-    let at = grip(&row(&drawn, "Lounge"));
-    dragged(&drawn, at, &[LogicalPosition::new(at.x + 2.0, at.y + 3.0)]);
-    let chosen: Vec<_> = said(&drawn)
-        .into_iter()
-        .filter_map(|message| match message {
-            WindowMessage::At(_, PlaceMessage::Page(PageMessage::Channels(Channels::Choose(channel)))) => Some(channel),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(chosen, [harness::channel_id("b")], "a hand's jitter is still a press");
 }
 
 #[test]
@@ -253,7 +231,7 @@ fn a_role_dragged_after_a_reorder_moves_the_role_dragged() {
 fn a_role_held_over_a_gap_is_the_reference() {
     crate::components::row_of("reorder-dragging", |scheme| {
         let drawn = ordered_in(scheme);
-        let (first_row, last_row) = (row(&drawn, "Owner Server owner"), row(&drawn, "Member Everyone"));
+        let (first_row, last_row) = (row(&drawn, "Owner"), row(&drawn, "Member"));
         let from = grip(&row(&drawn, "Regulars"));
         let window = drawn.shown.component().window();
         window.dispatch_event(WindowEvent::PointerMoved { position: from });
@@ -273,11 +251,6 @@ fn lobby_moves(said: &[WindowMessage]) -> Vec<Moved<ListKey>> {
             _ => None,
         })
         .collect()
-}
-
-/// The moves of channels and categories the window asked for since it was last read.
-fn channel_moves(drawn: &Drawn) -> usize {
-    lobby_moves(&said(drawn)).len()
 }
 
 /// The row named `name` dragged from its middle to the upper half of the row named `onto`, then what the window said
@@ -320,37 +293,8 @@ fn each_drag_after_a_reorder_moves_the_row_it_took(mut drawn: Drawn) {
 }
 
 #[test]
-fn a_channel_dragged_after_a_reorder_moves_the_channel_dragged() {
-    each_drag_after_a_reorder_moves_the_row_it_took(channels_ordered());
-}
-
-#[test]
 fn a_channel_of_the_pane_dragged_after_a_reorder_moves_the_channel_dragged() {
     each_drag_after_a_reorder_moves_the_row_it_took(owned(None));
-}
-
-#[test]
-fn a_channel_stands_in_under_its_category_and_a_category_does_not() {
-    let drawn = channels_ordered();
-    let view = drawn.shown.component().global::<ChannelsSheet<'_>>().get_view();
-    let inset: Vec<(String, bool)> =
-        view.entries.iter().map(|entry| (entry.name.to_string(), entry.inset)).take(3).collect();
-    assert_eq!(
-        inset,
-        [("Chat".to_owned(), false), ("Booth".to_owned(), true), ("Lounge".to_owned(), true)],
-        "the category at the edge, its channels in a step"
-    );
-}
-
-#[test]
-fn a_channel_dragged_by_its_name_moves_as_one_dragged_by_its_grip() {
-    let drawn = channels_ordered();
-    let list = control(&drawn, AccessibleRole::List, &WORDS.phrase(Phrase::ChannelsInOrder));
-    let top = LogicalPosition::new(list.centre.x, list.at.y + 4.0);
-    for from in [grip(&row(&drawn, "Lounge")), row(&drawn, "Lounge").centre] {
-        dragged(&drawn, from, &[LogicalPosition::new(from.x, from.y + 20.0), top]);
-        assert_eq!(channel_moves(&drawn), 1, "dragged from {from:?} to the top of the list");
-    }
 }
 
 /// The bottom of `list`, and of the lowest row it holds.
@@ -365,12 +309,39 @@ fn ends(drawn: &Drawn, list: &Found) -> (f32, f32) {
 }
 
 #[test]
-fn each_list_is_as_tall_as_its_rows_beside_a_tall_editor() {
-    let channels = channels_ordered();
+fn the_roles_list_is_as_tall_as_its_rows_beside_a_tall_editor() {
     let roles = ordered();
-    for (drawn, label) in [(&channels, Phrase::ChannelsInOrder), (&roles, Phrase::RolesHighestFirst)] {
-        let list = control(drawn, AccessibleRole::List, &WORDS.phrase(label));
-        let (bottom, last) = ends(drawn, &list);
-        assert!(bottom - last <= 4.0, "{label:?}: the list ends under its last row ({last}), not at {bottom}");
-    }
+    let list = control(&roles, AccessibleRole::List, &WORDS.phrase(Phrase::Roles));
+    let (bottom, last) = ends(&roles, &list);
+    assert!(bottom - last <= 4.0, "the list ends under its last row ({last}), not at {bottom}");
+}
+
+fn right_pressed(drawn: &Drawn, at: LogicalPosition) {
+    let window = drawn.shown.component().window();
+    let button = PointerEventButton::Right;
+    window.dispatch_event(WindowEvent::PointerMoved { position: at });
+    window.dispatch_event(WindowEvent::PointerPressed { position: at, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position: at, button });
+}
+
+#[test]
+fn a_right_press_on_a_role_row_opens_a_menu_with_delete_role() {
+    let mut roles = ordered();
+    let at = row(&roles, "Regulars").centre;
+    right_pressed(&roles, at);
+    let asked = said(&roles);
+    let Some(message) = asked.into_iter().find(|message| matches!(message, WindowMessage::RowMenu(..))) else {
+        panic!("a right press on a role row asks for its menu");
+    };
+    let _ = roles.window.update(message, crate::common::now());
+    roles.shown.show(&roles.window);
+    settle(&mut roles);
+    settle(&mut roles);
+    assert!(roles.window.row_menu().is_some(), "the model holds its menu");
+    let delete = WORDS.phrase(Phrase::DeleteRole).to_string();
+    assert!(
+        crate::common::labels(&roles).iter().any(|shown| shown.ends_with(&delete)),
+        "{:#?}",
+        crate::common::labels(&roles)
+    );
 }

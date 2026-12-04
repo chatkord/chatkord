@@ -5,7 +5,7 @@ use super::{phrase, said};
 use crate::bind::Held;
 use crate::{FiguredView, MenuChoice, RowAct, RowPart, RowView, SectionView, Send, SettingKind, StepView, SubView};
 use screens::settings_catalogue::{
-    Choice, Control, Kind, Note, RowDid, RowEntry, RowId, Said, SectionLook, SelectWidth, Step, entry,
+    Choice, Control, Kind, Note, RowDid, RowEntry, RowId, Said, SectionId, SectionLook, SelectWidth, Step,
 };
 use screens::{SettingsTarget, Window, WindowMessage};
 use slint::{ModelRc, SharedString, VecModel};
@@ -35,6 +35,8 @@ impl<T: Clone + 'static> Pool<T> {
 /// What the rows keep between shows: which row each place is, and the models their lists are in.
 pub(super) struct Models {
     ids: RefCell<Vec<RowId>>,
+    /// The body's sections in the order drawn: the id of each headed one, which the scroll-spy follows; none for the rest.
+    order: RefCell<Vec<Option<SectionId>>>,
     sections: Rc<VecModel<SectionView>>,
     subs: Pool<SubView>,
     lists: Pool<RowView>,
@@ -46,6 +48,7 @@ impl Models {
     pub(super) fn new() -> Models {
         Models {
             ids: RefCell::new(Vec::new()),
+            order: RefCell::new(Vec::new()),
             sections: Rc::new(VecModel::default()),
             subs: Pool::new(),
             lists: Pool::new(),
@@ -90,6 +93,9 @@ fn part(id: RowId) -> RowPart {
         RowId::DisplayName => RowPart::DisplayName,
         RowId::Avatar => RowPart::Avatar,
         RowId::AccentColor => RowPart::AccentColor,
+        RowId::Pronouns => RowPart::Pronouns,
+        RowId::Banner => RowPart::Banner,
+        RowId::AboutMe => RowPart::AboutMe,
         RowId::MessagesPreview => RowPart::MessagesPreview,
         RowId::ThemeLink => RowPart::ThemeLink,
         RowId::BaseTheme => RowPart::BaseTheme,
@@ -220,7 +226,8 @@ pub(super) fn body(window: &Window, target: SettingsTarget, models: &Models) -> 
     let words = window.words();
     let mut sections = Vec::new();
     let mut lists = 0;
-    for section in entry(target).map(|page| page.sections).unwrap_or_default() {
+    let mut order = Vec::new();
+    for section in window.sections_shown(target) {
         let mut subs = Vec::new();
         for sub in section.subs {
             let rows: Vec<RowView> = sub
@@ -244,6 +251,7 @@ pub(super) fn body(window: &Window, target: SettingsTarget, models: &Models) -> 
         }
         let model = models.subs.at(sections.len());
         crate::bind::rows(&model, subs);
+        order.push(section.heading.and(Some(section.id)));
         sections.push(SectionView {
             heading: section.heading.map(|heading| phrase(words, heading)).unwrap_or_default(),
             description: noted(section.description, window.section_note(section.id).as_ref(), words),
@@ -251,8 +259,14 @@ pub(super) fn body(window: &Window, target: SettingsTarget, models: &Models) -> 
             carded: section.look == SectionLook::Card,
         });
     }
+    *models.order.borrow_mut() = order;
     crate::bind::rows(&models.sections, sections);
     ModelRc::from(models.sections.clone())
+}
+
+/// The section the body's `index`th is, when it is a headed one.
+pub(super) fn section_at(held: &Held, index: i32) -> Option<SectionId> {
+    usize::try_from(index).ok().and_then(|at| held.settings.rows.order.borrow().get(at).copied().flatten())
 }
 
 /// What a person's `act` on the row at `index` asks, once the window can say what it means.

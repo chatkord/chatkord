@@ -3,7 +3,6 @@
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Divider } from "../divider.slint";
 import { Label } from "../label.slint";
-import { SectionHeading } from "../section_heading.slint";
 
 /// A page section's heading, above its box.
 export component PageHeading inherits Label {
@@ -27,29 +26,23 @@ export component PageStack inherits VerticalLayout {
 export component Section inherits VerticalLayout {
     /// The heading; empty for none.
     in property <string> heading;
-    /// Whether the heading is a small caps one, as an editor's sections have, rather than a page's.
-    in property <bool> caps;
     /// The page's first section: no rule and no room above it.
     in property <bool> first;
     /// The line under the heading; empty for none.
     in property <string> description;
     /// The line under the rows; empty for none.
     in property <string> note;
-    property <bool> page: !root.caps;
-    spacing: root.caps ? Size.space-s + Size.space-xxs : 0;
-    if root.page && !root.first: Divider { }
-    if root.page && !root.first: Rectangle {
+    spacing: 0;
+    if !root.first: Divider { }
+    if !root.first: Rectangle {
         height: Size.space-xl;
     }
-    if root.heading != "" && root.page: Label {
+    if root.heading != "": Label {
         text: root.heading;
         look: Type.page-header;
         accessible-role: AccessibleRole.text;
     }
-    if root.heading != "" && root.caps: SectionHeading {
-        text: root.heading;
-    }
-    if root.heading != "" && root.page && root.description != "": VerticalLayout {
+    if root.heading != "" && root.description != "": VerticalLayout {
         padding-top: Size.space-xs;
         Label {
             text: root.description;
@@ -57,20 +50,20 @@ export component Section inherits VerticalLayout {
             color: Colors.content-muted;
         }
     }
-    if root.heading != "" && root.page: Rectangle {
+    if root.heading != "": Rectangle {
         height: Size.space-l;
     }
     VerticalLayout {
         spacing: Size.space-s + Size.space-xxs;
         @children
     }
-    if root.note != "" && root.page: Rectangle {
+    if root.note != "": Rectangle {
         height: Size.space-s + Size.space-xxs;
     }
     if root.note != "": QuietLine {
         text: root.note;
     }
-    if root.page: Rectangle {
+    Rectangle {
         height: Size.space-xl;
     }
 }

@@ -1,0 +1,52 @@
+// A permission of an editor: its name and what it allows on the left, its control at the right.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+import { CategoryHeading } from "../section_heading.slint";
+
+/// A permission's name, the line under it and what `@children` puts at the end: a switch, or the three cells. A row
+/// with no name is a line of its own.
+export component PermissionRow inherits HorizontalLayout {
+    /// The permission's name; empty for a line with no name.
+    in property <string> title;
+    /// What it allows; empty for none.
+    in property <string> note;
+    padding-top: Size.permission-row-pad-y;
+    padding-bottom: Size.permission-row-pad-y;
+    spacing: Size.permission-row-gap;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: Size.space-xxs;
+        if root.title != "": Label {
+            text: root.title;
+            look: Type.permission-title;
+            accessible-role: none;
+        }
+        // Read as text: the control's own name does not say what it allows.
+        if root.note != "": Label {
+            text: root.note;
+            look: Type.caption;
+            color: Colors.content-muted;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        @children
+    }
+}
+
+/// A group of an editor's permissions under its heading (`@children` are its rows), a rule above it where it follows
+/// another group.
+export component PermissionGroup inherits VerticalLayout {
+    /// The group's name.
+    in property <string> heading;
+    /// Whether a rule stands above it.
+    in property <bool> ruled: true;
+    spacing: Size.space-xs;
+    CategoryHeading {
+        text: root.heading;
+        ruled: root.ruled;
+    }
+    @children
+}

@@ -15,6 +15,8 @@ pub struct TextChannel {
     pub timeline: TimelineId,
     /// Its timeline's revision when the list was read.
     pub revision: u64,
+    /// What it is for, as the server last said; none for none.
+    pub topic: Option<String>,
 }
 
 /// A channel's history, as far as it has been read.

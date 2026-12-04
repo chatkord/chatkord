@@ -16,11 +16,11 @@ pub enum Heard {
     Ended(Ended),
 }
 
-/// An invite just made: its code, shown once, and when it stops working (seconds since the epoch).
+/// An invite just made: its code, shown once, and when it stops working (seconds since the epoch); none when it never does.
 #[derive(Clone, Debug)]
 pub struct Invited {
     /// The code, which admits whoever holds it.
     pub code: Secret,
-    /// When it stops working.
-    pub expires_at: i64,
+    /// When it stops working; none when it never does.
+    pub expires_at: Option<i64>,
 }

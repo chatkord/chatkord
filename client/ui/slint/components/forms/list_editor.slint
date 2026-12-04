@@ -33,11 +33,10 @@ export component ListBox inherits VerticalLayout {
     }
 }
 
-/// The editor of the one chosen: its blocks (`@children`) one under another, at most as wide as a page's list.
+/// The editor of the one chosen: its blocks (`@children`) one under another.
 export component EditorColumn inherits PageStack {
     spacing: Size.space-l + Size.space-xxs;
     horizontal-stretch: 1;
-    max-width: Size.settings-list-width;
     // Slint otherwise holds it at a width none of its blocks needs, past the settings card's edge.
     min-width: 0;
 }

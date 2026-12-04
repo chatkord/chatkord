@@ -34,6 +34,8 @@ pub(crate) enum Opened {
     Language,
     /// A channel's or a category's, in the side pane or on the channels page.
     List(ListMenu),
+    /// A row's, in a settings tab's own list.
+    Row(super::row_menu::RowMenu),
     /// A person's popover.
     Person(PersonOpen),
     /// An app's About.
@@ -63,8 +65,12 @@ pub enum ListSub {
 /// What an item of a channel's or a category's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListPick {
-    /// Edit channel: the channels page opens on it.
+    /// Invite people: the invite dialog opens for this channel.
+    Invite,
+    /// Edit channel: its settings window opens.
     EditChannel,
+    /// Edit category: its settings window opens.
+    EditCategory,
     /// Rename channel: its name is asked.
     RenameChannel,
     /// Delete channel: asked first.
@@ -83,6 +89,16 @@ pub enum ListPick {
     MuteFor(crate::MuteFor),
     /// The channel's level of notifications picked.
     Level(crate::ChannelLevel),
+}
+
+/// A button at the end of a channel's or a category's row, shown while the row is pointed at, focused, chosen or its
+/// menu open, on the desktop shape only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListButton {
+    /// Invite members: the invite dialog opens for this channel.
+    Invite,
+    /// Channel settings, or Edit category: its settings window opens.
+    Settings,
 }
 
 /// An item of a channel's or a category's menu, as it is drawn.
@@ -216,8 +232,14 @@ impl Window {
                 } else {
                     item(ListPick::Open(ListSub::Mute), Phrase::MuteChannel, false, false, true)
                 };
-                let mut items =
-                    vec![mute, item(ListPick::Open(ListSub::Notify), Phrase::NotificationSettings, false, false, true)];
+                let invite = place.invites().then(|| item(ListPick::Invite, Phrase::InvitePeople, false, false, false));
+                let mut items: Vec<ListItem> = invite
+                    .into_iter()
+                    .chain([
+                        mute,
+                        item(ListPick::Open(ListSub::Notify), Phrase::NotificationSettings, false, false, true),
+                    ])
+                    .collect();
                 if manages {
                     items.extend([
                         item(ListPick::EditChannel, Phrase::EditChannel, false, true, false),
@@ -234,6 +256,7 @@ impl Window {
             place::ListKey::Category(id) if manages => {
                 let category = listed.categories.iter().find(|category| category.id == *id)?;
                 let items = vec![
+                    item(ListPick::EditCategory, Phrase::EditCategory, false, false, false),
                     item(ListPick::CreateChannel, Phrase::CreateChannel, false, false, false),
                     item(ListPick::RenameCategory, Phrase::RenameCategory, false, false, false),
                     item(ListPick::DeleteCategory, Phrase::DeleteCategory, true, true, false),
@@ -243,6 +266,42 @@ impl Window {
             place::ListKey::Category(_) => return None,
         };
         Some(ListMenuView { menu: menu.clone(), title, items, sub })
+    }
+
+    /// The buttons the row of `key` in the list of server `id` shows, in order: Invite members on a channel for
+    /// whoever may invite, then its settings for whoever manages the channels; none at the mobile shape, which has
+    /// no pointer to show them, nor on a server lost to this account, whose rows do nothing.
+    pub fn list_buttons(&self, id: PlaceId, key: &place::ListKey) -> Vec<ListButton> {
+        let Some(place) = self.place(id) else { return Vec::new() };
+        let Some(Lobby::Ready(listed)) = place.lobby() else { return Vec::new() };
+        if self.layout.shape == crate::viewport::Shape::Mobile || place.panel() == crate::Panel::Lost {
+            return Vec::new();
+        }
+        let listed_here = match key {
+            place::ListKey::Channel(channel) => listed.find(channel).is_some(),
+            place::ListKey::Category(category) => listed.categories.iter().any(|listed| listed.id == *category),
+        };
+        if !listed_here {
+            return Vec::new();
+        }
+        let invite = matches!(key, place::ListKey::Channel(_)) && place.invites();
+        let settings = place.manages_channels();
+        invite.then_some(ListButton::Invite).into_iter().chain(settings.then_some(ListButton::Settings)).collect()
+    }
+
+    /// A row's button pressed: what the row no longer shows does nothing.
+    pub(super) fn list_button(&mut self, id: PlaceId, key: place::ListKey, button: ListButton, at: Moment) -> Vec<Ask> {
+        if !self.list_buttons(id, &key).contains(&button) {
+            return Vec::new();
+        }
+        self.desk.menu = None;
+        match (key, button) {
+            (place::ListKey::Channel(channel), ListButton::Invite) => self.invite_to(id, channel),
+            (key, ListButton::Settings) => {
+                self.at(id, place::Message::Page(place::PageMessage::OpenChannelSettings(key)), at)
+            }
+            (place::ListKey::Category(_), ListButton::Invite) => Vec::new(),
+        }
     }
 
     /// A channel's or a category's menu opened, by a right press, its gear or the menu key: a channel's for every
@@ -287,11 +346,10 @@ impl Window {
             (place::ListKey::Channel(channel), ListPick::Level(level)) => {
                 self.at(id, notify(crate::NotifyMessage::ChannelLevel(channel, level)), at)
             }
-            (place::ListKey::Channel(channel), ListPick::EditChannel) => {
-                let mut todo = self.at(id, place::Message::Page(place::PageMessage::Settings(Page::Channels)), at);
-                let choose = crate::channel_settings::Message::Choose(channel);
-                todo.extend(self.at(id, place::Message::Page(place::PageMessage::Channels(choose)), at));
-                todo
+            (place::ListKey::Channel(channel), ListPick::Invite) => self.invite_to(id, channel),
+            (key @ place::ListKey::Channel(_), ListPick::EditChannel)
+            | (key @ place::ListKey::Category(_), ListPick::EditCategory) => {
+                self.at(id, place::Message::Page(place::PageMessage::OpenChannelSettings(key)), at)
             }
             (place::ListKey::Channel(channel), ListPick::RenameChannel) => {
                 self.channel(id, crate::channels::ChannelAction::Rename, &channel)
@@ -310,11 +368,12 @@ impl Window {
             (_, ListPick::Open(_))
             | (
                 place::ListKey::Channel(_),
-                ListPick::CreateChannel | ListPick::RenameCategory | ListPick::DeleteCategory,
+                ListPick::CreateChannel | ListPick::RenameCategory | ListPick::DeleteCategory | ListPick::EditCategory,
             )
             | (
                 place::ListKey::Category(_),
-                ListPick::EditChannel
+                ListPick::Invite
+                | ListPick::EditChannel
                 | ListPick::RenameChannel
                 | ListPick::DeleteChannel
                 | ListPick::Unmute
@@ -337,6 +396,7 @@ impl Window {
         let call = place.live_call().map(|channel| channel.name.clone());
         let host = place.server().host().to_string();
         let first_page = place.pages().first().copied();
+        let channel = invite_channel(place);
         let mut todo = if self.desk.open == Some(id) { Vec::new() } else { self.update(Message::Open(id), at) };
         let asking = match pick {
             Pick::SignIn => return todo,
@@ -353,7 +413,9 @@ impl Window {
             Pick::Invite => {
                 // The first arrival's note offers it too, and goes once it is taken.
                 todo.extend(self.at(id, place::Message::Lobby(place::LobbyMessage::Dismiss), at));
-                Asking::Invite(Inviting::default())
+                let Some(channel) = channel else { return todo };
+                todo.extend(self.invite_to(id, channel));
+                return todo;
             }
             Pick::SignOut => Asking::SignOut,
             Pick::Remove => Asking::Remove,
@@ -380,6 +442,35 @@ impl Window {
             self.desk.toast = None;
         }
         Vec::new()
+    }
+}
+
+/// The channel the server menu's "Invite people" makes an invite for: the text channel open, else the first text
+/// channel listed, else the first voice channel; none while none is listed.
+pub(super) fn invite_channel(place: &Place) -> Option<ChannelId> {
+    let Some(Lobby::Ready(listed)) = place.lobby() else { return None };
+    let open = place
+        .discussion()
+        .and_then(|open| open.owner.channel())
+        .filter(|open| listed.text.iter().any(|held| held.id == **open));
+    open.cloned()
+        .or_else(|| listed.text.first().map(|held| held.id.clone()))
+        .or_else(|| listed.voice.first().map(|held| held.id.clone()))
+}
+
+impl Window {
+    /// The invite dialog opened for `channel` of server `id`, and the ask that makes its first link at once.
+    pub(super) fn invite_to(&mut self, id: PlaceId, channel: ChannelId) -> Vec<Ask> {
+        let call = self.place(id).and_then(|place| place.live_call().map(|channel| channel.name.clone()));
+        let allowed = self.place(id).is_some_and(|place| {
+            place.invites() && matches!(place.lobby(), Some(Lobby::Ready(listed)) if listed.find(&channel).is_some())
+        });
+        if !allowed {
+            return Vec::new();
+        }
+        let (inviting, ask) = Inviting::open(channel);
+        self.desk.dialog = Some(Dialog { place: id, asking: Asking::Invite(inviting), call });
+        vec![Ask::At(id, ask)]
     }
 }
 
@@ -425,8 +516,7 @@ fn entries(place: &Place, from: MenuFrom) -> Vec<Entry> {
     }
     let copy = entry(Pick::Copy, Sentence::Phrase(Phrase::CopyAddress), false, false);
     let grants = place.grants();
-    let invite = grants
-        .holds(proto::rules::Grant::InviteMember)
+    let invite = (grants.holds(proto::rules::Grant::InviteMember) && invite_channel(place).is_some())
         .then(|| entry(Pick::Invite, Sentence::Phrase(Phrase::InvitePeople), false, false));
     let settings = (!place.pages().is_empty())
         .then(|| entry(Pick::Settings, Sentence::Phrase(Phrase::ServerSettings), false, false));
@@ -491,7 +581,7 @@ mod tests {
                 grants: Grants::default(),
             }),
         );
-        window.desk.toast = Some(Toast::new(owls_id, Telling::plain(Sentence::Said("news".into())), clock.0));
+        window.desk.toast = Some(Toast::new(Some(owls_id), Telling::plain(Sentence::Said("news".into())), clock.0));
         window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
         assert_eq!(
             window.toast().map(|toast| toast.said().in_english()).as_deref(),
@@ -692,5 +782,108 @@ mod tests {
         window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
         assert!(!picks(&window).contains(&Pick::Settings) && !picks(&window).contains(&Pick::Invite));
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseSettings));
+    }
+
+    #[test]
+    fn the_invite_pick_opens_the_dialog_for_the_open_text_channel_and_asks_for_its_link_at_once() {
+        use crate::harness::{Op, is};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = inviter(&clock);
+        window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        assert!(picks(&window).contains(&Pick::Invite));
+        let todo = window.update(Message::Pick(owls_id, Pick::Invite), clock.at());
+        assert!(matches!(&todo[..], [Ask::At(at, ask)] if *at == owls_id && is(ask, Op::CreateInvite)), "{todo:?}");
+        assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::Invite(_))));
+    }
+
+    #[test]
+    fn no_invite_is_offered_while_no_channel_is_listed() {
+        let clock = Clock(Instant::now());
+        let (mut window, _) = Window::launch(
+            vec![crate::door::Opening::Account(crate::harness::owls(), crate::harness::ADA.into())],
+            None,
+            clock.0,
+        );
+        let owls_id = crate::harness::id(&window, 0);
+        tell(&mut window, &clock, owls_id, crate::harness::flow(crate::harness::token()));
+        let grants: Grants = [Grant::InviteMember].into_iter().collect();
+        tell(&mut window, &clock, owls_id, crate::harness::flow(crate::harness::accepted(grants)));
+        window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        assert!(!picks(&window).contains(&Pick::Invite));
+        window.update(Message::Pick(owls_id, Pick::Invite), clock.at());
+        assert!(window.dialog().is_none(), "a pick no longer offered does nothing");
+    }
+
+    #[test]
+    fn a_channels_menu_invites_first_and_edit_channel_opens_its_window() {
+        use crate::harness::{GENERAL, channel_id};
+        let clock = Clock(Instant::now());
+        let grants: Grants = [Grant::InviteMember, Grant::ManageChannel].into_iter().collect();
+        let (mut window, owls_id) = holding(&clock, grants);
+        let general = place::ListKey::Channel(channel_id(GENERAL));
+        window.update(Message::ListMenu(owls_id, general.clone()), clock.at());
+        let first = window.list_menu().and_then(|menu| menu.items.first().map(|item| item.pick));
+        assert_eq!(first, Some(ListPick::Invite));
+        let todo = window.update(Message::ListPick(owls_id, general.clone(), ListPick::Invite), clock.at());
+        assert!(matches!(&todo[..], [Ask::At(..)]));
+        assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::Invite(_))));
+        window.update(Message::Dialog(DialogMessage::Cancel), clock.at());
+        window.update(Message::ListMenu(owls_id, general.clone()), clock.at());
+        window.update(Message::ListPick(owls_id, general, ListPick::EditChannel), clock.at());
+        let opened = window.open().and_then(Place::channel_window).map(|open| open.name().to_string());
+        assert_eq!(opened.as_deref(), Some("general"));
+    }
+
+    #[test]
+    fn a_categorys_menu_edits_it_first_and_opens_its_window_on_overview() {
+        let clock = Clock(Instant::now());
+        let grants: Grants = [Grant::ManageChannel].into_iter().collect();
+        let (mut window, owls_id) = holding(&clock, grants);
+        let chat = place::ListKey::Category(terms::CategoryId::parse("chat").unwrap());
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        let first = window.list_menu().and_then(|menu| menu.items.first().map(|item| item.pick));
+        assert_eq!(first, Some(ListPick::EditCategory));
+        window.update(Message::ListPick(owls_id, chat, ListPick::EditCategory), clock.at());
+        assert_eq!(window.settings_target(), Some(SettingsTarget::Channel(crate::ChannelPage::Overview)));
+        assert_eq!(
+            window.open().and_then(Place::channel_window).map(|open| open.name().to_string()).as_deref(),
+            Some("Chat")
+        );
+    }
+
+    #[test]
+    fn a_rows_buttons_invite_and_open_its_settings_on_the_desktop_shape_only() {
+        use crate::harness::{GENERAL, channel_id};
+        let clock = Clock(Instant::now());
+        let grants: Grants = [Grant::InviteMember, Grant::ManageChannel].into_iter().collect();
+        let (mut window, owls_id) = holding(&clock, grants);
+        let general = place::ListKey::Channel(channel_id(GENERAL));
+        let chat = place::ListKey::Category(terms::CategoryId::parse("chat").unwrap());
+        assert_eq!(window.list_buttons(owls_id, &general), [ListButton::Invite, ListButton::Settings]);
+        assert_eq!(window.list_buttons(owls_id, &chat), [ListButton::Settings]);
+        window.update(Message::ListButton(owls_id, general.clone(), ListButton::Invite), clock.at());
+        assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::Invite(_))));
+        window.update(Message::Dialog(DialogMessage::Cancel), clock.at());
+        window.update(Message::ListButton(owls_id, chat, ListButton::Settings), clock.at());
+        assert_eq!(
+            window.open().and_then(Place::channel_window).map(|open| open.name().to_string()).as_deref(),
+            Some("Chat")
+        );
+        window.set_room(crate::frame::Room { width: 390.0, height: 844.0 });
+        assert!(window.list_buttons(owls_id, &general).is_empty());
+    }
+
+    #[test]
+    fn a_row_shows_only_the_buttons_its_grants_allow_and_a_hidden_one_does_nothing() {
+        use crate::harness::{GENERAL, channel_id};
+        let clock = Clock(Instant::now());
+        let grants: Grants = [Grant::InviteMember].into_iter().collect();
+        let (mut window, owls_id) = holding(&clock, grants);
+        let general = place::ListKey::Channel(channel_id(GENERAL));
+        assert_eq!(window.list_buttons(owls_id, &general), [ListButton::Invite]);
+        window.update(Message::ListButton(owls_id, general, ListButton::Settings), clock.at());
+        assert!(window.open().and_then(Place::channel_window).is_none());
+        let chat = place::ListKey::Category(terms::CategoryId::parse("chat").unwrap());
+        assert!(window.list_buttons(owls_id, &chat).is_empty());
     }
 }

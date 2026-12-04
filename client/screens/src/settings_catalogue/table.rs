@@ -20,7 +20,7 @@ pub static CATALOGUE: [PageEntry; 12] = [
     PageEntry {
         target: SettingsTarget::Profile,
         group: None,
-        icon: PageIcon::Shield,
+        icon: PageIcon::User,
         name: PageName::Fixed(Phrase::Profile),
         needs: Needs::SignedIn,
         sections: &[SectionEntry::new(
@@ -29,8 +29,11 @@ pub static CATALOGUE: [PageEntry; 12] = [
             &[bare(&[
                 RowEntry::new(RowId::Username, Phrase::UsernameLabel, Kind::Value),
                 RowEntry::new(RowId::DisplayName, Phrase::DisplayName, Kind::Part),
+                RowEntry::new(RowId::Pronouns, Phrase::Pronouns, Kind::Part),
                 RowEntry::new(RowId::Avatar, Phrase::Avatar, Kind::Part),
+                RowEntry::new(RowId::Banner, Phrase::BannerLabel, Kind::Part),
                 RowEntry::new(RowId::AccentColor, Phrase::AccentColor, Kind::Part),
+                RowEntry::new(RowId::AboutMe, Phrase::AboutMe, Kind::Part),
             ])],
         )],
     },
@@ -289,7 +292,7 @@ pub static CATALOGUE: [PageEntry; 12] = [
     PageEntry {
         target: SettingsTarget::Device(DevicePage::Licences),
         group: None,
-        icon: PageIcon::Gear,
+        icon: PageIcon::Info,
         name: PageName::Fixed(Phrase::Licences),
         needs: Needs::Always,
         sections: &[

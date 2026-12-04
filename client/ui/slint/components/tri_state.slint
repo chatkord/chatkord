@@ -1,0 +1,128 @@
+// A permission's three cells: deny, inherit, allow; one is on, and a cell the asker may not set is not offered.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+
+/// Which cell is on.
+export enum TriChoice {
+    deny,
+    inherit,
+    allow,
+}
+
+/// One cell: a square with its glyph, filled in its colour while on.
+component TriCell inherits Rectangle {
+    in property <image> glyph;
+    in property <bool> on;
+    in property <bool> offered: true;
+    in property <color> fill;
+    /// The glyph's colour while on.
+    in property <color> ink: Colors.on-scrim;
+    in property <string> label;
+    callback chose();
+    width: Size.tri-state-cell;
+    height: Size.tri-state-cell;
+    background: on ? fill : (touch.has-hover && offered ? Colors.surface-hover : transparent);
+    opacity: offered || on ? 1 : 0.4;
+    accessible-role: radio-button;
+    accessible-label: label;
+    accessible-checked: on;
+    accessible-enabled: offered;
+    accessible-action-default => {
+        if offered {
+            root.chose();
+        }
+    }
+    Icon {
+        source: glyph;
+        size: Size.tri-state-icon;
+        tint: on ? ink : Colors.content-primary;
+    }
+    touch := TouchArea {
+        enabled: offered;
+        mouse-cursor: offered ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            root.chose();
+        }
+    }
+}
+
+/// A rule between two cells.
+component TriRule inherits Rectangle {
+    width: Size.border-width;
+    background: Colors.border-subtle;
+    accessible-role: none;
+}
+
+/// The three cells in one bordered group; `chose` says which was pressed.
+export component TriState inherits Rectangle {
+    /// Which cell is on.
+    in property <TriChoice> state: TriChoice.inherit;
+    /// Whether one cell is on: none is while what the row stands for differs.
+    in property <bool> settled: true;
+    /// Whether the asker may set each: deny, inherit, allow.
+    in property <bool> may-deny: true;
+    in property <bool> may-inherit: true;
+    in property <bool> may-allow: true;
+    /// Whether the row as a whole may be pressed.
+    in property <bool> enabled: true;
+    /// What the three cells set, which a screen reader says of the group they are in.
+    in property <string> name;
+    /// The cells' names for a screen reader.
+    in property <string> deny-label;
+    in property <string> inherit-label;
+    in property <string> allow-label;
+    /// A cell pressed.
+    callback chose(state: TriChoice);
+    accessible-role: groupbox;
+    accessible-label: name;
+    horizontal-stretch: 0;
+    min-width: cells.min-width;
+    preferred-width: cells.preferred-width;
+    max-width: cells.preferred-width;
+    min-height: cells.min-height;
+    preferred-height: cells.preferred-height;
+    max-height: cells.preferred-height;
+    background: Colors.surface-overlay;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    border-radius: Size.tri-state-radius;
+    clip: true;
+    cells := HorizontalLayout {
+        padding: Size.border-width;
+        TriCell {
+            glyph: Icons.x-bold;
+            fill: Colors.control-tri-state-deny;
+            on: root.settled && root.state == TriChoice.deny;
+            offered: root.enabled && root.may-deny;
+            label: root.deny-label;
+            chose => {
+                root.chose(TriChoice.deny);
+            }
+        }
+        TriRule { }
+        TriCell {
+            glyph: Icons.minus-bold;
+            fill: Colors.surface-pressed;
+            ink: Colors.content-primary;
+            on: root.settled && root.state == TriChoice.inherit;
+            offered: root.enabled && root.may-inherit;
+            label: root.inherit-label;
+            chose => {
+                root.chose(TriChoice.inherit);
+            }
+        }
+        TriRule { }
+        TriCell {
+            glyph: Icons.check-bold;
+            fill: Colors.control-tri-state-allow;
+            on: root.settled && root.state == TriChoice.allow;
+            offered: root.enabled && root.may-allow;
+            label: root.allow-label;
+            chose => {
+                root.chose(TriChoice.allow);
+            }
+        }
+    }
+}

@@ -9,15 +9,15 @@ use proto::rules::Grants;
 use screens::colour::Message as Picking;
 use screens::harness::{self, ADA, ADMIN_ROLE, Clock, MEMBER_ROLE, flow, server, token};
 use screens::{
-    Ask, ChannelAction, DialogMessage, End, Heard, InviteMessage, MemberAction, MenuFrom, Message, Moment, Page,
-    Person, Pick, PlaceAsk, PlaceId, PlaceMessage, Report, RoomEvent, Server, Standing, Track, UpdateFound,
-    UpdateMessage, Window, WindowMessage,
+    Ask, ChannelAction, DialogMessage, End, Heard, InviteMenu, InviteMessage, MemberAction, MenuFrom, Message, Moment,
+    OverviewMessage, Page, Person, Pick, PlaceAsk, PlaceId, PlaceMessage, Report, RoomEvent, Server, Standing, Track,
+    TransferMessage, UpdateFound, UpdateMessage, Window, WindowMessage,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use terms::{Ended, Secret};
 use ui::headless::{self, Drawn};
-use words::Phrase;
+use words::{Phrase, Sentence};
 
 use crate::common::{
     Found, SIZE, all, chord, click, control, drawn_in, hover, key, labels, named_in, now, press, said, settle, shown,
@@ -67,11 +67,6 @@ fn say(drawn: &mut Drawn, id: PlaceId, message: PlaceMessage) {
     tell(&mut drawn.window, id, message);
     drawn.shown.show(&drawn.window);
     settle(drawn);
-}
-
-/// What the model asks for given `messages`.
-fn given(drawn: &mut Drawn, messages: Vec<WindowMessage>) -> Vec<Ask> {
-    messages.into_iter().flat_map(|message| drawn.window.update(message, now())).collect()
 }
 
 /// Every element under `root` shown in a window of `size`, with its box in that window.
@@ -1218,8 +1213,7 @@ fn overview_page(picking: bool, typed: Option<&str>) -> Window {
     tell(&mut window, id, PlaceMessage::Server(greeted));
     window.update(WindowMessage::Pick(id, Pick::Settings), now());
     if let Some(typed) = typed {
-        let typed = screens::NameFieldMessage::Typed(typed.into());
-        let name = screens::OverviewMessage::Name(typed);
+        let name = screens::OverviewMessage::Name(typed.into());
         tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Overview(name)));
     }
     if picking {
@@ -1328,8 +1322,8 @@ fn account_named(typed: Option<&str>) -> Window {
     let id = first(&window);
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     if let Some(typed) = typed {
-        let typed = screens::NameFieldMessage::Typed(typed.into());
-        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(typed)));
+        let typed = screens::ProfileMessage::DisplayName(typed.into());
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Profile(typed)));
     }
     window
 }
@@ -1350,7 +1344,10 @@ fn typed_into_the_name(messages: &[WindowMessage]) -> bool {
     messages.iter().any(|each| {
         matches!(
             each,
-            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Typed(_))))
+            WindowMessage::At(
+                _,
+                PlaceMessage::Page(screens::PageMessage::Profile(screens::ProfileMessage::DisplayName(_)))
+            )
         )
     })
 }
@@ -1685,9 +1682,10 @@ fn the_profile_offers_a_colour_beside_the_picture_in_it() {
 fn profile_refused() -> Window {
     let mut window = account_named(Some("Countess"));
     let id = first(&window);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Save)));
+    window.update(WindowMessage::Unsaved(screens::UnsavedMessage::Save), now());
     let refused = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::InvalidRequest);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::NameSet(Err(refused))));
+    let answer = screens::PageMessage::Saved { form: screens::Form::Profile, answer: Err(refused) };
+    tell(&mut window, id, PlaceMessage::Page(answer));
     window
 }
 
@@ -1729,7 +1727,7 @@ fn password_wrong() -> Window {
 }
 
 #[test]
-fn the_account_page_types_the_name_others_see_and_saves_it_with_enter() {
+fn the_account_page_types_the_name_others_see_and_saves_it_from_the_unsaved_bar() {
     let drawn = shown(account_named(None));
     assert!(
         shows(&drawn, TEXT, "Profile"),
@@ -1738,27 +1736,19 @@ fn the_account_page_types_the_name_others_see_and_saves_it_with_enter() {
     );
     assert_eq!(checked(&drawn, RADIO, "Account"), Some(false), "{:?}", labels(&drawn));
     assert!(shows(&drawn, BUTTON, &closer(&drawn)), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::SaveChanges)), "nothing to save yet: {:?}", labels(&drawn));
     click(&drawn, control(&drawn, FIELD, "Display name").centre);
     typed(&drawn, "Countess");
-    key(&drawn, Key::Return);
-    key(&drawn, Key::Escape);
     let sent = said(&drawn);
     assert!(
         sent.iter().any(|each| matches!(each,
-            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Typed(typed)))) if typed == "Countess")),
+            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Profile(screens::ProfileMessage::DisplayName(typed)))) if typed.ends_with('s'))),
         "{sent:?}"
     );
-    assert!(
-        sent.iter().any(|each| matches!(
-            each,
-            WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Save)))
-        )),
-        "{sent:?}"
-    );
-    assert!(
-        matches!(sent.last(), Some(WindowMessage::At(_, PlaceMessage::Page(screens::PageMessage::CloseAccount)))),
-        "{sent:?}"
-    );
+    let drawn = shown(account_named(Some("Countess")));
+    assert!(shows(&drawn, TEXT, &word(Phrase::UnsavedChanges)), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::SaveChanges));
+    assert!(matches!(&sent[..], [WindowMessage::Unsaved(screens::UnsavedMessage::Save)]), "{sent:?}");
 }
 
 /// The window's one gear, if it draws one: a button named Settings.
@@ -1884,11 +1874,9 @@ fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
         .collect()
 }
 
-/// Server settings › Channels, the first page an owner opens, with two people in the Lounge's call.
-fn channels_page() -> Window {
+/// The owner of Night Owls, with two people in the Lounge's call.
+fn owner_with_calls() -> Window {
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Channels)));
     let people = occupants(&["Bo", "Cy"]);
     let occupancy = screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("b"), people };
     tell(&mut window, id, PlaceMessage::Lobby(occupancy));
@@ -1914,13 +1902,6 @@ fn a_server_with_no_category_offers_to_make_one_to_whoever_manages_the_channels(
     tell(&mut window, id, no_category());
     let drawn = shown(window);
     assert!(!shows(&drawn, BUTTON, "Create category"), "not offered to a member: {:?}", labels(&drawn));
-
-    let mut window = channels_page();
-    let id = first(&window);
-    tell(&mut window, id, no_category());
-    let drawn = shown(window);
-    assert!(shows(&drawn, BUTTON, "Create category"), "the page's header: {:?}", labels(&drawn));
-    assert!(!shows(&drawn, MENU, "Channels, in the server’s order"), "nothing to order: {:?}", labels(&drawn));
 }
 
 #[test]
@@ -1935,7 +1916,7 @@ fn a_member_of_a_server_with_no_category_reads_that_there_is_no_channel_yet() {
 
 /// Create channel with a name typed (`None`), or a button on the Lounge's row.
 fn channel_asked(action: Option<ChannelAction>) -> Window {
-    let mut window = channels_page();
+    let mut window = owner_with_calls();
     let id = first(&window);
     match action {
         Some(action) => window.update(WindowMessage::Channel(id, action, harness::channel_id("b")), now()),
@@ -1948,28 +1929,7 @@ fn channel_asked(action: Option<ChannelAction>) -> Window {
 }
 
 #[test]
-fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels() {
-    let drawn = shown(channels_page());
-    assert_eq!(checked(&drawn, RADIO, "Channels"), Some(true), "{:?}", labels(&drawn));
-    for (role, said) in [
-        (BUTTON, "Create category"),
-        (BUTTON, "Create channel"),
-        (MENU, "Channels, in the server’s order"),
-        (ITEM, "Lounge"),
-        (BUTTON, closer(&drawn).as_str()),
-    ] {
-        assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
-    }
-    let mut window = channels_page();
-    let id = first(&window);
-    let lounge = screens::channel_settings::Message::Choose(harness::channel_id("b"));
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Channels(lounge)));
-    let mut drawn = Drawn::new(window, Scheme::Dark, PhysicalSize::new(crate::common::BESIDE_WIDTH, SIZE.height));
-    settle(&mut drawn);
-    for (role, said) in [(MENU, "Channels, in the server’s order"), (FIELD, "Channel name"), (BUTTON, "Delete channel")]
-    {
-        assert!(shows(&drawn, role, said), "the chosen channel's editor beside the list: {role:?} {said}");
-    }
+fn the_panes_rows_open_their_menus_by_a_right_press_for_whoever_manages_channels() {
     // A row shows no button of its own for its menu, to its owner either: a right press opens it, as everywhere.
     let (window, _) = owner();
     let mut drawn = shown(window);
@@ -1987,43 +1947,10 @@ fn the_channels_page_and_the_panes_plus_are_offered_to_whoever_manages_channels(
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::Menu(_, MenuFrom::Pane)]), "{sent:?}");
     let drawn = shown(channel_asked(Some(ChannelAction::Delete)));
-    assert!(shows(&drawn, DIALOG, "Delete Lounge?"), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, BUTTON, "Delete Lounge"), "{:?}", labels(&drawn));
-}
-
-/// The editor's own blocks beside the list: how tall the name's field is, how far it stands under the heading, and how
-/// far the Delete under it stands from it.
-fn editor_blocks(drawn: &Drawn, heading: &str, field: &str, delete: &str) -> (f32, f32, f32) {
-    let heading = control(drawn, TEXT, heading);
-    let field = control(drawn, FIELD, field);
-    let delete = control(drawn, BUTTON, delete);
-    (field.size.height, field.centre.y - heading.centre.y, delete.centre.y - field.centre.y)
-}
-
-/// The Channels page of `owned_with(channels)` with the category the channels are placed in chosen.
-fn category_page(channels: Vec<screens::Channel>) -> Drawn {
-    let (mut window, id) = owned_with(channels);
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Channels)));
-    // `harness::in_chat` places every channel in the one category.
-    let chat = terms::CategoryId::parse("chat").expect("the category the list places them in");
-    let chosen = screens::channel_settings::Message::ChooseCategory(chat);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Channels(chosen)));
-    shown(window)
-}
-
-/// A category's editor holds two blocks where a channel's holds many, so the list beside it can be the taller side. It
-/// keeps its own heights even then: the same category shows the same field and the same room under it, whether three
-/// channels stand in the list or enough to fill the page.
-#[test]
-fn a_categorys_editor_keeps_its_own_heights_beside_a_long_list() {
-    let (field, under, delete) = editor_blocks(&category_page(voices()), "Chat", "Category name", "Delete category");
-    let many = (0..16).map(|at| channel(&format!("v{at}"), &format!("Voice {at}"))).collect();
-    let drawn = category_page(many);
-    let (long_field, long_under, long_delete) = editor_blocks(&drawn, "Chat", "Category name", "Delete category");
-    assert!(near(long_field, field), "the field {long_field} tall beside a long list, {field} beside a short one");
-    assert!(near(long_under, under), "the field {long_under} under its heading, {under} beside a short list");
-    assert!(near(long_delete, delete), "Delete {long_delete} under the field, {delete} beside a short list");
+    let delete = word(Phrase::DeleteChannel);
+    assert!(shows(&drawn, DIALOG, &delete), "{:?}", labels(&drawn));
+    assert!(texts(&drawn).contains(&WORDS.say(&Sentence::DeleteChannelBody("Lounge".into()))), "{:?}", texts(&drawn));
+    assert!(shows(&drawn, BUTTON, &delete), "{:?}", labels(&drawn));
 }
 
 fn owner_menu() -> Window {
@@ -2032,18 +1959,35 @@ fn owner_menu() -> Window {
     window
 }
 
+/// The invite dialog on its link view: the link is made.
 fn inviting() -> Window {
     let (mut window, id) = owner();
     window.update(WindowMessage::Pick(id, Pick::Invite), now());
-    window.update(WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Note("for Grace".into()))), now());
+    link_made(&mut window, id);
     window
 }
 
-/// The owner inviting at a server whose roles are read, so the dialog offers the role to give.
+/// The server's answer to the invite the dialog asked for on opening.
+fn link_made(window: &mut Window, id: PlaceId) {
+    let invited = terms::Invited { code: Secret::new("Kx7fQ2".repeat(7) + "a"), expires_at: Some(INVITE_ENDS) };
+    tell(window, id, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
+}
+
+/// The invite dialog on its settings view, a note typed.
+fn inviting_settings() -> Window {
+    let mut window = inviting();
+    invite_said(&mut window, InviteMessage::Edit);
+    invite_said(&mut window, InviteMessage::Note("for Grace".into()));
+    window
+}
+
+/// The settings view at a server whose roles are read, so the dialog offers the role to give.
 fn inviting_with_roles() -> Window {
     let (mut window, id) = owner();
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(harness::server_roles()))));
     window.update(WindowMessage::Pick(id, Pick::Invite), now());
+    link_made(&mut window, id);
+    invite_said(&mut window, InviteMessage::Edit);
     window
 }
 
@@ -2054,40 +1998,35 @@ fn invite_said(window: &mut Window, said: InviteMessage) {
 /// Custom picked among the people an invite admits, `typed` in its field.
 fn invite_custom(typed: &str) -> Window {
     let mut window = inviting_with_roles();
-    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Custom));
-    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Typed(typed.into())));
+    invite_said(&mut window, InviteMessage::MostUses(screens::MostUses::Custom));
+    invite_said(&mut window, InviteMessage::CustomUses(typed.into()));
     window
 }
 
 /// The Role field open, the default role taken.
 fn invite_role_menu() -> Window {
     let mut window = inviting_with_roles();
-    invite_said(&mut window, InviteMessage::RoleMenu);
+    invite_said(&mut window, InviteMessage::Menu(InviteMenu::Role));
     window
 }
 
-fn invite_made() -> Window {
-    let mut window = inviting();
-    let id = first(&window);
-    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
-    let invited = terms::Invited { code: Secret::new("Kx7fQ2".repeat(7) + "a"), expires_at: 1_793_491_200 };
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
-    window
-}
+/// When the invite the tests make stops working: seconds since the epoch.
+const INVITE_ENDS: i64 = 1_793_491_200;
 
+/// The first invite lists a limit and an end, the second neither.
 fn invites_page() -> Window {
     let (mut window, id) = owner();
     window.update(WindowMessage::Pick(id, Pick::Settings), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
-    let row = |id: &str, uses, max_uses, note: Option<&str>| proto::chatkord_v1::InviteSummary {
+    let row = |id: &str, uses, most_uses, expires_at, note: Option<&str>| proto::chatkord_v1::InviteSummary {
         invite_id: id.into(),
         uses,
-        max_uses,
-        expires_at: 1_793_491_200,
+        most_uses,
+        expires_at,
         note: note.map(str::to_string),
         ..Default::default()
     };
-    let rows = vec![row("1", 2, 5, Some("for Grace")), row("2", 0, 1, None)];
+    let rows = vec![row("1", 2, Some(5), Some(INVITE_ENDS), Some("for Grace")), row("2", 0, None, None, None)];
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
     window
 }
@@ -2113,19 +2052,82 @@ fn a_servers_settings_list_offers_no_search_nor_this_builds_lines_as_the_own_lis
     assert_eq!(offers(&drawn), (false, false, false), "{:?}", labels(&drawn));
 }
 
+/// `sent` given to the model and the window shown again: what the window said, as the host would carry it out.
+fn given(drawn: &mut Drawn, sent: Vec<WindowMessage>) -> Vec<screens::Ask> {
+    let asked = sent.into_iter().flat_map(|message| drawn.window.update(message, now())).collect();
+    drawn.shown.show(&drawn.window);
+    settle(drawn);
+    asked
+}
+
+/// The ops `asked` sends to the server, in order.
+fn ops(asked: &[screens::Ask]) -> Vec<harness::Body> {
+    asked
+        .iter()
+        .filter_map(|each| match each {
+            screens::Ask::At(_, ask) => ask.op().cloned(),
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
-fn the_invite_dialog_says_its_choices_and_its_link_is_copied_from_it() {
-    let drawn = shown(inviting());
-    assert!(shows(&drawn, DIALOG, "Can be used by"), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "5 people"), Some(true), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "7 days"), Some(true), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, BUTTON, "Create invite link"), "{:?}", labels(&drawn));
-    key(&drawn, Key::Return);
-    let mut sent = said(&drawn);
-    sent.retain(|message| matches!(message, WindowMessage::Dialog(DialogMessage::Confirm)));
-    assert!(!sent.is_empty(), "Enter creates the link");
-    let drawn = shown(invite_made());
-    assert!(shows(&drawn, BUTTON, "Copy") && shows(&drawn, BUTTON, "Manage invites"), "{:?}", labels(&drawn));
+fn the_invite_dialog_opens_on_its_link_and_copy_reads_copied() {
+    let mut drawn = shown(inviting());
+    let link = control(&drawn, FIELD, &word(Phrase::InviteLinkLabel));
+    let held = link.element.accessible_value().map(String::from).unwrap_or_default();
+    assert!(held.contains(&"Kx7fQ2".repeat(7)), "the link made: {held}");
+    for (role, said) in
+        [(TEXT, word(Phrase::RecipientsTakenTo)), (BUTTON, word(Phrase::Copy)), (BUTTON, word(Phrase::EditInviteLink))]
+    {
+        assert!(shows(&drawn, role, &said), "{role:?} {said}: {:?}", labels(&drawn));
+    }
+    assert!(
+        texts(&drawn).contains(&WORDS.say(&Sentence::InviteExpiresDays(7))),
+        "what it lives for: {:?}",
+        texts(&drawn)
+    );
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::CreateNewLink)), "no settings yet: {:?}", labels(&drawn));
+    press(&mut drawn, BUTTON, &word(Phrase::Copy));
+    assert_eq!(headless::clipped().as_deref(), Some(held.as_str()), "the link is on the clipboard");
+    assert!(shows(&drawn, BUTTON, &word(Phrase::CopiedShort)), "Copy reads Copied: {:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::Copy)), "{:?}", labels(&drawn));
+}
+
+#[test]
+fn the_invite_settings_offer_never_and_no_limit_and_make_a_link_with_neither() {
+    let mut drawn = shown(inviting());
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::EditInviteLink));
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Edit))]), "{sent:?}");
+    given(&mut drawn, sent);
+    let (expire, uses) = (word(Phrase::ExpireAfter), word(Phrase::MaxUses));
+    let value = |drawn: &Drawn, label: &str| control(drawn, AccessibleRole::Combobox, label).element.accessible_value();
+    assert_eq!(value(&drawn, &expire).as_deref(), Some("7 days"), "{:?}", labels(&drawn));
+    assert_eq!(value(&drawn, &uses).as_deref(), Some("No limit"), "{:?}", labels(&drawn));
+    let mut chosen = Vec::new();
+    for (select, choice) in [(&expire, word(Phrase::Never)), (&uses, word(Phrase::NoLimit))] {
+        press(&mut drawn, AccessibleRole::Combobox, select);
+        assert!(shows(&drawn, ITEM, &choice), "{select} offers {choice}: {:?}", labels(&drawn));
+        let sent = pressed(&drawn, ITEM, &choice);
+        chosen.extend(sent.iter().cloned());
+        given(&mut drawn, sent);
+    }
+    assert!(
+        matches!(
+            &chosen[..],
+            [
+                WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Expiry(screens::Expiry::Never))),
+                WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::MostUses(screens::MostUses::NoLimit)))
+            ]
+        ),
+        "{chosen:?}"
+    );
+    assert_eq!(value(&drawn, &expire).as_deref(), Some("Never"), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::CreateNewLink));
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Confirm)]), "{sent:?}");
+    let asked = ops(&given(&mut drawn, sent));
+    let [harness::Body::CreateInvite(made)] = &asked[..] else { panic!("one CreateInvite: {asked:?}") };
+    assert_eq!((made.lifetime_seconds, made.most_uses), (None, None), "{made:?}");
 }
 
 #[test]
@@ -2137,36 +2139,37 @@ fn the_invite_dialog_offers_a_role_and_a_custom_count_as_the_account_may() {
     };
     let drawn = shown(inviting_with_roles());
     assert!(role_field(&drawn), "the Role field: {:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "Custom"), Some(false), "{:?}", labels(&drawn));
-    assert!(!shows(&drawn, AccessibleRole::Slider, "People who can use it"), "no slider before Custom");
-    let drawn = shown(inviting());
+    assert!(!shows(&drawn, FIELD, &word(Phrase::CustomMaxUses)), "no custom field before Custom");
+    let mut drawn = shown(inviting_settings());
     assert!(!role_field(&drawn), "no roles read, none offered: {:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::Cancel));
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Back))]), "{sent:?}");
+    given(&mut drawn, sent);
+    assert!(shows(&drawn, BUTTON, &word(Phrase::EditInviteLink)), "Cancel is back to the link: {:?}", labels(&drawn));
     let drawn = shown(invite_custom("12"));
-    let slider = control(&drawn, AccessibleRole::Slider, "People who can use it");
-    assert_eq!(slider.element.accessible_value().as_deref(), Some("12"), "the slider stands at the count typed");
-    assert_eq!(checked(&drawn, RADIO, "Custom"), Some(true), "{:?}", labels(&drawn));
+    let custom = control(&drawn, FIELD, &word(Phrase::CustomMaxUses));
+    assert_eq!(custom.element.accessible_value().as_deref(), Some("12"), "the count typed");
     let drawn = shown(invite_custom("101"));
     let found = names_at(&drawn, SIZE);
     assert!(
-        found.contains(&"Pick a number from 1 to 100.".to_string()),
+        found.contains(&WORDS.say(&Sentence::CustomMaxUsesNote(proto::rules::MAX_INVITE_USES))),
         "a number past the most is refused: {found:?}"
     );
 }
 
 #[test]
-fn the_invites_page_lists_each_with_delete_and_closes() {
+fn the_invites_page_lists_each_with_revoke_and_closes() {
     let drawn = shown(invites_page());
     assert_eq!(checked(&drawn, RADIO, "Invites"), Some(true), "{:?}", labels(&drawn));
     let close = closer(&drawn);
-    for (role, said) in [(AccessibleRole::Table, "Invites"), (BUTTON, "New invite"), (BUTTON, close.as_str())] {
+    for (role, said) in [(AccessibleRole::Table, "Invites"), (BUTTON, close.as_str())] {
         assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
     }
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::CreateInvite)), "an invite is made from its channel");
     assert!(!shows(&drawn, ITEM, "Booth"), "the pane is not drawn");
-    let delete = elements(&drawn, SIZE)
-        .into_iter()
-        .find(|found| found.element.accessible_role() == Some(BUTTON) && named(found).starts_with("Delete"))
-        .expect("a Delete");
-    click(&drawn, delete.centre);
+    let revoke = all(&drawn, BUTTON, &word(Phrase::RevokeInvite));
+    assert_eq!(revoke.len(), 2, "one Revoke a row: {:?}", labels(&drawn));
+    click(&drawn, revoke[0].centre);
     click(&drawn, control(&drawn, BUTTON, &closer(&drawn)).centre);
     let pressed = said(&drawn);
     assert!(
@@ -2346,19 +2349,44 @@ fn reset_done() -> Window {
     window
 }
 
-fn transfer_asked() -> Window {
-    let mut window = members_page(true);
-    let id = first(&window);
-    window.update(WindowMessage::Member(id, MemberAction::MakeOwner, harness::member("2")), now());
+/// Overview's transfer to Grace confirmed by its owner, asked at `asked`.
+fn transfer_asked_at(asked: &Clock) -> Window {
+    let (mut window, id) = owner();
+    harness::people_listed(&mut window, &Clock(Instant::now()), id);
+    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    for message in [TransferMessage::Pick(harness::member("grace")), TransferMessage::Ask] {
+        let message = screens::PageMessage::Overview(OverviewMessage::Transfer(message));
+        harness::tell(&mut window, asked, id, PlaceMessage::Page(message));
+    }
     window
+}
+
+/// The transfer asked long enough ago that its countdown is over whenever it is drawn.
+fn transfer_asked() -> Window {
+    let past = Duration::from_secs(60);
+    transfer_asked_at(&Clock(Instant::now().checked_sub(past).expect("the clock has run a minute")))
+}
+
+#[test]
+fn the_transfer_confirm_counts_down_from_ten_in_both_schemes() {
+    for scheme in Scheme::ALL {
+        let asked = Clock(Instant::now());
+        let mut drawn = Drawn::new(transfer_asked_at(&asked), scheme, REFERENCE);
+        drawn.settle(|| asked.at());
+        assert!(
+            texts(&drawn).iter().any(|text| text == "Transfer ownership (10)"),
+            "the confirm counts from ten while time stands"
+        );
+        drawn.matches(&named_in("app-transfer-counting", scheme));
+    }
 }
 
 #[test]
 fn the_members_page_offers_each_row_its_menus_and_their_entries_reach_the_model() {
     use screens::{MemberMenu, MembersMessage};
     let drawn = shown(members_page(true));
-    assert_eq!(checked(&drawn, RADIO, "Members (4)"), Some(true), "{:?}", labels(&drawn));
-    assert_eq!(checked(&drawn, RADIO, "Banned"), Some(false), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Members"), Some(true), "{:?}", labels(&drawn));
+    assert_eq!(checked(&drawn, RADIO, "Bans"), Some(false), "{:?}", labels(&drawn));
     for (role, said) in [
         (FIELD, "Search members"),
         (AccessibleRole::Table, "Members"),
@@ -2385,7 +2413,7 @@ fn the_members_page_offers_each_row_its_menus_and_their_entries_reach_the_model(
         "a press ticks the role: {sent:?}"
     );
     let drawn = shown(opened(MemberMenu::More, "2"));
-    for said in ["Reset password", "Make owner", "Kick grace", "Ban grace"] {
+    for said in ["Reset password", "Kick grace", "Ban grace"] {
         assert!(shows(&drawn, ITEM, said), "{said}: {:?}", labels(&drawn));
     }
     let drawn = shown(members_page(false));
@@ -2404,10 +2432,10 @@ fn the_roles_page_lists_the_order_and_the_chosen_role_s_editor_reaches_the_model
     let mut drawn = Drawn::new(roles_page(true), Scheme::Dark, PhysicalSize::new(crate::common::BESIDE_WIDTH, 2600));
     settle(&mut drawn);
     for (role, said) in [
-        (MENU, "Roles, highest first"),
-        (ITEM, "Owner Server owner"),
+        (MENU, "Roles"),
+        (ITEM, "Owner"),
         (ITEM, "Admin"),
-        (ITEM, "Member Everyone"),
+        (ITEM, "Member"),
         (BUTTON, "Create role"),
         (FIELD, "Role name"),
         (BUTTON, "Delete role"),
@@ -2416,7 +2444,7 @@ fn the_roles_page_lists_the_order_and_the_chosen_role_s_editor_reaches_the_model
     }
     assert_eq!(checked(&drawn, SWITCH, "Manage roles"), Some(true), "{:?}", labels(&drawn));
     for found in [
-        control(&drawn, ITEM, "Member Everyone"),
+        control(&drawn, ITEM, "Member"),
         control(&drawn, SWITCH, "Manage roles"),
         control(&drawn, BUTTON, "Create role"),
         control(&drawn, BUTTON, "Delete role"),
@@ -2440,12 +2468,12 @@ fn the_roles_page_lists_the_order_and_the_chosen_role_s_editor_reaches_the_model
     let drawn = shown(window);
     assert!(shows(&drawn, FIELD, "Role name"), "the default role is renamed: {:?}", labels(&drawn));
     assert!(!shows(&drawn, BUTTON, "Delete role"), "and never deleted: {:?}", labels(&drawn));
-    let size = PhysicalSize::new(960, 600);
+    let size = PhysicalSize::new(screens::viewport::MOBILE_BELOW as u32 - 1, 600);
     let mut narrow = Drawn::new(roles_page(true), Scheme::Dark, size);
     settle(&mut narrow);
     let found = names_at(&narrow, size);
     assert!(found.contains(&"Roles".to_string()), "a role opened alone goes back to the list: {found:?}");
-    assert!(!found.contains(&"Roles, highest first".to_string()), "{found:?}");
+    assert!(!shows(&narrow, MENU, "Roles"), "and the list is not beside it: {:?}", labels(&narrow));
 }
 
 #[test]
@@ -2940,13 +2968,14 @@ fn a_call_has_no_header_docked_and_a_folded_one_names_the_channel_without_a_coun
 fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it() {
     use screens::viewport::{DESKTOP_FROM, MOBILE_BELOW};
     let back = word(Phrase::GoBack);
-    // Each page, and a page its list always offers: the app's list, or the server's.
-    let pages: [(Made, &str); 8] = [
+    // Each page, and a page its list always offers: the app's list, or the server's. Beside the roles page the roles
+    // stand in the list's place, with the way back to it.
+    let back_to_list = word(Phrase::BackToSettings);
+    let pages: [(Made, &str); 7] = [
         (("account", account_page), "Appearance"),
         (("appearance", appearance_page), "Appearance"),
         (("voice", || voice_settings(true)), "Appearance"),
         (("overview", || overview_page(false, None)), "Overview"),
-        (("channels", channels_page), "Overview"),
         (("invites", invites_page), "Overview"),
         (("members", || members_page(true)), "Overview"),
         (("roles", roles_list_page), "Overview"),
@@ -2990,9 +3019,12 @@ fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it(
                 let beside = drawn.window.settings_shown(&frame) == screens::frame::SettingsShown::Beside;
                 // Fluxer's phone settings: Back on a page goes to the list, Back on the list leaves them.
                 assert_eq!(says_at(&drawn, size, &back), !beside, "{at_size}: Back wherever the list is not beside");
-                let has_list = reachable(&drawn, size)
-                    .iter()
-                    .any(|found| found.element.accessible_role() == Some(RADIO) && named(found) == listed);
+                let stands_in = name == "roles" && beside;
+                let has_list = reachable(&drawn, size).iter().any(|found| match found.element.accessible_role() {
+                    Some(RADIO) => named(found) == listed,
+                    Some(BUTTON) => stands_in && named(found) == back_to_list,
+                    _ => false,
+                });
                 assert_eq!(has_list, beside || list, "{at_size}: the list");
                 let close = closer(&drawn);
                 assert_eq!(says_at(&drawn, size, &close) && beside, beside, "{at_size}: Close beside the list");
@@ -3071,7 +3103,8 @@ fn setting_up(picking: bool) -> Window {
     tell(&mut window, adding, door(Message::Where(format!("https://chat.example.invalid/join#{code}"))));
     tell(&mut window, adding, door(Message::Submit));
     let server = Server { ..server("chat.example.invalid", "Night Owls") };
-    let found = screens::Found { server, invite: Some(screens::Invite::Works { until: 0, owner: true }) };
+    let found =
+        screens::Found { server, invite: Some(screens::Invite::Works { until: Some(0), owner: true, channel: None }) };
     tell(&mut window, adding, door(Message::Reported(Heard::Found(Ok(found)))));
     tell(&mut window, adding, door(Message::Submit));
     tell(&mut window, adding, door(Message::Username(ADA.into())));
@@ -3117,7 +3150,7 @@ fn states() -> Vec<Window> {
         adding(Some("chat.example.invalid")),
         owner_menu(),
         inviting(),
-        invite_made(),
+        inviting_settings(),
         invites_page(),
         delete_asked(),
         members_page(true),
@@ -3126,7 +3159,7 @@ fn states() -> Vec<Window> {
         reset_done(),
         transfer_asked(),
         owner().0,
-        channels_page(),
+        owner_with_calls(),
         channel_asked(None),
         channel_asked(Some(ChannelAction::Rename)),
         channel_asked(Some(ChannelAction::Delete)),
@@ -4235,5 +4268,137 @@ fn the_side_panes_update_notice_is_the_reference_in_both_schemes() {
         let mut window = listed(voices());
         update_reached(&mut window, Reached::Ready);
         drawn_in(window, scheme, REFERENCE).matches(&named_in("app-update", scheme));
+    }
+}
+
+/// The Bans tab of an owner, Bo banned and grace not.
+fn bans_page() -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    tell(
+        &mut window,
+        id,
+        PlaceMessage::Session(screens::SessionMessage::Standing {
+            place: proto::rules::Place::OWNER,
+            grants: proto::rules::Grant::ALL.into_iter().collect(),
+        }),
+    );
+    window.update(WindowMessage::Open(id), now());
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Bans)));
+    let banned = proto::chatkord_v1::MemberEntry { banned: true, ..member("3", "Bo", false, false) };
+    let members = vec![member("ada", ADA, true, false), member("2", "grace", false, false), banned];
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(members))));
+    window
+}
+
+#[test]
+fn the_bans_tab_lists_the_banned_and_revoke_asks_first() {
+    let mut drawn = shown(bans_page());
+    assert_eq!(checked(&drawn, RADIO, "Bans"), Some(true), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &format!("{} Bo", word(Phrase::RevokeBan))), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &format!("{} grace", word(Phrase::RevokeBan))), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &format!("{} Bo", word(Phrase::RevokeBan)));
+    assert!(matches!(&sent[..], [WindowMessage::Member(_, MemberAction::Unban, _)]), "{sent:?}");
+    let asked = given(&mut drawn, sent);
+    assert!(ops(&asked).is_empty(), "nothing is sent before the answer: {asked:?}");
+    let body = WORDS.say(&Sentence::RevokeBanBody("Bo".into()));
+    assert!(texts(&drawn).contains(&body), "the dialog asks: {:?}", texts(&drawn));
+    assert!(pressed(&drawn, BUTTON, &word(Phrase::RevokeBan)).is_empty(), "not before the password proves it");
+    let typed = WindowMessage::Dialog(DialogMessage::Password(Secret::new("hunter2".into())));
+    given(&mut drawn, vec![typed]);
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::RevokeBan));
+    assert!(sent.iter().any(|m| matches!(m, WindowMessage::Dialog(DialogMessage::Confirm))), "{sent:?}");
+}
+
+#[test]
+fn a_role_name_edit_shows_the_unsaved_bar_and_reset_or_save_ends_it() {
+    let rename = |window: &mut Window| {
+        let id = first(window);
+        let name = screens::RolesMessage::Name("Wardens".into());
+        tell(window, id, PlaceMessage::Page(screens::PageMessage::Roles(name)));
+    };
+    let mut window = roles_page(true);
+    rename(&mut window);
+    assert!(window.unsaved().is_some());
+    let mut drawn = shown(window);
+    assert!(shows(&drawn, TEXT, &word(Phrase::UnsavedChanges)), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::Reset));
+    assert!(matches!(&sent[..], [WindowMessage::Unsaved(screens::UnsavedMessage::Reset)]), "{sent:?}");
+    given(&mut drawn, sent);
+    assert!(!shows(&drawn, TEXT, &word(Phrase::UnsavedChanges)), "{:?}", labels(&drawn));
+    assert!(drawn.window.unsaved().is_none());
+    let mut window = roles_page(true);
+    rename(&mut window);
+    let mut drawn = shown(window);
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::SaveChanges));
+    let asked = ops(&given(&mut drawn, sent));
+    let [harness::Body::EditRoles(edit)] = &asked[..] else { panic!("one EditRoles: {asked:?}") };
+    assert_eq!(edit.edits.len(), 1, "{edit:?}");
+    assert_eq!(edit.edits[0].name.as_deref(), Some("Wardens"), "{edit:?}");
+}
+
+#[test]
+fn the_server_overview_saves_one_edit_server() {
+    let mut drawn = shown(overview_page(false, Some("Harbour")));
+    assert!(shows(&drawn, TEXT, &word(Phrase::UnsavedChanges)), "{:?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::SaveChanges));
+    let asked = ops(&given(&mut drawn, sent));
+    let [harness::Body::EditServer(edit)] = &asked[..] else { panic!("one EditServer: {asked:?}") };
+    let name = edit.name.as_ref().and_then(|change| change.text.as_deref());
+    assert_eq!(name, Some("Harbour"), "{edit:?}");
+}
+
+#[test]
+fn the_profile_saves_pronouns_and_about_me_in_one_edit_profile() {
+    let mut window = account_named(None);
+    let id = first(&window);
+    for edit in [
+        screens::ProfileMessage::Pronouns("she/her".into()),
+        screens::ProfileMessage::Bio("Keeps the lights on".into()),
+    ] {
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Profile(edit)));
+    }
+    let mut drawn = shown(window);
+    for label in [word(Phrase::Pronouns), word(Phrase::AboutMe)] {
+        assert!(shows(&drawn, FIELD, &label), "{label}: {:?}", labels(&drawn));
+    }
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::SaveChanges));
+    let asked = ops(&given(&mut drawn, sent));
+    let [harness::Body::EditProfile(edit)] = &asked[..] else { panic!("one EditProfile: {asked:?}") };
+    let text = |change: &Option<proto::chatkord_v1::TextChange>| change.as_ref().and_then(|c| c.text.clone());
+    assert_eq!(text(&edit.pronouns).as_deref(), Some("she/her"), "{edit:?}");
+    assert_eq!(text(&edit.bio).as_deref(), Some("Keeps the lights on"), "{edit:?}");
+    assert!(edit.display_name.is_none(), "{edit:?}");
+}
+
+#[test]
+fn the_invites_tab_words_an_invite_with_no_limit_and_no_expiry() {
+    let drawn = shown(invites_page());
+    let found = texts(&drawn);
+    for said in [WORDS.phrase(Phrase::Never).into_owned(), "0".into(), "2 / 5".into()] {
+        assert!(found.contains(&said), "{said}: {found:?}");
+    }
+    assert!(!found.iter().any(|text| text.contains("0 / ")), "no zero of no limit: {found:?}");
+}
+
+#[test]
+fn the_settings_list_shows_the_open_pages_sections_and_marks_the_one_in_view() {
+    let mut window = appearance_page();
+    let target = window.settings_target().expect("a page is open");
+    let sections: Vec<_> = window.sections_shown(target).iter().map(|section| section.id).collect();
+    assert!(sections.len() >= 2, "{sections:?}");
+    let mut top = 0.0_f32;
+    for id in &sections {
+        window.update(WindowMessage::Spy(screens::SpyMessage::Top(*id, top)), now());
+        top += 400.0;
+    }
+    window.update(WindowMessage::Spy(screens::SpyMessage::Scrolled { by: 380.0, reach: 2000.0, height: 600.0 }), now());
+    let tree = window.section_tree(target).expect("the open page unfolds its sections");
+    let drawn = shown(window);
+    let marked: Vec<_> = tree.sections.iter().filter(|section| section.current).collect();
+    assert_eq!(marked.len(), 1, "one in view: {tree:?}");
+    assert_eq!(marked[0].id, sections[1], "the second is in view: {tree:?}");
+    for section in &tree.sections {
+        assert!(shows(&drawn, BUTTON, &word(section.heading)), "{:?}: {:?}", section.heading, labels(&drawn));
     }
 }

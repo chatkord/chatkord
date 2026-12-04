@@ -144,6 +144,8 @@ impl<H: Host> Runner<H> {
                         let (identity, limits) = (crate::signin::greeting(&link), link.file_limits());
                         let greeted = screens::ServerMessage::Greeted { identity, limits };
                         mailbox.tell(tell(PlaceMessage::Server(greeted))).await;
+                        let banner = screens::ServerMessage::Banner(link.banner().cloned());
+                        mailbox.tell(tell(PlaceMessage::Server(banner))).await;
                         let built = screens::ServerMessage::Built(link.server_build().cloned());
                         mailbox.tell(tell(PlaceMessage::Server(built))).await;
                         let spoke = screens::ServerMessage::Spoke(link.server_protocol());

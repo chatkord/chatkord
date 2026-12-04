@@ -157,12 +157,19 @@ mod server {
         use proto::chatkord_v1::{ErrorCode, event};
         use terms::Heard;
         let (server, mut session) = joined("door-renamed").await;
-        session.link.ask(proto::chatkord_v1::SetDisplayName { display_name: Some("Countess".into()) }).await.unwrap();
+        session
+            .link
+            .ask(proto::chatkord_v1::EditProfile {
+                display_name: Some(proto::chatkord_v1::TextChange { text: Some("Countess".into()) }),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
         let heard = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
                 match session.events.next().await {
                     Some(Heard::Event(event)) => match event.kind {
-                        Some(event::Kind::MemberRenamed(renamed)) => break renamed,
+                        Some(event::Kind::MemberChanged(renamed)) => break renamed,
                         _ => continue,
                     },
                     other => panic!("the link ended: {other:?}"),
@@ -179,10 +186,23 @@ mod server {
                 .map_err(|_| ())
                 .expect("signs in again");
         assert_eq!(errands::signin::standing(&again.ack).expect("an account id").shown.as_deref(), Some("Countess"));
-        let too_long = "n".repeat(proto::rules::MAX_NAME_CHARS + 1);
-        let refused = session.link.ask(proto::chatkord_v1::SetDisplayName { display_name: Some(too_long) }).await;
+        let too_long = "n".repeat(proto::rules::MAX_DISPLAY_NAME_CHARS + 1);
+        let refused = session
+            .link
+            .ask(proto::chatkord_v1::EditProfile {
+                display_name: Some(proto::chatkord_v1::TextChange { text: Some(too_long) }),
+                ..Default::default()
+            })
+            .await;
         assert!(matches!(refused, Err(terms::LinkError::Refused(ErrorCode::InvalidRequest))));
-        session.link.ask(proto::chatkord_v1::SetDisplayName { display_name: None }).await.unwrap();
+        session
+            .link
+            .ask(proto::chatkord_v1::EditProfile {
+                display_name: Some(proto::chatkord_v1::TextChange { text: None }),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
         let back =
             errands::signin::with_password(&Platform::default(), &url, ADA, &secret(PASSWORD), &Trust::system(), BUILD)
                 .await
@@ -202,14 +222,17 @@ mod server {
         let blue = Colour::parse("#3d7fd6").ok();
         session
             .link
-            .ask(proto::chatkord_v1::SetProfileColour { colour: blue.map(|blue| blue.to_string()) })
+            .ask(proto::chatkord_v1::EditProfile {
+                colour: Some(proto::chatkord_v1::ColourChange { colour: blue.map(|blue| blue.to_string()) }),
+                ..Default::default()
+            })
             .await
             .unwrap();
         let heard = tokio::time::timeout(std::time::Duration::from_secs(5), async {
             loop {
                 match session.events.next().await {
                     Some(Heard::Event(event)) => match event.kind {
-                        Some(event::Kind::MemberRecoloured(recoloured)) => break recoloured,
+                        Some(event::Kind::MemberChanged(recoloured)) => break recoloured,
                         _ => continue,
                     },
                     other => panic!("the link ended: {other:?}"),
@@ -226,7 +249,14 @@ mod server {
                 .map_err(|_| ())
                 .expect("signs in again");
         assert_eq!(errands::signin::standing(&again.ack).expect("an account id").colour, blue);
-        session.link.ask(proto::chatkord_v1::SetProfileColour { colour: None }).await.unwrap();
+        session
+            .link
+            .ask(proto::chatkord_v1::EditProfile {
+                colour: Some(proto::chatkord_v1::ColourChange { colour: None }),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
         let back =
             errands::signin::with_password(&Platform::default(), &url, ADA, &secret(PASSWORD), &Trust::system(), BUILD)
                 .await
@@ -243,14 +273,30 @@ mod server {
         use proto::rules::Colour;
         use terms::Heard;
         let (server, mut session) = joined("door-server-identity").await;
-        let refused = session.link.ask(proto::chatkord_v1::SetServerName { name: Some("Server S".into()) }).await;
+        let refused = session
+            .link
+            .ask(proto::chatkord_v1::EditServer {
+                name: Some(proto::chatkord_v1::TextChange { text: Some("Server S".into()) }),
+                ..Default::default()
+            })
+            .await;
         assert!(matches!(refused, Err(terms::LinkError::Refused(ErrorCode::NotAuthorized))));
         server.give_only("MANAGE_SERVER", "moderators", "ada");
-        session.link.ask(proto::chatkord_v1::SetServerName { name: Some("Server S".into()) }).await.unwrap();
+        session
+            .link
+            .ask(proto::chatkord_v1::EditServer {
+                name: Some(proto::chatkord_v1::TextChange { text: Some("Server S".into()) }),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
         let blue = Colour::parse("#3d7fd6").ok();
         session
             .link
-            .ask(proto::chatkord_v1::SetServerColour { colour: blue.map(|blue| blue.to_string()) })
+            .ask(proto::chatkord_v1::EditServer {
+                colour: Some(proto::chatkord_v1::ColourChange { colour: blue.map(|blue| blue.to_string()) }),
+                ..Default::default()
+            })
             .await
             .unwrap();
         let told = tokio::time::timeout(std::time::Duration::from_secs(5), async {

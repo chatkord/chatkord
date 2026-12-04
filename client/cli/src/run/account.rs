@@ -96,10 +96,11 @@ pub(super) async fn invite_check(
     let answered = greet(&address, servers, terminal).await?;
     let standing = answered.link.ask(proto::chatkord_v1::InviteInfo { code: code.expose().to_string() });
     match standing.await.map_err(|e| crate::said(&e))?.usable {
-        Some(usable) if usable.owner => {
-            terminal.say(&format!("That invite works until {} and makes you the server owner.", usable.expires_at));
+        Some(usable) => {
+            let until = usable.expires_at.map_or_else(|| "for ever".to_string(), |at| format!("until {at}"));
+            let owner = if usable.owner { " and makes you the server owner" } else { "" };
+            terminal.say(&format!("That invite works {until}{owner}."));
         }
-        Some(usable) => terminal.say(&format!("That invite works until {}.", usable.expires_at)),
         None => terminal.say("That invite doesn't work: it was used up, ran out of time or never was."),
     }
     Ok(())

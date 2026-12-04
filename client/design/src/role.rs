@@ -188,6 +188,10 @@ listed! {
         Scroller,
         /// It under the pointer or dragged.
         ScrollerHover,
+        /// A permission's deny button while chosen: the danger status over the form surface.
+        TriStateDeny,
+        /// A permission's allow button while chosen: the online status over the form surface.
+        TriStateAllow,
         /// A menu's danger item under the pointer.
         MenuDangerHover,
     }

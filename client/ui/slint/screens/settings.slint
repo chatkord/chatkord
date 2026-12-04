@@ -13,6 +13,7 @@ import { Label } from "../components/label.slint";
 import { PageStack } from "../components/forms/section.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { Callout } from "../components/callout.slint";
+import { UnsavedActions } from "../components/unsaved_actions.slint";
 import { MobileHeader, MobileList, Sidebar } from "settings_list.slint";
 import { SettingsBody } from "settings_body.slint";
 import { SearchResults } from "settings_search.slint";
@@ -21,15 +22,22 @@ import { Settings, SettingsShown } from "settings_state.slint";
 import { VoiceNotices, VoiceSheet } from "settings_voice.slint";
 import { OverviewPage } from "settings_overview.slint";
 import { RolesPage } from "settings_roles.slint";
-import { ChannelsPage } from "settings_channels.slint";
 import { EmojiPage } from "settings_emoji.slint";
 import { WebhooksPage } from "settings_webhooks.slint";
 import { InvitesPage } from "settings_invites.slint";
 import { MembersPage } from "settings_members.slint";
 import { ServerAboutPage } from "settings_server_about.slint";
+import { BansPage } from "settings_bans.slint";
+import { ChannelOverviewPage } from "settings_channel_overview.slint";
+import { ChannelPermissionsPage } from "settings_channel_access.slint";
+import { ChannelInvitesPage } from "settings_channel_invites.slint";
+import { ChannelWebhooksPage } from "settings_channel_webhooks.slint";
 
 export { Settings, SettingsShown, SettingsPage }
-export { NavGroup, NavItem, ProfileCardView, SettingsView, UnsavedView } from "settings_state.slint";
+export { NavGroup, NavItem, OverridesView, ProfileCardView, SettingsView, TitleMark, UnsavedView } from "settings_state.slint";
+export { NavIcon } from "settings_pages.slint";
+export { OverrideRowView } from "../components/override_list.slint";
+export { TreeItem } from "../components/section_tree.slint";
 export { RowAct, SettingKind, RowPart, RowView, SelectWidth } from "../components/forms/settings_row.slint";
 export { StepView } from "../components/forms/step_slider.slint";
 export { SectionView, SubView } from "settings_body.slint";
@@ -41,12 +49,14 @@ export { VoiceSheet } from "settings_voice.slint";
 export { AccountSheet } from "settings_account.slint";
 export { OverviewSheet } from "settings_overview.slint";
 export { RolesSheet } from "settings_roles.slint";
-export { ChannelsSheet } from "settings_channels.slint";
 export { EmojiSheet } from "settings_emoji.slint";
 export { WebhooksSheet } from "settings_webhooks.slint";
 export { InvitesSheet } from "settings_invites.slint";
 export { MembersSheet } from "settings_members.slint";
 export { ServerAboutSheet } from "settings_server_about.slint";
+export { BansSheet } from "settings_bans.slint";
+export { ChannelOverviewSheet } from "settings_channel_overview.slint";
+export { AccessSheet } from "settings_channel_access.slint";
 
 /// Back at the start of a header: a chevron and its words, quiet.
 component BackButton {
@@ -153,32 +163,6 @@ component HeaderActions inherits HorizontalLayout {
     }
 }
 
-/// The unsaved changes bar's two buttons: Reset, then Save.
-component UnsavedActions inherits HorizontalLayout {
-    spacing: Size.space-m;
-    VerticalLayout {
-        alignment: center;
-        Button {
-            text: Settings.view.unsaved.reset;
-            size: ButtonHeight.compact;
-            clicked => {
-                Settings.unsaved-reset();
-            }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        Button {
-            text: Settings.view.unsaved.save;
-            size: ButtonHeight.compact;
-            variant: ButtonVariant.primary;
-            clicked => {
-                Settings.unsaved-save();
-            }
-        }
-    }
-}
-
 /// The desktop header over a rule: the page's name or the unsaved bar's words, the actions while the name keeps its
 /// least beside them, else on a line of their own under it, and Close.
 component DesktopHeader inherits Rectangle {
@@ -249,7 +233,17 @@ component DesktopHeader inherits Rectangle {
             padding-bottom: root.beside ? 0 : Size.space-m;
             actions := HorizontalLayout {
                 if !Settings.view.unsaved.shown: HeaderActions { }
-                if Settings.view.unsaved.shown: UnsavedActions { }
+                if Settings.view.unsaved.shown: UnsavedActions {
+                    reset-text: Settings.view.unsaved.reset;
+                    save-text: Settings.view.unsaved.save;
+                    saving: Settings.view.unsaved.saving;
+                    reset => {
+                        Settings.unsaved-reset();
+                    }
+                    save => {
+                        Settings.unsaved-save();
+                    }
+                }
             }
         }
         if Settings.view.close: VerticalLayout {
@@ -315,6 +309,19 @@ component PageArea inherits VerticalLayout {
     changed searching => {
         area.scroll-to(0px);
     }
+    property <int> scroll-serial: Settings.view.scroll-serial;
+    changed scroll-serial => {
+        area.scroll-to(Settings.view.scroll-to);
+    }
+    // What the scroll-spy reads: how far the page is scrolled, how far it can be, and how tall its view is.
+    property <length> told: area.scrolled;
+    changed told => {
+        Settings.scrolled(area.scrolled, area.reach, area.view-height);
+    }
+    property <length> told-reach: area.reach;
+    changed told-reach => {
+        Settings.scrolled(area.scrolled, area.reach, area.view-height);
+    }
     area := ScrollArea {
         fill-height: false;
         vertical-stretch: 1;
@@ -355,6 +362,10 @@ component PageArea inherits VerticalLayout {
                     }
                     if !root.searching && Settings.view.page == SettingsPage.voice && VoiceSheet.view.notices.length > 0: VoiceNotices { }
                     if !root.searching && Settings.view.body.length > 0: SettingsBody {
+                        section-top(index, top) => {
+                            // The body's own place in the scrolled content, which what stands above it decides.
+                            Settings.section-top(index, top + self.absolute-position.y - area.absolute-position.y + area.scrolled);
+                        }
                         sections: Settings.view.body;
                         beside: Settings.view.shown == SettingsShown.beside;
                         preview: Settings.view.preview;
@@ -372,12 +383,16 @@ component PageArea inherits VerticalLayout {
                     }
                     if Settings.view.page == SettingsPage.overview: OverviewPage { }
                     if Settings.view.page == SettingsPage.roles: RolesPage { }
-                    if Settings.view.page == SettingsPage.channels: ChannelsPage { }
                     if Settings.view.page == SettingsPage.emoji: EmojiPage { }
                     if Settings.view.page == SettingsPage.webhooks: WebhooksPage { }
                     if Settings.view.page == SettingsPage.invites: InvitesPage { }
                     if Settings.view.page == SettingsPage.members: MembersPage { }
                     if Settings.view.page == SettingsPage.server-about: ServerAboutPage { }
+                    if Settings.view.page == SettingsPage.bans: BansPage { }
+                    if Settings.view.page == SettingsPage.channel-overview: ChannelOverviewPage { }
+                    if Settings.view.page == SettingsPage.channel-permissions: ChannelPermissionsPage { }
+                    if Settings.view.page == SettingsPage.channel-invites: ChannelInvitesPage { }
+                    if Settings.view.page == SettingsPage.channel-webhooks: ChannelWebhooksPage { }
                 }
             }
         }

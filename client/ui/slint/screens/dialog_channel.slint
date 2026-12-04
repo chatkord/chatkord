@@ -15,7 +15,16 @@ import { NamedField } from "../components/forms/named_field.slint";
 import { SettingCard } from "../components/forms/setting_card.slint";
 import { AddMenuView } from "../components/forms/whom.slint";
 import { Divider } from "../components/divider.slint";
-import { AddFor } from "settings_channels.slint";
+
+/// Which list's add menu is open.
+export enum AddFor {
+    /// None.
+    none,
+    /// Who sees it.
+    sight,
+    /// Who writes in it.
+    writing,
+}
 
 /// The make-a-channel dialog, as Rust says it.
 export struct MakeChannelFormView {

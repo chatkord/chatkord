@@ -4,6 +4,10 @@
 
 #![forbid(unsafe_code)]
 
+mod repository;
+
+pub use repository::Repository;
+
 /// A build's channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Channel {
@@ -29,10 +33,23 @@ pub struct Identity {
     pub app_user_model_id: &'static str,
     /// The file beside `client/update/Cargo.toml` holding the public key its updates are signed by.
     pub update_key: &'static str,
+    /// Where its releases' update files are under the repository: `CHANNEL_FEED`.
+    pub feed: &'static str,
 }
 
 /// This build's names.
 pub const THIS: Identity = include!(concat!(env!("OUT_DIR"), "/identity.rs"));
+
+/// The public repository this build was made from, stamped at build (`CHATKORD_REPOSITORY`): every address of the
+/// project is derived from it. A local build has none.
+pub const REPOSITORY: Option<Repository> = include!(concat!(env!("OUT_DIR"), "/repository.rs"));
+
+impl Repository {
+    /// The update feed of this build's channel: `{address}/{feed}`.
+    pub fn feed(self) -> String {
+        format!("{}/{}", self.address(), THIS.feed)
+    }
+}
 
 #[cfg(test)]
 mod names;
@@ -40,6 +57,7 @@ mod names;
 #[cfg(test)]
 mod tests {
     use super::names::{NAMES, read};
+    use super::{Repository, THIS};
 
     fn channel(file: &str) -> std::collections::BTreeMap<&'static str, String> {
         read(&std::fs::read_to_string(format!("{}/channels/{file}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap()
@@ -77,5 +95,29 @@ mod tests {
             _ => super::Channel::Stable,
         };
         assert_eq!(super::THIS.channel, expected);
+    }
+
+    #[test]
+    fn every_project_address_is_derived_from_the_repository() {
+        let repository = Repository::parse("https://example.invalid/o/r").unwrap();
+        assert_eq!(repository.address(), "https://example.invalid/o/r");
+        assert_eq!(repository.release_notes("1.2.3"), "https://example.invalid/o/r/releases/tag/v1.2.3");
+        assert_eq!(repository.issues(), "https://example.invalid/o/r/issues");
+        assert_eq!(repository.feed(), format!("https://example.invalid/o/r/{}", THIS.feed));
+    }
+
+    #[test]
+    fn an_address_out_of_shape_is_no_repository() {
+        for at in [
+            "https://example.invalid/o/r/",
+            "http://example.invalid/o/r",
+            "https://example.invalid/o /r",
+            "https://example.invalid/o/r?x=1",
+            "https://example.invalid/o/r#top",
+            "https://",
+            "https:///o/r",
+        ] {
+            assert_eq!(Repository::parse(at), None, "{at}");
+        }
     }
 }

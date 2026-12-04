@@ -77,10 +77,16 @@ ids! {
         Username,
         /// Profile: the name others see.
         DisplayName,
+        /// Profile: the pronouns others see.
+        Pronouns,
         /// Profile: the picture others see.
         Avatar,
+        /// Profile: the banner behind the profile card.
+        Banner,
         /// Profile: the colour others see.
         AccentColor,
+        /// Profile: the words about oneself.
+        AboutMe,
         /// Account: change the password.
         Password,
         /// Account: delete the account.
@@ -194,6 +200,22 @@ pub enum PageIcon {
     Desktop,
     /// Advanced.
     Gear,
+    /// Profile, and a server's Members.
+    User,
+    /// Licences, and a server's About.
+    Info,
+    /// A server's Emoji.
+    Smiley,
+    /// A server's or a channel's Webhooks.
+    WebhooksLogo,
+    /// Invites.
+    Ticket,
+    /// A server's Bans.
+    Prohibit,
+    /// What's new.
+    Sparkle,
+    /// Submit feedback.
+    ChatCircleDots,
 }
 
 /// What a page is named.

@@ -8,16 +8,15 @@ use crate::bind::settings::access::{Lists, Naming, access_card, add_menu};
 use crate::bind::settings::shared_picture_row;
 use crate::picture::Painted;
 use crate::{
-    AddFor, AppWindow, AvatarView, FiguredView, InviteDid, InviteForm, InviteFormView, MakeChannelDid, MakeChannelForm,
+    AddFor, AppWindow, AvatarView, InviteDid, InviteForm, InviteFormView, InviteShows, MakeChannelDid, MakeChannelForm,
     MakeChannelFormView, MenuChoice, NoteTone, NoteView, Send, SetUpDid, SetUpForm, SetUpFormView,
 };
-use choices::PresetOrCustom;
-use proto::rules::Kind;
+use proto::rules::{Kind, MAX_INVITE_SECONDS, MAX_INVITE_USES};
 use screens::channel_settings::AccessView;
 use screens::picture_row::Message as RowMessage;
 use screens::{
-    Access, Asking, Days, DialogMessage, InviteMessage, InviteProblem, Inviting, Lobby, Making, MakingMessage, Place,
-    SetUp, SetUpMessage, Uses, UsesMessage, Window, WindowMessage,
+    Access, Asking, DialogMessage, Expiry, InviteMenu, InviteMessage, InviteProblem, InviteStage, Inviting, Lobby,
+    Making, MakingMessage, MostUses, Place, SetUp, SetUpMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -27,8 +26,8 @@ use words::{Phrase, Sentence, Words};
 
 /// What the forms keep between shows: their lists' models and what picking each row asks for.
 pub(super) struct Models {
+    expiries: Rc<VecModel<MenuChoice>>,
     uses: Rc<VecModel<MenuChoice>>,
-    days: Rc<VecModel<MenuChoice>>,
     roles: Rc<VecModel<MenuChoice>>,
     role_ids: RefCell<Vec<Option<RoleId>>>,
     kinds: Rc<VecModel<MenuChoice>>,
@@ -41,8 +40,8 @@ pub(super) struct Models {
 impl Models {
     pub(super) fn new() -> Models {
         Models {
+            expiries: Rc::new(VecModel::default()),
             uses: Rc::new(VecModel::default()),
-            days: Rc::new(VecModel::default()),
             roles: Rc::new(VecModel::default()),
             role_ids: RefCell::new(Vec::new()),
             kinds: Rc::new(VecModel::default()),
@@ -56,94 +55,137 @@ impl Models {
 
 const KINDS: [(Phrase, Kind); 2] = [(Phrase::KindText, Kind::Text), (Phrase::KindVoice, Kind::Voice)];
 
+/// What the server's refusal or the note's fault says under the field it belongs to; the custom numbers say theirs
+/// under themselves.
 fn problem_note(problem: Option<InviteProblem>, server: &str, words: &Words) -> NoteView {
-    let Some(problem) = problem else { return NoteView { tone: NoteTone::None, said: SharedString::default() } };
     let line = match problem {
-        InviteProblem::NoteTooLong => words.say(&Sentence::TextTooLong),
-        InviteProblem::NoteCharacters => words.phrase(Phrase::PlainTextOnly).into_owned(),
-        InviteProblem::TooMany => words.say(&Sentence::TooManyInvites),
-        InviteProblem::TooManyTries => words.phrase(Phrase::TooManyTries).into_owned(),
-        InviteProblem::RoleNotGivable => words.phrase(Phrase::InviteRoleRefused).into_owned(),
-        InviteProblem::NoAnswer => words.say(&Sentence::NoAnswer(server.to_string())),
+        None | Some(InviteProblem::ExpiryOutOfRange | InviteProblem::UsesOutOfRange) => {
+            return NoteView { tone: NoteTone::None, said: SharedString::default() };
+        }
+        Some(InviteProblem::NoteTooLong) => words.say(&Sentence::TextTooLong),
+        Some(InviteProblem::NoteCharacters) => words.phrase(Phrase::PlainTextOnly).into_owned(),
+        Some(InviteProblem::TooMany) => words.say(&Sentence::TooManyInvites),
+        Some(InviteProblem::TooManyTries) => words.phrase(Phrase::TooManyTries).into_owned(),
+        Some(InviteProblem::RoleNotGivable) => words.phrase(Phrase::InviteRoleRefused).into_owned(),
+        Some(InviteProblem::NoAnswer) => words.say(&Sentence::NoAnswer(server.to_string())),
     };
     NoteView { tone: NoteTone::Refusal, said: said(line) }
+}
+
+/// The line under a custom number: its rule, in the danger colour once the number typed breaks it.
+fn custom_note(sentence: &Sentence, broken: bool, words: &Words) -> NoteView {
+    NoteView { tone: if broken { NoteTone::Refusal } else { NoteTone::Help }, said: said(words.say(sentence)) }
+}
+
+fn expiry_phrase(expiry: Expiry) -> Phrase {
+    match expiry {
+        Expiry::Never => Phrase::Never,
+        Expiry::Minutes30 => Phrase::ThirtyMinutes,
+        Expiry::Hour1 => Phrase::OneHour,
+        Expiry::Hours6 => Phrase::SixHours,
+        Expiry::Hours12 => Phrase::TwelveHours,
+        Expiry::Day1 => Phrase::OneDay,
+        Expiry::Days7 => Phrase::SevenDays,
+        Expiry::Custom => Phrase::CustomChoice,
+    }
+}
+
+fn uses_said(most: MostUses, words: &Words) -> SharedString {
+    match most.count() {
+        Some(count) => said(words.say(&Sentence::UsesOption(count))),
+        None if most == MostUses::NoLimit => phrase(words, Phrase::NoLimit),
+        None => phrase(words, Phrase::CustomChoice),
+    }
+}
+
+/// The text channel or voice channel `id` names in `place`, and whether it is a voice one.
+fn channel_named(place: &Place, id: &terms::ChannelId) -> Option<(String, bool)> {
+    let Some(Lobby::Ready(listed)) = place.lobby() else { return None };
+    let text = listed.text.iter().find(|channel| channel.id == *id).map(|channel| (channel.name.clone(), false));
+    text.or_else(|| listed.voice.iter().find(|channel| channel.id == *id).map(|channel| (channel.name.clone(), true)))
 }
 
 /// The invite dialog of `place`, open on `inviting`.
 pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models: &Models) -> InviteFormView {
     let words = window.words();
     let server = place.server().shown().to_string();
-    if let Some(made) = inviting.made() {
+    if !matches!(inviting.stage(), InviteStage::Settings) {
+        let (channel, voice) = channel_named(place, inviting.channel()).unwrap_or_default();
+        let (link, copied) = match inviting.made() {
+            Some(made) => (said(made.link().expose()), inviting.copied(window.now())),
+            None => (phrase(words, Phrase::InviteLinkLabel), false),
+        };
         return InviteFormView {
-            made: true,
-            send_line: phrase(words, Phrase::SendThisLink),
+            shows: InviteShows::Link,
+            to_label: phrase(words, Phrase::RecipientsTakenTo),
+            channel: said(channel),
+            channel_voice: voice,
+            send_line: phrase(words, Phrase::SendInviteLink),
             link_label: phrase(words, Phrase::InviteLinkLabel),
-            link: said(made.link().expose()),
-            copy: phrase(words, if made.copied() { Phrase::CopiedMark } else { Phrase::Copy }),
-            summary: inviting.summary(words, place.role_list()).map(said).unwrap_or_default(),
-            manage: phrase(words, Phrase::ManageInvites),
-            done: phrase(words, Phrase::Done),
+            link,
+            copy: phrase(words, if copied { Phrase::CopiedShort } else { Phrase::Copy }),
+            expiry_line: if inviting.made().is_some() {
+                said(words.say(&inviting.expiry_line()))
+            } else {
+                SharedString::default()
+            },
+            edit_link: phrase(words, Phrase::EditInviteLink),
+            problem: problem_note(inviting.problem(), &server, words),
             ..InviteFormView::default()
         };
     }
-    let custom = matches!(inviting.uses(), PresetOrCustom::Custom(_));
+    let editing = inviting.editing();
+    let problem = inviting.problem();
     crate::bind::rows(
-        &models.uses,
-        Uses::PRESETS
-            .iter()
-            .map(|uses| MenuChoice {
-                label: said(words.say(&Sentence::People(uses.count()))),
-                chosen: matches!(inviting.uses(), PresetOrCustom::Preset(now) if now == uses),
-                ..MenuChoice::default()
-            })
-            .chain(std::iter::once(MenuChoice {
-                label: phrase(words, Phrase::Custom),
-                chosen: custom,
-                ..MenuChoice::default()
-            })),
-    );
-    crate::bind::rows(
-        &models.days,
-        Days::ALL.iter().map(|days| MenuChoice {
-            label: said(words.say(&Sentence::ForDays(days.count()))),
-            chosen: *days == inviting.days(),
+        &models.expiries,
+        Expiry::ALL.map(|expiry| MenuChoice {
+            label: phrase(words, expiry_phrase(expiry)),
+            chosen: expiry == editing.expiry(),
             ..MenuChoice::default()
         }),
     );
-    let at = f32::from(u16::try_from(inviting.uses().slid_to().count()).unwrap_or(u16::MAX));
-    let typed = match inviting.uses() {
-        PresetOrCustom::Custom(typed) => said(typed),
-        PresetOrCustom::Preset(_) => SharedString::default(),
-    };
+    crate::bind::rows(
+        &models.uses,
+        MostUses::ALL.map(|most| MenuChoice {
+            label: uses_said(most, words),
+            chosen: most == editing.most(),
+            ..MenuChoice::default()
+        }),
+    );
     let role_options = inviting.role_options(place);
     let mut view = InviteFormView {
-        uses_label: phrase(words, Phrase::CanBeUsedBy),
-        uses_name: phrase(words, Phrase::UsesLabel),
+        shows: InviteShows::Settings,
+        expire_label: phrase(words, Phrase::ExpireAfter),
+        expiries: ModelRc::from(models.expiries.clone()),
+        expiry_shown: phrase(words, expiry_phrase(editing.expiry())),
+        expiry_open: inviting.menu_open(InviteMenu::Expiry),
+        expiry_custom: editing.expiry() == Expiry::Custom,
+        seconds_label: phrase(words, Phrase::CustomExpiration),
+        seconds: said(editing.custom_seconds()),
+        seconds_note: custom_note(
+            &Sentence::CustomExpirationNote(MAX_INVITE_SECONDS),
+            problem == Some(InviteProblem::ExpiryOutOfRange),
+            words,
+        ),
+        uses_label: phrase(words, Phrase::MaxUses),
         uses: ModelRc::from(models.uses.clone()),
-        custom,
-        uses_slider: FiguredView {
-            value: at,
-            least: f32::from(u16::try_from(Uses::LEAST.count()).unwrap_or(1)),
-            most: f32::from(u16::try_from(Uses::MOST.count()).unwrap_or(u16::MAX)),
-            figure: said(inviting.uses().slid_to().count().to_string()),
-            enabled: true,
-            marks: ModelRc::default(),
-        },
-        uses_typed: typed,
-        uses_note: match inviting.uses_refused() {
-            Some(_) => NoteView { tone: NoteTone::Refusal, said: said(words.say(&Sentence::UsesOutOfRange)) },
-            None => NoteView { tone: NoteTone::None, said: SharedString::default() },
-        },
-        days_label: phrase(words, Phrase::WorksFor),
-        days: ModelRc::from(models.days.clone()),
+        uses_shown: uses_said(editing.most(), words),
+        uses_open: inviting.menu_open(InviteMenu::Uses),
+        uses_custom: editing.most() == MostUses::Custom,
+        most_label: phrase(words, Phrase::CustomMaxUses),
+        most: said(editing.custom_uses()),
+        most_note: custom_note(
+            &Sentence::CustomMaxUsesNote(MAX_INVITE_USES),
+            problem == Some(InviteProblem::UsesOutOfRange),
+            words,
+        ),
         note_label: phrase(words, Phrase::NoteLabel),
-        note_aside: phrase(words, Phrase::Optional),
-        note: said(inviting.note()),
+        note: said(editing.note_typed()),
         note_placeholder: phrase(words, Phrase::WhoIsItFor),
-        note_invalid: matches!(inviting.problem(), Some(InviteProblem::NoteTooLong | InviteProblem::NoteCharacters)),
-        problem: problem_note(inviting.problem(), &server, words),
+        note_invalid: matches!(problem, Some(InviteProblem::NoteTooLong | InviteProblem::NoteCharacters)),
+        note_problem: problem_note(problem, &server, words),
         cancel: phrase(words, Phrase::Cancel),
-        create: phrase(words, Phrase::CreateInviteLink),
+        create: phrase(words, Phrase::CreateNewLink),
         create_enabled: inviting.ready(),
         asking: inviting.asking(),
         roles: ModelRc::from(models.roles.clone()),
@@ -152,9 +194,11 @@ pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models
     if let Some(options) = role_options {
         view.has_role = true;
         view.role_label = phrase(words, Phrase::RoleLabel);
-        view.role_shown =
-            options.iter().find(|option| option.chosen).map(|option| said(option.name)).unwrap_or_default();
-        view.role_open = inviting.role_menu_open();
+        view.role_shown = options
+            .iter()
+            .find(|option| option.chosen)
+            .map_or_else(|| phrase(words, Phrase::RoleNone), |option| said(option.name));
+        view.role_open = inviting.menu_open(InviteMenu::Role);
         if let Some(taken) = options.iter().find(|option| option.chosen) {
             view.role_dotted = true;
             view.role_coloured = taken.colour.is_some();
@@ -318,7 +362,15 @@ pub(super) fn open(window: &Window, words: &Words) -> Option<(crate::DialogOpen,
     let place = window.places().iter().find(|place| place.id() == dialog.place())?;
     let name = place.server().shown().to_string();
     match dialog.asking() {
-        Asking::Invite(_) => Some((crate::DialogOpen::Invite, said(words.say(&Sentence::InviteTo(name))))),
+        Asking::Invite(inviting) => {
+            let title = match inviting.stage() {
+                InviteStage::Settings => phrase(words, Phrase::InviteLinkSettings),
+                InviteStage::Making | InviteStage::Link(_) | InviteStage::Refused(_) => {
+                    said(words.say(&Sentence::InviteFriendsTo(name)))
+                }
+            };
+            Some((crate::DialogOpen::Invite, title))
+        }
         Asking::MakeChannel(_) => Some((crate::DialogOpen::MakeChannel, phrase(words, Phrase::CreateChannelTitle))),
         Asking::SetUp(_) => Some((crate::DialogOpen::SetUp, said(words.say(&Sentence::SetUp(name))))),
         _ => None,
@@ -364,41 +416,35 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
                 InviteDid::Confirm => DialogMessage::Confirm,
                 InviteDid::Cancel => DialogMessage::Cancel,
                 InviteDid::CopyLink => DialogMessage::Invite(InviteMessage::CopyLink),
-                InviteDid::Manage => DialogMessage::Invite(InviteMessage::Manage),
-                InviteDid::RoleMenu => DialogMessage::Invite(InviteMessage::RoleMenu),
-                InviteDid::CloseRoleMenu => DialogMessage::Invite(InviteMessage::CloseRoleMenu),
-                InviteDid::Custom => DialogMessage::Invite(InviteMessage::Uses(UsesMessage::Custom)),
+                InviteDid::Edit => DialogMessage::Invite(InviteMessage::Edit),
+                InviteDid::Back => DialogMessage::Invite(InviteMessage::Back),
+                InviteDid::ExpiryMenu => DialogMessage::Invite(InviteMessage::Menu(InviteMenu::Expiry)),
+                InviteDid::UsesMenu => DialogMessage::Invite(InviteMessage::Menu(InviteMenu::Uses)),
+                InviteDid::RoleMenu => DialogMessage::Invite(InviteMessage::Menu(InviteMenu::Role)),
+                InviteDid::CloseMenu => DialogMessage::Invite(InviteMessage::CloseMenu),
             },
         );
     });
     let sent = send.clone();
+    invite.on_expiry_picked(move |index| {
+        let expiry = usize::try_from(index).ok().and_then(|at| Expiry::ALL.get(at).copied());
+        if let Some(expiry) = expiry {
+            ask(&sent, DialogMessage::Invite(InviteMessage::Expiry(expiry)));
+        }
+    });
+    let sent = send.clone();
     invite.on_uses_picked(move |index| {
-        let message = match usize::try_from(index).ok() {
-            Some(at) => match Uses::PRESETS.get(at) {
-                Some(uses) => UsesMessage::Preset(*uses),
-                None => UsesMessage::Custom,
-            },
-            None => return,
-        };
-        ask(&sent, DialogMessage::Invite(InviteMessage::Uses(message)));
-    });
-    let sent = send.clone();
-    invite.on_uses_slid(move |count| {
-        if let Ok(at) = u16::try_from(count) {
-            ask(&sent, DialogMessage::Invite(InviteMessage::Uses(UsesMessage::Slid(at))));
+        let most = usize::try_from(index).ok().and_then(|at| MostUses::ALL.get(at).copied());
+        if let Some(most) = most {
+            ask(&sent, DialogMessage::Invite(InviteMessage::MostUses(most)));
         }
     });
     let sent = send.clone();
-    invite.on_uses_typed(move |text| {
-        ask(&sent, DialogMessage::Invite(InviteMessage::Uses(UsesMessage::Typed(text.to_string()))));
+    invite.on_seconds_typed(move |text| {
+        ask(&sent, DialogMessage::Invite(InviteMessage::CustomSeconds(text.to_string())));
     });
     let sent = send.clone();
-    invite.on_days_picked(move |index| {
-        let days = usize::try_from(index).ok().and_then(|at| Days::ALL.get(at).copied());
-        if let Some(days) = days {
-            ask(&sent, DialogMessage::Invite(InviteMessage::Days(days)));
-        }
-    });
+    invite.on_most_typed(move |text| ask(&sent, DialogMessage::Invite(InviteMessage::CustomUses(text.to_string()))));
     let (sent, kept) = (send.clone(), held.clone());
     invite.on_role_chose(move |index| {
         let role =
@@ -448,7 +494,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let access = match target {
             AddFor::Sight => Access::Private,
             AddFor::Writing => Access::ReadOnly,
-            AddFor::None | AddFor::Advanced => return,
+            AddFor::None => return,
         };
         ask(&sent, DialogMessage::Making(MakingMessage::Adding(access)));
     });

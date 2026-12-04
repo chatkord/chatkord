@@ -1,6 +1,7 @@
 //! Server settings › Webhooks, for whoever holds `MANAGE_WEBHOOKS`: the server's webhooks listed, one made in a channel
 //! the maker sees, its URL shown once, and one given a new secret or deleted after a confirmation. The page holds the
-//! dialog it is in as its stage, so a secret never leaves it except as the text a person copies.
+//! dialog it is in as its stage, so a secret never leaves it except as the text a person copies. A channel's window
+//! holds the same page scoped to its channel: only that channel's webhooks, and the form's channel fixed.
 
 use crate::loaded::Loaded;
 use proto::chatkord_v1::Webhook as Wire;
@@ -296,11 +297,23 @@ pub(crate) struct Context<'a> {
 /// The page, open.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Webhooks {
+    /// The one channel the page is of, in a channel's window; none for the server's every webhook.
+    pub(crate) scope: Option<ChannelId>,
     pub(crate) list: Loaded<Vec<Listed>>,
     pub(crate) stage: Stage,
 }
 
 impl Webhooks {
+    /// The page of one channel's webhooks, in that channel's window.
+    pub(crate) fn scoped(channel: ChannelId) -> Webhooks {
+        Webhooks { scope: Some(channel), ..Webhooks::default() }
+    }
+
+    /// The channel the page is scoped to, so its form has no channel to choose; none for the server's.
+    pub fn scope(&self) -> Option<&ChannelId> {
+        self.scope.as_ref()
+    }
+
     /// The webhooks, as the server last listed them, oldest first.
     pub fn list(&self) -> &Loaded<Vec<Listed>> {
         &self.list
@@ -316,7 +329,7 @@ impl Webhooks {
             (Message::Make, Stage::Listed) => {
                 self.stage = Stage::Making(Making {
                     name: String::new(),
-                    channel: context.channels.first().cloned(),
+                    channel: self.scope.clone().or_else(|| context.channels.first().cloned()),
                     channel_menu: false,
                     mention_everyone: false,
                     asking: false,
@@ -329,7 +342,7 @@ impl Webhooks {
                 making.problem = None;
                 None
             }
-            (Message::ChannelMenu, Stage::Making(making)) if !making.asking => {
+            (Message::ChannelMenu, Stage::Making(making)) if !making.asking && self.scope.is_none() => {
                 making.channel_menu = !making.channel_menu;
                 None
             }
@@ -337,7 +350,7 @@ impl Webhooks {
                 making.channel_menu = false;
                 None
             }
-            (Message::Channel(channel), Stage::Making(making)) if !making.asking => {
+            (Message::Channel(channel), Stage::Making(making)) if !making.asking && self.scope.is_none() => {
                 making.channel = Some(channel);
                 making.channel_menu = false;
                 making.problem = None;
@@ -409,7 +422,12 @@ impl Webhooks {
     /// The server's list, or why there is none; a webhook out of shape is passed over.
     pub(crate) fn listed(&mut self, answer: Result<Vec<Wire>, LinkError>) {
         self.list = match answer {
-            Ok(told) => Loaded::Ready(told.iter().filter_map(Listed::read).collect()),
+            Ok(told) => Loaded::Ready(
+                told.iter()
+                    .filter_map(Listed::read)
+                    .filter(|listed| self.scope.as_ref().is_none_or(|scope| &listed.channel == scope))
+                    .collect(),
+            ),
             Err(failed) => Loaded::Failed(failed),
         };
     }
@@ -678,5 +696,29 @@ mod tests {
         listed(&mut page);
         page.update(Message::Delete(WebhookId::parse("nobody").expect("an id")), &context(&channels));
         assert!(matches!(page.stage(), Stage::Listed));
+    }
+
+    #[test]
+    fn a_channels_page_lists_its_own_webhooks_and_makes_them_in_it_alone() {
+        const OTHER: &str = "random";
+        let other = ChannelId::parse(OTHER).expect("a channel id");
+        let channels = [other.clone(), channel()];
+        let mut page = Webhooks::scoped(channel());
+        let elsewhere = Wire { channel_id: OTHER.into(), ..wire("w3", "Elsewhere") };
+        page.listed(Ok(vec![wire("w1", "Builds"), elsewhere]));
+        let Loaded::Ready(shown) = page.list() else { panic!("not listed") };
+        assert_eq!(shown.iter().map(Listed::name).collect::<Vec<_>>(), ["Builds"]);
+        page.update(Message::Make, &context(&channels));
+        page.update(Message::Name("Alerts".into()), &context(&channels));
+        page.update(Message::Channel(other), &context(&channels));
+        page.update(Message::ChannelMenu, &context(&channels));
+        assert!(matches!(page.stage(), Stage::Making(making) if !making.channel_menu_open()));
+        assert_eq!(
+            page.update(Message::Submit, &context(&channels)),
+            Some(Ask::Create { channel: channel(), name: "Alerts".into(), mention_everyone: false }),
+            "the channel the window is of, whatever was pressed"
+        );
+        assert_eq!(page.scope(), Some(&channel()));
+        assert_eq!(Webhooks::default().scope(), None);
     }
 }

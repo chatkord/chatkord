@@ -262,16 +262,6 @@ impl Place {
                 self.directory.group();
                 Vec::new()
             }
-            PeopleMessage::Pictured { user_id, picture } => {
-                self.follow_person(&user_id, |person| person.picture = picture);
-                if self.me() == Some(&user_id)
-                    && let Status::Signed(signed) = &mut self.status
-                    && let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut)
-                {
-                    open.pictured(picture);
-                }
-                Vec::new()
-            }
             PeopleMessage::Left(user_id) => {
                 self.talk_member_left(&user_id);
                 self.directory.each(|known| {
@@ -316,13 +306,6 @@ pub enum PeopleMessage {
     },
     /// Someone is no longer a member, by their id.
     Left(MemberId),
-    /// Someone chose the picture others see them by, or went back to their initials.
-    Pictured {
-        /// Their id at the server.
-        user_id: MemberId,
-        /// The picture; none for none.
-        picture: Option<proto::files::FileId>,
-    },
     /// Whose status changed, signing in on a first device and out of a last one included, as of a presence generation.
     Presence {
         /// The snapshot's generation.
@@ -500,7 +483,12 @@ mod tests {
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
         let arrived = PeopleMessage::Arrived { user_id: member("cy"), person: person("Cy") };
         tell(&mut window, &clock, owls, place::Message::People(arrived));
-        let renamed = place::ServerMessage::Renamed { user_id: member(BO), name: "Zed".into() };
+        let renamed = place::ServerMessage::MemberChanged {
+            user_id: member(BO),
+            name: "Zed".into(),
+            colour: None,
+            picture: None,
+        };
         tell(&mut window, &clock, owls, place::Message::Server(renamed));
         let offline = |window: &Window| -> Vec<String> {
             let roster = window.open().unwrap().roster();
@@ -544,8 +532,9 @@ mod tests {
         );
         tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::PictureReady(OWL)));
         assert!(tell(&mut window, &clock, owls, drawn()).is_empty(), "held");
-        let removed = PeopleMessage::Pictured { user_id: member(BO), picture: None };
-        tell(&mut window, &clock, owls, people(removed));
+        let removed =
+            place::ServerMessage::MemberChanged { user_id: member(BO), name: "Bo".into(), colour: None, picture: None };
+        tell(&mut window, &clock, owls, place::Message::Server(removed));
         assert_eq!(window.open().unwrap().picture_of(&member(BO)), None, "back to initials");
     }
 
@@ -597,7 +586,12 @@ mod tests {
         let arrived = place::PeopleMessage::Arrived { user_id: member("bo"), person: named("Bo") };
         tell(&mut window, &clock, owls, place::Message::People(arrived));
         tell(&mut window, &clock, owls, place::Message::People(place::PeopleMessage::Left(member("mira"))));
-        let renamed = place::ServerMessage::Renamed { user_id: member("grace"), name: "Grace H".into() };
+        let renamed = place::ServerMessage::MemberChanged {
+            user_id: member("grace"),
+            name: "Grace H".into(),
+            colour: None,
+            picture: None,
+        };
         tell(&mut window, &clock, owls, place::Message::Server(renamed));
         assert_eq!((name(&window, "bo"), name(&window, "mira")), (Some("Bo".into()), None));
         assert_eq!(name(&window, "grace").as_deref(), Some("Grace H"));

@@ -1,4 +1,4 @@
-// Inviting people to a server: how many and for how long, the role it gives, a note, then the link to copy.
+// Inviting people to a server: the link made on opening, and the settings of a new one.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
@@ -9,38 +9,53 @@ import { Label } from "../components/label.slint";
 import { MenuChoice } from "../components/menu.slint";
 import { Select } from "../components/select.slint";
 import { TextField } from "../components/text_field.slint";
-import { ChoiceTrack } from "../components/forms/choice_track.slint";
+import { TextLink } from "../components/text_link.slint";
 import { CopyField } from "../components/forms/copy_field.slint";
-import { FiguredView } from "../components/forms/figured_slider.slint";
-import { Slider } from "../components/slider.slint";
 import { NamedField } from "../components/forms/named_field.slint";
-import { QuietLine } from "../components/forms/section.slint";
+
+/// Which view of the invite dialog is open.
+export enum InviteShows {
+    /// The link, made or being made.
+    link,
+    /// The settings of a new link.
+    settings,
+}
 
 /// The invite dialog, as Rust says it.
 export struct InviteFormView {
-    /// Whether the link is made, which the dialog shows in place of the form.
-    made: bool,
-    /// The link made: what to do with it, its name, the link, Copy's words, how long it works, Manage and Done.
+    shows: InviteShows,
+    /// The link view: where recipients land (its words, its kind, its name), what to do with the link, its name for a
+    /// screen reader, the link (the name again while it is being made), Copy's words, how long it works and the link to
+    /// the settings.
+    to-label: string,
+    channel: string,
+    channel-voice: bool,
     send-line: string,
     link-label: string,
     link: string,
     copy: string,
-    summary: string,
-    manage: string,
-    done: string,
-    /// How many people: its name, the presets with Custom last, and whether Custom is taken.
+    expiry-line: string,
+    edit-link: string,
+    /// Why the first link was not made, said under the link.
+    problem: NoteView,
+    /// The settings view: how long, its choices and the one shown; the custom number's name, text and note.
+    expire-label: string,
+    expiries: [MenuChoice],
+    expiry-shown: string,
+    expiry-open: bool,
+    expiry-custom: bool,
+    seconds-label: string,
+    seconds: string,
+    seconds-note: NoteView,
+    /// How many people: the same.
     uses-label: string,
-    /// What a screen reader names the uses.
-    uses-name: string,
     uses: [MenuChoice],
-    custom: bool,
-    /// Custom: the slider, the number as typed, whether it is refused and what is said of it.
-    uses-slider: FiguredView,
-    uses-typed: string,
-    uses-note: NoteView,
-    /// For how long.
-    days-label: string,
-    days: [MenuChoice],
+    uses-shown: string,
+    uses-open: bool,
+    uses-custom: bool,
+    most-label: string,
+    most: string,
+    most-note: NoteView,
     /// The role it gives, where this account may give one.
     has-role: bool,
     role-label: string,
@@ -51,14 +66,12 @@ export struct InviteFormView {
     role-colour: color,
     roles: [MenuChoice],
     role-open: bool,
-    /// The note: its name, what is said beside it, what is typed, the placeholder and whether it is refused.
+    /// The note: its name, what is typed, the placeholder, whether it is refused and what is said under it.
     note-label: string,
-    note-aside: string,
     note: string,
     note-placeholder: string,
     note-invalid: bool,
-    /// Why it was not made, said under the note.
-    problem: NoteView,
+    note-problem: NoteView,
     /// Cancel's and Create's words, whether Create can be pressed and whether it is under way.
     cancel: string,
     create: string,
@@ -71,11 +84,15 @@ export enum InviteDid {
     confirm,
     cancel,
     copy-link,
-    manage,
+    edit,
+    /// Cancel in the settings view: back to the link.
+    back,
+    /// A select pressed: its menu opens, or closes while open.
+    expiry-menu,
+    uses-menu,
     role-menu,
-    /// The Role field's menu closed by a press outside it or Escape.
-    close-role-menu,
-    custom,
+    /// The open menu closed by a press outside it or Escape.
+    close-menu,
 }
 
 /// The invite dialog's view, and what a person does in it.
@@ -83,11 +100,12 @@ export global InviteForm {
     /// What it shows now.
     in property <InviteFormView> view;
     callback did(did: InviteDid);
-    /// A preset of how many, by its place, and the custom count dragged or typed.
+    /// A choice of how long, or of how many, by its place.
+    callback expiry-picked(index: int);
     callback uses-picked(index: int);
-    callback uses-slid(count: int);
-    callback uses-typed(text: string);
-    callback days-picked(index: int);
+    /// The custom lifetime's and the custom count's text after an edit.
+    callback seconds-typed(text: string);
+    callback most-typed(text: string);
     callback role-chose(index: int);
     callback note-edited(text: string);
 }
@@ -100,100 +118,114 @@ export component InviteDialog inherits Dialog {
     outside => {
         InviteForm.did(InviteDid.cancel);
     }
-    // Enter is the main button: Done once the link is made, else Create while it may be.
+    // Enter makes the new link while its settings are open and it may be made.
     accepted => {
-        if InviteForm.view.made || InviteForm.view.create-enabled {
+        if InviteForm.view.shows == InviteShows.settings && InviteForm.view.create-enabled {
             InviteForm.did(InviteDid.confirm);
         }
     }
-    if InviteForm.view.made: DialogBody {
+    lead: InviteForm.view.shows == InviteShows.link ? InviteForm.view.to-label : "";
+    lead-name: InviteForm.view.channel;
+    lead-voice: InviteForm.view.channel-voice;
+    if InviteForm.view.shows == InviteShows.link: VerticalLayout {
+        spacing: Size.space-s;
         Label {
             text: InviteForm.view.send-line;
-            look: Type.body;
-            color: Colors.content-muted;
+            look: Type.label;
         }
+        CopyField {
+            plain: true;
+            text: InviteForm.view.link;
+            copy: InviteForm.view.copy;
+            label: InviteForm.view.link-label;
+            copied => {
+                InviteForm.did(InviteDid.copy-link);
+            }
+        }
+        if InviteForm.view.problem.tone != NoteTone.none: FieldNote {
+            note: InviteForm.view.problem;
+        }
+        if InviteForm.view.expiry-line != "": HorizontalLayout {
+            spacing: Size.space-xs;
+            alignment: start;
+            Label {
+                text: InviteForm.view.expiry-line;
+                look: Type.caption;
+                color: Colors.content-tertiary;
+            }
+            TextLink {
+                text: InviteForm.view.edit-link;
+                look: Type.caption;
+                pressed => {
+                    InviteForm.did(InviteDid.edit);
+                }
+            }
+        }
+    }
+    if InviteForm.view.shows == InviteShows.settings: DialogBody {
         NamedField {
-            name: InviteForm.view.link-label;
-            CopyField {
-                text: InviteForm.view.link;
-                copy: InviteForm.view.copy;
-                label: InviteForm.view.link-label;
-                copied => {
-                    InviteForm.did(InviteDid.copy-link);
+            name: InviteForm.view.expire-label;
+            Select {
+                label: InviteForm.view.expire-label;
+                shown: InviteForm.view.expiry-shown;
+                choices: InviteForm.view.expiries;
+                open: InviteForm.view.expiry-open;
+                toggle => {
+                    InviteForm.did(InviteDid.expiry-menu);
+                }
+                dismissed => {
+                    InviteForm.did(InviteDid.close-menu);
+                }
+                chose(index) => {
+                    InviteForm.expiry-picked(index);
                 }
             }
         }
-        if InviteForm.view.summary != "": QuietLine {
-            text: InviteForm.view.summary;
-            look: Type.caption;
-        }
-        ActionRow {
-            Button {
-                text: InviteForm.view.manage;
-                clicked => {
-                    InviteForm.did(InviteDid.manage);
+        if InviteForm.view.expiry-custom: NamedField {
+            name: InviteForm.view.seconds-label;
+            note: InviteForm.view.seconds-note;
+            TextField {
+                text: InviteForm.view.seconds;
+                label: InviteForm.view.seconds-label;
+                invalid: InviteForm.view.seconds-note.tone == NoteTone.refusal;
+                edited(text) => {
+                    InviteForm.seconds-typed(text);
                 }
-            }
-            Button {
-                text: InviteForm.view.done;
-                variant: ButtonVariant.primary;
-                clicked => {
+                accepted => {
                     InviteForm.did(InviteDid.confirm);
                 }
             }
         }
-    }
-    if !InviteForm.view.made: DialogBody {
         NamedField {
             name: InviteForm.view.uses-label;
-            ChoiceTrack {
+            Select {
                 label: InviteForm.view.uses-label;
-                fill: true;
+                shown: InviteForm.view.uses-shown;
                 choices: InviteForm.view.uses;
-                picked(index) => {
+                open: InviteForm.view.uses-open;
+                toggle => {
+                    InviteForm.did(InviteDid.uses-menu);
+                }
+                dismissed => {
+                    InviteForm.did(InviteDid.close-menu);
+                }
+                chose(index) => {
                     InviteForm.uses-picked(index);
                 }
             }
-            if InviteForm.view.custom: HorizontalLayout {
-                spacing: Size.space-m;
-                // The field beside it shows the count, so the slider carries no figure of its own.
-                Slider {
-                    value: InviteForm.view.uses-slider.value;
-                    minimum: InviteForm.view.uses-slider.least;
-                    maximum: InviteForm.view.uses-slider.most;
-                    step: 1;
-                    label: InviteForm.view.uses-name;
-                    said: InviteForm.view.uses-slider.figure;
-                    enabled: InviteForm.view.uses-slider.enabled;
-                    moved(value) => {
-                        InviteForm.uses-slid(Math.round(value));
-                    }
-                }
-                TextField {
-                    width: Size.custom-field-width;
-                    text: InviteForm.view.uses-typed;
-                    label: InviteForm.view.uses-name;
-                    invalid: InviteForm.view.uses-note.tone == NoteTone.refusal;
-                    edited(text) => {
-                        InviteForm.uses-typed(text);
-                    }
-                    accepted => {
-                        InviteForm.did(InviteDid.confirm);
-                    }
-                }
-            }
-            if InviteForm.view.custom && InviteForm.view.uses-note.tone != NoteTone.none: FieldNote {
-                note: InviteForm.view.uses-note;
-            }
         }
-        NamedField {
-            name: InviteForm.view.days-label;
-            ChoiceTrack {
-                label: InviteForm.view.days-label;
-                fill: true;
-                choices: InviteForm.view.days;
-                picked(index) => {
-                    InviteForm.days-picked(index);
+        if InviteForm.view.uses-custom: NamedField {
+            name: InviteForm.view.most-label;
+            note: InviteForm.view.most-note;
+            TextField {
+                text: InviteForm.view.most;
+                label: InviteForm.view.most-label;
+                invalid: InviteForm.view.most-note.tone == NoteTone.refusal;
+                edited(text) => {
+                    InviteForm.most-typed(text);
+                }
+                accepted => {
+                    InviteForm.did(InviteDid.confirm);
                 }
             }
         }
@@ -211,7 +243,7 @@ export component InviteDialog inherits Dialog {
                     InviteForm.did(InviteDid.role-menu);
                 }
                 dismissed => {
-                    InviteForm.did(InviteDid.close-role-menu);
+                    InviteForm.did(InviteDid.close-menu);
                 }
                 chose(index) => {
                     InviteForm.role-chose(index);
@@ -220,8 +252,7 @@ export component InviteDialog inherits Dialog {
         }
         NamedField {
             name: InviteForm.view.note-label;
-            aside: InviteForm.view.note-aside;
-            note: InviteForm.view.problem;
+            note: InviteForm.view.note-problem;
             TextField {
                 text: InviteForm.view.note;
                 label: InviteForm.view.note-label;
@@ -239,7 +270,7 @@ export component InviteDialog inherits Dialog {
             Button {
                 text: InviteForm.view.cancel;
                 clicked => {
-                    InviteForm.did(InviteDid.cancel);
+                    InviteForm.did(InviteDid.back);
                 }
             }
             Button {

@@ -13,6 +13,8 @@ pub struct Channel {
     pub people: Vec<Occupant>,
     /// The timeline of the messages written beside its call.
     pub timeline: TimelineId,
+    /// The most who may join its room, as the server last said; none for no limit.
+    pub limit: Option<proto::rules::VoiceLimit>,
 }
 
 impl Channel {
@@ -125,11 +127,14 @@ impl ChannelList {
                     None => self.voice.push(channel),
                 }
             }
-            ChannelChange::Renamed { id, name } => {
-                let text = self.text.iter_mut().filter(|channel| channel.id == id).map(|c| &mut c.name);
-                let voice = self.voice.iter_mut().filter(|channel| channel.id == id).map(|c| &mut c.name);
-                for named in text.chain(voice) {
-                    named.clone_from(&name);
+            ChannelChange::Changed { id, name, topic, limit } => {
+                for text in self.text.iter_mut().filter(|channel| channel.id == id) {
+                    text.name.clone_from(&name);
+                    text.topic.clone_from(&topic);
+                }
+                for voice in self.voice.iter_mut().filter(|channel| channel.id == id) {
+                    voice.name.clone_from(&name);
+                    voice.limit = limit;
                 }
             }
             ChannelChange::Removed(id) => self.forget(&id),
@@ -370,12 +375,16 @@ pub enum ChannelChange {
         /// Who sees it now.
         sight: Sight,
     },
-    /// A channel was renamed.
-    Renamed {
+    /// A channel's name, topic or voice limit changed.
+    Changed {
         /// The channel, by its id.
         id: ChannelId,
         /// Its name now.
         name: String,
+        /// What a text channel is for now; none for none.
+        topic: Option<String>,
+        /// The most a voice room holds now; none for no limit.
+        limit: Option<proto::rules::VoiceLimit>,
     },
     /// A channel was deleted, by its id.
     Removed(ChannelId),
@@ -628,7 +637,6 @@ impl Place {
                 Some(id) => join(
                     signed,
                     &mut self.held,
-                    &self.roles,
                     id,
                     self.standing.as_ref().map(|standing| standing.user_id.clone()),
                     &self.volumes,
@@ -639,7 +647,6 @@ impl Place {
             LobbyMessage::Join(id) => join(
                 signed,
                 &mut self.held,
-                &self.roles,
                 id,
                 self.standing.as_ref().map(|standing| standing.user_id.clone()),
                 &self.volumes,
@@ -651,13 +658,11 @@ impl Place {
     }
 }
 
-/// What follows the list: a call's channel renamed under it keeps the call under the new name, a share denied there is
-/// no longer said denied once the channel allows it, and an open text channel follows its name and closes once it is
-/// gone. A call whose channel left the list goes on until the server closes its room.
+/// What follows the list: a channel's window closes once its channel is gone, a call's channel renamed under it keeps
+/// the call under the new name, a share denied there is no longer said denied once the channel allows it, and an open
+/// text channel follows its name and closes once it is gone. A call whose channel left the list goes on until the server closes its room.
 fn follow(signed: &mut SignedIn, listed: &ChannelList) {
-    if let Some(open) = opened::<ChannelSettings>(&mut signed.page) {
-        open.follow(listed);
-    }
+    pages::close_gone(signed, listed);
     if let Some(call) = signed.call.as_mut()
         && let Some(named) = listed.voice.iter().find(|channel| channel.id == call.channel.id)
     {
@@ -707,20 +712,19 @@ fn share_allowed(call: Option<&mut Call>, standings: &std::collections::HashMap<
 pub(super) fn join(
     signed: &mut SignedIn,
     held: &mut std::collections::HashMap<Compose, Held>,
-    roles: &RoleList,
     id: ChannelId,
     me: Option<MemberId>,
     volumes: &Volumes,
     view: CallView,
 ) -> Vec<Ask> {
     if signed.call.as_ref().is_some_and(Call::running) {
-        return signed.show(Content::Call, held, roles);
+        return signed.show(Content::Call, held);
     }
     let Lobby::Ready(listed) = &signed.lobby else { return Vec::new() };
     let Some(channel) = listed.voice.iter().find(|channel| channel.id == id).cloned() else { return Vec::new() };
     signed.back = None;
     signed.hold_call(Some(Call::new(channel, me, view)));
-    let mut todo = signed.show(Content::Call, held, roles);
+    let mut todo = signed.show(Content::Call, held);
     todo.push(Ask::Join { channel_id: id, volumes: volumes.clone() });
     todo
 }
@@ -734,7 +738,6 @@ mod tests {
         ADA, Clock, GENERAL, accepted, accepted_as, ada_in_call, channels, chatting, every_switch_on, flow, holding,
         id, in_call, member, owls, tell, token, two_signed_in,
     };
-    use crate::harness::{sends, wire};
     use crate::place;
     use crate::window::Window;
     use choices::State;
@@ -871,26 +874,6 @@ mod tests {
     }
 
     #[test]
-    fn a_page_closed_by_what_opens_under_it_saves_what_it_holds() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = rolled(&clock, place::Roll::Conversations);
-        tell(
-            &mut window,
-            &clock,
-            owls,
-            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
-        );
-        crate::harness::account_name(&mut window, &clock, owls, crate::name_field::Message::Typed("Ada L".into()));
-        let todo =
-            tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(place::Roll::Threads)));
-        assert!(
-            matches!(&todo[..], [crate::Ask::At(_, ask)] if sends(ask, wire::SetDisplayName { display_name: Some("Ada L".into()) })),
-            "{todo:?}"
-        );
-        assert_eq!(window.places()[0].panel(), Panel::Threads);
-    }
-
-    #[test]
     fn a_dropped_call_comes_back_to_the_channels_with_a_rejoin() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);
@@ -1024,7 +1007,7 @@ mod tests {
     #[test]
     fn the_servers_channel_changes_keep_the_list_and_a_calls_channel_name_current() {
         use proto::chatkord_v1::{
-            ChannelAdded, ChannelKind, ChannelRemoved, ChannelRenamed, ChannelSummary, Event, MemberLeft,
+            ChannelAdded, ChannelChanged, ChannelKind, ChannelRemoved, ChannelSummary, Event, MemberLeft,
             MemberSummary, VoiceOccupancy, event,
         };
         let clock = Clock(Instant::now());
@@ -1038,8 +1021,13 @@ mod tests {
             }
             other => panic!("no list: {other:?}"),
         };
-        let renamed = |version| ChannelRenamed { channel_id: "lounge".into(), name: "Big room".into(), version };
-        told(&mut window, event::Kind::ChannelRenamed(renamed(1)));
+        let renamed = |version| ChannelChanged {
+            channel_id: "lounge".into(),
+            name: "Big room".into(),
+            version,
+            ..Default::default()
+        };
+        told(&mut window, event::Kind::ChannelChanged(renamed(1)));
         assert_eq!(window.open().unwrap().call().unwrap().channel.name, "Big room", "the call goes on, renamed");
         let people = ["ada", "bo", "cy"].map(|user_id| MemberSummary { user_id: user_id.into(), ..Default::default() });
         let occupied = VoiceOccupancy { channel_id: "movie".into(), people: people.to_vec() };
@@ -1059,7 +1047,7 @@ mod tests {
             [("Big room".into(), 0), ("Movie night".into(), 3)],
             "made last, with who the room was told to hold before the list knew it"
         );
-        let todo = told(&mut window, event::Kind::ChannelRenamed(ChannelRenamed { name: "Old".into(), ..renamed(1) }));
+        let todo = told(&mut window, event::Kind::ChannelChanged(ChannelChanged { name: "Old".into(), ..renamed(1) }));
         assert!(todo.is_empty(), "an event the list already holds is passed over: {todo:?}");
         assert_eq!(shown(&window)[0].0, "Big room");
         let todo =
@@ -1095,25 +1083,61 @@ mod tests {
     }
 
     #[test]
+    fn channel_changed_sets_name_topic_and_limit() {
+        use proto::chatkord_v1::{ChannelChanged, event};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = holding(&clock, Grants::default());
+        in_call(&mut window, &clock, owls_id);
+        let say = |window: &mut Window, changed: ChannelChanged| {
+            tell(window, &clock, owls_id, heard(event::Kind::ChannelChanged(changed)));
+        };
+        let text = ChannelChanged {
+            channel_id: GENERAL.into(),
+            name: "town-square".into(),
+            topic: Some("Rules here".into()),
+            version: 1,
+            ..Default::default()
+        };
+        say(&mut window, text);
+        let voice = ChannelChanged {
+            channel_id: "lounge".into(),
+            name: "Lounge".into(),
+            limit: Some(12),
+            version: 2,
+            ..Default::default()
+        };
+        say(&mut window, voice);
+        let listed = held(&window);
+        assert_eq!(listed.text[0].topic.as_deref(), Some("Rules here"));
+        assert_eq!(listed.voice[0].limit.map(|limit| limit.get()), Some(12));
+        let cleared =
+            ChannelChanged { channel_id: GENERAL.into(), name: "town-square".into(), version: 3, ..Default::default() };
+        say(&mut window, cleared);
+        assert_eq!(held(&window).text[0].topic, None, "absent once cleared");
+    }
+
+    #[test]
     fn a_change_past_a_gap_is_applied_and_lists_nothing_again() {
-        use proto::chatkord_v1::{ChannelRenamed, event};
+        use proto::chatkord_v1::{ChannelChanged, event};
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = holding(&clock, Grants::default());
         // The list is at version 0; versions 1 to 4 changed a channel this account does not see.
-        let renamed = ChannelRenamed { channel_id: GENERAL.into(), name: "town-square".into(), version: 5 };
-        let todo = tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelRenamed(renamed)));
+        let renamed =
+            ChannelChanged { channel_id: GENERAL.into(), name: "town-square".into(), version: 5, ..Default::default() };
+        let todo = tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelChanged(renamed)));
         assert!(todo.is_empty(), "a version skipped is no change missed: {todo:?}");
         assert_eq!(names(&window).0, ["town-square"]);
         assert_eq!(held(&window).version, 5);
-        let older = ChannelRenamed { channel_id: GENERAL.into(), name: "general".into(), version: 3 };
-        let todo = tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelRenamed(older)));
+        let older =
+            ChannelChanged { channel_id: GENERAL.into(), name: "general".into(), version: 3, ..Default::default() };
+        let todo = tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelChanged(older)));
         assert!(todo.is_empty(), "{todo:?}");
         assert_eq!(names(&window).0, ["town-square"], "one at or below the list's version is already in it");
     }
 
     #[test]
     fn a_change_told_while_the_list_is_read_survives_its_reply() {
-        use proto::chatkord_v1::{ChannelAdded, ChannelKind, ChannelRenamed, ChannelSummary, event};
+        use proto::chatkord_v1::{ChannelAdded, ChannelChanged, ChannelKind, ChannelSummary, event};
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = holding(&clock, Grants::default());
         let todo = tell(
@@ -1127,8 +1151,9 @@ mod tests {
         );
         assert!(todo.iter().any(|done| matches!(done, crate::Ask::At(_, ask1) if crate::harness::is(ask1, crate::harness::Op::ChannelsList))), "{todo:?}");
         // Renamed after the server read the list it answers with, and told before that answer.
-        let renamed = ChannelRenamed { channel_id: GENERAL.into(), name: "town-square".into(), version: 1 };
-        tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelRenamed(renamed)));
+        let renamed =
+            ChannelChanged { channel_id: GENERAL.into(), name: "town-square".into(), version: 1, ..Default::default() };
+        tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelChanged(renamed)));
         let todo =
             tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
         assert!(todo.is_empty(), "{todo:?}");
@@ -1165,6 +1190,7 @@ mod tests {
             name: "Movie night".into(),
             people: Vec::new(),
             timeline: TimelineId::parse("t-movie").unwrap(),
+            limit: None,
         });
         tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(later))));
         assert_eq!(names(&window).1, ["Lounge", "Movie night"]);
@@ -1372,9 +1398,11 @@ mod tests {
             people: vec![grace],
         });
         tell(&mut window, &clock, owls_id, occupancy);
-        let renamed = place::Message::Server(place::ServerMessage::Renamed {
+        let renamed = place::Message::Server(place::ServerMessage::MemberChanged {
             user_id: member("grace"),
             name: "Grace Hopper".into(),
+            colour: None,
+            picture: None,
         });
         tell(&mut window, &clock, owls_id, renamed);
         let place = window.open().unwrap();

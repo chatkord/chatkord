@@ -18,39 +18,64 @@ export enum SettingsPage {
     desktop,
     advanced,
     licences,
-    /// The open server's Overview, Roles, Channels, Emoji, Webhooks, Invites, Members and About.
+    /// The open server's Overview, Roles, About, Emoji, Webhooks, Members, Invites and Bans.
     overview,
     roles,
-    channels,
     emoji,
     webhooks,
     invites,
     members,
     server-about,
+    bans,
+    /// A channel's or category's window: Overview, Permissions, Invites and Webhooks.
+    channel-overview,
+    channel-permissions,
+    channel-invites,
+    channel-webhooks,
 }
 
-/// The icon of a page of the list.
+/// The icon a row of the list, a search result or a link draws: the core's `PageIcon`, which Rust maps one to one.
+export enum NavIcon {
+    user,
+    shield,
+    paint-brush,
+    swatches,
+    bell,
+    chat-circle,
+    microphone,
+    person-simple-circle,
+    translate,
+    desktop,
+    gear,
+    info,
+    smiley,
+    webhooks-logo,
+    ticket,
+    prohibit,
+    sparkle,
+    chat-circle-dots,
+}
+
+/// The image of an icon of the list.
 export global NavIcons {
-    public pure function of(page: SettingsPage) -> image {
-        return page == SettingsPage.profile ? Icons.user-fill
-            : page == SettingsPage.account ? Icons.shield-fill
-            : page == SettingsPage.appearance ? Icons.paint-brush-fill
-            : page == SettingsPage.themes ? Icons.swatches-fill
-            : page == SettingsPage.notifications ? Icons.bell-fill
-            : page == SettingsPage.chat ? Icons.chat-circle-fill
-            : page == SettingsPage.voice ? Icons.microphone-fill
-            : page == SettingsPage.accessibility ? Icons.person-simple-circle-fill
-            : page == SettingsPage.language ? Icons.translate-bold
-            : page == SettingsPage.desktop ? Icons.desktop-fill
-            : page == SettingsPage.advanced ? Icons.gear-fill
-            : page == SettingsPage.licences ? Icons.info-fill
-            : page == SettingsPage.overview ? Icons.gear-fill
-            : page == SettingsPage.roles ? Icons.shield-fill
-            : page == SettingsPage.channels ? Icons.hash-bold
-            : page == SettingsPage.emoji ? Icons.smiley-fill
-            : page == SettingsPage.webhooks ? Icons.webhooks-logo-fill
-            : page == SettingsPage.invites ? Icons.ticket-fill
-            : page == SettingsPage.members ? Icons.user-fill
-            : Icons.info-fill;
+    public pure function of(icon: NavIcon) -> image {
+        return icon == NavIcon.user ? Icons.user-fill
+            : icon == NavIcon.shield ? Icons.shield-fill
+            : icon == NavIcon.paint-brush ? Icons.paint-brush-fill
+            : icon == NavIcon.swatches ? Icons.swatches-fill
+            : icon == NavIcon.bell ? Icons.bell-fill
+            : icon == NavIcon.chat-circle ? Icons.chat-circle-fill
+            : icon == NavIcon.microphone ? Icons.microphone-fill
+            : icon == NavIcon.person-simple-circle ? Icons.person-simple-circle-fill
+            : icon == NavIcon.translate ? Icons.translate-bold
+            : icon == NavIcon.desktop ? Icons.desktop-fill
+            : icon == NavIcon.gear ? Icons.gear-fill
+            : icon == NavIcon.info ? Icons.info-fill
+            : icon == NavIcon.smiley ? Icons.smiley-fill
+            : icon == NavIcon.webhooks-logo ? Icons.webhooks-logo-fill
+            : icon == NavIcon.ticket ? Icons.ticket-fill
+            : icon == NavIcon.prohibit ? Icons.prohibit-fill
+            : icon == NavIcon.sparkle ? Icons.sparkle-fill
+            : Icons.chat-circle-dots-fill;
     }
 }

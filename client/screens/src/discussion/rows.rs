@@ -561,6 +561,7 @@ lines"
             name: "random".into(),
             timeline,
             revision: 0,
+            topic: None,
         });
         tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
         tell(

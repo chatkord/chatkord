@@ -34,7 +34,8 @@ pub(super) async fn category_rename(
     servers: &Servers<'_>,
 ) -> Result<(), String> {
     let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
-    link.ask(wire::CategoryRename { category_id, name }).await.map_err(|e| crate::said(&e))?;
+    let which = Some(wire::edit_channel::Which::CategoryId(category_id));
+    link.ask(wire::EditChannel { which, name: Some(name), ..Default::default() }).await.map_err(|e| crate::said(&e))?;
     terminal.say("Category renamed.");
     Ok(())
 }

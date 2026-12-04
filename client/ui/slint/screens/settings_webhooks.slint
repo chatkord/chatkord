@@ -97,6 +97,10 @@ export struct WebhooksSheetView {
     hooks: [WebhookRowView],
     loading: string,
     none: string,
+    /// A line under it in a channel's window; empty for none.
+    none-note: string,
+    /// Whether the page is one channel's: no Channel column and no channel to choose.
+    scoped: bool,
     regenerate: string,
     delete: string,
     dialog: WebhookDialogView,
@@ -146,7 +150,7 @@ export component WebhooksPage inherits VerticalLayout {
                 look: Type.body-strong;
                 horizontal-stretch: 3;
             }
-            Label {
+            if !WebhooksSheet.view.scoped: Label {
                 text: hook.channel;
                 look: Type.small;
                 horizontal-stretch: 2;
@@ -196,6 +200,16 @@ export component WebhooksPage inherits VerticalLayout {
         if WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0: TableEmpty {
             text: WebhooksSheet.view.none;
         }
+        if WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0 && WebhooksSheet.view.none-note != "": VerticalLayout {
+            padding-left: Size.row-inset;
+            padding-right: Size.row-inset;
+            padding-bottom: Size.space-l;
+            Label {
+                text: WebhooksSheet.view.none-note;
+                look: Type.small;
+                color: Colors.content-muted;
+            }
+        }
     }
 }
 
@@ -232,7 +246,7 @@ export component WebhookDialog inherits Dialog {
                 }
             }
         }
-        NamedField {
+        if !WebhooksSheet.view.scoped: NamedField {
             name: WebhooksSheet.view.dialog.channel-label;
             note: WebhooksSheet.view.dialog.channel-note;
             Select {

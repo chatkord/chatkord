@@ -193,6 +193,8 @@ const fn control_color(s: Scheme, part: ControlRole) -> Rgba {
         ControlRole::SliderHandleEdgeHover => per(s, solid(0x2D2A8E), solid(0x8885E8)),
         ControlRole::Scroller => per(s, solid(0x7F7C88), solid(0x858A92)),
         ControlRole::ScrollerHover => per(s, solid(0xB5B3B9), solid(0x595C61)),
+        ControlRole::TriStateDeny => per(s, solid(0xCF3534), solid(0xE84F4C)),
+        ControlRole::TriStateAllow => per(s, solid(0x1F9F64), solid(0x39B67C)),
         ControlRole::MenuDangerHover => per(s, thin(0xF08F8D, 27), thin(0x8A2A29, 27)),
     }
 }

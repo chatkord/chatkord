@@ -108,6 +108,8 @@ listed! {
         Profile,
         /// A person on a tile in a call, and alone on it.
         Tile,
+        /// A server's icon as its Overview previews it, round.
+        Brand,
         /// A person alone in a call, on their tile.
         Alone,
     }
@@ -127,6 +129,7 @@ impl AvatarSize {
             AvatarSize::L => 48.0,
             AvatarSize::Profile => 56.0,
             AvatarSize::Tile => 72.0,
+            AvatarSize::Brand => 80.0,
             AvatarSize::Alone => 104.0,
         }
     }
@@ -139,7 +142,7 @@ impl AvatarSize {
             AvatarSize::M => TypeStyle::BodyStrong,
             AvatarSize::Rail | AvatarSize::Author | AvatarSize::L => TypeStyle::Title,
             AvatarSize::Profile => TypeStyle::Heading,
-            AvatarSize::Tile => TypeStyle::Display,
+            AvatarSize::Tile | AvatarSize::Brand => TypeStyle::Display,
             AvatarSize::Alone => TypeStyle::DisplayLarge,
         }
     }
@@ -356,6 +359,8 @@ listed! {
         PanelTitle,
         /// A number or an address: a latency, a time, a server's address.
         Mono,
+        /// A number in a table's row: an invite's uses and its countdown.
+        MonoRow,
         /// A long monospaced text, and an id beside a name: a licence's text and its id.
         MonoCaption,
         /// A dialog's or a panel's title.
@@ -376,6 +381,8 @@ listed! {
         RowTitle,
         /// A settings row's note, a section's or a page's description.
         RowNote,
+        /// A permission's name in an editor's list: a row's name, set tighter.
+        PermissionTitle,
         /// The initials on a person's tile in a call.
         Display,
         /// The same, alone on it.
@@ -414,7 +421,13 @@ impl TypeStyle {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
             TypeStyle::Stamp => 12.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
-            TypeStyle::Section | TypeStyle::RowTitle | TypeStyle::RowNote | TypeStyle::Field | TypeStyle::Tab => 14.0,
+            TypeStyle::Section
+            | TypeStyle::RowTitle
+            | TypeStyle::RowNote
+            | TypeStyle::PermissionTitle
+            | TypeStyle::Field
+            | TypeStyle::MonoRow
+            | TypeStyle::Tab => 14.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
             TypeStyle::ListTitle => 17.0,
             TypeStyle::OptionLabel | TypeStyle::SettingsSub => 15.0,
@@ -442,7 +455,8 @@ impl TypeStyle {
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::Tab => 18.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
             TypeStyle::ListTitle => 22.0,
-            TypeStyle::Field | TypeStyle::DialogTitle => 20.0,
+            TypeStyle::PermissionTitle => 17.5,
+            TypeStyle::Field | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
             TypeStyle::SettingsSub => 19.5,
             TypeStyle::OptionLabel => 21.0,
             TypeStyle::Toast => 22.0,
@@ -471,6 +485,7 @@ impl TypeStyle {
             | TypeStyle::Small
             | TypeStyle::Body
             | TypeStyle::Mono
+            | TypeStyle::MonoRow
             | TypeStyle::MonoCaption
             | TypeStyle::Message
             | TypeStyle::Stamp
@@ -481,6 +496,7 @@ impl TypeStyle {
             | TypeStyle::HeaderTitle
             | TypeStyle::Author
             | TypeStyle::RowTitle
+            | TypeStyle::PermissionTitle
             | TypeStyle::OptionLabel
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
@@ -513,7 +529,7 @@ impl TypeStyle {
     /// The typeface it is set in.
     pub const fn face(self) -> Face {
         match self {
-            TypeStyle::Mono | TypeStyle::MonoCaption => Face::Mono,
+            TypeStyle::Mono | TypeStyle::MonoRow | TypeStyle::MonoCaption => Face::Mono,
             TypeStyle::Message
             | TypeStyle::Author
             | TypeStyle::Stamp
@@ -537,6 +553,7 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::PermissionTitle
             | TypeStyle::Field
             | TypeStyle::DialogTitle
             | TypeStyle::Toast
@@ -955,8 +972,6 @@ crate::sized! {
     pub const LEVEL_MARK_WIDTH: f32 = 2.0;
     /// The circle that turns while something is waited for.
     pub const SPINNER_SIZE: f32 = 28.0;
-    /// A list a settings page holds on its own, such as the members.
-    pub const SETTINGS_LIST_WIDTH: f32 = 620.0;
     /// The most of a licence's text About Chatkord shows before it scrolls.
     pub const LICENCE_TEXT_HEIGHT: f32 = 220.0;
     /// The most of a debug report the dialog lists before it scrolls.
@@ -1093,6 +1108,103 @@ crate::sized! {
     pub const TYPING_DOT_GAP: f32 = 3.0;
     /// A dot's opacity between pulses, of its full colour.
     pub const TYPING_DIM: f32 = 0.35;
+    /// The section tree's vertical line, from the tree's left edge: Fluxer's.
+    pub const SECTION_TREE_LINE_X: f32 = 21.0;
+    /// A section row's label, from the tree's left edge: Fluxer's.
+    pub const SECTION_TREE_LABEL_X: f32 = 39.0;
+    /// A section row of the settings tree: Fluxer's.
+    pub const SECTION_ROW_HEIGHT: f32 = 30.0;
+    /// A section row's padding above and below its label: Fluxer's.
+    pub const SECTION_ROW_PAD_Y: f32 = 4.0;
+    /// A section row's padding either side of its label: Fluxer's.
+    pub const SECTION_ROW_PAD_X: f32 = 10.0;
+    /// A section row's corner: Fluxer's.
+    pub const SECTION_ROW_RADIUS: f32 = 6.0;
+    /// The room between section rows: Fluxer's.
+    pub const SECTION_ROW_GAP: f32 = 2.0;
+    /// The room above a page's section rows in the tree: Fluxer's.
+    pub const SECTION_TREE_ABOVE: f32 = 3.0;
+    /// The room below a page's section rows in the tree: Fluxer's.
+    pub const SECTION_TREE_BELOW: f32 = 4.0;
+    /// The chevron of a page in the section tree: Fluxer's.
+    pub const SECTION_CHEVRON: f32 = 16.0;
+    /// How far above a section's top the scroll may be for the section to count as reached, and a press scrolls to: Fluxer's.
+    pub const SCROLL_SPY_OFFSET: f32 = 24.0;
+    /// The slack the scroll is compared with a section's top by, and within which a press's scroll holds its mark: Fluxer's.
+    pub const SCROLL_SPY_EPSILON: f32 = 2.0;
+    /// A role or member row in a channel's list of access overrides: Fluxer's.
+    pub const OVERRIDE_ROW_HEIGHT: f32 = 32.0;
+    /// An override row's padding above and below: Fluxer's.
+    pub const OVERRIDE_ROW_PAD_Y: f32 = 6.0;
+    /// An override row's padding either side: Fluxer's.
+    pub const OVERRIDE_ROW_PAD_X: f32 = 8.0;
+    /// An override row's corner: Fluxer's.
+    pub const OVERRIDE_ROW_RADIUS: f32 = 4.0;
+    /// The room between an override row's dot and its name: Fluxer's.
+    pub const OVERRIDE_ROW_GAP: f32 = 8.0;
+    /// A role's colour as a dot in a row of a role or member list: Fluxer's.
+    pub const ROLE_DOT: f32 = 12.0;
+    /// A role row's padding above and below in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_PAD_Y: f32 = 10.0;
+    /// A role row's padding either side in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_PAD_X: f32 = 12.0;
+    /// A role row's corner in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_RADIUS: f32 = 6.0;
+    /// The room between one role row and the next in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_GAP: f32 = 8.0;
+    /// The room between one group of an editor's permissions and the next: Fluxer's.
+    pub const PERMISSION_GROUPS_GAP: f32 = 18.0;
+    /// The width of the role editor's colour field beside its name: Fluxer's.
+    pub const ROLE_COLOUR_FIELD_WIDTH: f32 = 240.0;
+    /// The least width of the role editor's colour field: Fluxer's.
+    pub const ROLE_COLOUR_FIELD_LEAST: f32 = 200.0;
+    /// The swatch that opens the role editor's colour popover: Fluxer's.
+    pub const ROLE_COLOUR_SWATCH: f32 = 48.0;
+    /// The role editor's colour popover: Fluxer's.
+    pub const COLOUR_POPOVER_WIDTH: f32 = 260.0;
+    /// The room inside that popover: Fluxer's.
+    pub const COLOUR_POPOVER_PAD: f32 = 16.0;
+    /// That popover's area of saturation and brightness, its height: Fluxer's.
+    pub const COLOUR_AREA: f32 = 160.0;
+    /// That popover's hue strip: Fluxer's.
+    pub const COLOUR_HUE: f32 = 16.0;
+    /// The round handle on that popover's area and strip: Fluxer's.
+    pub const COLOUR_THUMB: f32 = 18.0;
+    /// One button of a permission's deny, neutral and allow choice: Fluxer's.
+    pub const TRI_STATE_CELL: f32 = 32.0;
+    /// The icon in one of those buttons: Fluxer's.
+    pub const TRI_STATE_ICON: f32 = 16.0;
+    /// The corner of that choice: Fluxer's.
+    pub const TRI_STATE_RADIUS: f32 = 8.0;
+    /// The room between a permission's words and its choice: Fluxer's.
+    pub const PERMISSION_ROW_GAP: f32 = 12.0;
+    /// A permission row's padding above and below: Fluxer's.
+    pub const PERMISSION_ROW_PAD_Y: f32 = 6.0;
+    /// The invites table's Inviter column: Fluxer's.
+    pub const INVITE_INVITER_WIDTH: f32 = 170.0;
+    /// The least width of the invites table's Channel column, which takes what the others leave: Fluxer's.
+    pub const INVITE_CHANNEL_LEAST: f32 = 130.0;
+    /// The invites table's Uses column: Fluxer's.
+    pub const INVITE_USES_WIDTH: f32 = 90.0;
+    /// The invites table's Expires column: Fluxer's.
+    pub const INVITE_EXPIRES_WIDTH: f32 = 140.0;
+    /// The round button that revokes an invite, on its card's corner: the canvas's.
+    pub const INVITE_REVOKE_SIZE: f32 = 30.0;
+    /// The cross inside that button: the canvas's.
+    pub const INVITE_REVOKE_GLYPH: f32 = 12.0;
+    /// How far that button stands outside its card, to the right and above: the canvas's.
+    pub const INVITE_REVOKE_OVERHANG: f32 = 8.0;
+    /// The dot before the role an invite gives, on its inviter's card: the canvas's.
+    pub const INVITE_ROLE_DOT: f32 = 8.0;
+    /// A server's banner as its settings preview it, its width: the canvas's.
+    pub const BANNER_PREVIEW_WIDTH: f32 = 360.0;
+    /// That preview's height: the canvas's.
+    /// A banner's preview under its buttons: the canvas's.
+    pub const BANNER_PREVIEW_HEIGHT: f32 = 120.0;
+    /// The least height of a field of several lines: the canvas's.
+    pub const TEXT_AREA_HEIGHT: f32 = 96.0;
+    /// The column at a field of several lines' end that holds its count: the canvas's.
+    pub const TEXT_AREA_ACTIONS: f32 = 48.0;
 }
 
 crate::sized! {
@@ -1130,4 +1242,14 @@ crate::sized! {
     pub const UNSAVED_FLASH: std::time::Duration = std::time::Duration::from_millis(300);
     /// How long the narrow settings header takes to fade to the unsaved-changes words and back: Fluxer's.
     pub const UNSAVED_FADE: std::time::Duration = std::time::Duration::from_millis(250);
+    /// How long a page's section rows take to open or close in the tree: Fluxer's.
+    pub const SECTION_TREE_OPEN: std::time::Duration = std::time::Duration::from_millis(250);
+    /// How long the tree's mark takes to slide to the section in view: Fluxer's.
+    pub const SECTION_MARK_SLIDE: std::time::Duration = std::time::Duration::from_millis(250);
+    /// How long the word Copied stays in place of Copy: Fluxer's.
+    pub const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(3);
+    /// How long ownership transfer's button counts down before it works: Fluxer's.
+    pub const TRANSFER_COUNTDOWN: std::time::Duration = std::time::Duration::from_secs(10);
+    /// How long a channel's override panel takes to fade in: Fluxer's.
+    pub const OVERRIDE_PANEL_FADE: std::time::Duration = std::time::Duration::from_millis(200);
 }

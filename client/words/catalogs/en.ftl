@@ -320,10 +320,52 @@ your-password = Your password
 password-doesnt-match = That password doesn’t match.
 sign-out-instead = Sign out instead
 invite-people = Invite people
+invite-members = Invite members
 server-settings = Server settings
 can-be-used-by = Can be used by
 works-for = Works for
 note-label = Note
+recipients-taken-to = Recipients will be taken to
+send-invite-link = Send an invite link to a friend:
+copied-short = Copied
+invite-never-expires = This invite link never expires.
+edit-invite-link = Edit invite link
+invite-link-settings = Invite link settings
+expire-after = Expire after
+thirty-minutes = 30 minutes
+one-hour = 1 hour
+six-hours = 6 hours
+twelve-hours = 12 hours
+one-day = 1 day
+seven-days = 7 days
+custom-choice = Custom…
+custom-expiration = Custom expiration (seconds)
+max-uses = Max number of uses
+custom-max-uses = Custom max uses
+create-new-link = Create new link
+invite-friends-to = Invite friends to { $server }
+invite-expires-days = { $days ->
+    [one] Your invite link expires in { $days } day.
+   *[other] Your invite link expires in { $days } days.
+}
+invite-expires-hours = { $hours ->
+    [one] Your invite link expires in { $hours } hour.
+   *[other] Your invite link expires in { $hours } hours.
+}
+invite-expires-minutes = { $minutes ->
+    [one] Your invite link expires in { $minutes } minute.
+   *[other] Your invite link expires in { $minutes } minutes.
+}
+invite-expires-seconds = { $seconds ->
+    [one] Your invite link expires in { $seconds } second.
+   *[other] Your invite link expires in { $seconds } seconds.
+}
+custom-expiration-note = Any value from 0 to { $most } seconds. 0 means never expires.
+custom-max-uses-note = Any value from 0 to { $most }. 0 means no limit.
+uses-option = { $count ->
+    [one] 1 use
+   *[other] { $count } uses
+}
 # The invite dialog's Role field, and the invites table's column of it.
 role-label = Role
 # What an invite with no other role gives, said where the server's roles are not read yet.
@@ -349,6 +391,32 @@ used-head = Used
 ends-head = Ends
 no-invites = No invites working right now. Make one to invite people.
 no-note = No note
+# Text: on the server’s settings pages.
+webhooks-note = View and manage every webhook configured across your server.
+webhooks-failed = Failed to load webhooks
+# Text: on the server’s settings pages.
+invites-note = View all invites for this server. To create a new invite, go to a channel and use the invite button.
+show-created-date = Show creation date instead of expiration date
+inviter = Inviter
+uses-column = Uses
+expires-column = Expires
+created-column = Created
+expired = Expired
+never = Never
+revoke-invite = Revoke invite
+# Text: on the server’s settings pages.
+server-no-invites = This server doesn’t have any invite links yet. Go to a channel and create an invite to invite people.
+invites-failed = Failed to load invites
+banned-users = Banned users
+bans-note = View and manage banned users.
+search-bans = Search bans
+no-banned-users = No banned users
+no-bans-note = No users are currently banned from this server.
+no-bans-found = No bans found matching your search.
+revoke-ban = Revoke ban
+revoke-ban-body = Are you sure you want to revoke the ban for { $name }? They will be able to rejoin the server.
+revoked-ban = Revoked ban for { $name }
+uses-of = { $uses } / { $most }
 delete-invite-title = Delete this invite?
 delete-invite-body = Anyone who hasn’t used it yet won’t be able to join with it.
 delete-invite = Delete invite
@@ -389,51 +457,115 @@ delete-role = Delete role
 create-role-title = Create a role
 # The new role's name field, while empty.
 new-role = New role
-# Text: the note in the confirmation to delete a role.
-delete-role-body = Everyone who holds it loses it, and an invite that gives it stops working. This can’t be undone.
-# The groups of a role's grant words.
-words-channels = Channels and messages
-words-calls = Calls
-words-server = The server
+# The confirmation to delete a role: its name.
+delete-role-body = Are you sure you want to delete the { $name } role? Any members with this role will no longer have it.
+role-editor-note = Configure role settings and permissions
+role-color = Role color
+# Text: on a role’s page.
+role-color-note = Type a color (hex, rgb(), hsl(), or name) or use the picker.
+# Text: on a role’s page.
+color-invalid = That doesn’t look like a valid color. Try hex, rgb(), hsl(), or a CSS color name.
+role-name-required = Role name is required
+role-name-required-note = Give the role a name before saving.
+# Text: on a role’s page.
+clear-permissions-note = Use this button to quickly clear all permissions.
+clear-permissions = Clear permissions
+search-permissions = Search permissions
+no-permissions-found = No permissions found
+server-wide = Server-wide
+channel-access = Channel access
+messages-and-media = Messages & media
+audio-and-video = Audio & video
+# Text: on a role’s page.
+role-above-yours = You cannot edit a role at or above your highest role
+# Text: on a role’s page.
+grant-not-held = You cannot grant a permission you don’t have
+# Text: on a role’s page.
+grant-would-remove = You cannot remove this permission because it would remove it from you
+roles-updated = Roles updated successfully
+role-created = Role created successfully
+role-deleted = Role deleted successfully
+edit-role-title = Edit "{ $name }"
 # Each grant word: its name, and the line under it.
-grant-channel-read = See channels
-grant-channel-read-line = See a channel, read its messages and hear its calls.
+grant-channel-read = View channel
+# Text: the line under the permission.
+grant-channel-read-line = See channels by default. Channels that deny it stay hidden.
 grant-send-message = Send messages
-grant-send-message-line = Write in text channels, and edit and delete their own.
+# Text: the line under the permission.
+grant-send-message-line = Send messages in channels.
 grant-add-reactions = Add reactions
-grant-add-reactions-line = React to messages with emoji.
+# Text: the line under the permission.
+grant-add-reactions-line = Add new reactions to messages.
 grant-attach-files = Attach files
-grant-attach-files-line = Send files and pictures in text channels.
-grant-manage-messages = Delete messages
-grant-manage-messages-line = Delete anyone’s message, not only their own.
+# Text: the line under the permission.
+grant-attach-files-line = Upload files and media in messages.
+grant-manage-messages = Manage messages
+# Text: the line under the permission.
+grant-manage-messages-line = Delete other members’ messages. Pinning is controlled separately.
 grant-pin-messages = Pin messages
-grant-pin-messages-line = Pin and unpin messages in text channels.
-grant-mention-everyone = Mention everyone
-grant-mention-everyone-line = Use @everyone, @here and any role’s mention.
-grant-start-voice = Join calls
+# Text: the line under the permission.
+grant-pin-messages-line = Pin or unpin any message.
+grant-mention-everyone = Use @everyone/@here and @roles
+# Text: the line under the permission.
+grant-mention-everyone-line = Mention everyone or any role (even if the role isn’t set to be mentionable).
+grant-start-voice = Connect to voice
+# Text: the line under the permission.
 grant-start-voice-line = Join voice channels and hear others.
 grant-speak = Speak
-grant-speak-line = Talk in voice channels.
+# Text: the line under the permission.
+grant-speak-line = Talk in voice channels. Without this permission, members stay muted until someone with the “Mute members” permission unmutes them.
 grant-share-screen = Share screen
+# Text: the line under the permission.
 grant-share-screen-line = Share a screen and its sound in a call.
 grant-share-camera = Turn on camera
+# Text: the line under the permission.
 grant-share-camera-line = Send their camera in a call.
-grant-moderate-voice = Moderate calls
+grant-moderate-voice = Mute members
+# Text: the line under the permission.
 grant-moderate-voice-line = Mute someone for everyone, or take them out of a call.
-grant-invite-member = Invite people
-grant-invite-member-line = Make, see and delete invite links.
+grant-invite-member = Create invite links
+# Text: the line under the permission.
+grant-invite-member-line = Invite new people to the server with an invite link.
 grant-manage-channel = Manage channels
-grant-manage-channel-line = Make, rename, move and delete channels.
+# Text: the line under the permission.
+grant-manage-channel-line = Create, edit, or delete channels and categories.
 grant-manage-members = Manage members
+# Text: the line under the permission.
 grant-manage-members-line = See usernames; kick, ban and unban; reset a password.
 grant-manage-roles = Manage roles
-grant-manage-roles-line = Make and change the roles below their own, and give them.
+# Text: the line under the permission.
+grant-manage-roles-line = Create, edit, or delete roles below your highest role. Also allows editing channel permission overwrites.
 grant-manage-emoji = Manage emoji
+# Text: the line under the permission.
 grant-manage-emoji-line = Upload, rename and delete the server’s own emoji.
 grant-manage-webhooks = Manage webhooks
-grant-manage-webhooks-line = Make, regenerate and delete a channel’s webhooks.
+# Text: the line under the permission.
+grant-manage-webhooks-line = Create, edit, or delete webhooks.
 grant-manage-server = Manage server
-grant-manage-server-line = Change the server’s name, color and picture.
+# Text: the line under the permission.
+grant-manage-server-line = Edit global settings like name, description, and icon.
+# Text: under a permission, in a channel’s settings.
+grant-channel-read-channel-line = See this channel. Denying it for @everyone makes the channel private.
+# Text: under a permission, in a channel’s settings.
+grant-send-message-channel-line = Send messages in this channel.
+# Text: under a permission, in a channel’s settings.
+grant-manage-messages-channel-line = Delete other members’ messages in this channel. Pinning is controlled separately.
+# Text: under a permission, in a channel’s settings.
+grant-pin-messages-channel-line = Pin or unpin any message in this channel.
+# Text: under a permission, in a channel’s settings.
+grant-attach-files-channel-line = Upload files and media in this channel.
+# Text: under a permission, in a channel’s settings.
+grant-mention-everyone-channel-line = Mention everyone or any role in this channel (even if the role isn’t set to be mentionable).
+# Text: under a permission, in a channel’s settings.
+grant-add-reactions-channel-line = Add new reactions to messages in this channel.
+# Text: under a permission, in a channel’s settings.
+grant-start-voice-channel-line = Join this voice channel and hear others. Denying it along with View channel for @everyone makes the channel private.
+# Text: under a permission, in a channel’s settings.
+grant-speak-channel-line = Talk in this voice channel. Without this permission, members stay muted until someone with the “Mute members” permission unmutes them.
+# Text: under a permission, in a channel’s settings.
+grant-share-screen-channel-line = Share a screen and its sound in this voice channel.
+# Text: under a permission, in a channel’s settings.
+grant-share-camera-channel-line = Turn on a camera in this voice channel.
 channels = Channels
 create-channel = Create channel
 create-channel-title = Create a channel
@@ -1006,8 +1138,8 @@ cant-ban = You can’t ban { $name }.
 cant-unban = You can’t unban { $name }.
 # A change to a role the server refused as not allowed: the role's name.
 cant-change-role = You can’t change { $role }.
-# A role at or above this account's place: its name.
-role-locked = { $role } is at or above your own place, so only someone higher can change it.
+# Text: why a role cannot be edited.
+role-locked = You cannot edit this role because it is at or above your highest role
 # Where a new role starts: the default role's name.
 create-role-body = It starts just above { $role } and adds nothing until you give it words.
 delete-role-title = Delete { $role }?
@@ -1247,11 +1379,46 @@ add = Add
 remove = Remove
 remove-from-channel = Remove { $name } from this channel
 deny = Deny
-inherit = Inherit
+inherit = Neutral (inherit)
 allow = Allow
 only-words-you-hold = You can change only the words you hold.
 overwrite-refused = That change wasn’t saved: you no longer hold Manage roles.
 colour-refused = That color wasn’t saved, so the old one is back.
+channel-name-placeholder = general
+category-name-placeholder = My category
+channel-name-required = Channel name is required
+topic = Topic
+topic-placeholder = Add a topic to this channel
+topic-too-long = Channel topic is too long.
+topic-too-long-note = Shorten the topic and try again.
+participant-limit = Participant limit
+no-limit-infinite = ∞ No limit
+channel-updated = Channel updated
+access-overrides = Access overrides
+add-override = Add override
+search-roles-or-members = Search roles or members…
+no-matches = No matches
+remove-role-override = Remove role
+remove-user-override = Remove user
+access-base-note = Configure base access for this channel
+access-role-note = Configure overrides for this role
+access-member-note = Configure overrides for this member
+remove-override = Remove override
+# Text: in a channel’s settings.
+set-all-note = Use these buttons to quickly set all permissions.
+search-permissions-ellipsis = Search permissions…
+channel-access-updated = Channel access updated
+channel-invites-note = Manage invite links for this channel.
+create-invite = Create invite
+no-invite-links = No invite links
+# Text: in a channel’s settings.
+channel-no-invites = This channel doesn’t have any invite links yet. Create one to invite people to this channel.
+# Text: in a channel’s settings.
+channel-webhooks-note = Manage incoming webhooks that can post messages into this channel.
+# Text: in a channel’s settings.
+channel-no-webhooks = There are no webhooks configured for this channel. Create a webhook to allow external applications to post messages.
+edit-access-for = Edit access for { $name }
+delete-channel-body = Are you sure you want to delete { $name }? This cannot be undone.
 # The lock on a private channel's icon.
 private-mark = Private
 # A private channel's start, under its welcome.
@@ -1396,6 +1563,7 @@ show-previews = Show a preview of links I send
 show-previews-note = Chatkord opens a link from this device to read its title and picture when you type it. Everyone else sees what you sent.
 # Server settings › Overview: the features an administrator may switch off, and what the server does about each.
 features = Features
+switch-conversations = Conversations
 switch-conversations-line = Members write to each other one to one.
 switch-threads-line = Replies to a message gather in a thread of its own.
 switch-link-previews = Link previews
@@ -1405,6 +1573,21 @@ switch-search-line = Messages and files, found from every page with Ctrl+K.
 switch-welcome = Welcome note
 switch-welcome-line = A new member is greeted, and shown how to change their name.
 switches-note = A feature turned off is hidden for everyone, and the server refuses it.
+branding = Branding
+icon-label = Icon
+upload-icon = Upload icon
+server-name-label = Name
+server-name-placeholder = My awesome server
+banner-label = Banner
+upload-banner = Upload banner
+transfer-server-ownership = Transfer server ownership
+# Text: on the server’s Overview page.
+transfer-ownership-note = Make another member the owner of this server. You cannot undo this.
+transfer-ownership = Transfer ownership
+server-updated = Server updated
+transfer-ownership-counting = Transfer ownership ({ $seconds })
+transfer-ownership-body = You are about to transfer ownership of this server to { $name }. This action is irreversible and you will lose all owner privileges.
+countdown = { $days }:{ $hours }:{ $minutes }:{ $seconds }
 # Server settings › Overview › Hosting: where people reach the server, how much it keeps and how much it lets in.
 hosting = Hosting
 public-address = Public address
@@ -1430,7 +1613,7 @@ webhook-name-head = Name
 webhook-channel-head = Channel
 webhook-made-by-head = Made by
 webhook-made-head = Made
-no-webhooks = No webhooks yet. Make one to let an app post in a channel.
+no-webhooks = No webhooks
 # The Emoji table while the server has none.
 no-emoji = No emoji yet. Upload one to give the server its own.
 regenerate-url = Regenerate URL
@@ -1532,6 +1715,19 @@ go-back = Go back
 unsaved-changes = You have unsaved changes.
 reset = Reset
 save-changes = Save changes
+bans = Bans
+expressions = Expressions
+integrations = Integrations
+back-to-settings = Back to settings
+back-to-roles = Back to roles
+back-to-overrides = Back to overrides
+permissions = Permissions
+channel-settings = Channel settings
+category-settings = Category settings
+edit-category = Edit category
+whats-new = What’s new
+submit-feedback = Submit feedback
+opens-in-browser = Opens in your browser
 click-to-copy = Click to copy
 licences = Licenses
 # The footer's lines.
@@ -1557,6 +1753,18 @@ avatar = Avatar
 change-avatar = Change avatar
 remove-avatar = Remove avatar
 accent-color = Accent color
+pronouns = Pronouns
+change-banner = Change banner
+remove-banner = Remove banner
+about-me = About me
+# Text: on the profile page.
+about-me-placeholder = Doc, I’m from the future. I came here in a time machine that you invented. Now, I need your help to get back to the year 1985.
+about-me-note = You can use links, emoji, and Markdown.
+about-me-too-long = About me is too long
+# Text: under About me, after the line above.
+about-me-too-long-note = Shorten your about me and try again.
+profile-updated = Profile updated
+banner-too-large = Banner file is too large. Choose a file smaller than { $size }.
 # Account.
 sign-in-details = Sign-in details
 danger-zone = Danger zone
@@ -1599,6 +1807,11 @@ reset-slider = Reset slider to default value
 automatic-gain-control = Automatic gain control
 automatic-gain-control-note = Evens out your mic volume so you are not too quiet.
 suppression-none = None
+# What an invite's role field shows while it gives no role beside the default one.
+role-none = None
+# Under an invite's channel in the server's list: what kind of channel it is.
+kind-text-channels = Text channels
+kind-voice-channels = Voice channels
 suppression-webrtc = WebRTC
 mic-test = Mic test
 start-mic-test = Start mic test

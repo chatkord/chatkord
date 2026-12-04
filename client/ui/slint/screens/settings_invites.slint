@@ -1,20 +1,38 @@
-// Server settings › Invites: the invites that still work, each with Delete.
+// Server settings › Invites, and a channel's Invites tab: the invites that still work, each a card with its Revoke.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { ButtonVariant } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Callout, Tone } from "../components/callout.slint";
+import { CheckRow } from "../components/check_row.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
+import { Spinner } from "../components/spinner.slint";
 import { Loads } from "../components/forms/section.slint";
-import { HeadCell, TableCard, TableEmpty, TableHead, TableLoading, TableRow } from "../components/forms/table.slint";
 
-/// An invite of the table.
+/// An invite of the list.
 export struct InviteRowView {
-    /// Its note, or that it has none; the role it gives; how many have used it; when it stops working.
+    /// Who made it: their picture while one is known, and their name.
+    inviter: AvatarView,
+    has-inviter: bool,
+    inviter-name: string,
+    /// Its note, and the role it gives with that role's dot colour; each empty for none.
     note: string,
     role: string,
-    used: string,
-    ends: string,
+    role-coloured: bool,
+    role-colour: color,
+    /// The channel it lands in, whether that is a voice channel, and what kind it says; empty for none.
+    channel: string,
+    channel-voice: bool,
+    kind: string,
+    /// How many have used it, and when it stops working or was made.
+    uses: string,
+    date: string,
+    /// Revoke's name for a screen reader.
+    revoke-name: string,
 }
 
 /// Server settings › Invites, as Rust says it.
@@ -22,78 +40,436 @@ export struct InvitesSheetView {
     /// Whether the list is read, and why not.
     loads: Loads,
     failed: string,
-    /// The table's name, its heads and its invites.
+    /// The page's heading, the line under it, and Create invite's words where the page has it; empty for none.
     table: string,
-    heads: [string],
+    description: string,
+    create: string,
+    /// The date checkbox's words and state, and the heads.
+    dates-label: string,
+    created: bool,
+    inviter-head: string,
+    channel-head: string,
+    uses-head: string,
+    date-head: string,
+    /// A channel's tab: no Channel column.
+    scoped: bool,
     invites: [InviteRowView],
-    /// What it says while the list is on its way and with no invites, and Delete's words.
+    /// What it says while the list is on its way and with no invites, and the line under that.
     loading: string,
     none: string,
-    delete: string,
+    none-note: string,
 }
 
 /// The invites page's view, and what a person does in it.
 export global InvitesSheet {
     /// What it shows now.
     in property <InvitesSheetView> view;
-    /// Delete pressed on an invite, by its place.
-    callback delete(index: int);
+    /// Revoke pressed on an invite, by its place.
+    callback revoke(index: int);
+    /// The creation date checkbox turned.
+    callback dates-toggled();
+    /// Create invite pressed.
+    callback create-invite();
 }
 
-/// The page.
-export component InvitesPage inherits VerticalLayout {
-    if InvitesSheet.view.loads == Loads.failed: Callout {
-        view: { shown: true, tone: Tone.danger, title: "", said: InvitesSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+/// A fact of a folded row: its column's head, then its value.
+component FoldedFact inherits HorizontalLayout {
+    in property <string> head;
+    in property <string> value;
+    in property <string> aside;
+    spacing: Size.space-s;
+    Label {
+        text: root.head;
+        look: Type.caption-strong;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        vertical-alignment: center;
     }
-    if InvitesSheet.view.loads != Loads.failed: TableCard {
-        label: InvitesSheet.view.table;
-        TableHead {
-            for head in InvitesSheet.view.heads: HeadCell {
-                text: head;
-            }
-            HeadCell { }
+    Label {
+        text: root.value;
+        look: Type.small;
+        wrap: no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Label {
+        text: root.aside;
+        look: Type.caption;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+}
+
+/// Who made an invite: their picture while one is known, their name, and the note and role under it.
+component Inviter inherits HorizontalLayout {
+    in property <InviteRowView> invite;
+    spacing: Size.space-s;
+    cross-axis-alignment: center;
+    if invite.has-inviter: Avatar {
+        view: invite.inviter;
+        size: AvatarSize.m;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label {
+            text: invite.inviter-name;
+            look: Type.body;
+            wrap: no-wrap;
+            overflow: elide;
         }
-        if InvitesSheet.view.loads == Loads.loading: TableLoading {
-            text: InvitesSheet.view.loading;
+        if invite.note != "": Label {
+            text: invite.note;
+            look: Type.caption;
+            color: Colors.content-tertiary;
+            wrap: no-wrap;
+            overflow: elide;
         }
-        for invite[index] in InvitesSheet.view.invites: TableRow {
-            Label {
-                text: invite.note;
-                look: Type.small;
-                horizontal-stretch: 1;
-                wrap: no-wrap;
-                overflow: elide;
+        if invite.role != "": HorizontalLayout {
+            spacing: Size.space-xs;
+            alignment: start;
+            cross-axis-alignment: center;
+            Rectangle {
+                width: Size.invite-role-dot;
+                height: Size.invite-role-dot;
+                border-radius: self.width / 2;
+                background: invite.role-coloured ? invite.role-colour : Colors.no-colour;
             }
             Label {
                 text: invite.role;
-                look: Type.small;
-                horizontal-stretch: 1;
+                look: Type.caption;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                overflow: elide;
             }
-            Label {
-                text: invite.used;
-                look: Type.small;
-                horizontal-stretch: 1;
+        }
+    }
+}
+
+/// The channel an invite lands in: its glyph, its name and its kind.
+component Landing inherits HorizontalLayout {
+    in property <InviteRowView> invite;
+    spacing: Size.space-s;
+    cross-axis-alignment: center;
+    Rectangle {
+        width: Size.icon-m;
+        Icon {
+            source: invite.channel-voice ? Icons.speaker-high : Icons.hash-bold;
+            size: Size.icon-s;
+            tint: Colors.content-tertiary;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Label {
+            text: invite.channel;
+            look: Type.label;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+        if invite.kind != "": Label {
+            text: invite.kind;
+            look: Type.caption;
+            color: Colors.content-tertiary;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+}
+
+/// The round button on a card's corner that revokes its invite.
+component RevokeButton inherits Rectangle {
+    /// Its name for a screen reader and its tooltip-less label.
+    in property <string> text;
+    /// Whether the pointer is on it, and whether it holds the keyboard's focus.
+    out property <bool> hovered: touch.has-hover;
+    out property <bool> focused: scope.has-focus;
+    callback clicked();
+    width: Size.invite-revoke-size;
+    height: Size.invite-revoke-size;
+    border-radius: self.width / 2;
+    background: Colors.surface-toast;
+    border-width: Size.border-width;
+    border-color: Colors.border-dialog;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+    Icon {
+        source: Icons.x-bold;
+        size: Size.invite-revoke-glyph;
+        tint: touch.has-hover ? Colors.content-primary : Colors.content-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
             }
-            Label {
-                text: invite.ends;
-                look: Type.small;
-                horizontal-stretch: 1;
-            }
-            HorizontalLayout {
-                horizontal-stretch: 1;
-                alignment: end;
-                Button {
-                    text: InvitesSheet.view.delete;
-                    size: ButtonHeight.compact;
-                    variant: ButtonVariant.danger;
-                    clicked => {
-                        InvitesSheet.delete(index);
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}
+
+/// An invite as a bordered card, a little room above it for its Revoke, which shows while the pointer is on the card or
+/// the keyboard is on the button. Folded, the inviter stands over the other columns, each said beside its head.
+component InviteCard inherits Rectangle {
+    in property <InviteRowView> invite;
+    in property <bool> scoped;
+    in property <bool> folded;
+    in property <string> channel-head;
+    in property <string> uses-head;
+    in property <string> date-head;
+    callback revoke();
+    property <bool> lit: hover.has-hover || revoke-button.hovered || revoke-button.focused;
+    min-height: stack.min-height;
+    preferred-height: stack.preferred-height;
+    hover := TouchArea { }
+    stack := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-top: Size.invite-revoke-overhang;
+        Rectangle {
+            min-height: row.min-height;
+            preferred-height: row.preferred-height;
+            background: Colors.surface-raised;
+            border-radius: Size.radius-m;
+            border-width: Size.border-width;
+            border-color: Colors.border-dialog;
+            row := HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                padding: Size.space-m;
+                spacing: Size.space-s;
+                if !root.folded: Inviter {
+                    invite: root.invite;
+                    min-width: Size.invite-inviter-width;
+                    max-width: Size.invite-inviter-width;
+                    preferred-width: Size.invite-inviter-width;
+                    horizontal-stretch: 0;
+                }
+                if !root.folded && !root.scoped: Landing {
+                    invite: root.invite;
+                    min-width: Size.invite-channel-least;
+                    horizontal-stretch: 1;
+                }
+                if !root.folded && root.scoped: Rectangle {
+                    horizontal-stretch: 1;
+                }
+                if !root.folded: Label {
+                    text: root.invite.uses;
+                    look: Type.mono-row;
+                    min-width: Size.invite-uses-width;
+                    max-width: Size.invite-uses-width;
+                    preferred-width: Size.invite-uses-width;
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                }
+                if !root.folded: Label {
+                    text: root.invite.date;
+                    look: Type.mono-row;
+                    min-width: Size.invite-expires-width;
+                    max-width: Size.invite-expires-width;
+                    preferred-width: Size.invite-expires-width;
+                    horizontal-stretch: 0;
+                    vertical-alignment: center;
+                }
+                if root.folded: VerticalLayout {
+                    min-width: 0;
+                    horizontal-stretch: 1;
+                    spacing: Size.space-xs;
+                    Inviter {
+                        invite: root.invite;
+                    }
+                    if !root.scoped && root.invite.channel != "": FoldedFact {
+                        head: root.channel-head;
+                        value: root.invite.channel;
+                        aside: root.invite.kind;
+                    }
+                    FoldedFact {
+                        head: root.uses-head;
+                        value: root.invite.uses;
+                    }
+                    FoldedFact {
+                        head: root.date-head;
+                        value: root.invite.date;
                     }
                 }
             }
         }
-        if InvitesSheet.view.loads == Loads.ready && InvitesSheet.view.invites.length == 0: TableEmpty {
-            text: InvitesSheet.view.none;
+    }
+    revoke-button := RevokeButton {
+        x: root.width - self.width + Size.invite-revoke-overhang;
+        y: 0;
+        text: root.invite.revoke-name;
+        opacity: root.lit ? 1 : 0;
+        clicked => {
+            root.revoke();
+        }
+    }
+}
+
+/// A column's head over the cards.
+component Head inherits Label {
+    look: Type.caption-strong;
+    color: Colors.content-muted;
+    wrap: no-wrap;
+    overflow: elide;
+}
+
+/// The page: its heading with the line under it (and Create invite in a channel's tab), the date checkbox, then the
+/// invites. Where the list is narrower than its columns, each card folds.
+export component InvitesPage inherits VerticalLayout {
+    spacing: Size.space-l;
+    HorizontalLayout {
+        spacing: Size.space-m;
+        cross-axis-alignment: center;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Label {
+                text: InvitesSheet.view.table;
+                look: Type.page-header;
+                accessible-role: AccessibleRole.text;
+            }
+            if InvitesSheet.view.description != "": Label {
+                text: InvitesSheet.view.description;
+                look: Type.row-note;
+                color: Colors.content-muted;
+            }
+        }
+        if InvitesSheet.view.create != "": Button {
+            text: InvitesSheet.view.create;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.compact;
+            clicked => {
+                InvitesSheet.create-invite();
+            }
+        }
+    }
+    if InvitesSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: InvitesSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if InvitesSheet.view.loads != Loads.failed: CheckRow {
+        text: InvitesSheet.view.dates-label;
+        on: InvitesSheet.view.created;
+        toggled => {
+            InvitesSheet.dates-toggled();
+        }
+    }
+    if InvitesSheet.view.loads != Loads.failed: fold := Rectangle {
+        property <length> columns: 2 * Size.space-m + Size.invite-inviter-width
+            + (InvitesSheet.view.scoped ? 0 : Size.invite-channel-least) + Size.invite-uses-width
+            + Size.invite-expires-width + (InvitesSheet.view.scoped ? 2 : 3) * Size.space-s;
+        // Its width is its parent's to give, whatever it holds, so deciding by it loops on nothing.
+        property <bool> folded: self.width < columns;
+        min-width: 0;
+        preferred-width: 0;
+        horizontal-stretch: 1;
+        min-height: list.min-height;
+        preferred-height: list.preferred-height;
+        accessible-role: AccessibleRole.table;
+        accessible-label: InvitesSheet.view.table;
+        list := VerticalLayout {
+            x: 0;
+            y: 0;
+            width: fold.width;
+            height: fold.height;
+            if !fold.folded && InvitesSheet.view.invites.length > 0: HorizontalLayout {
+                padding-left: Size.space-m + Size.border-width;
+                padding-right: Size.space-m + Size.border-width;
+                spacing: Size.space-s;
+                Head {
+                    text: InvitesSheet.view.inviter-head;
+                    min-width: Size.invite-inviter-width;
+                    max-width: Size.invite-inviter-width;
+                    preferred-width: Size.invite-inviter-width;
+                    horizontal-stretch: 0;
+                }
+                if !InvitesSheet.view.scoped: Head {
+                    text: InvitesSheet.view.channel-head;
+                    min-width: Size.invite-channel-least;
+                    horizontal-stretch: 1;
+                }
+                if InvitesSheet.view.scoped: Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Head {
+                    text: InvitesSheet.view.uses-head;
+                    min-width: Size.invite-uses-width;
+                    max-width: Size.invite-uses-width;
+                    preferred-width: Size.invite-uses-width;
+                    horizontal-stretch: 0;
+                }
+                Head {
+                    text: InvitesSheet.view.date-head;
+                    min-width: Size.invite-expires-width;
+                    max-width: Size.invite-expires-width;
+                    preferred-width: Size.invite-expires-width;
+                    horizontal-stretch: 0;
+                }
+            }
+            if InvitesSheet.view.loads == Loads.loading: HorizontalLayout {
+                spacing: Size.space-s;
+                alignment: start;
+                cross-axis-alignment: center;
+                Spinner {
+                    label: InvitesSheet.view.loading;
+                }
+                Label {
+                    text: InvitesSheet.view.loading;
+                    look: Type.body;
+                    color: Colors.content-muted;
+                }
+            }
+            for invite[index] in InvitesSheet.view.invites: InviteCard {
+                invite: invite;
+                scoped: InvitesSheet.view.scoped;
+                folded: fold.folded;
+                channel-head: InvitesSheet.view.channel-head;
+                uses-head: InvitesSheet.view.uses-head;
+                date-head: InvitesSheet.view.date-head;
+                revoke => {
+                    InvitesSheet.revoke(index);
+                }
+            }
+            if InvitesSheet.view.loads == Loads.ready && InvitesSheet.view.invites.length == 0: VerticalLayout {
+                spacing: Size.space-xs;
+                Label {
+                    text: InvitesSheet.view.none;
+                    look: Type.body;
+                    color: Colors.content-muted;
+                }
+                if InvitesSheet.view.none-note != "": Label {
+                    text: InvitesSheet.view.none-note;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                }
+            }
         }
     }
 }

@@ -1,16 +1,15 @@
-// Server settings › Members: the members or the banned, found by the search, each with what this account may do.
+// Server settings › Members: the members found by the search, each with what this account may do.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { AvatarSize } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Avatar, AvatarView } from "../components/avatar.slint";
-import { Button, ButtonHeight } from "../components/button.slint";
+import { ButtonHeight } from "../components/button.slint";
 import { Callout, Tone } from "../components/callout.slint";
 import { Divider } from "../components/divider.slint";
 import { Label } from "../components/label.slint";
 import { MenuChoice } from "../components/menu.slint";
 import { MenuButton } from "../components/forms/menu_button.slint";
-import { ChoiceTrack } from "../components/forms/choice_track.slint";
 import { Loads } from "../components/forms/section.slint";
 import { SearchField } from "../components/forms/search_field.slint";
 import { TableCard, TableEmpty, TableLoading } from "../components/forms/table.slint";
@@ -28,8 +27,6 @@ export struct MemberRowView {
     roles-title: string,
     has-more: bool,
     more-label: string,
-    /// Unban's words for a banned member this account may unban; empty otherwise.
-    unban: string,
 }
 
 /// Which menu is open.
@@ -44,11 +41,6 @@ export struct MembersSheetView {
     /// Whether the list is read, and why not.
     loads: Loads,
     failed: string,
-    /// Whether the search stands beside the two lists to pick between, else under them.
-    search-beside: bool,
-    /// The two lists to pick between and the one shown.
-    tabs-label: string,
-    tabs: [MenuChoice],
     /// The search field's name, placeholder, text and the ✕'s name.
     search-label: string,
     search-placeholder: string,
@@ -71,7 +63,6 @@ export struct MembersSheetView {
 export global MembersSheet {
     /// What it shows now.
     in property <MembersSheetView> view;
-    callback tab-picked(index: int);
     callback searched(text: string);
     callback search-cleared();
     /// A member's menu button pressed, by their place.
@@ -80,8 +71,6 @@ export global MembersSheet {
     callback menu-dismissed();
     /// A choice of the open menu.
     callback menu-chose(index: int);
-    /// Unban pressed on a member, by their place.
-    callback unban(row: int);
 }
 
 /// A member's row: their picture and name, and their buttons at its end while the name keeps its least beside them,
@@ -186,47 +175,27 @@ component MemberRow inherits Rectangle {
                         MembersSheet.menu-chose(index);
                     }
                 }
-                if member.unban != "": Button {
-                    text: member.unban;
-                    size: ButtonHeight.compact;
-                    clicked => {
-                        MembersSheet.unban(root.at);
-                    }
-                }
             }
         }
     }
 }
 
-/// The page: the filter above, the members in a table.
+/// The page: the search above, the members in a table.
 export component MembersPage inherits VerticalLayout {
     spacing: Size.space-m;
     if MembersSheet.view.loads == Loads.failed: Callout {
         view: { shown: true, tone: Tone.danger, title: "", said: MembersSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
     }
-    if MembersSheet.view.loads == Loads.ready: GridLayout {
-        spacing: Size.space-m;
-        ChoiceTrack {
-            row: 0;
-            col: 0;
-            choices: MembersSheet.view.tabs;
-            picked(index) => {
-                MembersSheet.tab-picked(index);
-            }
+    if MembersSheet.view.loads == Loads.ready: SearchField {
+        text: MembersSheet.view.search;
+        label: MembersSheet.view.search-label;
+        placeholder: MembersSheet.view.search-placeholder;
+        clear: MembersSheet.view.search-clear;
+        edited(text) => {
+            MembersSheet.searched(text);
         }
-        SearchField {
-            row: MembersSheet.view.search-beside ? 0 : 1;
-            col: MembersSheet.view.search-beside ? 1 : 0;
-            text: MembersSheet.view.search;
-            label: MembersSheet.view.search-label;
-            placeholder: MembersSheet.view.search-placeholder;
-            clear: MembersSheet.view.search-clear;
-            edited(text) => {
-                MembersSheet.searched(text);
-            }
-            cleared => {
-                MembersSheet.search-cleared();
-            }
+        cleared => {
+            MembersSheet.search-cleared();
         }
     }
     if MembersSheet.view.loads != Loads.failed: TableCard {

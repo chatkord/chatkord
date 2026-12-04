@@ -123,10 +123,18 @@ impl Confirming for SetUp {
             }
             DialogMessage::Confirm => {
                 let Some(saved) = self.saved() else { return Next::Stays };
-                let name = saved.name.map(|name| ops::set_server_name(Some(name)));
-                let picture = saved.picture.map(ops::set_server_picture);
-                let colour = saved.colour.map(ops::set_server_colour);
-                Next::Closing(name.into_iter().chain(picture).chain(colour).collect())
+                let edit = proto::chatkord_v1::EditServer {
+                    name: saved.name.map(|name| proto::chatkord_v1::TextChange { text: Some(name) }),
+                    colour: saved.colour.map(|colour| proto::chatkord_v1::ColourChange {
+                        colour: colour.map(|colour| colour.to_string()),
+                    }),
+                    picture: saved.picture.map(|picture| proto::chatkord_v1::FileChange {
+                        file_id: picture.map(|picture| picture.to_string()),
+                    }),
+                    ..Default::default()
+                };
+                let changed = edit.name.is_some() || edit.colour.is_some() || edit.picture.is_some();
+                Next::Closing(changed.then(|| ops::edit_server(edit)).into_iter().collect())
             }
             DialogMessage::Password(_)
             | DialogMessage::Reveal
@@ -148,7 +156,10 @@ fn picture_asked(asked: picture_row::Ask) -> place::Ask {
         picture_row::Ask::Upload(bytes) => {
             place::Ask::UploadPicture { bytes, kind: proto::files::FileKind::ServerPicture }
         }
-        picture_row::Ask::Hold(picture) => ops::set_server_picture(picture),
+        picture_row::Ask::Hold(picture) => ops::edit_server(proto::chatkord_v1::EditServer {
+            picture: Some(proto::chatkord_v1::FileChange { file_id: picture.map(|picture| picture.to_string()) }),
+            ..Default::default()
+        }),
     }
 }
 
@@ -254,7 +265,8 @@ mod tests {
         );
         tell(&mut window, clock, adding, door(door::Message::Submit));
         let server = Server { ..owls() };
-        let found = door::Found { server, invite: Some(door::Invite::Works { until: 0, owner: true }) };
+        let found =
+            door::Found { server, invite: Some(door::Invite::Works { until: Some(0), owner: true, channel: None }) };
         tell(&mut window, clock, adding, door(door::Message::Reported(Heard::Found(Ok(found)))));
         tell(&mut window, clock, adding, door(door::Message::Submit));
         tell(&mut window, clock, adding, door(door::Message::Username(ADA.into())));
@@ -287,11 +299,11 @@ mod tests {
         let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
         let green = proto::rules::Colour::parse("#2FA36B").ok();
         assert!(
-            matches!(&todo[..], [
-                Ask::At(_, name),
-                Ask::At(_, colour),
-            ] if sends(name, wire::SetServerName { name: Some("Owls".into()) })
-                && sends(colour, wire::SetServerColour { colour: green.map(|green| green.to_string()) })),
+            matches!(&todo[..], [Ask::At(_, edit)] if sends(edit, wire::EditServer {
+                name: Some(wire::TextChange { text: Some("Owls".into()) }),
+                colour: Some(wire::ColourChange { colour: green.map(|green| green.to_string()) }),
+                ..Default::default()
+            })),
             "{todo:?}"
         );
         assert!(window.dialog().is_none());

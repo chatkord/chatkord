@@ -429,6 +429,27 @@ pub const fn chosen_row(interaction: Interaction) -> RowLook {
     }
 }
 
+/// A row of a tab's own list (roles, overrides): quiet until the pointer is on it, and while chosen filled with the
+/// accent, its name on the fill, as Fluxer's.
+pub const fn filled_row(selected: bool, interaction: Interaction) -> RowLook {
+    match (selected, interaction) {
+        (true, Interaction::Idle | Interaction::Loading) => {
+            RowLook { fill: Some(Role::Accent(AccentRole::Fill)), text: Role::Accent(AccentRole::OnFill), strong: true }
+        }
+        (true, Interaction::Hover) => RowLook {
+            fill: Some(Role::Accent(AccentRole::FillHover)),
+            text: Role::Accent(AccentRole::OnFill),
+            strong: true,
+        },
+        (true, Interaction::Pressed) => RowLook {
+            fill: Some(Role::Accent(AccentRole::FillPressed)),
+            text: Role::Accent(AccentRole::OnFill),
+            strong: true,
+        },
+        _ => quiet_row(selected, interaction),
+    }
+}
+
 /// A row of the side pane: not selected, its name is quiet until the pointer is on it.
 pub const fn quiet_row(selected: bool, interaction: Interaction) -> RowLook {
     match (selected, interaction) {

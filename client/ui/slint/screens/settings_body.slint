@@ -5,7 +5,7 @@ import { Label } from "../components/label.slint";
 import { RowAct, SettingKind, RowPart, SettingsRow } from "../components/forms/settings_row.slint";
 import { RowView } from "../components/forms/settings_row.slint";
 import { Section } from "../components/forms/section.slint";
-import { AccentColorPart, AvatarPart, DisplayNamePart } from "settings_account.slint";
+import { AboutMePart, AccentColorPart, AvatarPart, BannerPart, DisplayNamePart, PronounsPart } from "settings_account.slint";
 import { MessagesPreviewPart, PreviewCardView, ThemeLinkPart } from "settings_appearance.slint";
 import { BuiltWithPart, ClientFactsPart, LicencesView } from "settings_licences.slint";
 import { ThemesView, BaseThemePart } from "settings_themes.slint";
@@ -47,9 +47,17 @@ export component SettingsBody inherits VerticalLayout {
     callback theme-picked(index: int);
     /// A project's row pressed, which opens or folds it.
     callback notice-toggled(index: int);
+    /// Where the section at `index` starts in the body, told as it is laid out and each time it moves.
+    callback section-top(index: int, top: length);
 
     for section[at] in sections: Section {
         first: at == 0;
+        init => {
+            root.section-top(at, self.y);
+        }
+        changed y => {
+            root.section-top(at, self.y);
+        }
         heading: section.heading;
         description: section.description;
         VerticalLayout {
@@ -88,6 +96,9 @@ export component SettingsBody inherits VerticalLayout {
                                 if row.kind == SettingKind.part && row.part == RowPart.display-name: DisplayNamePart { }
                                 if row.kind == SettingKind.part && row.part == RowPart.avatar: AvatarPart { }
                                 if row.kind == SettingKind.part && row.part == RowPart.accent-color: AccentColorPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.pronouns: PronounsPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.banner: BannerPart { }
+                                if row.kind == SettingKind.part && row.part == RowPart.about-me: AboutMePart { }
                                 if row.kind == SettingKind.part && row.part == RowPart.messages-preview && root.beside: MessagesPreviewPart {
                                     view: root.preview;
                                 }

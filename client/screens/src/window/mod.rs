@@ -11,16 +11,16 @@ use crate::chime::{Chime, MESSAGE_CHIME_GAP};
 use crate::client_report::{Counted, Download, Finished, Machine, ReportMessage};
 use crate::door::{self, Door, Opening, Problem, Server, Step};
 use crate::frame::{
-    CallChatAsk, Drawer, Fold, Frame, MembersAsk, MembersOver, PANE_STEP, PREVIEW_BESIDE_FROM, PanePick, PreviewShown,
-    ROLES_BESIDE_FROM, RolesShown, Room, SettingsShown,
+    CallChatAsk, Drawer, EditorShown, Fold, Frame, MembersAsk, MembersOver, PANE_STEP, PREVIEW_BESIDE_FROM, PanePick,
+    PreviewShown, Room, SettingsShown,
 };
-use crate::invite::{DeletingInvite, InviteMessage, Inviting};
+use crate::invite::{InviteMessage, Inviting};
 use crate::loaded::Loaded;
 use crate::members::{self, BanAsk, Banning, Kicking, MemberAction, Resetting, Transferring};
 use crate::notice::{Notice, Subject};
 use crate::place::{self, FullScreen, Lobby, Moment, Panel, Place, PlaceId, Told};
 use crate::proof::{Leaving, Proof};
-use crate::roles::{Creating, DeletingRole};
+use crate::roles::DeletingRole;
 use crate::settings::Page;
 use crate::setup::{Message as SetUpMessage, SetUp};
 use crate::startup::{self, TrayMenu, TrayPick};
@@ -65,10 +65,12 @@ mod message;
 mod person;
 mod places;
 mod remembered;
+mod row_menu;
 mod seen;
 mod settings_list;
 mod settings_rows;
 mod settings_search;
+mod spy;
 mod tray;
 mod unsaved;
 mod updates;
@@ -92,17 +94,20 @@ use frame::Folded;
 pub use language::LanguageSaid;
 pub use links::{Clicked, RoleShown};
 pub use menu::{
-    Entry, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem, SubMenuView,
+    Entry, ListButton, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem, SubMenuView,
 };
 pub use message::{Ask, Message, NotCopied};
 pub use notices::Origin;
 pub use person::{AdminPart, PersonCard, PersonFrom, PersonOpen, RoleBadge};
 pub use places::{Adding, ArrivalNote};
+pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
 pub use seen::{FullView, PoppedOut};
 pub use settings_list::{
-    ProfileCard, Searching, SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle,
+    LinkItem, OverrideList, Overrides, ProfileCard, ProjectLink, Searching, SectionItem, SectionTree, SettingsFoot,
+    SettingsGroup, SettingsHeading, SettingsItem, SettingsList, SettingsTarget, SettingsTitle, TitleKind,
 };
 pub use settings_search::{Found, FoundItem, PageFound, SearchMessage};
+pub use spy::{ScrollTo, SpyMessage};
 pub use unsaved::{Unsaved, UnsavedMessage};
 
 /// Whether `message` is a call's levels, heard ten times a second, which say themselves whether they changed a tile.
@@ -116,12 +121,13 @@ fn reporting(message: &Message) -> bool {
     use place::DiscussionMessage::{Measured, Scrolled};
     matches!(
         message,
-        Message::At(
-            _,
-            place::Message::Discussion(Scrolled { .. } | Measured { .. })
-                | place::Message::Thread(Scrolled { .. } | Measured { .. })
-                | place::Message::CallChat(Scrolled { .. } | Measured { .. })
-        )
+        Message::Spy(SpyMessage::Top(..) | SpyMessage::Scrolled { .. })
+            | Message::At(
+                _,
+                place::Message::Discussion(Scrolled { .. } | Measured { .. })
+                    | place::Message::Thread(Scrolled { .. } | Measured { .. })
+                    | place::Message::CallChat(Scrolled { .. } | Measured { .. })
+            )
     )
 }
 
@@ -161,6 +167,8 @@ pub struct Window {
     system: SystemSaid,
     system_appearance: design::Appearance,
     search: settings_search::SearchState,
+    /// The public repository this build was made from, none for a local build.
+    project: Option<channel::Repository>,
 }
 
 impl Window {
@@ -181,6 +189,7 @@ impl Window {
             system: SystemSaid::default(),
             system_appearance: design::Appearance::default(),
             search: settings_search::SearchState::default(),
+            project: channel::REPOSITORY,
         };
         let mut todo = Vec::new();
         for row in rows {
@@ -240,7 +249,12 @@ impl Window {
                 | Message::SettingsSearch(SearchMessage::Open(_))
                 | Message::At(
                     _,
-                    place::Message::Page(place::PageMessage::Settings(_) | place::PageMessage::OpenAccount(_))
+                    place::Message::Page(
+                        place::PageMessage::Settings(_)
+                            | place::PageMessage::OpenAccount(_)
+                            | place::PageMessage::OpenChannelSettings(_)
+                            | place::PageMessage::ChannelPage(_)
+                    )
                 )
         );
         // A call's levels and a list's reports may leave what is drawn as it was, and their place says whether they
@@ -326,13 +340,20 @@ impl Window {
             Message::CloseMenu => self.on_close_menu(),
             Message::Pick(id, pick) => self.pick(id, pick, at),
             Message::Copied(done) => self.copied(done),
-            Message::DeleteInvite(id, invite) => self.delete_invite(id, invite),
+            Message::DeleteInvite(id, invite) => self.delete_invite(id, &invite),
+            Message::InviteTo(id, channel) => self.invite_to(id, channel),
+            Message::Spy(message) => self.on_spy(message),
+            Message::OpenLink(link) => self.open_link(link),
+            Message::LinkNotOpened => self.link_not_opened(),
             Message::Member(id, action, user_id) => self.member(id, action, &user_id),
             Message::CreateChannel(id) => self.create_channel(id, None),
             Message::CreateChannelIn(id, category) => self.create_channel(id, Some(category)),
             Message::CreateCategory(id) => self.create_category(id),
             Message::ListMenu(id, key) => self.open_list_menu(id, key),
             Message::ListPick(id, key, pick) => self.list_pick(id, key, pick, at),
+            Message::ListButton(id, key, button) => self.list_button(id, key, button, at),
+            Message::RowMenu(id, row) => self.open_row_menu(id, row, at),
+            Message::RowPick(id, row, pick) => self.row_pick(id, row, pick, at),
             Message::Person(id, user_id, from) => self.open_person(id, user_id, from),
             Message::AppAbout(id, message) => self.open_app_about(id, message),
             Message::Moderate(act) => self.moderate(act),
@@ -431,11 +452,17 @@ impl Window {
                 self.copy_webhook(id)
             }
             Message::At(id, place::Message::Page(place::PageMessage::InviteDeleted(answer))) => {
-                self.invite_deleted(id, &answer, at)
+                self.invite_deleted(id, &answer)
             }
             Message::At(id, place::Message::Page(place::PageMessage::RoleSet { name, answer })) => {
                 self.role_set(id, name, &answer)
             }
+            Message::At(
+                id,
+                place::Message::Page(place::PageMessage::Overview(crate::overview::Message::Transfer(
+                    crate::overview::TransferMessage::Ask,
+                ))),
+            ) => self.ask_transfer(id),
             Message::At(id, place::Message::Page(place::PageMessage::PasswordReset(answer))) => {
                 self.reset(id, answer, at)
             }
@@ -446,9 +473,6 @@ impl Window {
             Message::At(id, place::Message::Page(place::PageMessage::BanSet(answer))) => self.ban_set(id, &answer, at),
             Message::At(id, place::Message::Page(place::PageMessage::RoleCreated(answer))) => {
                 self.role_created(id, answer, at)
-            }
-            Message::At(id, place::Message::Page(place::PageMessage::RoleChanged { name, answer })) => {
-                self.role_changed(id, name, &answer)
             }
             Message::At(id, place::Message::Page(place::PageMessage::RoleDeleted(answer))) => {
                 self.role_deleted(id, &answer, at)
@@ -537,6 +561,7 @@ impl Window {
         self.settle_device();
         self.settle_call_popover();
         self.settle_language_menu();
+        self.settle_row_menu();
         todo.extend(self.follow_places(at));
         todo.extend(self.follow_idleness());
         todo.extend(self.wake());
@@ -561,7 +586,8 @@ impl Window {
             .chain(places)
             .chain(self.idle_due())
             .chain(self.search.due())
-            .chain(self.flash_due());
+            .chain(self.flash_due())
+            .chain(self.dialog_due());
         let when = sources.filter(|when| *when > now).min()?;
         if self.times.waking == Some(when) {
             return None;

@@ -1,9 +1,9 @@
 // A picture a person or a server has: shown, with the buttons that choose, change or remove it.
 
-import { Size, Type } from "@tokens/tokens.slint";
+import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { AvatarSize } from "@tokens/looks.slint";
-import { Avatar, AvatarView } from "../avatar.slint";
+import { Avatar, AvatarView, Pictures } from "../avatar.slint";
 import { Button, ButtonHeight } from "../button.slint";
 import { FieldNote, NoteTone } from "../field_note.slint";
 import { Label } from "../label.slint";
@@ -24,22 +24,44 @@ export struct PictureRowView {
     refusal: string,
 }
 
-/// The picture at its profile size with its buttons beside it, and under them what refused the last one.
+/// What a picture row shows of the picture held, beside or under its buttons.
+export enum PicturePreview {
+    /// The picture at its profile size, beside the buttons.
+    avatar,
+    /// A server's icon, round and large, beside the buttons.
+    icon,
+    /// A wide banner under the buttons.
+    banner,
+    /// No picture: the buttons alone.
+    none,
+}
+
+/// The picture as `preview` shows it with its buttons, and under them what refused the last one.
 export component PictureRow inherits VerticalLayout {
     /// What it shows.
     in property <PictureRowView> view;
+    /// How the picture is shown.
+    in property <PicturePreview> preview: PicturePreview.avatar;
+    /// Whether the choosing button is the primary one, as a settings page's are.
+    in property <bool> primary;
     /// Choose or Change pressed.
     callback choose();
     /// Remove pressed.
     callback remove();
+    property <image> painted: view.avatar.pictured ? Pictures.slots[view.avatar.picture] : @image-url("");
     spacing: Size.space-xs;
+    padding-top: root.primary ? Size.space-xs : 0;
     HorizontalLayout {
         cross-axis-alignment: center;
-        spacing: Size.space-s;
+        spacing: root.preview == PicturePreview.icon ? Size.space-m : Size.space-s;
         alignment: start;
-        Avatar {
+        if root.preview == PicturePreview.avatar: Avatar {
             view: view.avatar;
             size: AvatarSize.profile;
+        }
+        if root.preview == PicturePreview.icon: Avatar {
+            view: view.avatar;
+            size: AvatarSize.brand;
         }
         VerticalLayout {
             alignment: center;
@@ -47,9 +69,10 @@ export component PictureRow inherits VerticalLayout {
                 text: view.uploading;
             }
             if view.uploading == "": HorizontalLayout {
-                spacing: Size.space-xs;
+                spacing: root.preview == PicturePreview.icon ? Size.space-m : root.primary ? Size.space-s : Size.space-xs;
                 Button {
                     text: view.choose;
+                    variant: root.primary ? ButtonVariant.primary : ButtonVariant.secondary;
                     enabled: !view.busy;
                     size: ButtonHeight.compact;
                     clicked => {
@@ -58,13 +81,36 @@ export component PictureRow inherits VerticalLayout {
                 }
                 if view.remove != "": Button {
                     text: view.remove;
-                    variant: ButtonVariant.quiet;
+                    variant: root.primary ? ButtonVariant.secondary : ButtonVariant.quiet;
                     enabled: !view.busy;
                     size: ButtonHeight.compact;
                     clicked => {
                         root.remove();
                     }
                 }
+            }
+        }
+    }
+    if root.preview == PicturePreview.banner: HorizontalLayout {
+        alignment: start;
+        // Its width at most, narrower in a window that has no room for it.
+        Rectangle {
+            preferred-width: Size.banner-preview-width;
+            max-width: Size.banner-preview-width;
+            height: Size.banner-preview-height;
+            border-radius: Size.radius-l;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            background: root.painted.width > 0 ? transparent : view.avatar.fill;
+            accessible-role: image;
+            accessible-label: view.avatar.name;
+            clip: true;
+            if root.painted.width > 0: Image {
+                width: 100%;
+                height: 100%;
+                source: root.painted;
+                image-fit: cover;
+                accessible-role: none;
             }
         }
     }

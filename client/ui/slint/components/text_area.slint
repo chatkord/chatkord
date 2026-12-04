@@ -1,0 +1,118 @@
+// Text of several lines a person types, with a count of what is left at its top end.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { InputLook, InputLooks, InputState } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { Label } from "label.slint";
+
+/// A field of wrapped lines, drawn from `design`'s input look, as `TextField` keeps its text: `text` is what the
+/// model holds, each edit is told by `edited`, and Enter is a new line.
+export component TextArea {
+    /// What the model holds; set again after each edit.
+    in property <string> text;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// What it shows while empty.
+    in property <string> placeholder;
+    /// What was typed is refused: the edge is the danger colour.
+    in property <bool> invalid;
+    /// Whether it can be typed in.
+    in property <bool> enabled: true;
+    /// What is left of the count, said at the top end; empty for none.
+    in property <string> counter;
+    /// The whole text after an edit.
+    callback edited(text: string);
+
+    property <InputState> state: Interact.input(enabled, input.has-focus, touch.has-hover);
+    property <InputLook> drawn: InputLooks.input(state, invalid);
+
+    forward-focus: input;
+    min-height: Size.text-area-height;
+    horizontal-stretch: 1;
+    accessible-role: text-input;
+    accessible-label: label;
+    accessible-value: input.text;
+    accessible-placeholder-text: placeholder;
+    accessible-enabled: enabled;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited(value);
+    }
+    changed text => {
+        if input.text != text {
+            input.text = text;
+        }
+    }
+    init => {
+        input.text = text;
+    }
+
+    Rectangle {
+        opacity: enabled ? 1 : Size.control-dim;
+        touch := TouchArea {
+            mouse-cursor: MouseCursor.text;
+        }
+        Rectangle {
+            background: drawn.fill;
+            border-color: drawn.border;
+            border-width: drawn.border-width;
+            border-radius: Size.input-radius;
+        }
+        HorizontalLayout {
+            VerticalLayout {
+                padding-top: Size.space-s + Size.space-xxs;
+                padding-bottom: Size.space-s + Size.space-xxs;
+                padding-left: Size.space-l;
+                horizontal-stretch: 1;
+                Rectangle {
+                    vertical-stretch: 1;
+                    clip: true;
+                    Text {
+                        visible: input.text == "" && input.preedit-text == "";
+                        text: placeholder;
+                        color: drawn.placeholder;
+                        font-size: Type.field.size;
+                        font-weight: Type.field.weight;
+                        font-family: Type.field.family;
+                        wrap: word-wrap;
+                        width: 100%;
+                        accessible-role: none;
+                    }
+                    input := TextInput {
+                        enabled: root.enabled;
+                        color: drawn.text;
+                        font-size: Type.field.size;
+                        font-weight: Type.field.weight;
+                        font-family: Type.field.family;
+                        wrap: word-wrap;
+                        single-line: false;
+                        selection-background-color: Colors.selection;
+                        selection-foreground-color: drawn.text;
+                        width: 100%;
+                        accessible-role: none;
+                        edited => {
+                            root.edited(self.text);
+                        }
+                    }
+                }
+            }
+            if root.counter == "": Rectangle {
+                width: Size.space-l;
+            }
+            if root.counter != "": VerticalLayout {
+                width: Size.text-area-actions;
+                padding-top: Size.space-s + Size.space-xxs;
+                padding-left: Size.space-m;
+                padding-right: Size.space-m;
+                alignment: start;
+                Label {
+                    text: root.counter;
+                    look: Type.caption;
+                    color: Colors.content-tertiary;
+                    horizontal-alignment: center;
+                    wrap: no-wrap;
+                }
+            }
+        }
+    }
+}

@@ -18,18 +18,14 @@ pub enum Asking {
     OwnerLeaves,
     /// Inviting people: the terms, then the link.
     Invite(Inviting),
-    /// Deleting one of the server’s invites.
-    DeleteInvite(DeletingInvite),
     /// Resetting a member's password, then the temporary one to hand over.
     Reset(Resetting),
-    /// Making a member the server owner.
+    /// Handing the server to its picked member, after a countdown.
     Transfer(Transferring),
     /// Signing a member out everywhere.
     Kick(Kicking),
     /// Banning a member, or lifting their ban.
     Ban(Banning),
-    /// A name for a new role.
-    CreateRole(Creating),
     /// Deleting a role.
     DeleteRole(DeletingRole),
     /// A new channel: its kind, name, category and who sees it or writes in it.
@@ -182,12 +178,10 @@ impl Asking {
         match self {
             Asking::Leave(proof) => Some(proof),
             Asking::Invite(inviting) => Some(inviting),
-            Asking::DeleteInvite(deleting) => Some(deleting),
             Asking::Reset(resetting) => Some(resetting),
             Asking::Transfer(transferring) => Some(transferring),
             Asking::Kick(kicking) => Some(kicking),
             Asking::Ban(banning) => Some(banning),
-            Asking::CreateRole(creating) => Some(creating),
             Asking::DeleteRole(deleting) => Some(deleting),
             Asking::MakeChannel(making) => Some(making),
             Asking::Name(naming) => Some(naming),
@@ -217,8 +211,6 @@ pub(crate) enum Next {
     Telling(place::Message),
     /// Its text goes on the clipboard, and its button says so once it went.
     Copies(Secret, Copied),
-    /// It closes and the server's settings open on this page.
-    Opens(Page),
     /// It asks this instead.
     Becomes(Asking),
     /// It closes, and a toast says this.
@@ -250,6 +242,42 @@ impl Window {
         self.update(Message::Dialog(DialogMessage::SetUp(SetUpMessage::Picture(message))), at)
     }
 
+    /// The press on Overview's transfer button: the confirmation for the member picked, counting down, opens.
+    pub(super) fn ask_transfer(&mut self, id: PlaceId) -> Vec<Ask> {
+        let picked = self.place(id).and_then(|place| {
+            let member = place.settings()?.overview()?.transfer().picked()?.clone();
+            let name = place.name_of(&member)?;
+            Some((member, name))
+        });
+        if let Some((member, name)) = picked {
+            let asking = Asking::Transfer(Transferring::new(member, name, self.times.now));
+            self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        }
+        Vec::new()
+    }
+
+    /// A time passed: an invite's "Copied" that ran out goes, and a transfer's countdown that ended is seen to end.
+    pub(super) fn tick_dialog(&mut self, now: Instant) {
+        match self.desk.dialog.as_mut().map(|dialog| &mut dialog.asking) {
+            Some(Asking::Invite(inviting)) => inviting.tick(now),
+            Some(Asking::Transfer(transferring)) => transferring.tick(now),
+            Some(_) | None => {}
+        }
+    }
+
+    /// When the open confirmation next changes by itself: the invite's "Copied" going, or the transfer's count
+    /// falling to its next whole second.
+    pub(super) fn dialog_due(&self) -> Option<Instant> {
+        match self.desk.dialog.as_ref().map(|dialog| &dialog.asking) {
+            Some(Asking::Invite(inviting)) => inviting.due(),
+            Some(Asking::Transfer(transferring)) => {
+                let left = transferring.seconds_left(self.times.now);
+                (left > 0).then(|| transferring.counting_until() - Duration::from_secs(u64::from(left - 1)))
+            }
+            _ => None,
+        }
+    }
+
     /// The confirmation open over the window, if one is.
     pub fn dialog(&self) -> Option<&Dialog> {
         self.desk.dialog.as_ref()
@@ -277,7 +305,6 @@ impl Window {
                 return vec![Ask::At(id, ops::set_role(&user_id, &role, name, held))];
             }
             MemberAction::ResetPassword => Asking::Reset(Resetting::new(user_id, name)),
-            MemberAction::MakeOwner => Asking::Transfer(Transferring { user_id, name, proof: Proof::default() }),
             MemberAction::Kick => Asking::Kick(Kicking::new(user_id, name)),
             MemberAction::Ban => Asking::Ban(Banning { user_id, name, ask: BanAsk::Ban, proof: Proof::default() }),
             MemberAction::Unban => Asking::Ban(Banning { user_id, name, ask: BanAsk::Unban, proof: Proof::default() }),
@@ -289,24 +316,26 @@ impl Window {
         Vec::new()
     }
 
-    /// Create role on the roles page: a name asked for the new role, from whoever manages roles there.
+    /// Create role on the roles tab: a role named "New role" is made at once, from whoever manages roles.
     pub(super) fn create_role(&mut self, id: PlaceId) -> Vec<Ask> {
-        let Some(place) = self.place(id).filter(|place| place.grants().holds(Grant::ManageRoles)) else {
+        if !self.place(id).is_some_and(|place| place.grants().holds(Grant::ManageRoles) && place.roles().is_some()) {
             return Vec::new();
-        };
-        let Some(above) = place.roles().and_then(|roles| roles.default_role()).map(|role| role.name.clone()) else {
-            return Vec::new();
-        };
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::CreateRole(Creating::new(above)), call: None });
-        Vec::new()
+        }
+        let name = self.speech.words.said(&Sentence::Phrase(Phrase::NewRole));
+        vec![Ask::At(id, ops::create_role(name))]
     }
 
-    /// Delete role, under the chosen role: asked first, for a role this account may change that is not the default.
+    /// Delete role, under the chosen role: asked first, for a made role this account may change.
     pub(super) fn delete_role(&mut self, id: PlaceId) -> Vec<Ask> {
         let Some(place) = self.place(id) else { return Vec::new() };
         let asker = place.role_place();
-        let chosen = place.roles().and_then(|roles| roles.chosen());
-        let Some(role) = chosen.filter(|role| role.movable(asker) && place.grants().holds(Grant::ManageRoles)) else {
+        let list = place.role_list();
+        let chosen = place.roles().and_then(|roles| roles.chosen()).and_then(|values| list.role(&values.id));
+        let Some(role) = chosen.filter(|role| {
+            role.kind == crate::roles::RoleKind::Made
+                && role.changeable(asker)
+                && place.grants().holds(Grant::ManageRoles)
+        }) else {
             return Vec::new();
         };
         let deleting = DeletingRole::new(role.id.clone(), role.name.clone());
@@ -329,7 +358,7 @@ impl Window {
         let channel = channel.clone();
         let asking = match action {
             ChannelAction::Rename => Asking::Name(Naming::new(Named::Channel { id: channel, kind, name })),
-            ChannelAction::Delete => Asking::DeleteChannel(Deleting::new(channel, kind, name)),
+            ChannelAction::Delete => Asking::DeleteChannel(Deleting::new(channel, name)),
         };
         self.desk.dialog = Some(Dialog { place: id, asking, call: None });
         Vec::new()
@@ -345,15 +374,7 @@ impl Window {
         let (category, name) = (found.id.clone(), found.name.clone());
         let asking = match action {
             ChannelAction::Rename => Asking::Name(Naming::new(Named::Category { id: category, name })),
-            ChannelAction::Delete => {
-                let holds = listed
-                    .placed
-                    .iter()
-                    .filter(|(channel, placed)| placed.category == category && listed.find(channel).is_some())
-                    .count();
-                let holds = u32::try_from(holds).unwrap_or(u32::MAX);
-                Asking::DeleteCategory(DeletingCategory::new(category, name, holds))
-            }
+            ChannelAction::Delete => Asking::DeleteCategory(DeletingCategory::new(category, name)),
         };
         self.desk.dialog = Some(Dialog { place: id, asking, call: None });
         Vec::new()
@@ -368,13 +389,12 @@ impl Window {
         Vec::new()
     }
 
-    /// Delete on a row of `id`'s invites: asked first.
-    pub(super) fn delete_invite(&mut self, id: PlaceId, invite: InviteId) -> Vec<Ask> {
-        if self.place(id).is_some() {
-            let deleting = DeletingInvite::new(invite);
-            self.desk.dialog = Some(Dialog { place: id, asking: Asking::DeleteInvite(deleting), call: None });
+    /// Revoke on a row of `id`'s invites: done at once, as Fluxer's is; the list is read again from the answer.
+    pub(super) fn delete_invite(&mut self, id: PlaceId, invite: &InviteId) -> Vec<Ask> {
+        match self.place(id).filter(|place| place.grants().holds(Grant::InviteMember)) {
+            Some(_) => vec![Ask::At(id, ops::delete_invite(invite))],
+            None => Vec::new(),
         }
-        Vec::new()
     }
 
     /// A card's bin on the emoji page: asked first, by a holder of Manage emoji, for an emoji the server holds.
@@ -435,6 +455,9 @@ impl Window {
     pub(super) fn confirm(&mut self, said: DialogMessage, at: Moment) -> Vec<Ask> {
         let Some(dialog) = self.desk.dialog.as_mut() else { return Vec::new() };
         let id = dialog.place;
+        if let Asking::Transfer(transferring) = &mut dialog.asking {
+            transferring.tick(self.times.now);
+        }
         let next = match (dialog.asking.feature(), said) {
             (Some(feature), DialogMessage::Cancel) if feature.holds_cancel() => Next::Stays,
             (_, DialogMessage::Cancel) => Next::Closes,
@@ -486,12 +509,10 @@ impl Window {
             }
             Asking::Leave(_)
             | Asking::Invite(_)
-            | Asking::DeleteInvite(_)
             | Asking::Reset(_)
             | Asking::Transfer(_)
             | Asking::Kick(_)
             | Asking::Ban(_)
-            | Asking::CreateRole(_)
             | Asking::DeleteRole(_)
             | Asking::MakeChannel(_)
             | Asking::Name(_)
@@ -523,10 +544,6 @@ impl Window {
             Next::Copies(text, what) => {
                 self.desk.copying = Some(Copying { place: Some(id), text, what });
                 Vec::new()
-            }
-            Next::Opens(page) => {
-                self.desk.dialog = None;
-                self.at(id, place::Message::Page(place::PageMessage::Settings(page)), at)
             }
             Next::Becomes(asking) => {
                 if let Some(dialog) = self.desk.dialog.as_mut() {
@@ -580,12 +597,12 @@ impl Window {
         }
     }
 
-    /// The server's answer to making an invite: the link in the dialog, or why not; the invites listed again when the
-    /// settings show them.
+    /// The server's answer to making an invite: the link in the dialog, or why not; the invites listed again when a
+    /// tab shows them.
     pub(super) fn invited(&mut self, id: PlaceId, answer: Result<terms::Invited, LinkError>, at: Moment) -> Vec<Ask> {
         let Some(place) = self.place(id) else { return Vec::new() };
         let host = place.server().host().to_string();
-        let listed = answer.is_ok() && place.settings().is_some_and(|open| open.page() == Page::Invites);
+        let listed = answer.is_ok() && place.showing_invites();
         let answered = |asking: &mut Asking| match asking {
             Asking::Invite(inviting) => Some(inviting.answered(answer, &host)),
             _ => None,
@@ -594,13 +611,13 @@ impl Window {
         if listed { vec![Ask::At(id, ops::list_invites())] } else { Vec::new() }
     }
 
-    /// The server's answer to deleting an invite.
-    pub(super) fn invite_deleted(&mut self, id: PlaceId, answer: &Result<(), LinkError>, at: Moment) -> Vec<Ask> {
-        let answered = |asking: &mut Asking| match asking {
-            Asking::DeleteInvite(deleting) => Some(deleting.answered(answer)),
-            _ => None,
-        };
-        self.answered(id, answered, at).unwrap_or_default()
+    /// The server's answer to revoking an invite: the list is read again, or a toast says why not.
+    pub(super) fn invite_deleted(&mut self, id: PlaceId, answer: &Result<(), LinkError>) -> Vec<Ask> {
+        match answer {
+            Ok(()) if self.place(id).is_some_and(Place::showing_invites) => vec![Ask::At(id, ops::list_invites())],
+            Ok(()) => Vec::new(),
+            Err(refused) => self.tell(id, Telling::of(design::Status::Danger, words::failure::said(refused))),
+        }
     }
 
     /// The server's answer to making a channel: the dialog closes and the list shows it, the rest of who it lets in
@@ -650,8 +667,7 @@ impl Window {
     }
 
     /// The server's answer to a name asked in a dialog: renaming a channel, making or renaming a category. The dialog
-    /// closes and the list shows it, or the dialog says why not; a rename asked from the channels page is that page's.
-    /// A made category's list is the answer; a rename's comes with the server's event.
+    /// closes and the list shows it, or the dialog says why not;     /// A made category's list is the answer; a rename's comes with the server's event.
     pub(super) fn named(
         &mut self,
         id: PlaceId,
@@ -662,15 +678,7 @@ impl Window {
             Asking::Name(naming) if naming.asking() => Some(naming.answered(answer.as_ref().map(|_| ()))),
             _ => None,
         };
-        let mut todo = match self.answered(id, answered, at) {
-            Some(todo) => todo,
-            None => {
-                if let Some(place) = self.places.iter_mut().find(|place| place.id() == id) {
-                    place.channel_named(&answer.as_ref().map(|_| ()).map_err(Clone::clone));
-                }
-                Vec::new()
-            }
-        };
+        let mut todo = self.answered(id, answered, at).unwrap_or_default();
         if let Ok(Some(listed)) = answer {
             let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(place::listed(&listed))));
             todo.extend(self.at(id, listed, at));
@@ -699,7 +707,9 @@ impl Window {
     /// The members asked for again, when the settings still show them.
     fn list_members(&self, id: PlaceId) -> Vec<Ask> {
         match self.place(id) {
-            Some(place) if place.showing(Page::Members) => vec![Ask::At(id, place::Ask::ListMembers)],
+            Some(place) if place.showing(Page::Members) || place.showing(Page::Bans) => {
+                vec![Ask::At(id, place::Ask::ListMembers)]
+            }
             Some(_) | None => Vec::new(),
         }
     }
@@ -752,31 +762,35 @@ impl Window {
         todo
     }
 
-    /// The server's answer to making a role: the dialog closes and the page lists the roles it answered with, the new
-    /// one chosen; or the dialog says why not.
+    /// The server's answer to making a role: the page lists the roles it answered with, the new one chosen, and a toast
+    /// says so; or the toast says why not.
     pub(super) fn role_created(
         &mut self,
         id: PlaceId,
         answer: Result<Vec<proto::chatkord_v1::RoleEntry>, LinkError>,
-        at: Moment,
+        _at: Moment,
     ) -> Vec<Ask> {
-        let answered = |asking: &mut Asking| match asking {
-            Asking::CreateRole(creating) if creating.asking() => Some(creating.answered(answer.as_ref().map(|_| ()))),
-            _ => None,
-        };
-        let mut todo = self.answered(id, answered, at).unwrap_or_default();
-        if let Ok(listed) = answer
-            && let Some(place) = self.places.iter_mut().find(|place| place.id() == id)
-        {
-            todo.extend(place.roles_created(listed).into_iter().map(|asked| Ask::At(id, asked)));
+        match answer {
+            Ok(listed) => {
+                let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
+                let mut todo: Vec<Ask> =
+                    place.roles_created(listed).into_iter().map(|asked| Ask::At(id, asked)).collect();
+                todo.extend(self.done(id, Sentence::Phrase(Phrase::RoleCreated)));
+                todo
+            }
+            Err(refused) => self.tell(id, Telling::of(design::Status::Danger, words::failure::said(&refused))),
         }
-        todo
     }
 
-    /// The server's answer to deleting a role: the dialog closes and the role leaves the list, or the dialog says why
-    /// not.
+    /// The server's answer to deleting a role: from the dialog, it closes and the role leaves the list; from a row's
+    /// menu, the roles are read again. A toast says it was deleted, or why not.
     pub(super) fn role_deleted(&mut self, id: PlaceId, answer: &Result<(), LinkError>, at: Moment) -> Vec<Ask> {
         let mut gone = None;
+        let asking = self
+            .desk
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.place == id && matches!(dialog.asking, Asking::DeleteRole(_)));
         let answered = |asking: &mut Asking| match asking {
             Asking::DeleteRole(deleting) if deleting.asking() => {
                 let next = deleting.answered(answer);
@@ -787,29 +801,24 @@ impl Window {
             }
             _ => None,
         };
-        let todo = self.answered(id, answered, at).unwrap_or_default();
+        let mut todo = self.answered(id, answered, at).unwrap_or_default();
         if let Some(role) = gone
             && let Some(place) = self.places.iter_mut().find(|place| place.id() == id)
         {
             place.role_deleted(&role);
+        } else if answer.is_ok() && !asking {
+            todo.push(Ask::At(id, ops::list_roles()));
+        }
+        match answer {
+            Ok(()) => {
+                todo.extend(self.done(id, Sentence::Phrase(Phrase::RoleDeleted)));
+            }
+            Err(refused) if !asking => {
+                todo.extend(self.tell(id, Telling::of(design::Status::Danger, words::failure::said(refused))));
+            }
+            Err(_) => {}
         }
         todo
-    }
-
-    /// The server's answer to a change of a role shown at once: when it did not go through, the page says why, a move
-    /// is put back and the roles are read again.
-    pub(super) fn role_changed(&mut self, id: PlaceId, name: String, answer: &Result<(), LinkError>) -> Vec<Ask> {
-        let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
-        if answer.is_ok() {
-            place.role_kept();
-            return Vec::new();
-        }
-        let server = place.server().shown().to_string();
-        if let Some(refused) = crate::roles::change_refused(name, server, answer) {
-            place.raise_on_page(Notice::new(Subject::Roles, design::Status::Warning, refused));
-        }
-        place.role_refused();
-        if place.showing(Page::Roles) { vec![Ask::At(id, ops::list_roles())] } else { Vec::new() }
     }
 
     /// The server's answer to handing ownership on: once the dialog closes, the list is asked for again.

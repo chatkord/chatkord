@@ -4,11 +4,12 @@
 
 use crate::Asked;
 use crate::channel_settings::{AccessView, Context, Listed, Removal, Shown, Switch};
+use crate::channel_window::access::overwrite_edit;
 use crate::place::ops;
 use crate::place::{self, Access, Whom};
 use crate::window::{Confirming, DialogMessage, Next};
 use proto::chatkord_v1::ErrorCode;
-use proto::rules::{Kind, MAX_NAME_CHARS, Overwrite, TextRefused, text_shape};
+use proto::rules::{Grant, Kind, MAX_NAME_CHARS, Overwrite, TextRefused, text_shape};
 use terms::{CategoryId, ChannelId, ErrorKind, LinkError, MemberId, RoleId};
 use words::{Phrase, Sentence};
 
@@ -483,9 +484,10 @@ impl Making {
         })
     }
 
-    /// The overwrites set once the server made the channel `made`: the rest of the first access's list, then the
-    /// second access whole (this account let in first unless it is the owner `me`, `owner` says, then the default role
-    /// `everyone` denied, then its list). Until they land the channel is private to fewer, never to more.
+    /// The one `EditChannelAccess` that sets the rest of who sees and writes in the channel `made`, or none when the
+    /// channel's start already says it: each target's whole state, this account let in first unless it is the owner
+    /// `owner` says, then the default role `everyone` denied, then who is listed. Until it lands the channel is
+    /// private to fewer, never to more.
     pub(crate) fn after_made(
         &self,
         made: &ChannelId,
@@ -493,23 +495,34 @@ impl Making {
         me: Option<&MemberId>,
         owner: bool,
     ) -> Vec<place::Ask> {
-        let set = |whom: Whom, access: Access, state: Option<Overwrite>| {
-            ops::set_overwrite(made.clone(), &whom, access.word(), state)
-        };
-        let mut asks = Vec::new();
-        let mut on = self.on().into_iter();
-        if let Some(first) = on.next() {
-            let sent = self.first_role(first).map(Whom::Role);
-            let rest = self.lets(first).listed.iter().filter(|whom| Some(*whom) != sent.as_ref());
-            asks.extend(rest.map(|whom| set(whom.clone(), first, Some(Overwrite::Allow))));
+        let on = self.on();
+        let Some(first) = on.first().copied() else { return Vec::new() };
+        let sent = self.first_role(first).map(Whom::Role);
+        let beyond = on.len() > 1 || self.lets(first).listed.iter().any(|whom| Some(whom) != sent.as_ref());
+        if !beyond {
+            return Vec::new();
         }
-        for second in on {
-            let you = me.filter(|_| !owner).map(|me| set(Whom::Member(me.clone()), second, Some(Overwrite::Allow)));
-            let deny = everyone.map(|role| set(Whom::Role(role.clone()), second, Some(Overwrite::Deny)));
-            let listed = self.lets(second).listed.iter().map(|whom| set(whom.clone(), second, Some(Overwrite::Allow)));
-            asks.extend(you.into_iter().chain(deny).chain(listed));
+        let you = me.filter(|_| !owner).map(|me| Whom::Member(me.clone()));
+        let mut targets: Vec<(Whom, Vec<(Grant, Overwrite)>)> = Vec::new();
+        let mut put =
+            |whom: Whom, word: Grant, state: Overwrite| match targets.iter_mut().find(|(target, _)| *target == whom) {
+                Some((_, words)) => words.push((word, state)),
+                None => targets.push((whom, vec![(word, state)])),
+            };
+        for access in on {
+            let word = access.word();
+            if let Some(role) = everyone {
+                put(Whom::Role(role.clone()), word, Overwrite::Deny);
+            }
+            if let Some(you) = &you {
+                put(you.clone(), word, Overwrite::Allow);
+            }
+            for whom in &self.lets(access).listed {
+                put(whom.clone(), word, Overwrite::Allow);
+            }
         }
-        asks
+        let edits = targets.iter().map(|(whom, words)| overwrite_edit(whom, words)).collect();
+        vec![ops::edit_channel_access(made.clone(), edits)]
     }
 
     /// The server's answer: the dialog closes, or says why not.
@@ -559,14 +572,13 @@ impl Confirming for Making {
 #[derive(Debug)]
 pub struct Deleting {
     pub(crate) id: ChannelId,
-    kind: Kind,
     name: String,
     asked: Asked<ChannelProblem>,
 }
 
 impl Deleting {
-    pub(crate) fn new(id: ChannelId, kind: Kind, name: String) -> Deleting {
-        Deleting { id, kind, name, asked: Asked::Idle }
+    pub(crate) fn new(id: ChannelId, name: String) -> Deleting {
+        Deleting { id, name, asked: Asked::Idle }
     }
 
     /// The channel's name as the list shows it.
@@ -576,26 +588,17 @@ impl Deleting {
 
     /// The dialog's title.
     pub fn title(&self) -> Sentence {
-        match self.kind {
-            Kind::Text => Sentence::DeleteTextTitle(self.name.clone()),
-            Kind::Voice => Sentence::DeleteChannelTitle(self.name.clone()),
-        }
+        Sentence::Phrase(Phrase::DeleteChannel)
     }
 
-    /// What deleting it takes with it: a voice channel's call, a text channel's messages.
-    pub fn body(&self) -> Phrase {
-        match self.kind {
-            Kind::Text => Phrase::DeleteTextBody,
-            Kind::Voice => Phrase::DeleteVoiceBody,
-        }
+    /// What deleting it asks: whether it is sure, and that it cannot be undone.
+    pub fn body(&self) -> Sentence {
+        Sentence::DeleteChannelBody(self.name.clone())
     }
 
     /// The main button's words.
     pub fn action(&self) -> Sentence {
-        match self.kind {
-            Kind::Text => Sentence::DeleteTextAction(self.name.clone()),
-            Kind::Voice => Sentence::DeleteChannelAction(self.name.clone()),
-        }
+        Sentence::Phrase(Phrase::DeleteChannel)
     }
 
     /// Whether the server is being asked to delete it.
@@ -690,23 +693,27 @@ impl Deleting {
 pub struct DeletingCategory {
     pub(crate) id: CategoryId,
     name: String,
-    holds: u32,
     asked: Asked<ChannelProblem>,
 }
 
 impl DeletingCategory {
-    pub(crate) fn new(id: CategoryId, name: String, holds: u32) -> DeletingCategory {
-        DeletingCategory { id, name, holds, asked: Asked::Idle }
+    pub(crate) fn new(id: CategoryId, name: String) -> DeletingCategory {
+        DeletingCategory { id, name, asked: Asked::Idle }
     }
 
     /// The dialog's title.
     pub fn title(&self) -> Sentence {
-        Sentence::DeleteChannelTitle(self.name.clone())
+        Sentence::Phrase(Phrase::DeleteCategory)
     }
 
-    /// What it takes with it: its channels, by how many it holds.
+    /// What deleting it asks: whether it is sure, and that it cannot be undone.
     pub fn body(&self) -> Sentence {
-        Sentence::DeleteCategoryBody(self.holds)
+        Sentence::DeleteChannelBody(self.name.clone())
+    }
+
+    /// The main button's words.
+    pub fn action(&self) -> Sentence {
+        Sentence::Phrase(Phrase::DeleteCategory)
     }
 
     /// Whether the server is being asked to delete it.
@@ -764,13 +771,11 @@ mod tests {
     use crate::harness::{Clock, channel_id, holding, member, refused, role_id, tell};
     use crate::harness::{sends, wire};
     use crate::place::{self, Lobby, PlaceId};
-    use crate::settings::Page;
-    use crate::window::{Asking, Dialog, DialogMessage, Pick, Window};
+    use crate::window::{Asking, Dialog, DialogMessage, Window};
     use crate::{Ask, WindowMessage};
     use proto::chatkord_v1::{CategorySummary, ChannelKind, ChannelSummary, ChannelsSummary, ErrorCode};
     use proto::rules::{Grant, Grants};
     use std::time::Instant;
-    use words::Sentence;
 
     /// An ask as a test compares it: its words, since an ask may carry a secret and is not compared.
     fn shown(ask: &impl std::fmt::Debug) -> String {
@@ -815,9 +820,13 @@ mod tests {
         assert_eq!(naming.problem(), None, "typing again clears the answer");
         let text = Naming::new(Named::Channel { id: channel_id("1"), kind: Kind::Text, name: "general".into() });
         assert_eq!(text.title().in_english(), "Rename #general");
-        let deleting = Deleting::new(channel_id("1"), Kind::Text, "ideas".into());
-        assert_eq!(deleting.title().in_english(), "Delete #ideas?");
-        assert_eq!(Sentence::Phrase(deleting.body()).in_english(), "Its messages go with it. This can’t be undone.");
+        let deleting = Deleting::new(channel_id("1"), "ideas".into());
+        assert_eq!(deleting.title().in_english(), "Delete channel");
+        assert_eq!(deleting.body().in_english(), "Are you sure you want to delete ideas? This cannot be undone.");
+        assert_eq!(deleting.action().in_english(), "Delete channel");
+        let category = DeletingCategory::new(terms::CategoryId::parse("chat").unwrap(), "Chat".into());
+        assert_eq!(category.title().in_english(), "Delete category");
+        assert_eq!(category.action().in_english(), "Delete category");
     }
 
     #[test]
@@ -825,7 +834,7 @@ mod tests {
         assert!(deleted(&Ok(())));
         assert!(deleted(&Err(refused(ErrorCode::NotFound))));
         assert!(!deleted(&Err(refused(ErrorCode::NotAuthorized))));
-        let mut deleting = Deleting::new(channel_id("9"), Kind::Voice, "Lounge".into());
+        let mut deleting = Deleting::new(channel_id("9"), "Lounge".into());
         deleting.refused(&refused(ErrorCode::NotAuthorized));
         assert_eq!(deleting.problem(), Some(ChannelProblem::NotAllowed));
     }
@@ -873,23 +882,36 @@ mod tests {
         );
         let made = channel_id("staff");
         let everyone = role_id("member");
-        let set = |whom: &Whom, word, state| crate::place::ops::set_overwrite(made.clone(), whom, word, state);
-        let (allow, deny) = (Some(Overwrite::Allow), Some(Overwrite::Deny));
+        let (allow, deny) = (Overwrite::Allow, Overwrite::Deny);
+        let ada = Whom::Member(member("ada"));
+        let edit = |whom: &Whom, words: &[(Grant, Overwrite)]| overwrite_edit(whom, words);
+        let expected = |maker: bool| {
+            let mut edits =
+                vec![edit(&Whom::Role(everyone.clone()), &[(Grant::ChannelRead, deny), (Grant::SendMessage, deny)])];
+            if maker {
+                edits.push(edit(&ada, &[(Grant::ChannelRead, allow), (Grant::SendMessage, allow)]));
+            }
+            edits.push(edit(&grace, &[(Grant::ChannelRead, allow)]));
+            edits.push(edit(&mods, &[(Grant::ChannelRead, allow), (Grant::SendMessage, allow)]));
+            edits.push(edit(&hosts, &[(Grant::ChannelRead, allow)]));
+            shown(&[crate::place::ops::edit_channel_access(made.clone(), edits)])
+        };
         assert_eq!(
             shown(&making.after_made(&made, Some(&everyone), Some(&member("ada")), false)),
-            shown(&[
-                set(&grace, Grant::ChannelRead, allow),
-                set(&hosts, Grant::ChannelRead, allow),
-                set(&Whom::Member(member("ada")), Grant::SendMessage, allow),
-                set(&Whom::Role(everyone.clone()), Grant::SendMessage, deny),
-                set(&mods, Grant::SendMessage, allow),
-            ]),
-            "the rest of who sees it, then read-only: the maker first, then everyone denied, then who writes"
+            expected(true),
+            "one edit of every target's whole state: everyone denied, the maker, then who is let in"
         );
         assert_eq!(
-            shown(&making.after_made(&made, Some(&everyone), Some(&member("ada")), true)[2]),
-            shown(&set(&Whom::Role(everyone), Grant::SendMessage, deny)),
-            "the owner writes everywhere: not listed"
+            shown(&making.after_made(&made, Some(&everyone), Some(&member("ada")), true)),
+            expected(false),
+            "an account owning the server sees and writes everywhere: not listed"
+        );
+        let mut first_only = Making::new(Kind::Text, projects(), true);
+        first_only.update(MakingMessage::Switch(Access::Private));
+        first_only.update(MakingMessage::Allow(Access::Private, mods.clone()));
+        assert!(
+            first_only.after_made(&made, Some(&everyone), Some(&member("ada")), false).is_empty(),
+            "what the channel's start says needs no second ask"
         );
         let mut voice = Making::new(Kind::Voice, chat(), true);
         voice.name = "Lounge".into();
@@ -941,9 +963,9 @@ mod tests {
         window.update(WindowMessage::Channel(owls_id, ChannelAction::Delete, channel_id("lounge")), clock.at());
         assert!(window.dialog().is_none(), "no page, no \"+\", no row buttons");
         let (mut window, owls_id) = channel_manager(&clock);
-        let todo = window.update(WindowMessage::Pick(owls_id, Pick::Settings), clock.at());
-        assert_eq!(window.open().unwrap().settings().map(crate::ServerSettings::page), Some(Page::Channels));
-        assert!(todo.is_empty(), "the page shows the list the pane has: {todo:?}");
+        window.update(WindowMessage::Channel(owls_id, ChannelAction::Delete, channel_id("lounge")), clock.at());
+        assert!(window.dialog().is_some(), "whoever manages the channels may delete one");
+        window.update(WindowMessage::Dialog(DialogMessage::Cancel), clock.at());
         window.update(WindowMessage::Channel(owls_id, ChannelAction::Rename, channel_id("nope")), clock.at());
         assert!(window.dialog().is_none(), "a channel no longer listed does nothing");
     }
@@ -1033,12 +1055,12 @@ mod tests {
             tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::ChannelCreated(Ok(made))));
         assert!(
             matches!(&todo[..], [Ask::At(_, ask)]
-                if matches!(ask.op(), Some(crate::harness::Body::SetChannelOverwrite(set))
+                if matches!(ask.op(), Some(crate::harness::Body::EditChannelAccess(set))
                     if set.channel_id == "staff"
-                        && set.whom == Some(wire::set_channel_overwrite::Whom::UserId("grace".into()))
-                        && set.word == Grant::ChannelRead.word()
-                        && set.state == i32::from(wire::OverwriteState::Allow))),
-            "the member let in after the channel is made: {todo:?}"
+                        && set.edits.iter().any(|edit| edit.whom == Some(wire::overwrite_edit::Whom::UserId("grace".into()))
+                            && edit.words.iter().any(|word| word.word == Grant::ChannelRead.word()
+                                && word.state == i32::from(wire::OverwriteState::Allow))))),
+            "the member let in is set in one edit once the channel is made: {todo:?}"
         );
         let Some(Lobby::Ready(listed)) = window.open().unwrap().lobby() else { panic!("listed") };
         assert_eq!(listed.sight(&channel_id("staff")), place::Sight::Private, "marked private from the list");
@@ -1060,7 +1082,11 @@ mod tests {
         let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
         assert!(
             matches!(&todo[..], [Ask::At(_, ask)]
-                if sends(ask, wire::ChannelRename { channel_id: "lounge".into(), name: "Big room".into() })),
+            if sends(ask, wire::EditChannel {
+                which: Some(wire::edit_channel::Which::ChannelId("lounge".into())),
+                name: Some("Big room".into()),
+                ..Default::default()
+            })),
             "{todo:?}"
         );
         let gone = place::Message::Page(place::PageMessage::ChannelRenamed(Err(refused(ErrorCode::NotFound))));

@@ -10,7 +10,8 @@ use crate::{
 use proto::status::Choice;
 use screens::{
     CallMessage, DiscussionMessage, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane, PersonFrom, Pick, PickFor,
-    PickerMessage, PlaceId, PlaceMessage, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
+    PickerMessage, PlaceId, PlaceMessage, RowPick, SettingsRow, StatusFor, StatusMessage, TalkMessage, Window,
+    WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -23,6 +24,8 @@ enum Does {
     Server(PlaceId, Pick),
     /// A channel's or category's item.
     List(PlaceId, ListKey, ListPick),
+    /// A settings row's item.
+    Row(PlaceId, SettingsRow, RowPick),
     /// A message's item, in a pane.
     Message(PlaceId, Pane, DiscussionMessage),
     /// A message's item that is the place's, not the discussion's.
@@ -204,6 +207,26 @@ fn sheet(window: &Window) -> Sheet {
             }
         }
         return Sheet { open: true, title: said(&open.title), items, sub, sub_from, does, closes: Closes::Window };
+    }
+    if let Some(open) = window.row_menu() {
+        let (place, row) = (open.menu.place, open.menu.row.clone());
+        let (items, does): (Vec<_>, Vec<_>) = open
+            .items
+            .iter()
+            .map(|listed| {
+                let shown = SheetItemView { danger: listed.danger, ..item(phrase(words, listed.said)) };
+                (shown, Does::Row(place, row.clone(), listed.pick))
+            })
+            .unzip();
+        return Sheet {
+            open: true,
+            title: said(&open.title),
+            items: numbered(items),
+            sub: Vec::new(),
+            sub_from: None,
+            does,
+            closes: Closes::Window,
+        };
     }
     let Some(place) = window.open() else { return Sheet::none() };
     for pane in [Pane::Content, Pane::CallChat, Pane::Thread] {
@@ -443,7 +466,7 @@ fn spot(window: &Window) -> MenuSpot {
         };
     }
     // A row's menu hangs where the row anchored it: at the press, or under the row from the keyboard.
-    if window.list_menu().is_some() {
+    if window.list_menu().is_some() || window.row_menu().is_some() {
         return at(MenuOrigin::Pointer);
     }
     let Some(card) = window.person() else { return at(MenuOrigin::Pointer) };
@@ -504,6 +527,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         sent(match does {
             Does::Server(place, pick) => WindowMessage::Pick(place, pick),
             Does::List(place, key, pick) => WindowMessage::ListPick(place, key, pick),
+            Does::Row(place, row, pick) => WindowMessage::RowPick(place, row, pick),
             Does::Message(place, pane, message) => WindowMessage::At(place, pane.carrying(message)),
             Does::Talk(place, message) => WindowMessage::At(place, PlaceMessage::Talk(message)),
         });

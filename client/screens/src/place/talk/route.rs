@@ -98,7 +98,7 @@ impl Place {
         if !served {
             return Vec::new();
         }
-        let mut todo = signed.show(Content::Roll(roll), &mut self.held, &self.roles);
+        let mut todo = signed.show(Content::Roll(roll), &mut self.held);
         // A list that failed is asked for again by opening it.
         let again = match roll {
             Roll::Threads => matches!(signed.talk.followed, Loaded::Failed(_)).then_some(ops::list_followed()),
@@ -120,7 +120,7 @@ impl Place {
     fn back_to_roll(&mut self) -> Vec<Ask> {
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         let Some(from) = signed.content.discussion().and_then(|open| open.from) else { return Vec::new() };
-        signed.show(Content::Roll(from), &mut self.held, &self.roles)
+        signed.show(Content::Roll(from), &mut self.held)
     }
 
     /// Opens the discussion of `owner`'s `timeline` in the content area in place of what is there, the list it was
@@ -135,14 +135,14 @@ impl Place {
         let zone = self.zone.clone();
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         if signed.content.discussion().is_some_and(|open| open.owner == owner) {
-            return close_page(signed, &self.roles);
+            return close_page(signed);
         }
         let tally = signed.tally(&owner, &timeline);
         let scroll = self.held.get(&Compose::Timeline(timeline.clone())).map(|held| held.scroll.clone());
         let scroll = scroll.unwrap_or_default();
         let open = Discussion::new(owner, timeline, zone, scroll).tally(tally).reached(from, root);
         let first = open.first_page();
-        let mut todo = signed.show(Content::seated(open), &mut self.held, &self.roles);
+        let mut todo = signed.show(Content::seated(open), &mut self.held);
         todo.extend(first);
         todo
     }

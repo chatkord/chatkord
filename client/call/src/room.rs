@@ -471,13 +471,11 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
         kind @ Some(
             event::Kind::StandingChanged(_)
             | event::Kind::ChannelAdded(_)
-            | event::Kind::ChannelRenamed(_)
+            | event::Kind::ChannelChanged(_)
             | event::Kind::ChannelRemoved(_)
             | event::Kind::ChannelStanding(_)
             | event::Kind::VoiceOccupancy(_)
-            | event::Kind::MemberRenamed(_)
-            | event::Kind::MemberRecoloured(_)
-            | event::Kind::MemberPictured(_)
+            | event::Kind::MemberChanged(_)
             | event::Kind::ServerChanged(_)
             | event::Kind::MessageChanged(_)
             | event::Kind::MessagesWithdrawn(_)
@@ -503,8 +501,6 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
             | event::Kind::TimelineStanding(_)
             | event::Kind::DeviceInUse(_)
             | event::Kind::StatusChosen(_)
-            | event::Kind::ChannelTopicChanged(_)
-            | event::Kind::ChannelLimitChanged(_)
             | event::Kind::NoteChanged(_)
             | event::Kind::ProfileChanged(_),
         ) => vec![Step::Heard(Event { cursor: Vec::new(), kind })],
@@ -1583,7 +1579,7 @@ fn over_by_link(report: &mut impl FnMut(Report), ended: Ended) -> Stopped {
 mod tests {
     use super::*;
     use proto::chatkord_v1::{
-        ChannelRenamed, MemberJoined, MemberState, ProducerClosed, ProducerJoined, RoomSnapshot, StreamWatchers,
+        ChannelChanged, MemberJoined, MemberState, ProducerClosed, ProducerJoined, RoomSnapshot, StreamWatchers,
         VoiceClosed,
     };
 
@@ -1922,7 +1918,7 @@ mod tests {
 
     #[test]
     fn what_is_not_the_rooms_is_passed_on_whatever_channel_the_call_is_in() {
-        let changed = event(event::Kind::ChannelRenamed(ChannelRenamed::default()));
+        let changed = event(event::Kind::ChannelChanged(ChannelChanged::default()));
         assert_eq!(steps(&booth(), None, changed.clone()), [Step::Heard(changed)]);
     }
 

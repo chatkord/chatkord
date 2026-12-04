@@ -1,18 +1,20 @@
-// Server settings › Overview: the server's picture, name and colour, what it offers, and where it is hosted.
+// Server settings › Overview: Branding (icon, colour, name, banner), Features, and the owner's transfer of the server.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { ButtonVariant } from "@tokens/looks.slint";
+import { ButtonVariant, AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
 import { Label } from "../components/label.slint";
+import { SearchField } from "../components/forms/search_field.slint";
 import { TextField } from "../components/text_field.slint";
 import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
-import { FieldRow, RowInset } from "../components/forms/form_row.slint";
-import { NamedField } from "../components/forms/named_field.slint";
-import { PictureRow, PictureRowView } from "../components/forms/picture_row.slint";
-import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
+import { FieldRow } from "../components/forms/form_row.slint";
+import { PictureRow, PicturePreview, PictureRowView } from "../components/forms/picture_row.slint";
+import { PageStack, Section } from "../components/forms/section.slint";
 import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
-import { Callout, Tone } from "../components/callout.slint";
+import { ListRow } from "../components/list_row.slint";
 
 /// A switch of what the server offers.
 export struct FeatureView {
@@ -24,38 +26,21 @@ export struct FeatureView {
     enabled: bool,
 }
 
-/// A field of the hosting form.
-export struct HostingFieldView {
-    /// Its name, what is said beside it, what is typed and what the empty field shows.
+/// A member the transfer offers, or the one picked.
+export struct CandidateView {
+    /// Their name and their picture.
     name: string,
-    aside: string,
-    text: string,
-    placeholder: string,
-    /// The unit laid over its end; empty for none.
-    unit: string,
-    /// Whether the text is refused, and the line under the field.
-    invalid: bool,
-    note: NoteView,
-    /// Whether the text is set in mono, as an address is.
-    mono: bool,
-}
-
-/// Where the hosting form stands.
-export enum HostingShows {
-    /// Waiting for the server.
-    loading,
-    /// The server did not answer.
-    failed,
-    /// The fields.
-    ready,
+    avatar: AvatarView,
 }
 
 /// Server settings › Overview, as Rust says it.
 export struct OverviewSheetView {
-    /// The Server heading, and the picture row's name and row.
-    server-heading: string,
-    picture-label: string,
+    /// The Branding heading, the picture rows' names and rows.
+    branding-heading: string,
+    icon-label: string,
     picture: PictureRowView,
+    banner-label: string,
+    banner: PictureRowView,
     /// The name's field.
     name-label: string,
     name: string,
@@ -69,24 +54,31 @@ export struct OverviewSheetView {
     features: [FeatureView],
     features-refusal: string,
     features-note: string,
-    /// The Hosting heading, where it stands, and what it holds.
-    hosting-heading: string,
-    hosting: HostingShows,
-    /// Why there is no form, and the button that asks again.
-    hosting-failed: string,
-    try-again: string,
-    address: HostingFieldView,
-    address-note: NoteView,
-    files-line: string,
-    numbers: [HostingFieldView],
+    /// Whether the transfer shows (the owner's), its heading and note, the search and what it finds.
+    transfer: bool,
+    transfer-heading: string,
+    transfer-note: string,
+    transfer-query: string,
+    transfer-placeholder: string,
+    transfer-clear: string,
+    candidates: [CandidateView],
+    /// What it says with none found, while a search is typed.
+    transfer-none: string,
+    /// Whether a member is picked, who, the button's words and whether it can be pressed.
+    has-picked: bool,
+    picked: CandidateView,
+    unpick: string,
+    transfer-button: string,
 }
 
 /// What a person does on the page that carries no more than which.
 export enum OverviewDid {
     picture-choose,
     picture-remove,
-    name-save,
-    hosting-reload,
+    banner-choose,
+    banner-remove,
+    unpick,
+    transfer,
 }
 
 /// The overview page's view, and what a person does in it.
@@ -98,43 +90,25 @@ export global OverviewSheet {
     callback colour(act: ColourAct, x: float, y: float, text: string);
     /// A feature's switch, by its place.
     callback feature-toggled(index: int);
-    /// A hosting field's text after an edit, and Enter in it; the address is place 0, the numbers follow.
-    callback hosting-edited(index: int, text: string);
-    callback hosting-saved(index: int);
+    /// The transfer's search after an edit, and a member offered, by place.
+    callback query-edited(text: string);
+    callback candidate-chose(index: int);
 }
 
-component HostingEntry inherits NamedField {
-    in property <HostingFieldView> field;
-    in property <int> index;
-    name: field.name;
-    aside: field.aside;
-    note: field.note;
-    Rectangle {
-        min-height: Size.field-height;
-        TextField {
-            width: parent.width;
-            height: parent.height;
-            text: field.text;
-            label: field.name;
-            placeholder: field.placeholder;
-            invalid: field.invalid;
-            look: field.mono ? Type.mono : Type.body;
-            trailing-room: field.unit != "" ? Size.field-unit-room : 0;
-            edited(text) => {
-                OverviewSheet.hosting-edited(index, text);
-            }
-            accepted => {
-                OverviewSheet.hosting-saved(index);
-            }
-        }
-        if field.unit != "": Label {
-            x: parent.width - self.width - Size.space-m;
-            y: (parent.height - self.height) / 2;
-            text: field.unit;
-            look: Type.small;
-            color: Colors.content-muted;
-            wrap: no-wrap;
-        }
+/// A member of the transfer: their picture and name.
+component CandidateLine inherits HorizontalLayout {
+    in property <CandidateView> candidate;
+    spacing: Size.space-s;
+    alignment: start;
+    Avatar {
+        view: candidate.avatar;
+        size: AvatarSize.xs;
+    }
+    Label {
+        text: candidate.name;
+        look: Type.body-strong;
+        wrap: no-wrap;
+        overflow: elide;
     }
 }
 
@@ -142,18 +116,26 @@ component HostingEntry inherits NamedField {
 export component OverviewPage inherits PageStack {
     Section {
         first: true;
-        heading: OverviewSheet.view.server-heading;
+        heading: OverviewSheet.view.branding-heading;
         SettingGroup {
             FieldRow {
-                name: OverviewSheet.view.picture-label;
+                name: OverviewSheet.view.icon-label;
                 PictureRow {
                     view: OverviewSheet.view.picture;
+                    preview: PicturePreview.icon;
+                    primary: true;
                     choose => {
                         OverviewSheet.did(OverviewDid.picture-choose);
                     }
                     remove => {
                         OverviewSheet.did(OverviewDid.picture-remove);
                     }
+                }
+            }
+            ColourRow {
+                view: OverviewSheet.view.colour;
+                acted(act, x, y, text) => {
+                    OverviewSheet.colour(act, x, y, text);
                 }
             }
             FieldRow {
@@ -167,22 +149,27 @@ export component OverviewPage inherits PageStack {
                     edited(text) => {
                         OverviewSheet.name-edited(text);
                     }
-                    accepted => {
-                        OverviewSheet.did(OverviewDid.name-save);
-                    }
                 }
             }
-            ColourRow {
-                view: OverviewSheet.view.colour;
-                acted(act, x, y, text) => {
-                    OverviewSheet.colour(act, x, y, text);
+            FieldRow {
+                name: OverviewSheet.view.banner-label;
+                PictureRow {
+                    view: OverviewSheet.view.banner;
+                    preview: PicturePreview.banner;
+                    primary: true;
+                    choose => {
+                        OverviewSheet.did(OverviewDid.banner-choose);
+                    }
+                    remove => {
+                        OverviewSheet.did(OverviewDid.banner-remove);
+                    }
                 }
             }
         }
     }
     Section {
         heading: OverviewSheet.view.features-heading;
-        note: OverviewSheet.view.features-note;
+        description: OverviewSheet.view.features-note;
         SettingGroup {
             for feature[index] in OverviewSheet.view.features: VerticalLayout {
                 SwitchRow {
@@ -200,47 +187,62 @@ export component OverviewPage inherits PageStack {
             note: { tone: NoteTone.refusal, said: OverviewSheet.view.features-refusal };
         }
     }
-    Section {
-        heading: OverviewSheet.view.hosting-heading;
-        if OverviewSheet.view.hosting == HostingShows.failed: VerticalLayout {
+    if OverviewSheet.view.transfer: Section {
+        heading: OverviewSheet.view.transfer-heading;
+        description: OverviewSheet.view.transfer-note;
+        VerticalLayout {
             spacing: Size.space-s;
-            Callout {
-                view: { shown: true, tone: Tone.danger, title: "", said: OverviewSheet.view.hosting-failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+            if !OverviewSheet.view.has-picked: SearchField {
+                text: OverviewSheet.view.transfer-query;
+                label: OverviewSheet.view.transfer-placeholder;
+                placeholder: OverviewSheet.view.transfer-placeholder;
+                clear: OverviewSheet.view.transfer-clear;
+                edited(text) => {
+                    OverviewSheet.query-edited(text);
+                }
+                cleared => {
+                    OverviewSheet.query-edited("");
+                }
+            }
+            if !OverviewSheet.view.has-picked: VerticalLayout {
+                for candidate[index] in OverviewSheet.view.candidates: ListRow {
+                    label: candidate.name;
+                    clicked => {
+                        OverviewSheet.candidate-chose(index);
+                    }
+                    CandidateLine {
+                        candidate: candidate;
+                    }
+                }
+                if OverviewSheet.view.candidates.length == 0 && OverviewSheet.view.transfer-none != "": Label {
+                    text: OverviewSheet.view.transfer-none;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                }
+            }
+            if OverviewSheet.view.has-picked: HorizontalLayout {
+                spacing: Size.space-s;
+                CandidateLine {
+                    candidate: OverviewSheet.view.picked;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: OverviewSheet.view.unpick;
+                    icon: Icons.x-bold;
+                    icon-only: true;
+                    clicked => {
+                        OverviewSheet.did(OverviewDid.unpick);
+                    }
+                }
             }
             HorizontalLayout {
                 alignment: start;
                 Button {
-                    text: OverviewSheet.view.try-again;
-                    size: ButtonHeight.compact;
+                    text: OverviewSheet.view.transfer-button;
+                    variant: ButtonVariant.danger;
+                    enabled: OverviewSheet.view.has-picked;
                     clicked => {
-                        OverviewSheet.did(OverviewDid.hosting-reload);
-                    }
-                }
-            }
-        }
-        if OverviewSheet.view.hosting == HostingShows.ready: SettingGroup {
-            RowInset {
-                spacing: Size.space-xs;
-                HostingEntry {
-                    field: OverviewSheet.view.address;
-                    index: 0;
-                }
-                if OverviewSheet.view.address-note.tone != NoteTone.none: FieldNote {
-                    note: OverviewSheet.view.address-note;
-                }
-            }
-            RowInset {
-                spacing: Size.space-m;
-                QuietLine {
-                    text: OverviewSheet.view.files-line;
-                }
-                GridLayout {
-                    spacing: Size.space-m;
-                    for number[index] in OverviewSheet.view.numbers: HostingEntry {
-                        row: Math.floor(index / 2);
-                        col: Math.mod(index, 2);
-                        field: number;
-                        index: index + 1;
+                        OverviewSheet.did(OverviewDid.transfer);
                     }
                 }
             }

@@ -1,0 +1,154 @@
+// The sections of the open settings page, unfolded under its row in the list: the one in view is marked.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { Interaction, PillKind, PillLook, PillLooks } from "@tokens/looks.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Interact } from "interaction.slint";
+import { Label } from "label.slint";
+
+/// A section of the tree: its heading, and whether it is the one in view.
+export struct TreeItem {
+    /// Its heading.
+    label: string,
+    /// The section in view.
+    current: bool,
+}
+
+/// A section's row: its heading at the tree's label column, dim until the pointer or the scroll reaches it.
+component SectionRow {
+    /// The heading, and whether the page is scrolled to it.
+    in property <string> text;
+    in property <bool> current;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    property <Interaction> interaction: Interact.of(true, false, touch.pressed, touch.has-hover);
+    property <PillLook> look: PillLooks.pill(PillKind.page, root.current, interaction);
+
+    forward-focus: scope;
+    height: Size.section-row-height;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+
+    Rectangle {
+        background: root.look.fill;
+        border-radius: Size.section-row-radius;
+    }
+    HorizontalLayout {
+        padding-left: Size.section-row-pad-x;
+        padding-right: Size.section-row-pad-x;
+        padding-top: Size.section-row-pad-y;
+        padding-bottom: Size.section-row-pad-y;
+        Label {
+            text: root.text;
+            look: root.current ? Type.small-strong : Type.label;
+            color: root.current ? Colors.content-primary
+                : touch.has-hover ? Colors.content-secondary : Colors.content-tertiary;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.section-row-radius;
+    }
+}
+
+/// The tree under a page's row: opens and folds, a line down its left with a mark on the section in view, and a row for
+/// each section. `items` empties while it is folded, so the last it held is kept to fold over.
+export component SectionTree inherits Rectangle {
+    /// Whether it is unfolded.
+    in property <bool> open;
+    /// The sections, in order; empty while folded.
+    in property <[TreeItem]> items;
+    /// A section's row pressed, by its place.
+    callback pressed(index: int);
+
+    property <[TreeItem]> kept;
+    property <[TreeItem]> shown: items.length > 0 ? items : kept;
+    // The row in view, which a row says of itself as the scroll reaches it.
+    property <int> at;
+    property <length> stack: Size.section-row-height * shown.length + Size.section-row-gap * max(0, shown.length - 1);
+    property <length> full: Size.section-tree-above + stack + Size.section-tree-below;
+    changed items => {
+        if items.length > 0 {
+            kept = items;
+        }
+    }
+
+    property <length> now: open && items.length > 0 ? full : 0;
+    animate now {
+        duration: Motion.reduced ? 0ms : Time.section-tree-open;
+        easing: ease-in-out;
+    }
+
+    clip: true;
+    min-height: now;
+    preferred-height: now;
+    max-height: now;
+    accessible-role: none;
+
+    Rectangle {
+        x: Size.section-tree-line-x;
+        y: Size.section-tree-above;
+        width: Size.border-width;
+        height: root.stack;
+        background: Colors.border-subtle;
+    }
+    Rectangle {
+        x: Size.section-tree-line-x;
+        y: Size.section-tree-above + root.at * (Size.section-row-height + Size.section-row-gap);
+        width: Size.border-width;
+        height: Size.section-row-height;
+        background: Colors.accent-fill;
+        visible: root.shown.length > 0;
+        animate y {
+            duration: Motion.reduced ? 0ms : Time.section-mark-slide;
+            easing: ease-in-out;
+        }
+    }
+    VerticalLayout {
+        x: Size.section-tree-label-x - Size.section-row-pad-x;
+        y: Size.section-tree-above;
+        width: parent.width - self.x;
+        spacing: Size.section-row-gap;
+        alignment: start;
+        for item[index] in root.shown: SectionRow {
+            text: item.label;
+            current: item.current;
+            init => {
+                if item.current {
+                    root.at = index;
+                }
+            }
+            changed current => {
+                if self.current {
+                    root.at = index;
+                }
+            }
+            clicked => {
+                root.pressed(index);
+            }
+        }
+    }
+}

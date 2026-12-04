@@ -2,7 +2,7 @@
 //! what it asks, what it adds, the fields it holds and its two buttons, every word the model's.
 
 use crate::{ActionView, ConfirmView, FieldView, SecretView};
-use screens::{Asking, BanAsk, ChannelProblem, DeleteInviteRefused, Page, Proof, Refused, RoleProblem, Window};
+use screens::{Asking, BanAsk, ChannelProblem, Page, Proof, Refused, RoleProblem, Window};
 use slint::SharedString;
 use words::{Phrase, Sentence, Text, Words};
 
@@ -47,6 +47,7 @@ impl Said<'_> {
 
     fn role(&self, role: &str, problem: RoleProblem) -> String {
         match problem {
+            RoleProblem::Empty => self.phrase(Phrase::RoleNameRequired),
             RoleProblem::TooLong => self.say(&Sentence::TextTooLong),
             RoleProblem::Characters => self.phrase(Phrase::PlainTextOnly),
             RoleProblem::Full => self.say(&Sentence::TooManyRoles),
@@ -145,14 +146,20 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
         }
         Asking::Transfer(transferring) => {
             let (who, proof) = (transferring.name().to_string(), transferring.proof());
+            let left = transferring.seconds_left(window.now());
+            let action = if left == 0 {
+                said.phrase(Phrase::TransferOwnership)
+            } else {
+                said.say(&Sentence::TransferOwnershipCounting(left))
+            };
             (
-                Sentence::TransferTitle { name: who.clone(), server: name.clone() },
+                Sentence::Phrase(Phrase::TransferServerOwnership),
                 ConfirmView {
-                    body: said.say(&Sentence::TransferBody(who.clone())).into(),
+                    body: said.say(&Sentence::TransferOwnershipBody(who)).into(),
                     has_password: true,
                     password: said.password(proof),
                     problem: proof.refused().map(|refused| said.refusal(refused, None)).unwrap_or_default().into(),
-                    ..plain(cancel(), said.say(&Sentence::TransferAction(who)), proof.ready(), proof.asking(), false)
+                    ..plain(cancel(), action, proof.ready() && left == 0, proof.asking(), true)
                 },
             )
         }
@@ -168,11 +175,11 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                     true,
                 ),
                 BanAsk::Unban => (
-                    Sentence::UnbanTitle(who.clone()),
-                    Sentence::UnbanBody { name: who.clone(), server: name.clone() },
-                    Sentence::UnbanMember(who.clone()),
+                    Sentence::Phrase(Phrase::RevokeBan),
+                    Sentence::RevokeBanBody(who.clone()),
+                    Sentence::Phrase(Phrase::RevokeBan),
                     Sentence::CantUnban(who),
-                    false,
+                    true,
                 ),
             };
             let problem = proof.refused().map(|refused| said.refusal(refused, Some(not_allowed)));
@@ -203,27 +210,12 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                 },
             )
         }
-        Asking::DeleteInvite(deleting) => {
-            let problem = deleting.refused().map(|refused| match refused {
-                DeleteInviteRefused::NotYours => said.phrase(Phrase::CantDeleteInvite),
-                DeleteInviteRefused::TooManyTries => said.phrase(Phrase::TooManyTries),
-                DeleteInviteRefused::NoAnswer => said.no_answer(),
-            });
-            (
-                Sentence::Phrase(Phrase::DeleteInviteTitle),
-                ConfirmView {
-                    body: said.phrase(Phrase::DeleteInviteBody).into(),
-                    problem: problem.unwrap_or_default().into(),
-                    ..plain(cancel(), said.phrase(Phrase::DeleteInvite), !deleting.asking(), deleting.asking(), true)
-                },
-            )
-        }
         Asking::DeleteRole(deleting) => {
             let role = deleting.name().to_string();
             (
                 Sentence::DeleteRoleTitle(role.clone()),
                 ConfirmView {
-                    body: words.text(Text::DeleteRoleBody).as_ref().into(),
+                    body: said.say(&Sentence::DeleteRoleBody(role.clone())).into(),
                     problem: deleting.problem().map(|problem| said.role(&role, problem)).unwrap_or_default().into(),
                     ..plain(
                         cancel(),
@@ -238,7 +230,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
         Asking::DeleteChannel(deleting) => (
             deleting.title(),
             ConfirmView {
-                body: said.phrase(deleting.body()).into(),
+                body: said.say(&deleting.body()).into(),
                 problem: deleting.problem().map(|problem| said.say(&problem.said(&name))).unwrap_or_default().into(),
                 ..plain(cancel(), said.say(&deleting.action()), !deleting.asking(), deleting.asking(), true)
             },
@@ -273,25 +265,6 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                         .into(),
                     body: said.phrase(Phrase::DeleteMessageNote).into(),
                     ..plain(cancel(), said.phrase(Phrase::Delete), true, false, true)
-                },
-            )
-        }
-        Asking::CreateRole(creating) => {
-            let above = creating.above().to_string();
-            let problem = creating.problem();
-            (
-                Sentence::Phrase(Phrase::CreateRoleTitle),
-                ConfirmView {
-                    body: said.say(&Sentence::CreateRoleBody(above.clone())).into(),
-                    has_name: true,
-                    name: FieldView {
-                        label: said.phrase(Phrase::ChannelNameLabel).into(),
-                        text: creating.name().into(),
-                        placeholder: said.phrase(Phrase::NewRole).into(),
-                        invalid: matches!(problem, Some(RoleProblem::TooLong | RoleProblem::Characters)),
-                    },
-                    problem: problem.map(|problem| said.role(&above, problem)).unwrap_or_default().into(),
-                    ..plain(cancel(), said.phrase(Phrase::CreateRole), creating.ready(), creating.asking(), false)
                 },
             )
         }

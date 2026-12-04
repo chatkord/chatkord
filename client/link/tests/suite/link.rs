@@ -5,8 +5,8 @@ use futures_util::{SinkExt, StreamExt};
 use link::{Link, Trust};
 use proto::chatkord_v1::wire_message::Body;
 use proto::chatkord_v1::{
-    ChannelsList, CloseReason, Error, ErrorCode, Event, Heartbeat, LoginAck, Ok as Done, ProtoVersion, ServerHello,
-    SetDisplayName, VoiceLeave, WireMessage, event,
+    ChannelsList, CloseReason, EditProfile, Error, ErrorCode, Event, Heartbeat, LoginAck, Ok as Done, ProtoVersion,
+    ServerHello, TextChange, VoiceLeave, WireMessage, event,
 };
 use proto::envelope::{
     ASKS_IN_FLIGHT, Frame, HEARTBEAT_SECONDS, IN_CALL_HEARTBEAT_SECONDS, MAX_FRAME_BYTES, PROTO, SILENT_SECONDS,
@@ -493,7 +493,8 @@ async fn an_ask_over_a_frames_size_is_refused_alone_and_the_asks_around_it_are_a
         async move { link.ask(an_ask()).await }
     });
     tokio::time::sleep(Duration::from_millis(100)).await;
-    let large = SetDisplayName { display_name: Some("a".repeat(MAX_FRAME_BYTES)) };
+    let display_name = Some(TextChange { text: Some("a".repeat(MAX_FRAME_BYTES)) });
+    let large = EditProfile { display_name, ..EditProfile::default() };
     assert_eq!(link.ask(large).await.unwrap_err(), LinkError::TooLarge);
     assert!(link.ask(an_ask()).await.is_ok(), "the link goes on");
     assert!(before.await.expect("joined").is_ok(), "the ask already waiting is answered");
@@ -1083,13 +1084,14 @@ async fn an_invite_is_made_listed_and_stopped_with_what_was_asked() {
         let made = read(&mut socket).await;
         let Some(Body::CreateInvite(ref create)) = made.body else { panic!("not a create") };
         assert_eq!(
-            (create.uses, create.days, create.role_id.as_deref(), create.note.as_deref()),
-            (5, 7, None, Some("for Bo"))
+            (create.most_uses, create.lifetime_seconds, create.role_id.as_deref(), create.note.as_deref()),
+            (Some(5), None, None, Some("for Bo"))
         );
+        assert_eq!(create.channel_id, "9");
         let code = "c".repeat(proto::rules::TOKEN_LEN);
-        write(&mut socket, reply(&made, Body::InviteCreated(InviteCreated { code, expires_at: 42 }))).await;
+        write(&mut socket, reply(&made, Body::InviteCreated(InviteCreated { code, expires_at: None }))).await;
         let listed = read(&mut socket).await;
-        let entry = InviteSummary { invite_id: "7".into(), uses: 1, max_uses: 5, expires_at: 42, ..Default::default() };
+        let entry = InviteSummary { invite_id: "7".into(), uses: 1, most_uses: Some(5), ..Default::default() };
         write(&mut socket, reply(&listed, Body::Invites(Invites { entries: vec![entry] }))).await;
         let stopped = read(&mut socket).await;
         let Some(Body::RevokeInvite(ref revoke)) = stopped.body else { panic!("not a revoke") };
@@ -1099,19 +1101,28 @@ async fn an_invite_is_made_listed_and_stopped_with_what_was_asked() {
     })
     .await;
     let (link, _events) = connect(&url).await.expect("connected");
-    let create = CreateInvite { uses: 5, days: 7, role_id: None, note: Some("for Bo".into()) };
+    let create = CreateInvite {
+        role_id: None,
+        note: Some("for Bo".into()),
+        most_uses: Some(5),
+        lifetime_seconds: None,
+        channel_id: "9".into(),
+    };
     let made = link.ask(create).await.expect("made");
-    assert_eq!((made.code.len(), made.expires_at), (proto::rules::TOKEN_LEN, 42));
+    assert_eq!((made.code.len(), made.expires_at), (proto::rules::TOKEN_LEN, None));
     assert!(!format!("{made:?}").contains(&made.code), "the code is a secret");
     let listed = link.ask(ListInvites {}).await.expect("listed").entries;
-    assert_eq!(listed.iter().map(|i| (i.invite_id.as_str(), i.uses, i.max_uses)).collect::<Vec<_>>(), [("7", 1, 5)]);
+    assert_eq!(
+        listed.iter().map(|i| (i.invite_id.as_str(), i.uses, i.most_uses)).collect::<Vec<_>>(),
+        [("7", 1, Some(5))]
+    );
     link.ask(RevokeInvite { invite_id: "7".into() }).await.expect("stopped");
 }
 
 #[tokio::test]
 async fn a_channel_is_made_renamed_and_deleted_with_what_was_asked() {
     use proto::chatkord_v1::{ChannelAccess, ChannelKind, ChannelSummary, ChannelsSummary, Ok as Done};
-    use proto::chatkord_v1::{ChannelCreate, ChannelDelete, ChannelRename};
+    use proto::chatkord_v1::{ChannelCreate, ChannelDelete, EditChannel, edit_channel::Which};
     let url = serve(|mut socket| async move {
         greet(&mut socket, PROTO).await;
         let made = read(&mut socket).await;
@@ -1142,8 +1153,12 @@ async fn a_channel_is_made_renamed_and_deleted_with_what_was_asked() {
         )
         .await;
         let renamed = read(&mut socket).await;
-        let Some(Body::ChannelRename(ref rename)) = renamed.body else { panic!("not a rename") };
-        assert_eq!((rename.channel_id.as_str(), rename.name.as_str()), ("9", "Big room"));
+        let Some(Body::EditChannel(ref rename)) = renamed.body else { panic!("not a rename") };
+        assert_eq!(
+            (rename.which.clone(), rename.name.as_deref()),
+            (Some(Which::ChannelId("9".into())), Some("Big room"))
+        );
+        assert_eq!((rename.topic.clone(), rename.limit), (None, None), "the rest left as it is");
         write(&mut socket, reply(&renamed, Body::Ok(Done {}))).await;
         let deleted = read(&mut socket).await;
         let Some(Body::ChannelDelete(ref delete)) = deleted.body else { panic!("not a delete") };
@@ -1162,14 +1177,16 @@ async fn a_channel_is_made_renamed_and_deleted_with_what_was_asked() {
     };
     let made = link.ask(create).await.expect("made");
     assert_eq!(made.channels.iter().map(|c| c.channel_id.as_str()).collect::<Vec<_>>(), ["9"]);
-    link.ask(ChannelRename { channel_id: "9".into(), name: "Big room".into() }).await.expect("renamed");
+    let rename =
+        EditChannel { which: Some(Which::ChannelId("9".into())), name: Some("Big room".into()), ..Default::default() };
+    link.ask(rename).await.expect("renamed");
     link.ask(ChannelDelete { channel_id: "9".into() }).await.expect("deleted");
 }
 
 #[tokio::test]
 async fn a_member_is_muted_taken_out_and_overwritten_by_whom_was_asked() {
-    use proto::chatkord_v1::{Ok as Done, OverwriteState, set_channel_overwrite::Whom};
-    use proto::chatkord_v1::{SetChannelOverwrite, VoiceMuteMember, VoiceTakeOut};
+    use proto::chatkord_v1::{EditChannelAccess, OverwriteEdit, VoiceMuteMember, VoiceTakeOut, WordState};
+    use proto::chatkord_v1::{Ok as Done, OverwriteState, overwrite_edit::Whom};
     const BO: &str = "bo";
     let url = serve(|mut socket| async move {
         greet(&mut socket, PROTO).await;
@@ -1182,9 +1199,11 @@ async fn a_member_is_muted_taken_out_and_overwritten_by_whom_was_asked() {
         assert_eq!(out.user_id, BO);
         write(&mut socket, reply(&taken, Body::Ok(Done {}))).await;
         let set = read(&mut socket).await;
-        let Some(Body::SetChannelOverwrite(ref overwrite)) = set.body else { panic!("not an overwrite") };
+        let Some(Body::EditChannelAccess(ref access)) = set.body else { panic!("not an overwrite") };
+        let [ref target] = access.edits[..] else { panic!("one target") };
+        let [ref word] = target.words[..] else { panic!("one word") };
         assert_eq!(
-            (overwrite.channel_id.as_str(), overwrite.whom.clone(), overwrite.word.as_str(), overwrite.state),
+            (access.channel_id.as_str(), target.whom.clone(), word.word.as_str(), word.state),
             ("9", Some(Whom::UserId(BO.into())), "SEND_MESSAGE", i32::from(OverwriteState::Deny)),
         );
         write(&mut socket, reply(&set, Body::Ok(Done {}))).await;
@@ -1194,12 +1213,9 @@ async fn a_member_is_muted_taken_out_and_overwritten_by_whom_was_asked() {
     let (link, _events) = connect(&url).await.expect("connected");
     link.ask(VoiceMuteMember { user_id: BO.into(), muted: true }).await.expect("muted");
     link.ask(VoiceTakeOut { user_id: BO.into() }).await.expect("taken out");
-    let overwrite = SetChannelOverwrite {
-        channel_id: "9".into(),
-        whom: Some(Whom::UserId(BO.into())),
-        word: proto::rules::Grant::SendMessage.word().into(),
-        state: OverwriteState::Deny.into(),
-    };
+    let word = WordState { word: proto::rules::Grant::SendMessage.word().into(), state: OverwriteState::Deny.into() };
+    let target = OverwriteEdit { whom: Some(Whom::UserId(BO.into())), words: vec![word] };
+    let overwrite = EditChannelAccess { channel_id: "9".into(), edits: vec![target] };
     link.ask(overwrite).await.expect("overwritten");
 }
 
@@ -1294,9 +1310,10 @@ async fn a_reconnect_sends_resume_with_the_last_cursor() {
     const PLACE: [u8; 36] = [9; 36];
     let first = serve(|mut socket| async move {
         greeting_with(&mut socket, PROTO, vec![]).await;
-        let renamed = event::Kind::MemberRenamed(proto::chatkord_v1::MemberRenamed {
+        let renamed = event::Kind::MemberChanged(proto::chatkord_v1::MemberChanged {
             user_id: "1".into(),
             display_name: "Grace".into(),
+            ..Default::default()
         });
         let told = Event { cursor: PLACE.to_vec(), kind: Some(renamed) };
         write(&mut socket, WireMessage { seq: 0, ack_of: None, body: Some(Body::Event(told)) }).await;

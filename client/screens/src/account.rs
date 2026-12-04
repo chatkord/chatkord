@@ -1,16 +1,19 @@
-//! The person's own account page: the username, which cannot change; the name others see, which is optional and saved
-//! on Enter or when the page is left; the colour others see them in, saved when its picker closes; and the password,
-//! changed in a dialog that asks the one in force first. Sign out and leave are the window's own confirmations.
+//! The person's own pages: Profile, whose display name, pronouns, banner and About me are one draft saved through the
+//! window's bar, and whose picture and accent colour are saved at once; and Account, whose password is changed in a
+//! dialog that asks the one in force first. Sign out and leave are the window's own confirmations.
 
 use crate::Asked;
 use crate::chosen::{self, LengthNote, MatchNote};
 use crate::colour::{self, Picker};
-use crate::name_field::{FieldNote, NameField};
+use crate::draft::{Draft, Editing, Merge};
 use crate::picture_row::{self, PictureRow};
+use crate::place::{self, ops};
 use crate::tell::FieldSaid;
-use proto::chatkord_v1::ErrorCode;
-use proto::files::FileId;
-use proto::rules::Colour;
+use proto::chatkord_v1::{self as wire, ErrorCode};
+use proto::files::{FileId, FileKind};
+use proto::rules::{
+    Colour, MAX_BIO_CHARS, MAX_DISPLAY_NAME_CHARS, MAX_PRONOUNS_CHARS, TextRefused, lines_shape, text_shape,
+};
 use terms::{ErrorKind, LinkError, Secret};
 use words::{Phrase, Sentence};
 
@@ -220,43 +223,110 @@ impl AccountPage {
     }
 }
 
+/// What the profile form edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileValues {
+    /// The name others see as typed; empty for the username.
+    pub display_name: String,
+    /// The pronouns as typed; empty for none.
+    pub pronouns: String,
+    /// About me as typed; empty for none.
+    pub bio: String,
+    /// The banner; none for none.
+    pub banner: Option<FileId>,
+}
+
+impl Merge for ProfileValues {
+    fn merge(was: &Self, edited: &Self, now: &Self) -> Self {
+        let text =
+            |was: &String, edited: &String, now: &String| if edited == was { now.clone() } else { edited.clone() };
+        ProfileValues {
+            display_name: text(&was.display_name, &edited.display_name, &now.display_name),
+            pronouns: text(&was.pronouns, &edited.pronouns, &now.pronouns),
+            bio: text(&was.bio, &edited.bio, &now.bio),
+            banner: if edited.banner == was.banner { now.banner } else { edited.banner },
+        }
+    }
+}
+
+/// Which text field of the profile a problem is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileField {
+    /// The display name.
+    DisplayName,
+    /// The pronouns.
+    Pronouns,
+    /// About me.
+    AboutMe,
+}
+
+/// Why the profile cannot be sent, said under the field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileProblem {
+    /// The display name is over its bound in characters.
+    DisplayNameTooLong,
+    /// The pronouns are over their bound in characters.
+    PronounsTooLong,
+    /// About me is over its bound in characters.
+    AboutMeTooLong,
+    /// The field holds a control or text-direction character (a line break, in the one-line fields).
+    Characters(ProfileField),
+}
+
+/// What a person does in the profile form.
+#[derive(Clone, Debug)]
+pub enum ProfileMessage {
+    /// The display name as typed.
+    DisplayName(String),
+    /// The pronouns as typed.
+    Pronouns(String),
+    /// About me as typed.
+    Bio(String),
+    /// Something done in the banner's row, or the host's answer to its picker or upload.
+    Banner(picture_row::Message),
+}
+
 /// The account's pages, open.
 #[derive(Debug)]
 pub struct Account {
     /// Which of the two pages shows.
     page: AccountPage,
-    /// The name others see as the server last said it; empty while it is the username.
-    name: NameField,
-    /// The colour others see, at a server that keeps one (`profile-colour`).
+    draft: Draft<ProfileValues>,
+    /// The row of the picture others see, saved at once.
+    avatar: PictureRow,
+    /// The row of the banner, held until Save.
+    banner: PictureRow,
+    /// The colour others see, at a server that keeps one, saved at once.
     colour: Option<Picker>,
-    /// The row of the picture others see.
-    picture: PictureRow,
     /// The password dialog, while it is open.
     password: Option<ChangingPassword>,
+    problem: Option<ProfileProblem>,
 }
 
 impl Account {
     /// Opened on the name others see now (`shown`) for the account called `username`, and its colour's picker where
     /// the server keeps one.
     pub(crate) fn new(username: &str, shown: Option<&str>, colour: Option<Picker>) -> Account {
+        let values = ProfileValues {
+            display_name: chosen_name(username, shown),
+            pronouns: String::new(),
+            bio: String::new(),
+            banner: None,
+        };
         Account {
             page: AccountPage::default(),
-            name: NameField::new(chosen_name(username, shown)),
+            draft: Draft::new(values),
+            avatar: PictureRow::profile(None),
+            banner: PictureRow::of(FileKind::ProfileBanner, None),
             colour,
-            picture: PictureRow::profile(None),
             password: None,
+            problem: None,
         }
     }
 
     /// Opened before the server has said who this is: no name, no colour.
     pub(crate) fn unknown() -> Account {
-        Account {
-            page: AccountPage::default(),
-            name: NameField::new(String::new()),
-            colour: None,
-            picture: PictureRow::profile(None),
-            password: None,
-        }
+        Account::new("", None, None)
     }
 
     /// The same account opened on `page`.
@@ -275,40 +345,147 @@ impl Account {
         self.page = page;
     }
 
-    /// Whether the name typed is a change not yet saved, which leaving the profile page would lose.
+    /// Whether the profile has a change not yet saved, which leaving it would lose.
     pub fn unsaved(&self) -> bool {
-        self.page == AccountPage::Profile && self.name.differs() && self.name.note() != FieldNote::Saving
-    }
-
-    /// The name typed put back to the saved one.
-    pub(crate) fn reset_name(&mut self) {
-        self.name.reset();
+        self.page == AccountPage::Profile && self.draft.dirty()
     }
 
     /// The same page with its picture row holding `held`.
     pub(crate) fn holding(mut self, held: Option<FileId>) -> Account {
-        self.picture = PictureRow::profile(held);
+        self.avatar = PictureRow::profile(held);
         self
+    }
+
+    /// The form: what the server last said and what is edited.
+    pub fn draft(&self) -> &Draft<ProfileValues> {
+        &self.draft
+    }
+
+    /// The display name as typed; empty while it is the username.
+    pub fn display_name(&self) -> &str {
+        &self.draft.edited().display_name
+    }
+
+    /// The pronouns as typed.
+    pub fn pronouns(&self) -> &str {
+        &self.draft.edited().pronouns
+    }
+
+    /// About me as typed.
+    pub fn bio(&self) -> &str {
+        &self.draft.edited().bio
+    }
+
+    /// How many characters About me may still take; negative once it is over.
+    pub fn bio_left(&self) -> i64 {
+        let used = i64::try_from(self.bio().chars().count()).unwrap_or(i64::MAX);
+        i64::try_from(MAX_BIO_CHARS).unwrap_or(i64::MAX).saturating_sub(used)
+    }
+
+    /// What is wrong with a field, after a Save that stopped at it; gone once a field is typed in again.
+    pub fn problem(&self) -> Option<ProfileProblem> {
+        self.problem
     }
 
     /// The row of the picture others see.
     pub fn picture(&self) -> &PictureRow {
-        &self.picture
+        &self.avatar
     }
 
-    /// Something done in the picture's row: what it asks of the host, for this account's own picture.
-    pub(crate) fn update_picture(&mut self, message: picture_row::Message) -> Option<picture_row::Ask> {
-        self.picture.update(message)
+    /// The row of the banner.
+    pub fn banner(&self) -> &PictureRow {
+        &self.banner
+    }
+
+    /// What a row asks, as the host or the server is asked for it.
+    fn row_ask(&mut self, asked: picture_row::Ask, banner: bool) -> Option<place::Ask> {
+        let kind = if banner { FileKind::ProfileBanner } else { FileKind::ProfilePicture };
+        match asked {
+            picture_row::Ask::Pick => Some(place::Ask::PickPicture),
+            picture_row::Ask::Upload(bytes) => Some(place::Ask::UploadPicture { bytes, kind }),
+            picture_row::Ask::Hold(held) if banner => {
+                self.draft.edit()?.banner = held;
+                None
+            }
+            picture_row::Ask::Hold(held) => Some(ops::edit_profile_picture(held)),
+        }
+    }
+
+    /// The host's answer to a picker or an upload: the row waiting on it takes it.
+    pub(crate) fn update_picture(&mut self, message: picture_row::Message) -> Option<place::Ask> {
+        let banner = self.banner.doing() != picture_row::Doing::Nothing;
+        let asked = if banner { self.banner.update(message) } else { self.avatar.update(message) }?;
+        self.row_ask(asked, banner)
+    }
+
+    /// Something done in the avatar's row.
+    pub(crate) fn update_avatar(&mut self, message: picture_row::Message) -> Option<place::Ask> {
+        let asked = self.avatar.update(message)?;
+        self.row_ask(asked, false)
+    }
+
+    /// Something done in the profile form.
+    pub(crate) fn update_profile(&mut self, message: ProfileMessage) -> Option<place::Ask> {
+        if let ProfileMessage::Banner(message) = message {
+            if self.draft.saving() {
+                return None;
+            }
+            let asked = self.banner.update(message)?;
+            return self.row_ask(asked, true);
+        }
+        let values = self.draft.edit()?;
+        match message {
+            ProfileMessage::DisplayName(typed) => values.display_name = typed,
+            ProfileMessage::Pronouns(typed) => values.pronouns = typed,
+            ProfileMessage::Bio(typed) => values.bio = typed,
+            ProfileMessage::Banner(_) => {}
+        }
+        self.problem = None;
+        None
+    }
+
+    /// The server's answer to Save.
+    pub(crate) fn saved(&mut self, taken: bool) {
+        self.draft.answered(taken);
+    }
+
+    /// The server's answer to reading this account's profile: what it holds reaches every field nobody is editing.
+    pub(crate) fn profile_read(&mut self, answer: Result<wire::Profile, LinkError>) {
+        if let Ok(profile) = answer {
+            let banner = profile.banner.as_deref().and_then(|id| FileId::parse(id).ok());
+            self.profile_followed(profile.pronouns, profile.bio, banner);
+        }
+    }
+
+    /// The server said the pronouns, About me or banner changed, here or on another device.
+    pub(crate) fn profile_followed(&mut self, pronouns: Option<String>, bio: Option<String>, banner: Option<FileId>) {
+        let mut now = self.draft.saved().clone();
+        now.pronouns = pronouns.unwrap_or_default();
+        now.bio = bio.unwrap_or_default();
+        now.banner = banner;
+        self.follow_values(now);
+    }
+
+    fn follow_values(&mut self, now: ProfileValues) {
+        self.draft.follow(now);
+        self.banner.follow(self.draft.edited().banner);
+    }
+
+    /// The server said the name others see changed, here or on another device: a field nobody is editing follows it.
+    pub(crate) fn renamed(&mut self, username: &str, shown: &str) {
+        let mut now = self.draft.saved().clone();
+        now.display_name = chosen_name(username, Some(shown));
+        self.follow_values(now);
     }
 
     /// The server said the picture changed, here or on another device: a row that is not busy follows it.
     pub(crate) fn pictured(&mut self, picture: Option<FileId>) {
-        self.picture.follow(picture);
+        self.avatar.follow(picture);
     }
 
     /// The server refused to set what the row held: the row says so and shows `server`'s again.
     pub(crate) fn picture_not_set(&mut self, server: Option<FileId>, failed: LinkError) {
-        self.picture.not_set(server, failed);
+        self.avatar.not_set(server, failed);
     }
 
     /// The password dialog, while it is open.
@@ -338,52 +515,11 @@ impl Account {
         }
     }
 
-    /// What the name field holds, untrimmed; empty while it is the username.
-    pub fn typed(&self) -> &str {
-        self.name.typed()
-    }
-
-    /// What the name field says now: a check of what is typed first, then the server's last answer.
-    pub fn note(&self) -> FieldNote {
-        self.name.note()
-    }
-
-    /// What the line under the name field says, if anything: that the field is optional is said beside its name, a
-    /// change not saved yet by the page's unsaved bar, and a name nobody is refused for want of a word has no refusal
-    /// of its own, so one the server would not take says it did not answer.
-    pub fn said(&self, server: &str) -> Option<FieldSaid> {
-        match self.note() {
-            FieldNote::Unchanged | FieldNote::Unsaved => None,
-            FieldNote::NotAllowed => Some(FieldSaid::refusal(Sentence::NoAnswer(server.to_owned()))),
-            note => note.said(server),
-        }
-    }
-
-    /// The name to save when Enter has one ready: none to go back to the username.
-    pub(crate) fn update_name(&mut self, message: crate::name_field::Message) -> Option<Option<String>> {
-        self.name.update(message)
-    }
-
-    /// The name to save, when one is ready and nothing is asked yet: also what a close the bar did not refuse sends.
-    pub(crate) fn ask_name(&mut self) -> Option<Option<String>> {
-        self.name.ask()
-    }
-
-    /// The server's answer to saving the name.
-    pub(crate) fn name_answered(&mut self, answer: &Result<(), LinkError>) {
-        self.name.answered(answer);
-    }
-
     /// The server's answer to saving the colour: a refusal puts the picker back on the colour it had.
     pub(crate) fn colour_answered(&mut self, answer: &Result<(), LinkError>) {
         if let Some(picker) = self.colour.as_mut() {
             picker.answered(answer);
         }
-    }
-
-    /// The server said the name others see changed, here or on another device: a field nobody is changing follows it.
-    pub(crate) fn renamed(&mut self, username: &str, shown: &str) {
-        self.name.follow(chosen_name(username, Some(shown)));
     }
 
     /// The password to change and the new one, when the dialog asks the server now.
@@ -419,6 +555,90 @@ impl Account {
     }
 }
 
+/// A text field as it is sent: none when it is as saved, else the trimmed text or its clearing.
+fn changed(
+    typed: &str,
+    saved: &str,
+    shape: impl Fn(&str) -> Result<&str, TextRefused>,
+    problem: impl Fn(TextRefused) -> ProfileProblem,
+) -> Result<Option<wire::TextChange>, ProfileProblem> {
+    let sent = match shape(typed) {
+        Ok(text) => Some(text.to_owned()),
+        Err(TextRefused::Empty) => None,
+        Err(refused) => return Err(problem(refused)),
+    };
+    let was = shape(saved).ok().map(str::to_owned);
+    Ok((sent != was).then_some(wire::TextChange { text: sent }))
+}
+
+fn problem_of(field: ProfileField, refused: TextRefused) -> ProfileProblem {
+    match (refused, field) {
+        (TextRefused::TooLong, ProfileField::DisplayName) => ProfileProblem::DisplayNameTooLong,
+        (TextRefused::TooLong, ProfileField::Pronouns) => ProfileProblem::PronounsTooLong,
+        (TextRefused::TooLong, ProfileField::AboutMe) => ProfileProblem::AboutMeTooLong,
+        (TextRefused::Empty | TextRefused::ControlCharacter, field) => ProfileProblem::Characters(field),
+    }
+}
+
+impl Editing for Account {
+    fn saving(&self) -> bool {
+        self.draft.saving()
+    }
+
+    fn unsaved(&self) -> bool {
+        self.unsaved()
+    }
+
+    fn reset(&mut self) {
+        self.draft.reset();
+        self.banner.follow(self.draft.edited().banner);
+        self.problem = None;
+    }
+
+    fn save(&mut self) -> Option<place::Ask> {
+        if self.draft.saving() || !self.draft.dirty() {
+            return None;
+        }
+        let (saved, edited) = (self.draft.saved(), self.draft.edited());
+        let edit = (|| {
+            Ok(wire::EditProfile {
+                display_name: changed(
+                    &edited.display_name,
+                    &saved.display_name,
+                    |t| text_shape(t, MAX_DISPLAY_NAME_CHARS),
+                    |r| problem_of(ProfileField::DisplayName, r),
+                )?,
+                pronouns: changed(
+                    &edited.pronouns,
+                    &saved.pronouns,
+                    |t| text_shape(t, MAX_PRONOUNS_CHARS),
+                    |r| problem_of(ProfileField::Pronouns, r),
+                )?,
+                bio: changed(
+                    &edited.bio,
+                    &saved.bio,
+                    |t| lines_shape(t, MAX_BIO_CHARS),
+                    |r| problem_of(ProfileField::AboutMe, r),
+                )?,
+                banner: (edited.banner != saved.banner)
+                    .then(|| wire::FileChange { file_id: edited.banner.map(|id| id.to_string()) }),
+                ..Default::default()
+            })
+        })();
+        match edit {
+            Err(problem) => {
+                self.problem = Some(problem);
+                None
+            }
+            Ok(edit) => {
+                self.draft.ask()?;
+                self.problem = None;
+                Some(ops::edit_profile(edit))
+            }
+        }
+    }
+}
+
 /// The name a person chose: what the server shows unless that is the username.
 fn chosen_name(username: &str, shown: Option<&str>) -> String {
     shown.filter(|shown| *shown != username).unwrap_or_default().to_string()
@@ -427,20 +647,18 @@ fn chosen_name(username: &str, shown: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{ADA, Clock, account_name, ada_in_call, id, in_call, member, refused, tell, two_signed_in};
-    use crate::harness::{sends, wire};
-    use crate::name_field::Message as Name;
+    use crate::harness::sends;
+    use crate::harness::{ADA, Clock, id, in_call, refused, tell, two_signed_in};
     use crate::place::{self, Panel, PlaceId};
     use crate::settings::Page;
     use crate::window::{Asking, Dialog, DialogMessage, Pick, Window};
     use crate::{Ask, WindowMessage};
     use proto::chatkord_v1::{ErrorCode, StandingChanged};
-    use proto::rules::{Grant, MAX_NAME_CHARS};
+    use proto::rules::Grant;
     use std::time::Instant;
     use terms::{LinkError, Secret};
 
     const NOW: &str = "evening games with friends";
-    const OWLS: &str = "Night Owls";
     const NEW: &str = "another correct phrase entirely";
 
     fn secret(text: &str) -> Secret {
@@ -663,75 +881,126 @@ mod tests {
         assert!(account.password().is_none(), "Cancel always closes");
     }
 
+    const OWL: FileId = FileId::from_bytes([7; FileId::LEN]);
+    const ELK: FileId = FileId::from_bytes([8; FileId::LEN]);
+
+    fn profile() -> Account {
+        Account::new(ADA, None, None).on(AccountPage::Profile)
+    }
+
+    fn typed_text(page: &mut Account, name: &str, pronouns: &str, bio: &str) {
+        page.update_profile(ProfileMessage::DisplayName(name.into()));
+        page.update_profile(ProfileMessage::Pronouns(pronouns.into()));
+        page.update_profile(ProfileMessage::Bio(bio.into()));
+    }
+
     #[test]
-    fn the_accounts_picture_row_is_the_accounts_own_and_follows_the_server_while_idle() {
-        use crate::picture_row::{Ask as Row, Message as Pick, Picked};
-        const OWL: FileId = FileId::from_bytes([7; FileId::LEN]);
+    fn the_avatars_row_is_the_accounts_own_and_follows_the_server_while_idle() {
+        use crate::picture_row::Message as Pick;
         let mut page = Account::new(ADA, None, None).holding(None);
-        assert_eq!(page.picture().kind(), proto::files::FileKind::ProfilePicture);
-        assert_eq!(page.update_picture(Pick::Choose), Some(Row::Pick));
-        assert_eq!(page.update_picture(Pick::Picked(Picked::File(vec![1]))), Some(Row::Upload(vec![1])));
-        assert_eq!(page.update_picture(Pick::Uploaded(Ok(OWL))), Some(Row::Hold(Some(OWL))));
+        assert_eq!((page.picture().kind(), page.banner().kind()), (FileKind::ProfilePicture, FileKind::ProfileBanner));
+        assert!(matches!(page.update_avatar(Pick::Choose), Some(place::Ask::PickPicture)));
+        let picked = Pick::Picked(picture_row::Picked::File(vec![1]));
+        assert!(matches!(
+            page.update_picture(picked),
+            Some(place::Ask::UploadPicture { kind: FileKind::ProfilePicture, .. })
+        ));
+        assert!(page.update_picture(Pick::Uploaded(Ok(OWL))).is_some(), "the avatar is saved at once");
+        assert!(!page.unsaved());
         page.picture_not_set(None, LinkError::Timeout);
-        assert_eq!(page.picture().held(), None, "a refused picture shows the server's again");
+        assert_eq!(page.picture().held(), None);
         page.pictured(Some(OWL));
-        assert_eq!(page.picture().held(), Some(OWL), "another device's change");
+        assert_eq!(page.picture().held(), Some(OWL));
     }
 
     #[test]
-    fn a_name_is_typed_saved_and_said_saved() {
-        let mut page = Account::new(ADA, Some(ADA), None);
-        assert_eq!((page.typed(), page.note()), ("", FieldNote::Unchanged), "the username is no chosen name");
-        page.update_name(Name::Typed("Ada Lovelace ".into()));
-        assert_eq!(page.note(), FieldNote::Unsaved);
-        assert_eq!(page.said(OWLS), None, "the unsaved bar says it, as Fluxer's");
-        assert_eq!(page.update_name(Name::Save), Some(Some("Ada Lovelace".into())), "sent trimmed");
-        assert_eq!(page.note(), FieldNote::Saving);
-        assert_eq!(page.update_name(Name::Save), None, "asked once");
-        page.name_answered(&Ok(()));
-        assert_eq!(page.note(), FieldNote::Saved);
-        assert!(!page.name.differs(), "nothing left to save");
+    fn profile_reads_its_pronouns_bio_and_banner_on_opening() {
+        let mut page = profile();
+        page.profile_read(Ok(wire::Profile {
+            bio: Some("Hello".into()),
+            pronouns: Some("she/her".into()),
+            banner: Some(ELK.to_string()),
+            ..Default::default()
+        }));
+        assert_eq!((page.pronouns(), page.bio(), page.banner().held()), ("she/her", "Hello", Some(ELK)));
+        assert!(!page.unsaved());
     }
 
     #[test]
-    fn an_emptied_name_goes_back_to_the_username() {
-        let mut page = Account::new(ADA, Some("Countess"), None);
-        assert_eq!(page.typed(), "Countess");
-        page.update_name(Name::Typed("  ".into()));
-        assert_eq!(page.update_name(Name::Save), Some(None));
+    fn a_typed_pronoun_and_about_me_are_one_edit_on_save() {
+        let mut page = Account::new(ADA, Some("Countess"), None).on(AccountPage::Profile);
+        assert!(page.save().is_none());
+        typed_text(&mut page, "Countess", " she/her ", "Hi\nthere ");
+        let ask = page.save().expect("asked");
+        let edit = wire::EditProfile {
+            pronouns: Some(wire::TextChange { text: Some("she/her".into()) }),
+            bio: Some(wire::TextChange { text: Some("Hi\nthere".into()) }),
+            ..Default::default()
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        assert!(page.save().is_none());
+        page.saved(true);
+        assert!(!page.unsaved());
     }
 
     #[test]
-    fn a_name_out_of_bounds_is_said_and_not_sent() {
-        let mut page = Account::new(ADA, None, None);
-        page.update_name(Name::Typed("n".repeat(MAX_NAME_CHARS + 1)));
-        assert_eq!((page.note(), page.update_name(Name::Save)), (FieldNote::TooLong, None));
-        page.update_name(Name::Typed("a\u{202E}b".into()));
-        assert_eq!((page.note(), page.update_name(Name::Save)), (FieldNote::Characters, None));
+    fn an_emptied_name_is_cleared_and_a_refused_save_keeps_the_edit() {
+        let mut page = Account::new(ADA, Some("Countess"), None).on(AccountPage::Profile);
+        typed_text(&mut page, "  ", "", "");
+        let ask = page.save().expect("asked");
+        let edit = wire::EditProfile { display_name: Some(wire::TextChange { text: None }), ..Default::default() };
+        assert!(sends(&ask, edit), "{ask:?}");
+        page.saved(false);
+        assert!(page.unsaved());
     }
 
     #[test]
-    fn a_refused_name_is_said_until_it_is_typed_again() {
-        let mut page = Account::new(ADA, None, None);
-        page.update_name(Name::Typed("Ada L".into()));
-        page.update_name(Name::Save);
-        page.name_answered(&Err(refused(ErrorCode::InvalidRequest)));
-        assert_eq!(page.note(), FieldNote::NotAccepted);
-        page.update_name(Name::Typed("Ada Lo".into()));
-        assert_eq!(page.note(), FieldNote::Unsaved);
-        page.update_name(Name::Save);
-        page.name_answered(&Err(refused(ErrorCode::RateLimited)));
-        assert_eq!(page.note(), FieldNote::TooManyTries);
+    fn a_banner_is_held_until_save_and_reset_lets_it_go() {
+        use crate::picture_row::Message as Pick;
+        let mut page = profile();
+        assert!(matches!(page.update_profile(ProfileMessage::Banner(Pick::Choose)), Some(place::Ask::PickPicture)));
+        let picked = Pick::Picked(picture_row::Picked::File(vec![1]));
+        assert!(matches!(
+            page.update_picture(picked),
+            Some(place::Ask::UploadPicture { kind: FileKind::ProfileBanner, .. })
+        ));
+        assert!(page.update_picture(Pick::Uploaded(Ok(ELK))).is_none(), "nothing is sent yet");
+        assert!(page.unsaved());
+        let ask = page.save().expect("asked");
+        let edit = wire::EditProfile {
+            banner: Some(wire::FileChange { file_id: Some(ELK.to_string()) }),
+            ..Default::default()
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        page.saved(false);
+        page.reset();
+        assert_eq!((page.banner().held(), page.unsaved()), (None, false));
     }
 
     #[test]
-    fn a_rename_from_elsewhere_moves_an_untouched_field_and_spares_a_typed_one() {
-        let mut page = Account::new(ADA, None, None);
+    fn a_change_from_another_device_reaches_a_field_not_being_edited() {
+        let mut page = profile();
+        page.update_profile(ProfileMessage::Bio("Mine".into()));
+        page.profile_followed(Some("they/them".into()), Some("Theirs".into()), Some(ELK));
+        assert_eq!((page.pronouns(), page.bio(), page.banner().held()), ("they/them", "Mine", Some(ELK)));
         page.renamed(ADA, "Countess");
-        assert_eq!(page.typed(), "Countess");
-        page.update_name(Name::Typed("Ada L".into()));
-        page.renamed(ADA, "Enchantress");
-        assert_eq!((page.typed(), page.note()), ("Ada L", FieldNote::Unsaved));
+        assert_eq!(page.display_name(), "Countess");
+    }
+
+    #[test]
+    fn about_me_past_320_is_not_sent_and_says_so() {
+        let mut page = profile();
+        typed_text(&mut page, "", "", &"a".repeat(MAX_BIO_CHARS + 1));
+        assert_eq!(page.bio_left(), -1);
+        assert!(page.save().is_none() && !page.draft().saving());
+        assert_eq!(page.problem(), Some(ProfileProblem::AboutMeTooLong));
+        page.update_profile(ProfileMessage::Pronouns("p".repeat(41)));
+        page.update_profile(ProfileMessage::Bio(String::new()));
+        assert!(page.save().is_none());
+        assert_eq!(page.problem(), Some(ProfileProblem::PronounsTooLong));
+        page.update_profile(ProfileMessage::Pronouns("a\nb".into()));
+        assert!(page.save().is_none());
+        assert_eq!(page.problem(), Some(ProfileProblem::Characters(ProfileField::Pronouns)));
     }
 
     #[test]
@@ -739,114 +1008,15 @@ mod tests {
         let blue = Colour::parse("#3D7FD6").expect("blue");
         let swatch = Colour::parse("#A43BF5").expect("a swatch");
         let mut page = Account::new(ADA, None, Some(Picker::new(None, swatch)));
-        assert_eq!(page.colour().map(Picker::picked), Some(swatch), "one who picked none starts on their swatch");
         page.update_colour(colour::Message::Toggle);
         page.update_colour(colour::Message::Typed("#3D7FD6".into()));
         assert_eq!(page.update_colour(colour::Message::Done), Some(Some(blue)));
         page.update_colour(colour::Message::Toggle);
         page.update_colour(colour::Message::Reset);
-        assert_eq!(page.left_colour(), Some(None), "leaving keeps the swatch again as none picked");
+        assert_eq!(page.left_colour(), Some(None));
         page.recoloured(Some(blue));
-        assert_eq!(page.colour().map(Picker::picked), Some(blue), "a closed picker follows another device");
-        assert_eq!(Account::new(ADA, None, None).left_colour(), None, "a server with no colour asks none");
-    }
-
-    #[test]
-    fn the_name_others_see_is_saved_on_enter_and_shown_once_the_server_says_so() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = ada_in_call(&clock);
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
-        );
-        assert_eq!(window.open().unwrap().panel(), Panel::Account);
-        account_name(&mut window, &clock, owls_id, Name::Typed("Countess".into()));
-        let todo = account_name(&mut window, &clock, owls_id, Name::Save);
-        assert!(
-            matches!(&todo[..], [Ask::At(at, ask)]
-                if *at == owls_id && sends(ask, wire::SetDisplayName { display_name: Some("Countess".into()) })),
-            "{todo:?}"
-        );
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::NameSet(Ok(()))));
-        assert_eq!(window.open().unwrap().account().unwrap().note(), FieldNote::Saved);
-        assert_eq!(window.toast().map(|toast| toast.said().in_english()).as_deref(), None, "the page says it");
-        assert_eq!(window.open().unwrap().shown(), Some(ADA), "shown once the server tells everyone");
-        let renamed =
-            place::Message::Server(place::ServerMessage::Renamed { user_id: member("ada"), name: "Countess".into() });
-        tell(&mut window, &clock, owls_id, renamed);
-        let place = window.open().unwrap();
-        assert_eq!(place.shown(), Some("Countess"));
-        assert_eq!(place.call().unwrap().tiles()[0].name, "Countess", "the call's own tile follows");
-    }
-
-    #[test]
-    fn a_colour_picked_on_the_account_page_is_saved_and_shown_once_the_server_says_so() {
-        use crate::colour::Message as Pick;
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = ada_in_call(&clock);
-        let swatch = design::PersonColour::Swatch(crate::people::swatch_of(&member("ada")));
-        assert_eq!(window.open().unwrap().own_colour(), Some(swatch), "none picked is the id's swatch");
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
-        );
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::ProfileColour(Pick::Toggle)));
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::ProfileColour(Pick::Typed("#3D7FD6".into()))),
-        );
-        let todo =
-            tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::ProfileColour(Pick::Done)));
-        let blue = proto::rules::Colour::parse("#3D7FD6").ok();
-        assert!(
-            matches!(&todo[..], [Ask::At(at, ask)] if *at == owls_id && sends(ask, wire::SetProfileColour { colour: blue.map(|blue| blue.to_string()) })),
-            "{todo:?}"
-        );
-        assert_eq!(window.open().unwrap().own_colour(), Some(swatch), "shown once the server tells everyone");
-        let told = place::Message::Server(place::ServerMessage::Recoloured { user_id: member("ada"), colour: blue });
-        tell(&mut window, &clock, owls_id, told);
-        let place = window.open().unwrap();
-        let picked = design::PersonColour::Picked(design::Rgb::hex(0x3D7FD6));
-        assert_eq!(place.own_colour(), Some(picked));
-        assert_eq!(place.call().unwrap().tiles()[0].colour, picked, "the call's own tile follows");
-        let grace = place::Message::Server(place::ServerMessage::Recoloured { user_id: member("grace"), colour: blue });
-        tell(&mut window, &clock, owls_id, grace);
-        assert_eq!(window.open().unwrap().own_colour(), Some(picked), "another's colour is not this account's");
-    }
-
-    #[test]
-    fn a_name_typed_and_not_saved_is_saved_when_the_page_is_left() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = ada_in_call(&clock);
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
-        );
-        account_name(&mut window, &clock, owls_id, Name::Typed("Countess".into()));
-        let todo = tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseAccount));
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)] if crate::harness::is(ask, crate::harness::Op::SetDisplayName)),
-            "{todo:?}"
-        );
-        assert_ne!(window.open().unwrap().panel(), Panel::Account);
-        tell(
-            &mut window,
-            &clock,
-            owls_id,
-            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
-        );
-        assert!(
-            tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseAccount)).is_empty(),
-            "nothing typed"
-        );
+        assert_eq!(page.colour().map(Picker::picked), Some(blue));
+        assert_eq!(Account::new(ADA, None, None).left_colour(), None);
     }
 
     #[test]

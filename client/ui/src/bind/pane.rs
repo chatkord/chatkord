@@ -5,9 +5,9 @@ use super::Held;
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said};
 use crate::{AppWindow, Pane, PaneGlyph, PaneKind, PaneRowView, PaneView, SeatView, Send, StripView, UpdateCardView};
 use screens::{
-    CallMessage, ChannelList, DiscussionMessage, Fold, ListKey, Lobby, LobbyMessage, Marked, MenuFrom, Moved, PaneRow,
-    Panel, PersonFrom, Place, PlaceId, PlaceMessage, RestartOffer, Roll, Sight, TalkMessage, UpdateMessage,
-    UpdateNotice, Window, WindowMessage,
+    CallMessage, ChannelList, DiscussionMessage, Fold, ListButton, ListKey, Lobby, LobbyMessage, Marked, MenuFrom,
+    Moved, PaneRow, Panel, PersonFrom, Place, PlaceId, PlaceMessage, RestartOffer, Roll, Sight, TalkMessage,
+    UpdateMessage, UpdateNotice, Window, WindowMessage,
 };
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -157,6 +157,11 @@ fn plain(kind: PaneKind) -> PaneRowView {
         can_create: false,
         create_label: SharedString::default(),
         has_menu: false,
+        menu_open: false,
+        can_invite: false,
+        invite_label: SharedString::default(),
+        can_edit: false,
+        edit_label: SharedString::default(),
         inset: false,
         movable: false,
         key: SharedString::default(),
@@ -188,6 +193,23 @@ fn talk(roll: Roll, name: Phrase, unread: u32, place: &Place, window: &Window) -
     (row, Does::Show(roll))
 }
 
+/// Sets the buttons at the end of the row of `key` and whether its menu is open, `menu_on` being the row whose is.
+fn buttons(row: &mut PaneRowView, window: &Window, place: &Place, key: &ListKey, menu_on: Option<&ListKey>) {
+    let words = window.words();
+    let shown = window.list_buttons(place.id(), key);
+    row.menu_open = menu_on == Some(key);
+    row.can_invite = shown.contains(&ListButton::Invite);
+    row.invite_label = phrase(words, Phrase::InviteMembers);
+    row.can_edit = shown.contains(&ListButton::Settings);
+    row.edit_label = phrase(
+        words,
+        match key {
+            ListKey::Channel(_) => Phrase::ChannelSettings,
+            ListKey::Category(_) => Phrase::EditCategory,
+        },
+    );
+}
+
 /// The rows of the channel list of `place`.
 #[expect(clippy::too_many_lines, reason = "every kind of row the list draws, each as the canvas has it")]
 fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
@@ -197,6 +219,7 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
     let joinable = place.panel() != Panel::Lost;
     let manages = place.manages_channels();
     let palette = palette(held);
+    let menu_on = window.list_menu().filter(|open| open.menu.place == place.id()).map(|open| open.menu.key);
     let mut rows = Vec::new();
     if place.offers_conversations() {
         let (row, what) =
@@ -235,6 +258,7 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 row.can_create = manages;
                 row.create_label = said(words.say(&Sentence::CreateChannelIn(category.name.clone())));
                 row.has_menu = manages;
+                buttons(&mut row, window, place, &ListKey::Category(category.id.clone()), menu_on.as_ref());
                 push(row, Does::Category(category.id.clone()), Vec::new());
             }
             PaneRow::Text(channel, sight) => {
@@ -250,6 +274,7 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 row.count = if asked.mentions > 0 { said(asked.mentions.to_string()) } else { SharedString::default() };
                 row.has_menu = true;
                 row.inset = inset;
+                buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
                 push(row, if joinable { Does::OpenText(channel.id.clone()) } else { Does::Nothing }, Vec::new());
             }
             PaneRow::Voice(channel, sight) => {
@@ -278,6 +303,7 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 row.count = if asked.mentions > 0 { said(asked.mentions.to_string()) } else { SharedString::default() };
                 row.has_menu = true;
                 row.inset = inset;
+                buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
                 let does = if joinable { Does::Join(channel.id.clone()) } else { Does::Nothing };
                 let mut under = Vec::new();
                 for seat in seats {
@@ -623,6 +649,21 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         if let Some((id, Does::Category(category))) = row_at(&kept, index) {
             sent(WindowMessage::CreateChannelIn(id, category));
         }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_invite(move |index| {
+        if let Some((id, Does::OpenText(channel) | Does::Join(channel))) = row_at(&kept, index) {
+            sent(WindowMessage::ListButton(id, ListKey::Channel(channel), ListButton::Invite));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_edit(move |index| {
+        let key = match row_at(&kept, index) {
+            Some((id, Does::Category(category))) => (id, ListKey::Category(category)),
+            Some((id, Does::OpenText(channel) | Does::Join(channel))) => (id, ListKey::Channel(channel)),
+            Some((_, Does::Nothing | Does::MakeCategory | Does::Show(_))) | None => return,
+        };
+        sent(WindowMessage::ListButton(key.0, key.1, ListButton::Settings));
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_list_menu(move || {

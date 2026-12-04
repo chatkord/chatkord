@@ -82,14 +82,14 @@ impl Telling {
 pub struct Toast {
     /// What it says, of what kind, offering what.
     pub telling: Telling,
-    /// The server it came from, which its action is about.
-    pub place: PlaceId,
+    /// The server it came from, which its action is about; none for one about the window as a whole.
+    pub place: Option<PlaceId>,
     until: Instant,
     held: bool,
 }
 
 impl Toast {
-    pub(crate) fn new(place: PlaceId, telling: Telling, now: Instant) -> Toast {
+    pub(crate) fn new(place: Option<PlaceId>, telling: Telling, now: Instant) -> Toast {
         let until = now + telling.lasts();
         Toast { telling, place, until, held: false }
     }

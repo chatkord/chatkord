@@ -1,19 +1,19 @@
-//! Server settings › Roles: the server's roles in their order, the one chosen, and its name, colour and words, each
-//! changed only where the asker's place and words allow, as the server rules it; a role made and one deleted, asked in
-//! a dialog. A change is shown at once, and a refused one put back.
+//! Server settings > Roles: the server's roles in their order, the one chosen, and its name, colour and words, each
+//! changed only where the asker's place and words allow, as the server rules it. Every edit, and the order, is one
+//! draft saved through the window's bar as one `EditRoles`; a role is made at once and one deleted from its row.
 
 use crate::Asked;
 use crate::colour::{self, Picker};
+use crate::draft::{Draft, Editing, Merge};
 use crate::loaded::Loaded;
-use crate::name_field::{self, NameField};
 use crate::order::Moved;
 use crate::place;
 use crate::place::ops;
 use crate::window::{Confirming, DialogMessage, Next};
-use proto::chatkord_v1::{ErrorCode, RoleEntry};
+use proto::chatkord_v1::{self as wire, ErrorCode, RoleEntry};
 use proto::rules::{Colour, Grant, Grants, MAX_NAME_CHARS, Place, TextRefused, text_shape};
 use terms::{ErrorKind, LinkError, RoleId};
-use words::{Phrase, Sentence, Words};
+use words::{Phrase, Text, Words};
 
 /// What a role is in the order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,60 +73,85 @@ impl ListedRole {
 }
 
 /// The grant words as a role's page groups them, under each group's heading, in the order shown.
-pub const WORD_GROUPS: [(Phrase, &[Grant]); 3] = [
+pub const WORD_GROUPS: [(Phrase, &[Grant]); 4] = [
     (
-        Phrase::WordsChannels,
+        Phrase::ServerWide,
         &[
-            Grant::ChannelRead,
-            Grant::SendMessage,
-            Grant::AddReactions,
-            Grant::AttachFiles,
-            Grant::ManageMessages,
-            Grant::PinMessages,
-            Grant::MentionEveryone,
-        ],
-    ),
-    (
-        Phrase::WordsCalls,
-        &[Grant::StartVoice, Grant::Speak, Grant::ShareScreen, Grant::ShareCamera, Grant::ModerateVoice],
-    ),
-    (
-        Phrase::WordsServer,
-        &[
-            Grant::InviteMember,
+            Grant::ManageServer,
+            Grant::ManageRoles,
             Grant::ManageChannel,
             Grant::ManageMembers,
-            Grant::ManageRoles,
+            Grant::InviteMember,
             Grant::ManageEmoji,
             Grant::ManageWebhooks,
-            Grant::ManageServer,
         ],
+    ),
+    (Phrase::ChannelAccess, &[Grant::ChannelRead]),
+    (
+        Phrase::MessagesAndMedia,
+        &[
+            Grant::SendMessage,
+            Grant::ManageMessages,
+            Grant::PinMessages,
+            Grant::AttachFiles,
+            Grant::MentionEveryone,
+            Grant::AddReactions,
+        ],
+    ),
+    (
+        Phrase::AudioAndVideo,
+        &[Grant::StartVoice, Grant::Speak, Grant::ShareScreen, Grant::ShareCamera, Grant::ModerateVoice],
     ),
 ];
 
 /// A grant word's name on a role's page, and the line under it that says what it lets its holders do.
-pub const fn grant_words(grant: Grant) -> (Phrase, Phrase) {
+pub const fn grant_words(grant: Grant) -> (Phrase, Text) {
     match grant {
-        Grant::ChannelRead => (Phrase::GrantChannelRead, Phrase::GrantChannelReadLine),
-        Grant::SendMessage => (Phrase::GrantSendMessage, Phrase::GrantSendMessageLine),
-        Grant::AddReactions => (Phrase::GrantAddReactions, Phrase::GrantAddReactionsLine),
-        Grant::AttachFiles => (Phrase::GrantAttachFiles, Phrase::GrantAttachFilesLine),
-        Grant::ManageMessages => (Phrase::GrantManageMessages, Phrase::GrantManageMessagesLine),
-        Grant::PinMessages => (Phrase::GrantPinMessages, Phrase::GrantPinMessagesLine),
-        Grant::MentionEveryone => (Phrase::GrantMentionEveryone, Phrase::GrantMentionEveryoneLine),
-        Grant::Speak => (Phrase::GrantSpeak, Phrase::GrantSpeakLine),
-        Grant::StartVoice => (Phrase::GrantStartVoice, Phrase::GrantStartVoiceLine),
-        Grant::ShareScreen => (Phrase::GrantShareScreen, Phrase::GrantShareScreenLine),
-        Grant::ShareCamera => (Phrase::GrantShareCamera, Phrase::GrantShareCameraLine),
-        Grant::ModerateVoice => (Phrase::GrantModerateVoice, Phrase::GrantModerateVoiceLine),
-        Grant::InviteMember => (Phrase::GrantInviteMember, Phrase::GrantInviteMemberLine),
-        Grant::ManageChannel => (Phrase::GrantManageChannel, Phrase::GrantManageChannelLine),
-        Grant::ManageMembers => (Phrase::GrantManageMembers, Phrase::GrantManageMembersLine),
-        Grant::ManageRoles => (Phrase::GrantManageRoles, Phrase::GrantManageRolesLine),
-        Grant::ManageEmoji => (Phrase::GrantManageEmoji, Phrase::GrantManageEmojiLine),
-        Grant::ManageWebhooks => (Phrase::GrantManageWebhooks, Phrase::GrantManageWebhooksLine),
-        Grant::ManageServer => (Phrase::GrantManageServer, Phrase::GrantManageServerLine),
+        Grant::ChannelRead => (Phrase::GrantChannelRead, Text::GrantChannelReadLine),
+        Grant::SendMessage => (Phrase::GrantSendMessage, Text::GrantSendMessageLine),
+        Grant::AddReactions => (Phrase::GrantAddReactions, Text::GrantAddReactionsLine),
+        Grant::AttachFiles => (Phrase::GrantAttachFiles, Text::GrantAttachFilesLine),
+        Grant::ManageMessages => (Phrase::GrantManageMessages, Text::GrantManageMessagesLine),
+        Grant::PinMessages => (Phrase::GrantPinMessages, Text::GrantPinMessagesLine),
+        Grant::MentionEveryone => (Phrase::GrantMentionEveryone, Text::GrantMentionEveryoneLine),
+        Grant::Speak => (Phrase::GrantSpeak, Text::GrantSpeakLine),
+        Grant::StartVoice => (Phrase::GrantStartVoice, Text::GrantStartVoiceLine),
+        Grant::ShareScreen => (Phrase::GrantShareScreen, Text::GrantShareScreenLine),
+        Grant::ShareCamera => (Phrase::GrantShareCamera, Text::GrantShareCameraLine),
+        Grant::ModerateVoice => (Phrase::GrantModerateVoice, Text::GrantModerateVoiceLine),
+        Grant::InviteMember => (Phrase::GrantInviteMember, Text::GrantInviteMemberLine),
+        Grant::ManageChannel => (Phrase::GrantManageChannel, Text::GrantManageChannelLine),
+        Grant::ManageMembers => (Phrase::GrantManageMembers, Text::GrantManageMembersLine),
+        Grant::ManageRoles => (Phrase::GrantManageRoles, Text::GrantManageRolesLine),
+        Grant::ManageEmoji => (Phrase::GrantManageEmoji, Text::GrantManageEmojiLine),
+        Grant::ManageWebhooks => (Phrase::GrantManageWebhooks, Text::GrantManageWebhooksLine),
+        Grant::ManageServer => (Phrase::GrantManageServer, Text::GrantManageServerLine),
     }
+}
+
+/// The line under a grant word in a channel's settings; none for a word a channel does not take.
+pub(crate) const fn channel_word_line(grant: Grant) -> Option<Text> {
+    Some(match grant {
+        Grant::ChannelRead => Text::GrantChannelReadChannelLine,
+        Grant::SendMessage => Text::GrantSendMessageChannelLine,
+        Grant::ManageMessages => Text::GrantManageMessagesChannelLine,
+        Grant::PinMessages => Text::GrantPinMessagesChannelLine,
+        Grant::AttachFiles => Text::GrantAttachFilesChannelLine,
+        Grant::MentionEveryone => Text::GrantMentionEveryoneChannelLine,
+        Grant::AddReactions => Text::GrantAddReactionsChannelLine,
+        Grant::StartVoice => Text::GrantStartVoiceChannelLine,
+        Grant::Speak => Text::GrantSpeakChannelLine,
+        Grant::ShareScreen => Text::GrantShareScreenChannelLine,
+        Grant::ShareCamera => Text::GrantShareCameraChannelLine,
+        Grant::ModerateVoice
+        | Grant::InviteMember
+        | Grant::ManageChannel
+        | Grant::ManageMembers
+        | Grant::ManageRoles
+        | Grant::ManageEmoji
+        | Grant::ManageWebhooks
+        | Grant::ManageServer => return None,
+    })
 }
 
 /// The colour a role's picker starts from while it has none: Fluxer's colour for a role without one.
@@ -145,81 +170,143 @@ pub(crate) enum Step {
     Role,
 }
 
-/// The chosen role's name and colour as they are being changed.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Editor {
-    role: RoleId,
-    name: NameField,
-    colour: Picker,
+/// Who is editing: where they stand, what they hold and which roles they hold, which decide what a role lets them
+/// change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Asker {
+    /// Where their highest role stands.
+    pub place: Place,
+    /// Every word their roles give them.
+    pub grants: Grants,
+    /// The roles they hold beside the default one.
+    pub held: Vec<RoleId>,
 }
 
-impl Editor {
-    fn of(role: &ListedRole) -> Editor {
-        Editor {
-            role: role.id.clone(),
-            name: NameField::required(role.name.clone()),
-            colour: Picker::new(role.colour, uncoloured()),
+impl Default for Asker {
+    fn default() -> Self {
+        Asker { place: Place::BOTTOM, grants: Grants::NONE, held: Vec::new() }
+    }
+}
+
+/// One role as it is edited: what the page changes, and what only the server says.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoleValues {
+    /// Its id at the server.
+    pub id: RoleId,
+    /// What it is shown as.
+    pub name: String,
+    /// The colour it is shown in; none for none.
+    pub colour: Option<Colour>,
+    /// The words it gives its holders.
+    pub grants: Grants,
+    kind: RoleKind,
+    place: Place,
+}
+
+impl RoleValues {
+    fn of(role: &ListedRole) -> RoleValues {
+        RoleValues {
+            id: role.id.clone(),
+            name: role.name.clone(),
+            colour: role.colour,
+            grants: role.grants,
+            kind: role.kind,
+            place: role.place,
         }
     }
 
-    /// The name's field.
-    pub fn name(&self) -> &NameField {
-        &self.name
+    /// Whether someone at `asker` may change it: never the owner role, and only a role below their place.
+    fn changeable(&self, asker: Place) -> bool {
+        self.kind != RoleKind::Owner && asker.outranks(self.place)
     }
 
-    /// The colour's picker.
-    pub fn colour(&self) -> &Picker {
-        &self.colour
+    /// Whether someone at `asker` may move it: a role made that they may change.
+    fn movable(&self, asker: Place) -> bool {
+        self.kind == RoleKind::Made && self.changeable(asker)
+    }
+}
+
+/// Every role as edited, in the order shown: what the Roles form saves in one `EditRoles`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct RoleSet {
+    /// The roles, owner's first and the default one last.
+    pub roles: Vec<RoleValues>,
+}
+
+impl RoleSet {
+    /// Every role `list` holds.
+    pub(crate) fn of(list: &RoleList) -> RoleSet {
+        RoleSet { roles: list.roles().iter().map(RoleValues::of).collect() }
+    }
+
+    fn get(&self, id: &RoleId) -> Option<&RoleValues> {
+        self.roles.iter().find(|role| &role.id == id)
+    }
+
+    /// The ids of the roles the asker may move, in order: the order `EditRoles` sets.
+    fn order(&self, asker: Place) -> Vec<&RoleId> {
+        self.roles.iter().filter(|role| role.movable(asker)).map(|role| &role.id).collect()
+    }
+}
+
+impl Merge for RoleSet {
+    fn merge(was: &RoleSet, edited: &RoleSet, now: &RoleSet) -> RoleSet {
+        let merged = |role: &RoleValues| {
+            let (Some(was), Some(edited)) = (was.get(&role.id), edited.get(&role.id)) else { return role.clone() };
+            RoleValues {
+                id: role.id.clone(),
+                name: if edited.name == was.name { role.name.clone() } else { edited.name.clone() },
+                colour: if edited.colour == was.colour { role.colour } else { edited.colour },
+                grants: if edited.grants == was.grants { role.grants } else { edited.grants },
+                kind: role.kind,
+                place: role.place,
+            }
+        };
+        let ids = |set: &RoleSet| set.roles.iter().map(|role| role.id.clone()).collect::<Vec<_>>();
+        let mut order = if ids(edited) == ids(was) {
+            ids(now)
+        } else {
+            ids(edited).into_iter().filter(|id| now.get(id).is_some()).collect()
+        };
+        for (at, role) in now.roles.iter().enumerate() {
+            if !order.contains(&role.id) {
+                order.insert(at.min(order.len()), role.id.clone());
+            }
+        }
+        RoleSet { roles: order.iter().filter_map(|id| now.get(id)).map(merged).collect() }
     }
 }
 
 /// What a person does on the page.
 #[derive(Clone, Debug)]
 pub enum Message {
-    /// A role in the list chosen: a name typed for the one chosen before is saved, and a narrow page opens it.
+    /// A role in the list chosen; a narrow page opens it. What was edited for the one chosen before stays.
     Choose(RoleId),
-    /// Back to the list from a role opened alone: a name typed is saved.
+    /// Back to the list from a role opened alone.
     Back,
-    /// Something done in the name's field.
-    Name(name_field::Message),
-    /// The focus left the name's field: what is typed is saved.
-    NameLeft,
+    /// The chosen role's name, as typed.
+    Name(String),
+    /// The colour field's text, as typed.
+    ColourTyped(String),
     /// Something done in the colour's picker.
-    Colour(colour::Message),
+    ColourPicker(colour::Message),
     /// A word's switch, to give the chosen role the word or take it.
     Word(Grant, bool),
+    /// "Clear permissions": every word of the chosen role the asker may take.
+    Clear,
+    /// The permission search's text.
+    Query(String),
     /// A role dragged, or moved by Alt and an arrow key.
     Move(Moved<RoleId>),
-}
-
-/// What the page asks of the server.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Ask {
-    Name { role: RoleId, name: String },
-    Colour { role: RoleId, name: String, colour: Option<Colour> },
-    Word { role: RoleId, name: String, grant: Grant, held: bool },
-    Move { role: RoleId, name: String, before: Option<RoleId> },
-}
-
-impl From<Ask> for place::Ask {
-    fn from(ask: Ask) -> place::Ask {
-        match ask {
-            Ask::Name { role, name } => ops::set_role_name(role, name),
-            Ask::Colour { role, name, colour } => ops::set_role_colour(&role, name, colour),
-            Ask::Word { role, name, grant, held } => ops::set_role_word(&role, name, grant, held),
-            Ask::Move { role, name, before } => ops::move_role(&role, name, before.as_ref()),
-        }
-    }
+    /// A role deleted from its row's menu, at once.
+    Delete(RoleId),
 }
 
 /// The server's roles in their order, the owner's first and the default one last, as this place last read them: one
-/// list the roles page edits and every other place that names a role reads. A change the roles page shows at once is
-/// made here, and put back here when the server refuses it.
+/// list the roles page's draft starts from and every other place that names a role reads.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RoleList {
     listed: Loaded<Vec<ListedRole>>,
-    /// The order before a move shown at once, put back if the server refuses it.
-    unmoved: Option<Vec<ListedRole>>,
 }
 
 impl RoleList {
@@ -291,38 +378,11 @@ impl RoleList {
             .fold(Grants::NONE, |grants, role| grants.union(role.grants))
     }
 
-    /// Whether someone at `asker` may make the move `moved`: a role they may move, to sit just above another role
-    /// below their place or just above the default role, and not where it already is.
-    pub fn may_move(&self, moved: &Moved<RoleId>, asker: Place) -> bool {
-        self.moved_before(moved, asker).is_some()
-    }
-
-    /// What the server is asked for `moved`: the role it goes just above, none for just above the default role; none
-    /// at all for a move that may not be made.
-    fn moved_before(&self, moved: &Moved<RoleId>, asker: Place) -> Option<Option<RoleId>> {
-        let roles = self.roles();
-        let at = roles.iter().position(|role| role.id == moved.key)?;
-        if !roles[at].movable(asker) {
-            return None;
-        }
-        let before = roles.iter().position(|role| Some(&role.id) == moved.before.as_ref())?;
-        let target = &roles[before];
-        if before == at || before == at + 1 || !target.changeable(asker) {
-            return None;
-        }
-        Some(match target.kind {
-            RoleKind::Default => None,
-            RoleKind::Made => Some(target.id.clone()),
-            RoleKind::Owner => return None,
-        })
-    }
-
     /// The server's list of roles. A list that could not be read leaves one already had.
     pub(crate) fn read(&mut self, listed: Result<Vec<RoleEntry>, LinkError>) {
         match listed {
             Ok(entries) => {
                 self.listed = Loaded::Ready(entries.iter().filter_map(ListedRole::read).collect());
-                self.unmoved = None;
             }
             Err(_) if matches!(self.listed, Loaded::Ready(_)) => {}
             Err(failed) => self.listed = Loaded::Failed(failed),
@@ -335,27 +395,147 @@ impl RoleList {
             roles.retain(|listed| &listed.id != role);
         }
     }
+}
 
-    /// The server refused a change shown at once: a move is put back; the list is read again either way.
-    pub(crate) fn refused(&mut self) {
-        if let (Some(unmoved), Loaded::Ready(roles)) = (self.unmoved.take(), &mut self.listed) {
-            *roles = unmoved;
+/// The page, open: the roles as they are edited, the one chosen and what is typed for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Roles {
+    draft: Draft<RoleSet>,
+    asker: Asker,
+    chosen: Option<RoleId>,
+    step: Step,
+    query: String,
+    picker: Picker,
+    colour_typed: String,
+    colour_refused: bool,
+    name_problem: Option<(RoleId, RoleProblem)>,
+}
+
+impl Default for Roles {
+    fn default() -> Self {
+        Roles {
+            draft: Draft::new(RoleSet::default()),
+            asker: Asker::default(),
+            chosen: None,
+            step: Step::List,
+            query: String::new(),
+            picker: Picker::new(None, uncoloured()),
+            colour_typed: String::new(),
+            colour_refused: false,
+            name_problem: None,
         }
-    }
-
-    /// The server took a move: the order shown is the order kept.
-    pub(crate) fn kept(&mut self) {
-        self.unmoved = None;
     }
 }
 
-/// The page, open: the role chosen and what is typed for it; the roles themselves are the place's [`RoleList`].
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Roles {
-    /// The role chosen; none until the list is read.
-    chosen: Option<RoleId>,
-    step: Step,
-    editor: Option<Editor>,
+/// A row of the roles list.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RoleRow {
+    /// Its id at the server.
+    pub id: RoleId,
+    /// Its name as edited.
+    pub name: String,
+    /// Its colour as edited.
+    pub colour: Option<Colour>,
+    /// Whether the asker may not change it.
+    pub locked: bool,
+    /// Whether it is the one chosen.
+    pub chosen: bool,
+    /// Whether the asker may drag it.
+    pub movable: bool,
+}
+
+/// One permission row of the chosen role's editor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordRowView {
+    /// The word.
+    pub grant: Grant,
+    /// Whether the role holds it, as edited.
+    pub on: bool,
+    /// Whether its switch works.
+    pub enabled: bool,
+    /// Why it does not, said under it.
+    pub why: Option<Text>,
+}
+
+/// A group of permission rows under its heading.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WordGroupView {
+    /// The heading.
+    pub heading: Phrase,
+    /// The rows the search leaves.
+    pub rows: Vec<WordRowView>,
+}
+
+/// The chosen role's editor as a view draws it.
+#[derive(Clone, Debug)]
+pub struct RoleEditorView<'a> {
+    /// Which role it is.
+    pub role: RoleId,
+    /// What it is in the order.
+    pub kind: RoleKind,
+    /// Its name as edited.
+    pub name: &'a str,
+    /// What is wrong with the name, after a Save that stopped at it.
+    pub name_problem: Option<RoleProblem>,
+    /// Its colour as edited.
+    pub colour: Option<Colour>,
+    /// The colour field's text.
+    pub colour_typed: &'a str,
+    /// Whether that text reads as no colour.
+    pub colour_refused: bool,
+    /// The colour popover.
+    pub picker: &'a Picker,
+    /// Whether the asker may not change the role: its fields and switches are off, and it says why.
+    pub locked: bool,
+    /// Whether "Delete role" is offered.
+    pub deletable: bool,
+    /// The permission groups the search leaves.
+    pub groups: Vec<WordGroupView>,
+    /// Whether a search hides every row.
+    pub none_found: bool,
+    /// The permission search's text.
+    pub query: &'a str,
+}
+
+/// The roles in their edited order as a drag or the keys may change it: a role the asker may move goes just above
+/// another role below their place or just above the default role, and not where it already is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoleOrder {
+    /// Each role, top to bottom.
+    roles: Vec<Ordered>,
+}
+
+/// A role of the order as the asker may move it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Ordered {
+    id: RoleId,
+    /// Whether the asker may move it.
+    movable: bool,
+    /// Whether the asker may put a role just above it.
+    lands: bool,
+}
+
+impl RoleOrder {
+    fn of(roles: &[RoleValues], asker: Place) -> RoleOrder {
+        let roles = roles
+            .iter()
+            .map(|role| Ordered { id: role.id.clone(), movable: role.movable(asker), lands: role.changeable(asker) })
+            .collect();
+        RoleOrder { roles }
+    }
+
+    /// The places of the role `moved` carries and of the role it goes just above, where the asker may make it.
+    fn places(&self, moved: &Moved<RoleId>) -> Option<(usize, usize)> {
+        let at = self.roles.iter().position(|role| role.id == moved.key)?;
+        let before = self.roles.iter().position(|role| Some(&role.id) == moved.before.as_ref())?;
+        let may = self.roles[at].movable && self.roles[before].lands && before != at && before != at + 1;
+        may.then_some((at, before))
+    }
+
+    /// Whether the asker may make `moved`.
+    pub fn may(&self, moved: &Moved<RoleId>) -> bool {
+        self.places(moved).is_some()
+    }
 }
 
 /// The roles page as a view draws it: the page and the place's roles together.
@@ -370,19 +550,75 @@ impl<'a> RolesView<'a> {
         RolesView { page, list }
     }
 
-    /// The roles in their order, the owner's first and the default one last.
+    /// The roles as the place read them: loading until a first answer.
     pub fn listed(&self) -> &'a Loaded<Vec<ListedRole>> {
         self.list.listed()
     }
 
-    /// The role chosen, as listed.
-    pub fn chosen(&self) -> Option<&'a ListedRole> {
-        self.page.chosen(self.list)
+    /// The roles in their edited order, the owner's first and the default one last.
+    pub fn rows(&self) -> Vec<RoleRow> {
+        let page = self.page;
+        page.draft
+            .edited()
+            .roles
+            .iter()
+            .map(|role| RoleRow {
+                id: role.id.clone(),
+                name: role.name.clone(),
+                colour: role.colour,
+                locked: !role.changeable(page.asker.place),
+                chosen: page.chosen.as_ref() == Some(&role.id),
+                movable: role.movable(page.asker.place),
+            })
+            .collect()
     }
 
-    /// The chosen role's name and colour, while it is one that may be changed by someone.
-    pub fn editor(&self) -> Option<&'a Editor> {
-        self.page.editor.as_ref().filter(|editor| Some(&editor.role) == self.page.chosen.as_ref())
+    /// The role chosen, as edited.
+    pub fn chosen(&self) -> Option<&'a RoleValues> {
+        self.page.chosen_values()
+    }
+
+    /// The chosen role's editor, its permission rows filtered by the search as `words` reads them.
+    pub fn editor(&self, words: &Words) -> Option<RoleEditorView<'a>> {
+        let page = self.page;
+        let role = page.chosen_values()?;
+        let locked = !role.changeable(page.asker.place);
+        let query = page.query.trim().to_lowercase();
+        let groups: Vec<WordGroupView> = WORD_GROUPS
+            .iter()
+            .filter_map(|(heading, group)| {
+                let rows: Vec<WordRowView> = group
+                    .iter()
+                    .copied()
+                    .filter(|grant| {
+                        let (label, line) = grant_words(*grant);
+                        query.is_empty()
+                            || words.phrase(label).to_lowercase().contains(&query)
+                            || words.text(line).to_lowercase().contains(&query)
+                    })
+                    .map(|grant| {
+                        let why = page.why(role, grant);
+                        WordRowView { grant, on: role.grants.holds(grant), enabled: why.is_none(), why }
+                    })
+                    .collect();
+                (!rows.is_empty()).then_some(WordGroupView { heading: *heading, rows })
+            })
+            .collect();
+        Some(RoleEditorView {
+            role: role.id.clone(),
+            kind: role.kind,
+            name: &role.name,
+            name_problem: page.name_problem.as_ref().filter(|(id, _)| *id == role.id).map(|(_, problem)| *problem),
+            colour: role.colour,
+            colour_typed: &page.colour_typed,
+            colour_refused: page.colour_refused,
+            picker: &page.picker,
+            locked,
+            deletable: role.kind == RoleKind::Made && !locked,
+            none_found: groups.is_empty() && !query.is_empty(),
+            groups,
+            query: &page.query,
+        })
     }
 
     /// The default role, last in the order.
@@ -390,9 +626,14 @@ impl<'a> RolesView<'a> {
         self.list.default_role()
     }
 
-    /// Whether someone at `asker` may make the move `moved`.
-    pub fn may_move(&self, moved: &Moved<RoleId>, asker: Place) -> bool {
-        self.list.may_move(moved, asker)
+    /// Whether `moved` is a move the asker may make in the order as edited.
+    pub fn may_move(&self, moved: &Moved<RoleId>) -> bool {
+        self.order().may(moved)
+    }
+
+    /// The order as edited, which a front end keeps to judge a drag or a key by.
+    pub fn order(&self) -> RoleOrder {
+        RoleOrder::of(&self.page.draft.edited().roles, self.page.asker.place)
     }
 
     /// The place's roles the page shows, which a front end keeps to judge a drag's gaps by.
@@ -407,164 +648,285 @@ impl<'a> RolesView<'a> {
 }
 
 impl Roles {
-    /// The role chosen, as `list` lists it.
-    fn chosen<'a>(&self, list: &'a RoleList) -> Option<&'a ListedRole> {
-        list.roles().iter().find(|role| Some(&role.id) == self.chosen.as_ref())
+    fn chosen_values(&self) -> Option<&RoleValues> {
+        let chosen = self.chosen.as_ref()?;
+        self.draft.edited().get(chosen)
     }
 
-    /// The page follows the list as read again: the choice and what is typed for it stay while it is listed, and
-    /// follow a change made elsewhere that nobody is making here.
-    pub(crate) fn follow(&mut self, list: &RoleList, asker: Place) {
-        let roles = list.roles();
-        let kept = self.chosen.as_ref().is_some_and(|chosen| roles.iter().any(|role| &role.id == chosen));
-        if !kept {
-            self.chosen = roles
+    fn chosen_mut(&mut self) -> Option<&mut RoleValues> {
+        let chosen = self.chosen.clone()?;
+        self.draft.edit()?.roles.iter_mut().find(|role| role.id == chosen)
+    }
+
+    /// Whether the asker would lack `grant` if `role` stopped giving it: it is what they hold it by, and no other
+    /// role they hold gives it.
+    fn would_remove(&self, role: &RoleValues, grant: Grant) -> bool {
+        if self.asker.place.is_owner() {
+            return false;
+        }
+        let holds = |other: &RoleValues| other.kind == RoleKind::Default || self.asker.held.contains(&other.id);
+        holds(role)
+            && !self
+                .draft
+                .edited()
+                .roles
                 .iter()
-                .find(|role| role.changeable(asker))
-                .or_else(|| list.default_role())
-                .map(|role| role.id.clone());
-        }
-        self.follow_editor(list);
+                .any(|other| other.id != role.id && holds(other) && other.grants.holds(grant))
     }
 
-    /// The editor follows the chosen role as listed, or is made for one chosen anew.
-    fn follow_editor(&mut self, list: &RoleList) {
-        let Some(role) = self.chosen(list).cloned() else {
-            self.editor = None;
-            return;
-        };
-        match self.editor.as_mut().filter(|editor| editor.role == role.id) {
-            Some(editor) => {
-                editor.name.follow(role.name.clone());
-                editor.colour.follow(role.colour);
-            }
-            None => self.editor = (role.kind != RoleKind::Owner).then(|| Editor::of(&role)),
+    /// Why `grant` cannot be switched on `role`, said under it; none when it can.
+    fn why(&self, role: &RoleValues, grant: Grant) -> Option<Text> {
+        if !role.changeable(self.asker.place) {
+            Some(Text::RoleAboveYours)
+        } else if !self.asker.grants.holds(grant) {
+            Some(Text::GrantNotHeld)
+        } else if role.grants.holds(grant) && self.would_remove(role, grant) {
+            Some(Text::GrantWouldRemove)
+        } else {
+            None
         }
     }
 
-    /// The list the server answered a role made with: the new role is chosen, and what was typed for the one chosen
-    /// before is saved.
-    pub(crate) fn created(&mut self, list: &mut RoleList, entries: Vec<RoleEntry>, asker: Place) -> Vec<Ask> {
+    /// The roles as edited once `moved` is made, if the asker may make it, as [`RoleOrder`] rules it.
+    fn reordered(&self, moved: &Moved<RoleId>) -> Option<Vec<RoleValues>> {
+        let roles = &self.draft.edited().roles;
+        let (at, before) = RoleOrder::of(roles, self.asker.place).places(moved)?;
+        let mut moved_order = roles.clone();
+        let role = moved_order.remove(at);
+        moved_order.insert(if before > at { before - 1 } else { before }, role);
+        Some(moved_order)
+    }
+
+    /// The colour field and picker start from the chosen role's edited colour.
+    fn refresh_colour(&mut self) {
+        let colour = self.chosen_values().and_then(|role| role.colour);
+        self.picker = Picker::new(colour, uncoloured());
+        self.colour_typed = colour.map(|colour| colour.to_string()).unwrap_or_default();
+        self.colour_refused = false;
+    }
+
+    /// The page follows the list as read again, by someone now standing as `asker`: what is edited stays where it was
+    /// edited, the rest follows the server, and the role chosen stays while it is listed.
+    pub(crate) fn follow(&mut self, list: &RoleList, asker: &Asker) {
+        self.asker.clone_from(asker);
+        self.draft.follow(RoleSet::of(list));
+        let roles = &self.draft.edited().roles;
+        let kept = self.chosen.as_ref().is_some_and(|chosen| roles.iter().any(|role| &role.id == chosen));
+        let first = roles
+            .iter()
+            .find(|role| role.changeable(asker.place))
+            .or_else(|| roles.iter().find(|role| role.kind == RoleKind::Default))
+            .map(|role| role.id.clone());
+        let gone = self.name_problem.as_ref().is_some_and(|(id, _)| !roles.iter().any(|role| &role.id == id));
+        if !kept {
+            self.chosen = first;
+            self.refresh_colour();
+        } else if !self.picker.is_open() {
+            self.refresh_colour();
+        }
+        if gone {
+            self.name_problem = None;
+        }
+    }
+
+    /// The list the server answered a role made with: the new role is chosen, and what is edited stays.
+    pub(crate) fn created(&mut self, list: &mut RoleList, entries: Vec<RoleEntry>, asker: &Asker) {
         let made = entries.iter().filter_map(ListedRole::read).find(|role| list.role(&role.id).is_none());
-        let saved =
-            if self.chosen(list).is_some_and(|role| role.changeable(asker)) { self.left(list) } else { Vec::new() };
+        list.read(Ok(entries));
         if let Some(made) = made {
             self.chosen = Some(made.id);
             self.step = Step::Role;
         }
-        list.read(Ok(entries));
         self.follow(list, asker);
-        saved
+        self.refresh_colour();
     }
 
     /// A role deleted: the default role is chosen in its place.
     pub(crate) fn deleted(&mut self, list: &RoleList, role: &RoleId) {
+        self.draft.follow(RoleSet::of(list));
         if self.chosen.as_ref() == Some(role) {
             self.chosen = list.default_role().map(|default| default.id.clone());
             self.step = Step::List;
-            self.follow_editor(list);
+            self.refresh_colour();
         }
     }
 
-    /// What leaving the page, or the chosen role, saves: a name typed and not yet sent, and a colour the open picker
-    /// holds.
-    pub(crate) fn left(&mut self, list: &RoleList) -> Vec<Ask> {
-        let Some(role) = self.chosen(list).cloned() else { return Vec::new() };
-        let Some(editor) = self.editor.as_mut().filter(|editor| editor.role == role.id) else { return Vec::new() };
-        let name = editor.name.ask().flatten().map(|name| Ask::Name { role: role.id.clone(), name });
-        let colour = if editor.colour.is_open() { editor.colour.update(colour::Message::Done) } else { None };
-        let colour = colour.map(|colour| Ask::Colour { role: role.id.clone(), name: role.name.clone(), colour });
-        name.into_iter().chain(colour).collect()
+    /// The server's answer to Save: taken, the roles are read again for what it made of the edit.
+    pub(crate) fn saved(&mut self, taken: bool) -> Vec<place::Ask> {
+        self.draft.answered(taken);
+        if taken { vec![ops::list_roles()] } else { Vec::new() }
     }
 
-    /// What `message` does to the page and the place's `list`, by someone at `asker` holding `grants`, and what it asks
-    /// of the server.
-    pub(crate) fn update(&mut self, message: Message, list: &mut RoleList, asker: Place, grants: Grants) -> Vec<Ask> {
-        let editable = self.chosen(list).is_some_and(|role| role.changeable(asker));
+    /// What `message` does to the page, by `asker`, and what it asks of the server.
+    pub(crate) fn update(&mut self, message: Message, list: &RoleList, asker: &Asker) -> Vec<place::Ask> {
+        self.asker.clone_from(asker);
         match message {
             Message::Choose(role) => {
-                if list.role(&role).is_none() {
+                if self.draft.edited().get(&role).is_none() {
                     return Vec::new();
                 }
-                let saved = if editable { self.left(list) } else { Vec::new() };
                 self.chosen = Some(role);
                 self.step = Step::Role;
-                self.follow_editor(list);
-                saved
+                self.refresh_colour();
             }
-            Message::Back => {
-                self.step = Step::List;
-                if editable { self.left(list) } else { Vec::new() }
-            }
-            Message::Name(_) | Message::NameLeft | Message::Colour(_) | Message::Word(..) if !editable => Vec::new(),
+            Message::Back => self.step = Step::List,
+            Message::Query(query) => self.query = query,
             Message::Name(typed) => {
-                let Some(role) = self.chosen.clone() else { return Vec::new() };
-                let Some(editor) = self.editor.as_mut() else { return Vec::new() };
-                editor.name.update(typed).flatten().map(|name| Ask::Name { role, name }).into_iter().collect()
-            }
-            Message::NameLeft => {
-                let Some(role) = self.chosen.clone() else { return Vec::new() };
-                let Some(editor) = self.editor.as_mut() else { return Vec::new() };
-                editor.name.ask().flatten().map(|name| Ask::Name { role, name }).into_iter().collect()
-            }
-            Message::Colour(picked) => {
-                let Some(role) = self.chosen(list).cloned() else { return Vec::new() };
-                let Some(editor) = self.editor.as_mut() else { return Vec::new() };
-                let kept = editor.colour.update(picked);
-                kept.map(|colour| Ask::Colour { role: role.id, name: role.name, colour }).into_iter().collect()
-            }
-            Message::Word(grant, held) => {
-                if !grants.holds(grant) {
-                    return Vec::new();
-                }
-                let Loaded::Ready(roles) = &mut list.listed else { return Vec::new() };
-                let Some(role) = roles.iter_mut().find(|role| Some(&role.id) == self.chosen.as_ref()) else {
+                let Some(role) = self.chosen_values().filter(|role| role.changeable(asker.place)) else {
                     return Vec::new();
                 };
-                if role.grants.holds(grant) == held {
+                let id = role.id.clone();
+                if let Some(role) = self.chosen_mut() {
+                    role.name = typed;
+                    if self.name_problem.as_ref().is_some_and(|(at, _)| *at == id) {
+                        self.name_problem = None;
+                    }
+                }
+            }
+            Message::ColourTyped(typed) => {
+                if !self.chosen_values().is_some_and(|role| role.changeable(asker.place)) {
                     return Vec::new();
                 }
-                role.grants = if held { role.grants.with(grant) } else { role.grants.without(Grants::of(grant)) };
-                vec![Ask::Word { role: role.id.clone(), name: role.name.clone(), grant, held }]
+                let read = if typed.trim().is_empty() { Some(None) } else { colour::parse_css(&typed).map(Some) };
+                if let Some(colour) = read {
+                    let Some(role) = self.chosen_mut() else { return Vec::new() };
+                    role.colour = colour;
+                    self.picker = Picker::new(colour, uncoloured());
+                }
+                self.colour_refused = read.is_none();
+                self.colour_typed = typed;
+            }
+            Message::ColourPicker(picked) => {
+                if !self.chosen_values().is_some_and(|role| role.changeable(asker.place)) || self.draft.saving() {
+                    return Vec::new();
+                }
+                self.picker.update(picked);
+                let colour = self.picker.current();
+                if let Some(role) = self.chosen_mut() {
+                    role.colour = colour;
+                }
+                self.colour_typed = colour.map(|colour| colour.to_string()).unwrap_or_default();
+                self.colour_refused = false;
+            }
+            Message::Word(grant, on) => {
+                let Some(role) = self.chosen_values() else { return Vec::new() };
+                if role.grants.holds(grant) == on || self.why(role, grant).is_some() {
+                    return Vec::new();
+                }
+                if let Some(role) = self.chosen_mut() {
+                    role.grants = if on { role.grants.with(grant) } else { role.grants.without(Grants::of(grant)) };
+                }
+            }
+            Message::Clear => {
+                let Some(role) = self.chosen_values() else { return Vec::new() };
+                let kept = Grant::ALL
+                    .into_iter()
+                    .filter(|grant| role.grants.holds(*grant) && self.why(role, *grant).is_some())
+                    .collect::<Grants>();
+                if let Some(role) = self.chosen_mut() {
+                    role.grants = kept;
+                }
             }
             Message::Move(moved) => {
-                let Some(before) = list.moved_before(&moved, asker) else { return Vec::new() };
-                let Loaded::Ready(roles) = &mut list.listed else { return Vec::new() };
-                let Some(at) = roles.iter().position(|role| role.id == moved.key) else { return Vec::new() };
-                list.unmoved.get_or_insert_with(|| roles.clone());
-                let role = roles.remove(at);
-                let to = roles.iter().position(|one| Some(&one.id) == moved.before.as_ref()).unwrap_or(roles.len());
-                let name = role.name.clone();
-                roles.insert(to, role);
-                vec![Ask::Move { role: moved.key, name, before }]
+                let Some(order) = self.reordered(&moved) else { return Vec::new() };
+                if let Some(set) = self.draft.edit() {
+                    set.roles = order;
+                }
+            }
+            Message::Delete(role) => {
+                let deletable =
+                    list.role(&role).is_some_and(|role| role.kind == RoleKind::Made && role.changeable(asker.place));
+                return if deletable { vec![ops::delete_role(&role)] } else { Vec::new() };
             }
         }
-    }
-
-    /// The server's answer to a name saved.
-    pub(crate) fn named(&mut self, role: &RoleId, answer: &Result<(), LinkError>) {
-        if let Some(editor) = self.editor.as_mut().filter(|editor| &editor.role == role) {
-            editor.name.answered(answer);
-        }
+        Vec::new()
     }
 }
 
-/// What the page says when the server would not change the role named `role` at the server shown as `server`; none
-/// when it went through or the role is gone.
-pub(crate) fn change_refused(role: String, server: String, answer: &Result<(), LinkError>) -> Option<Sentence> {
-    match answer.as_ref().map_err(crate::proof::refusal) {
-        Ok(()) | Err(None) => None,
-        Err(Some(crate::proof::Refused::NotAllowed)) => Some(Sentence::CantChangeRole(role)),
-        Err(Some(crate::proof::Refused::TooManyTries)) => Some(Sentence::Phrase(Phrase::TooManyTries)),
-        Err(Some(crate::proof::Refused::WrongPassword | crate::proof::Refused::NoAnswer)) => {
-            Some(Sentence::NoAnswer(server))
-        }
+/// The name a role is sent with, trimmed, or why it cannot be sent.
+fn shaped(name: &str) -> Result<String, RoleProblem> {
+    match text_shape(name, MAX_NAME_CHARS) {
+        Ok(name) => Ok(name.to_string()),
+        Err(TextRefused::Empty) => Err(RoleProblem::Empty),
+        Err(TextRefused::TooLong) => Err(RoleProblem::TooLong),
+        Err(TextRefused::ControlCharacter) => Err(RoleProblem::Characters),
     }
 }
 
-/// Why a role was not made or deleted, or its name cannot be sent.
+impl Editing for Roles {
+    fn saving(&self) -> bool {
+        self.draft.saving()
+    }
+
+    fn unsaved(&self) -> bool {
+        self.draft.dirty()
+    }
+
+    fn reset(&mut self) {
+        self.draft.reset();
+        self.name_problem = None;
+        self.refresh_colour();
+    }
+
+    fn save(&mut self) -> Option<place::Ask> {
+        if self.draft.saving() || !self.draft.dirty() {
+            return None;
+        }
+        let saved = self.draft.saved();
+        let renamed = |role: &&RoleValues| saved.get(&role.id).is_some_and(|before| before.name != role.name);
+        let bad = self
+            .draft
+            .edited()
+            .roles
+            .iter()
+            .filter(renamed)
+            .find_map(|role| shaped(&role.name).err().map(|problem| (role.id.clone(), problem)));
+        if let Some((id, problem)) = bad {
+            let showing = self.chosen.as_ref() == Some(&id);
+            self.name_problem = Some((id.clone(), problem));
+            if !showing {
+                self.chosen = Some(id);
+                self.step = Step::Role;
+                self.refresh_colour();
+            }
+            return None;
+        }
+        let place = self.asker.place;
+        let (saved, edited) = self.draft.ask()?;
+        let edits: Vec<wire::RoleEdit> = edited
+            .roles
+            .iter()
+            .filter_map(|role| {
+                let before = saved.get(&role.id)?;
+                let name = (before.name != role.name).then(|| shaped(&role.name).ok()).flatten();
+                let colour = (before.colour != role.colour)
+                    .then(|| wire::ColourChange { colour: role.colour.map(|colour| colour.to_string()) });
+                let grants = (before.grants != role.grants).then(|| wire::GrantSet { words: role.grants.words() });
+                (name.is_some() || colour.is_some() || grants.is_some()).then(|| wire::RoleEdit {
+                    role_id: role.id.as_str().to_owned(),
+                    name,
+                    colour,
+                    grants,
+                    ..Default::default()
+                })
+            })
+            .collect();
+        let order = (edited.order(place) != saved.order(place)).then(|| wire::RoleOrder {
+            role_ids: edited.order(place).iter().map(|id| id.as_str().to_owned()).collect(),
+        });
+        if edits.is_empty() && order.is_none() {
+            self.draft.answered(true);
+            return None;
+        }
+        Some(ops::edit_roles(wire::EditRoles { edits, order }))
+    }
+}
+
+/// Why a role was not deleted or saved, or its name cannot be sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoleProblem {
+    /// The name is empty: a role needs one.
+    Empty,
     /// The name is over its bound in characters.
     TooLong,
     /// The name holds a line break or another control character.
@@ -579,102 +941,11 @@ pub enum RoleProblem {
     NoAnswer,
 }
 
-fn problem(refused: &LinkError, creating: bool) -> RoleProblem {
+fn problem(refused: &LinkError) -> RoleProblem {
     match refused.kind() {
-        // The name was shaped as the server shapes it, so a refused make is the cap on roles.
-        ErrorKind::Refused(ErrorCode::InvalidRequest) if creating => RoleProblem::Full,
         ErrorKind::Refused(ErrorCode::NotAuthorized) => RoleProblem::NotAllowed,
         ErrorKind::Refused(ErrorCode::RateLimited) => RoleProblem::TooManyTries,
         ErrorKind::Refused(_) | ErrorKind::Lasting | ErrorKind::Unreached => RoleProblem::NoAnswer,
-    }
-}
-
-/// A new role's name being typed.
-#[derive(Debug)]
-pub struct Creating {
-    name: String,
-    /// The default role's name, which the new role starts just above.
-    above: String,
-    asked: Asked<RoleProblem>,
-}
-
-impl Creating {
-    pub(crate) fn new(above: String) -> Creating {
-        Creating { name: String::new(), above, asked: Asked::Idle }
-    }
-
-    /// The name as it is typed, untrimmed.
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// The default role's name, which the new role starts just above.
-    pub fn above(&self) -> &str {
-        &self.above
-    }
-
-    /// Whether the server is being asked to make it.
-    pub fn asking(&self) -> bool {
-        self.asked.asking()
-    }
-
-    /// What is wrong, said under the field: the name as it is typed, else the server's answer.
-    pub fn problem(&self) -> Option<RoleProblem> {
-        match text_shape(&self.name, MAX_NAME_CHARS) {
-            Err(TextRefused::TooLong) => Some(RoleProblem::TooLong),
-            Err(TextRefused::ControlCharacter) => Some(RoleProblem::Characters),
-            Ok(_) | Err(TextRefused::Empty) => self.asked.refused(),
-        }
-    }
-
-    /// Whether the main button does something now: a name in its bounds, and no answer awaited.
-    pub fn ready(&self) -> bool {
-        !self.asking() && text_shape(&self.name, MAX_NAME_CHARS).is_ok()
-    }
-
-    /// The server's answer: the dialog closes, or says why not.
-    pub(crate) fn answered(&mut self, answer: Result<(), &LinkError>) -> Next {
-        match answer {
-            Ok(()) => Next::Closes,
-            Err(refused) => {
-                self.asked.answered(Some(problem(refused, true)));
-                Next::Stays
-            }
-        }
-    }
-}
-
-/// A new role's name, typed and asked.
-impl Confirming for Creating {
-    fn holds_outside(&self) -> bool {
-        self.asking() || !self.name.is_empty()
-    }
-
-    fn said(&mut self, said: DialogMessage) -> Next {
-        match said {
-            DialogMessage::Named(typed) if !self.asking() => {
-                self.name = typed;
-                self.asked.forget();
-                Next::Stays
-            }
-            DialogMessage::Confirm if self.ready() => {
-                let Ok(name) = text_shape(&self.name, MAX_NAME_CHARS) else { return Next::Stays };
-                let name = name.to_string();
-                self.asked.ask();
-                Next::Asks(ops::create_role(name))
-            }
-            DialogMessage::Named(_)
-            | DialogMessage::Confirm
-            | DialogMessage::Password(_)
-            | DialogMessage::Reveal
-            | DialogMessage::AlsoDelete
-            | DialogMessage::Cancel
-            | DialogMessage::Outside
-            | DialogMessage::Invite(_)
-            | DialogMessage::CopyTemporary
-            | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
-        }
     }
 }
 
@@ -711,7 +982,7 @@ impl DeletingRole {
         match answer {
             Ok(()) | Err(LinkError::Refused(ErrorCode::NotFound)) => Next::Closes,
             Err(refused) => {
-                self.asked.answered(Some(problem(refused, false)));
+                self.asked.answered(Some(problem(refused)));
                 Next::Stays
             }
         }
@@ -748,14 +1019,7 @@ impl Confirming for DeletingRole {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::WindowMessage;
-    use crate::frame::{Drawer, Frame, RolesShown, Room};
-    use crate::harness::{ADMIN_PLACE, Clock, default_role_entry, placed_holding, refused, role_entry, role_id, tell};
-    use crate::harness::{sends, wire};
-    use crate::window::Ask as Asked;
-    use crate::window::{Asking, Dialog, Window};
-    use choices::PaneWidth;
-    use std::time::Instant;
+    use crate::harness::{ADMIN_PLACE, default_role_entry, refused, role_entry, role_id, sends, wire as proto_wire};
 
     const OWNER: &str = "11";
     const ADMIN: &str = "12";
@@ -775,12 +1039,20 @@ mod tests {
         ]
     }
 
-    /// The page open on the roles as read, by the owner.
-    fn listed() -> (Roles, RoleList) {
+    fn owner() -> Asker {
+        Asker { place: Place::OWNER, grants: Grants::every(), held: vec![role_id(OWNER)] }
+    }
+
+    fn admin() -> Asker {
+        Asker { place: Place::at(ADMIN_AT), grants: Grants::every(), held: vec![role_id(ADMIN)] }
+    }
+
+    /// The page open on the roles as read, by `asker`.
+    fn listed(asker: &Asker) -> (Roles, RoleList) {
         let mut list = RoleList::default();
         list.read(Ok(entries()));
         let mut roles = Roles::default();
-        roles.follow(&list, Place::OWNER);
+        roles.follow(&list, asker);
         (roles, list)
     }
 
@@ -788,16 +1060,17 @@ mod tests {
         Moved { key: role_id(key), before: before.map(role_id) }
     }
 
-    fn order(roles: &Loaded<Vec<ListedRole>>) -> Vec<String> {
-        match roles {
-            Loaded::Ready(roles) => roles.iter().map(|role| role.name.clone()).collect(),
-            Loaded::Loading | Loaded::Failed(_) => Vec::new(),
-        }
+    fn names(roles: &Roles, list: &RoleList) -> Vec<String> {
+        RolesView::new(roles, list).rows().into_iter().map(|row| row.name).collect()
+    }
+
+    fn row(roles: &Roles, list: &RoleList, id: &str) -> RoleRow {
+        RolesView::new(roles, list).rows().into_iter().find(|row| row.id == role_id(id)).expect("listed")
     }
 
     #[test]
     fn a_person_holding_no_other_role_is_shown_with_the_default_one() {
-        let (_, list) = listed();
+        let (_, list) = listed(&owner());
         let names = |held: &[RoleId]| list.shown(held).iter().map(|role| role.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(&[]), ["Member"], "no role held shows the default one");
         assert_eq!(names(&[role_id(MODS), role_id(ADMIN)]), ["Admin", "Moderators"], "others hide it");
@@ -805,252 +1078,263 @@ mod tests {
     }
 
     #[test]
-    fn a_role_moves_only_among_the_roles_below_the_asker_and_never_past_the_default_one() {
-        let (_, roles) = listed();
-        let may = |key, before, asker| roles.may_move(&moved(key, before), asker);
-        assert!(may(MODS, Some(ADMIN), Place::OWNER), "above another role below the owner");
-        assert!(may(ADMIN, Some(MEMBER), Place::OWNER), "just above the default role");
-        assert!(!may(REGULARS, Some(MEMBER), Place::OWNER), "where it already is");
-        assert!(!may(MODS, Some(MODS), Place::OWNER) && !may(MODS, Some(REGULARS), Place::OWNER), "nowhere new");
-        assert!(!may(MODS, None, Place::OWNER), "never past the default role");
-        assert!(!may(MODS, Some(OWNER), Place::OWNER), "never above the owner role");
-        assert!(!may(OWNER, Some(MEMBER), Place::OWNER) && !may(MEMBER, Some(ADMIN), Place::OWNER), "neither moves");
-        assert!(!may(MODS, Some(ADMIN), ADMIN_PLACE), "never above the asker's own place");
-        assert!(!may(ADMIN, Some(MEMBER), ADMIN_PLACE), "nor the asker's own role");
-        assert!(may(REGULARS, Some(MODS), ADMIN_PLACE));
-        assert!(!may(MODS, Some(ADMIN), Place::BOTTOM), "a member acts on no role");
-    }
-
-    #[test]
-    fn a_move_is_shown_at_once_and_one_just_above_the_default_role_is_asked_with_none_before() {
-        let (mut roles, mut list) = listed();
-        let every = Grants::every();
-        let asked = roles.update(Message::Move(moved(ADMIN, Some(MEMBER))), &mut list, Place::OWNER, every);
-        assert_eq!(asked, [super::Ask::Move { role: role_id(ADMIN), name: "Admin".into(), before: None }]);
-        assert_eq!(order(list.listed()), ["Owner", "Moderators", "Regulars", "Admin", "Member"]);
-        let asked = roles.update(Message::Move(moved(REGULARS, Some(MODS))), &mut list, Place::OWNER, every);
-        assert_eq!(
-            asked,
-            [super::Ask::Move { role: role_id(REGULARS), name: "Regulars".into(), before: Some(role_id(MODS)) }]
-        );
-        assert_eq!(order(list.listed()), ["Owner", "Regulars", "Moderators", "Admin", "Member"]);
-        list.refused();
-        assert_eq!(order(list.listed()), ["Owner", "Admin", "Moderators", "Regulars", "Member"], "both put back");
-        assert!(roles.update(Message::Move(moved(MODS, None)), &mut list, Place::OWNER, every).is_empty());
-    }
-
-    #[test]
-    fn a_typed_name_is_kept_on_leaving_the_field_or_choosing_another_role_and_a_lacked_word_is_not_given() {
-        let (mut roles, mut list) = listed();
-        let every = Grants::every();
-        assert_eq!(
-            roles.chosen(&list).map(|role| role.name.as_str()),
-            Some("Admin"),
-            "the highest the owner may change"
-        );
-        roles.update(Message::Choose(role_id(MODS)), &mut list, Place::OWNER, every);
-        roles.update(Message::Name(name_field::Message::Typed("Mods ".into())), &mut list, Place::OWNER, every);
-        let asked = roles.update(Message::NameLeft, &mut list, Place::OWNER, every);
-        assert_eq!(asked, [super::Ask::Name { role: role_id(MODS), name: "Mods".into() }], "kept on leaving the field");
-        roles.named(&role_id(MODS), &Ok(()));
-        assert_eq!(
-            RolesView::new(&roles, &list).editor().map(|editor| editor.name().note()),
-            Some(crate::FieldNote::Saved)
-        );
-        roles.update(Message::Name(name_field::Message::Typed("Keepers".into())), &mut list, Place::OWNER, every);
-        let asked = roles.update(Message::Choose(role_id(REGULARS)), &mut list, Place::OWNER, every);
-        assert_eq!(
-            asked,
-            [super::Ask::Name { role: role_id(MODS), name: "Keepers".into() }],
-            "kept on choosing another"
-        );
-        assert_eq!(RolesView::new(&roles, &list).editor().map(|editor| editor.name().typed()), Some("Regulars"));
-        let lacking: Grants = [Grant::InviteMember].into_iter().collect();
-        let asked = roles.update(Message::Word(Grant::ManageServer, true), &mut list, Place::OWNER, lacking);
-        assert!(asked.is_empty(), "a word the asker lacks is never given");
-        let asked = roles.update(Message::Word(Grant::InviteMember, false), &mut list, Place::OWNER, lacking);
-        assert_eq!(
-            asked,
-            [super::Ask::Word {
-                role: role_id(REGULARS),
-                name: "Regulars".into(),
-                grant: Grant::InviteMember,
-                held: false
-            }]
-        );
-        assert!(!roles.chosen(&list).is_some_and(|role| role.grants.holds(Grant::InviteMember)), "shown at once");
-        roles.update(Message::Choose(role_id(ADMIN)), &mut list, Place::OWNER, every);
-        roles.update(Message::Choose(role_id(OWNER)), &mut list, Place::OWNER, every);
-        assert!(RolesView::new(&roles, &list).editor().is_none(), "the owner role is never changed");
-        assert!(roles.update(Message::Word(Grant::ManageServer, false), &mut list, Place::OWNER, every).is_empty());
-        roles.update(Message::Choose(role_id(ADMIN)), &mut list, ADMIN_PLACE, every);
-        roles.update(Message::Name(name_field::Message::Typed("Stewards".into())), &mut list, ADMIN_PLACE, every);
-        assert_eq!(
-            RolesView::new(&roles, &list).editor().map(|editor| editor.name().typed()),
-            Some("Admin"),
-            "nothing typed"
-        );
-        assert!(
-            roles.update(Message::NameLeft, &mut list, ADMIN_PLACE, every).is_empty(),
-            "a role at the asker's place is locked"
-        );
-    }
-
-    #[test]
-    fn a_list_read_again_keeps_the_choice_and_what_is_typed_and_follows_what_nobody_changes_here() {
-        let (mut roles, mut list) = listed();
-        let every = Grants::every();
-        roles.update(Message::Choose(role_id(MODS)), &mut list, Place::OWNER, every);
-        roles.update(Message::Name(name_field::Message::Typed("Mods".into())), &mut list, Place::OWNER, every);
-        let mut changed = entries();
-        changed[2].colour = Some("#5FD39B".into());
-        list.read(Ok(changed));
-        roles.follow(&list, Place::OWNER);
-        let editor = RolesView::new(&roles, &list).editor().expect("chosen");
-        assert_eq!(editor.name().typed(), "Mods", "what is typed stays");
-        assert_eq!(editor.colour().picked(), Colour::parse("#5FD39B").expect("green"), "the colour follows");
-        list.read(Ok(entries().into_iter().filter(|role| role.role_id != MODS).collect()));
-        roles.follow(&list, Place::OWNER);
-        assert_eq!(roles.chosen(&list).map(|role| role.name.as_str()), Some("Admin"), "a role gone leaves the choice");
-    }
-
-    /// Ada, who owns Night Owls, on its roles page as the server listed them.
-    fn on_roles(clock: &Clock) -> (Window, crate::PlaceId) {
-        let (mut window, owls) = placed_holding(clock, Place::OWNER, Grants::every());
-        let todo =
-            tell(&mut window, clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Roles)));
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListRoles)),
-            "{todo:?}"
-        );
-        tell(&mut window, clock, owls, place::Message::Server(place::ServerMessage::RolesListed(Ok(entries()))));
-        (window, owls)
-    }
-
-    fn page(window: &Window) -> RolesView<'_> {
-        window.open().and_then(place::Place::roles).expect("the roles page")
-    }
-
-    fn roles(message: Message) -> place::Message {
-        place::Message::Page(place::PageMessage::Roles(message))
-    }
-
-    #[test]
-    fn a_refused_move_is_put_back_said_on_the_page_and_the_roles_read_again() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = on_roles(&clock);
-        let todo = tell(&mut window, &clock, owls, roles(Message::Move(moved(REGULARS, Some(ADMIN)))));
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask)]
-                if sends(ask, wire::MoveRole { role_id: REGULARS.into(), before: Some(ADMIN.into()) })),
-            "{todo:?}"
-        );
-        assert_eq!(order(page(&window).listed()), ["Owner", "Regulars", "Admin", "Moderators", "Member"]);
-        let answer = Err(refused(ErrorCode::NotAuthorized));
-        let changed = place::PageMessage::RoleChanged { name: "Regulars".into(), answer };
-        let todo = tell(&mut window, &clock, owls, place::Message::Page(changed));
-        assert_eq!(order(page(&window).listed()), ["Owner", "Admin", "Moderators", "Regulars", "Member"], "put back");
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListRoles)),
-            "{todo:?}"
-        );
-        let said: Vec<String> = window
-            .open()
-            .and_then(place::Place::settings)
-            .map(|open| open.notices().into_iter().map(|notice| notice.said.in_english()).collect())
-            .unwrap_or_default();
-        assert_eq!(said, ["You can’t change Regulars."]);
-    }
-
-    #[test]
-    fn roles_changed_elsewhere_reads_the_place_s_roles_again_which_the_page_shows() {
-        use proto::chatkord_v1::{Event, RolesChanged, event};
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = on_roles(&clock);
-        let event = Event { cursor: Vec::new(), kind: Some(event::Kind::RolesChanged(RolesChanged {})) };
-        let heard = place::Message::heard(&event).expect("read");
-        let todo = tell(&mut window, &clock, owls, heard.clone());
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListRoles)),
-            "{todo:?}"
-        );
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::CloseSettings));
-        let todo = tell(&mut window, &clock, owls, heard);
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListRoles)),
-            "the place's roles, page or not: {todo:?}"
-        );
-    }
-
-    #[test]
-    fn a_role_made_is_chosen_and_one_deleted_leaves_the_list() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = on_roles(&clock);
-        window.update(WindowMessage::CreateRole(owls), clock.at());
-        let Some(Asking::CreateRole(creating)) = window.dialog().map(Dialog::asking) else { panic!("not creating") };
-        assert_eq!(creating.above(), "Member");
-        window.update(WindowMessage::Dialog(DialogMessage::Named(" Film club ".into())), clock.at());
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask)] if sends(ask, wire::CreateRole { name: "Film club".into(), colour: None })),
-            "{todo:?}"
-        );
-        let full = place::PageMessage::RoleCreated(Err(refused(ErrorCode::InvalidRequest)));
-        tell(&mut window, &clock, owls, place::Message::Page(full));
-        let Some(Asking::CreateRole(creating)) = window.dialog().map(Dialog::asking) else { panic!("not creating") };
-        assert_eq!(creating.problem(), Some(RoleProblem::Full));
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let mut made = entries();
-        made.insert(4, role_entry("16", "Film club", Place::at(ADMIN_AT + 3), &[]));
-        made[5].position = ADMIN_AT + 4;
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::RoleCreated(Ok(made))));
-        assert!(window.dialog().is_none());
-        assert_eq!(page(&window).chosen().map(|role| role.name.as_str()), Some("Film club"));
-        window.update(WindowMessage::DeleteRole(owls), clock.at());
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Asked::At(_, ask)] if sends(ask, wire::DeleteRole { role_id: "16".into() })),
-            "{todo:?}"
-        );
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::RoleDeleted(Ok(()))));
-        assert!(window.dialog().is_none());
-        assert!(!order(page(&window).listed()).contains(&"Film club".to_string()));
-        assert_eq!(page(&window).chosen().map(|role| role.name.as_str()), Some("Member"), "the default chosen");
-        window.update(WindowMessage::DeleteRole(owls), clock.at());
-        assert!(window.dialog().is_none(), "the default role is never deleted");
-    }
-
-    #[test]
-    fn a_narrow_page_shows_the_list_then_a_role_opened_from_it_and_back() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls) = on_roles(&clock);
-        let wide = Frame::of(
-            crate::viewport::Viewport::first(Room { width: 1440.0, height: 900.0 }, crate::viewport::Input::Pointer),
-            Some(PaneWidth::LEAST),
-            Drawer::Shut,
-            None,
-        );
-        let narrow = Frame::of(
-            crate::viewport::Viewport::first(Room { width: 360.0, height: 800.0 }, crate::viewport::Input::Pointer),
-            None,
-            Drawer::Shut,
-            None,
-        );
-        assert_eq!(window.roles_shown(&wide), Some(RolesShown::Beside));
-        assert_eq!(window.roles_shown(&narrow), Some(RolesShown::List));
-        tell(&mut window, &clock, owls, roles(Message::Choose(role_id(MODS))));
-        assert_eq!(window.roles_shown(&narrow), Some(RolesShown::Role));
-        assert_eq!(window.roles_shown(&wide), Some(RolesShown::Beside));
-        tell(&mut window, &clock, owls, roles(Message::Back));
-        assert_eq!(window.roles_shown(&narrow), Some(RolesShown::List));
-        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Members)));
-        assert_eq!(window.roles_shown(&narrow), None);
-    }
-
-    #[test]
-    fn every_grant_word_is_in_one_group_once() {
+    fn every_word_is_in_one_group() {
         let grouped: Vec<Grant> = WORD_GROUPS.iter().flat_map(|(_, words)| words.iter().copied()).collect();
         assert_eq!(grouped.len(), Grant::ALL.len());
-        assert!(Grant::ALL.iter().all(|grant| grouped.contains(grant)));
+        assert!(Grant::ALL.iter().all(|grant| grouped.iter().filter(|one| *one == grant).count() == 1));
+        assert!(Grant::ALL.iter().all(|grant| channel_word_line(*grant).is_some() == grant.in_channel()));
+    }
+
+    #[test]
+    fn a_role_edited_then_reset_is_unchanged() {
+        let (mut roles, list) = listed(&owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        roles.update(Message::Name("Wardens".into()), &list, &owner());
+        roles.update(Message::Word(Grant::PinMessages, true), &list, &owner());
+        roles.update(Message::Move(moved(MODS, Some(REGULARS))), &list, &owner());
+        assert!(roles.unsaved());
+        roles.reset();
+        assert!(!roles.unsaved());
+        assert_eq!(names(&roles, &list), ["Owner", "Admin", "Moderators", "Regulars", "Member"]);
+    }
+
+    #[test]
+    fn names_colours_words_and_order_are_one_edit_roles() {
+        let (mut roles, list) = listed(&owner());
+        assert!(roles.save().is_none(), "nothing edited, nothing sent");
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        roles.update(Message::Name("  Wardens ".into()), &list, &owner());
+        roles.update(Message::ColourTyped("rebeccapurple".into()), &list, &owner());
+        roles.update(Message::Word(Grant::PinMessages, true), &list, &owner());
+        roles.update(Message::Move(moved(MODS, Some(MEMBER))), &list, &owner());
+        let ask = roles.save().expect("asked");
+        let colour = Colour::new(0x66, 0x33, 0x99).to_string();
+        let edit = proto_wire::EditRoles {
+            edits: vec![proto_wire::RoleEdit {
+                role_id: MODS.into(),
+                name: Some("Wardens".into()),
+                colour: Some(proto_wire::ColourChange { colour: Some(colour) }),
+                grants: Some(proto_wire::GrantSet {
+                    words: [Grant::PinMessages, Grant::ManageMessages, Grant::ManageMembers]
+                        .into_iter()
+                        .collect::<Grants>()
+                        .words(),
+                }),
+                ..Default::default()
+            }],
+            order: Some(proto_wire::RoleOrder { role_ids: vec![ADMIN.into(), REGULARS.into(), MODS.into()] }),
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        assert!(roles.save().is_none(), "one save at a time");
+        let again = roles.saved(false);
+        assert!(again.is_empty() && roles.unsaved(), "a refused save keeps the edit");
+        assert!(roles.save().is_some());
+        let todo = roles.saved(true);
+        assert_eq!(todo.len(), 1, "the roles are read again");
+        assert!(!roles.unsaved());
+        let _ = refused;
+    }
+
+    #[test]
+    fn a_role_order_is_sent_only_when_it_changed() {
+        let (mut roles, list) = listed(&owner());
+        roles.update(Message::Choose(role_id(REGULARS)), &list, &owner());
+        roles.update(Message::Word(Grant::StartVoice, true), &list, &owner());
+        let ask = roles.save().expect("asked");
+        assert!(matches!(ask.op(), Some(crate::harness::Body::EditRoles(edit)) if edit.order.is_none()), "{ask:?}");
+    }
+
+    #[test]
+    fn a_role_moves_only_among_the_roles_below_the_asker_and_never_past_the_default_one() {
+        let (roles, list) = listed(&admin());
+        let view = RolesView::new(&roles, &list);
+        let may = |key, before| view.may_move(&moved(key, before));
+        assert!(may(MODS, Some(MEMBER)), "just above the default role");
+        assert!(may(REGULARS, Some(MODS)));
+        assert!(!may(MODS, Some(MODS)) && !may(MODS, Some(REGULARS)), "where it already is");
+        assert!(!may(MODS, Some(ADMIN)), "not into the asker's place or above");
+        assert!(!may(MODS, None) && !may(ADMIN, Some(MEMBER)) && !may(MEMBER, Some(MODS)));
+        let (roles, list) = listed(&owner());
+        assert!(RolesView::new(&roles, &list).may_move(&moved(MODS, Some(ADMIN))), "the owner may put it above Admin");
+        assert!(!RolesView::new(&roles, &list).may_move(&moved(OWNER, Some(MODS))), "never the owner role");
+    }
+
+    #[test]
+    fn a_word_the_asker_lacks_cannot_be_turned_on() {
+        let few = Asker {
+            place: Place::at(ADMIN_AT),
+            grants: [Grant::ManageRoles, Grant::ChannelRead].into_iter().collect(),
+            held: vec![role_id(ADMIN)],
+        };
+        let (mut roles, list) = listed(&few);
+        roles.update(Message::Choose(role_id(REGULARS)), &list, &few);
+        roles.update(Message::Word(Grant::ManageServer, true), &list, &few);
+        assert!(!roles.unsaved(), "not given");
+        let words = Words::english();
+        let editor = RolesView::new(&roles, &list).editor(&words).expect("editor");
+        let server = editor.groups.iter().flat_map(|group| &group.rows).find(|r| r.grant == Grant::ManageServer);
+        assert_eq!(server.map(|r| (r.enabled, r.why)), Some((false, Some(Text::GrantNotHeld))));
+        roles.update(Message::Word(Grant::ChannelRead, true), &list, &few);
+        assert!(roles.unsaved(), "one it holds is given");
+    }
+
+    #[test]
+    fn a_word_that_would_leave_the_asker_without_it_cannot_be_turned_off() {
+        let mut entries = entries();
+        entries[1].grants = [Grant::ManageRoles].map(|grant| grant.word().to_string()).to_vec();
+        let mut list = RoleList::default();
+        list.read(Ok(entries));
+        let asker = Asker {
+            place: Place::at(ADMIN_AT),
+            grants: [
+                Grant::ManageRoles,
+                Grant::ManageMessages,
+                Grant::ManageMembers,
+                Grant::ChannelRead,
+                Grant::StartVoice,
+            ]
+            .into_iter()
+            .collect(),
+            held: vec![role_id(ADMIN), role_id(MODS)],
+        };
+        let mut roles = Roles::default();
+        roles.follow(&list, &asker);
+        roles.update(Message::Choose(role_id(MODS)), &list, &asker);
+        roles.update(Message::Word(Grant::ManageMessages, false), &list, &asker);
+        assert!(!roles.unsaved(), "their only source of it");
+        let words = Words::english();
+        let editor = RolesView::new(&roles, &list).editor(&words).expect("editor");
+        let row = editor.groups.iter().flat_map(|group| &group.rows).find(|r| r.grant == Grant::ManageMessages);
+        assert_eq!(row.map(|r| r.why), Some(Some(Text::GrantWouldRemove)));
+        roles.update(Message::Choose(role_id(REGULARS)), &list, &asker);
+        roles.update(Message::Word(Grant::ManageMessages, true), &list, &asker);
+        assert!(roles.unsaved(), "a role they do not hold changes freely");
+        let (mut as_owner, list) = listed(&owner());
+        as_owner.update(Message::Choose(role_id(ADMIN)), &list, &owner());
+        as_owner.update(Message::Word(Grant::ManageRoles, false), &list, &owner());
+        assert!(as_owner.unsaved(), "the owner holds every word wherever it is");
+    }
+
+    #[test]
+    fn a_blank_role_name_stops_save() {
+        let (mut roles, list) = listed(&owner());
+        roles.update(Message::Choose(role_id(REGULARS)), &list, &owner());
+        roles.update(Message::Name("  ".into()), &list, &owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        assert!(roles.save().is_none(), "nothing sent");
+        let words = Words::english();
+        let editor = RolesView::new(&roles, &list).editor(&words).expect("editor");
+        assert_eq!(
+            (editor.role, editor.name_problem),
+            (role_id(REGULARS), Some(RoleProblem::Empty)),
+            "the bad one is chosen"
+        );
+        assert!(!roles.draft.saving());
+        roles.update(Message::Name("n".repeat(MAX_NAME_CHARS + 1)), &list, &owner());
+        assert!(roles.save().is_none());
+        roles.update(Message::Name("Regulars".into()), &list, &owner());
+        assert!(!roles.unsaved(), "back to what it was");
+    }
+
+    #[test]
+    fn a_new_role_is_chosen_and_kept_through_a_dirty_draft() {
+        let (mut roles, mut list) = listed(&owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        roles.update(Message::Name("Wardens".into()), &list, &owner());
+        let mut made = entries();
+        made.insert(4, role_entry("16", "New role", Place::at(ADMIN_AT + 3), &[]));
+        made[5].position = ADMIN_AT + 4;
+        roles.created(&mut list, made, &owner());
+        assert_eq!(roles.chosen_values().map(|role| role.name.as_str()), Some("New role"));
+        assert_eq!(names(&roles, &list), ["Owner", "Admin", "Wardens", "Regulars", "New role", "Member"]);
+        assert!(roles.unsaved(), "the rename stays");
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        assert!(roles.chosen_values().is_some_and(|role| role.name == "Wardens"));
+    }
+
+    #[test]
+    fn a_list_read_again_follows_what_nobody_edits_here_and_a_deleted_role_chooses_the_default() {
+        let (mut roles, mut list) = listed(&owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        roles.update(Message::Name("Wardens".into()), &list, &owner());
+        let mut changed = entries();
+        changed[2].name = "Elsewhere".into();
+        changed[3].name = "Others".into();
+        list.read(Ok(changed));
+        roles.follow(&list, &owner());
+        assert_eq!(names(&roles, &list), ["Owner", "Admin", "Wardens", "Others", "Member"]);
+        list.deleted(&role_id(MODS));
+        roles.deleted(&list, &role_id(MODS));
+        assert_eq!(roles.chosen_values().map(|role| role.name.as_str()), Some("Member"));
+        assert_eq!(names(&roles, &list), ["Owner", "Admin", "Others", "Member"]);
+    }
+
+    #[test]
+    fn the_permission_search_hides_groups_with_no_match() {
+        let (mut roles, list) = listed(&owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        let words = Words::english();
+        let groups = |roles: &Roles| {
+            let editor = RolesView::new(roles, &list).editor(&words).expect("editor");
+            (editor.groups.iter().map(|group| group.heading).collect::<Vec<_>>(), editor.none_found)
+        };
+        assert_eq!(groups(&roles).0.len(), 4);
+        roles.update(Message::Query(" PIN ".into()), &list, &owner());
+        assert_eq!(groups(&roles), (vec![Phrase::MessagesAndMedia], false));
+        roles.update(Message::Query("zzz".into()), &list, &owner());
+        assert_eq!(groups(&roles), (vec![], true));
+    }
+
+    #[test]
+    fn clear_permissions_takes_every_word_the_asker_may_take() {
+        let few = Asker {
+            place: Place::at(ADMIN_AT),
+            grants: [Grant::ManageRoles, Grant::ManageMembers].into_iter().collect(),
+            held: vec![role_id(ADMIN)],
+        };
+        let (mut roles, list) = listed(&few);
+        roles.update(Message::Choose(role_id(MODS)), &list, &few);
+        roles.update(Message::Clear, &list, &few);
+        let kept = roles.chosen_values().map(|role| role.grants);
+        assert_eq!(kept, Some(Grants::of(Grant::ManageMessages)), "the word they lack stays");
+    }
+
+    #[test]
+    fn a_colour_typed_is_read_as_css_and_one_that_is_not_says_so_and_leaves_the_draft() {
+        let (mut roles, list) = listed(&owner());
+        roles.update(Message::Choose(role_id(MODS)), &list, &owner());
+        roles.update(Message::ColourTyped("#3d7fd6".into()), &list, &owner());
+        assert_eq!(roles.chosen_values().and_then(|role| role.colour), Some(Colour::new(0x3D, 0x7F, 0xD6)));
+        roles.update(Message::ColourTyped("not a colour".into()), &list, &owner());
+        assert!(roles.colour_refused);
+        assert_eq!(roles.chosen_values().and_then(|role| role.colour), Some(Colour::new(0x3D, 0x7F, 0xD6)));
+        roles.update(Message::ColourTyped(String::new()), &list, &owner());
+        assert!(!roles.colour_refused && roles.chosen_values().is_some_and(|role| role.colour.is_none()));
+    }
+
+    #[test]
+    fn a_role_is_deleted_from_its_row_at_once_and_never_the_default_or_a_locked_one() {
+        let (mut roles, list) = listed(&admin());
+        let todo = roles.update(Message::Delete(role_id(REGULARS)), &list, &admin());
+        assert!(
+            matches!(&todo[..], [ask] if sends(ask, proto_wire::DeleteRole { role_id: REGULARS.into() })),
+            "{todo:?}"
+        );
+        for locked in [MEMBER, ADMIN, OWNER] {
+            assert!(roles.update(Message::Delete(role_id(locked)), &list, &admin()).is_empty(), "{locked}");
+        }
+        assert!(row(&roles, &list, ADMIN).locked && !row(&roles, &list, MODS).locked);
+    }
+
+    #[test]
+    fn a_deleting_role_asks_once_and_a_role_already_gone_closes_it() {
+        let mut deleting = DeletingRole::new(role_id(MODS), "Moderators".into());
+        assert!(matches!(deleting.said(DialogMessage::Confirm), Next::Asks(_)) && deleting.asking());
+        assert!(matches!(deleting.said(DialogMessage::Confirm), Next::Stays), "once at a time");
+        assert!(matches!(deleting.answered(&Err(refused(ErrorCode::NotFound))), Next::Closes));
+        let mut again = DeletingRole::new(role_id(MODS), "Moderators".into());
+        again.said(DialogMessage::Confirm);
+        assert!(matches!(again.answered(&Err(refused(ErrorCode::NotAuthorized))), Next::Stays));
+        assert_eq!(again.problem(), Some(RoleProblem::NotAllowed));
     }
 }

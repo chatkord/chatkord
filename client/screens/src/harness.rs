@@ -211,12 +211,14 @@ fn bare_channels() -> place::ChannelList {
             name: "general".into(),
             timeline: general_timeline(),
             revision: 0,
+            topic: None,
         }],
         voice: vec![Channel {
             id: crate::harness::channel_id("lounge"),
             name: "Lounge".into(),
             people: Vec::new(),
             timeline: terms::TimelineId::parse("t-lounge").unwrap(),
+            limit: None,
         }],
         categories: Vec::new(),
         placed: Default::default(),
@@ -330,11 +332,6 @@ pub fn about_open(clock: &Clock) -> (Window, PlaceId) {
     let (mut window, owls) = overview_open(clock);
     tell(&mut window, clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::About)));
     (window, owls)
-}
-
-/// Something done in the name field of the account page of the server `id`.
-pub fn account_name(window: &mut Window, clock: &Clock, id: PlaceId, message: crate::name_field::Message) -> Vec<Ask> {
-    tell(window, clock, id, place::Message::Page(place::PageMessage::Name(message)))
 }
 
 /// Joins Lounge on `place` and hears the room's answer, with Ada alone in it and both of her lanes up.
@@ -692,7 +689,7 @@ const NOTICES: &str = r#"{"built": {"version": "0.9.0", "from": {"tag": "v0.9.0"
 
 /// A toast of `telling` for the first place, shown from `at`, as a front end's tests draw one.
 pub fn toast(telling: crate::Telling, at: Instant) -> crate::Toast {
-    crate::Toast::new(PlaceId(0), telling, at)
+    crate::Toast::new(Some(PlaceId(0)), telling, at)
 }
 
 /// The kind of op a place asks of its server, as tests name it.

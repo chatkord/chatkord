@@ -5,11 +5,14 @@
 pub(super) mod access;
 mod account;
 mod appearance;
-mod channels;
+mod bans;
+mod channel_access;
+mod channel_overview;
 mod emoji;
 mod invites;
 mod licences;
 mod members;
+mod overrides;
 mod overview;
 pub(super) mod reorder;
 mod roles;
@@ -23,13 +26,14 @@ mod webhooks;
 
 use super::Held;
 use crate::{
-    AppWindow, CalloutView, NavGroup, NavItem, ProfileCardView, Send, Settings, SettingsOwner, SettingsPage,
-    SettingsShown, SettingsView, UnsavedView,
+    AppWindow, CalloutView, NavGroup, NavIcon, NavItem, ProfileCardView, Send, Settings, SettingsOwner, SettingsPage,
+    SettingsShown, SettingsView, TitleMark, TreeItem, UnsavedView,
 };
 use screens::frame::{Room, SettingsShown as Shown};
 use screens::{
-    AccountPage, DevicePage, Page, PageMessage, Pick, Place, PlaceId, PlaceMessage, Searching, SettingsHeading,
-    SettingsTarget, SettingsTitle, Subject, UnsavedMessage, Window, WindowMessage,
+    AccountPage, ChannelPage, ChannelWindow, DevicePage, ListKey, Page, PageIcon, PageMessage, Pick, Place, PlaceId,
+    PlaceMessage, ProjectLink, Searching, SectionId, SettingsFoot, SettingsHeading, SettingsTarget, SettingsTitle,
+    SpyMessage, Subject, TitleKind, UnsavedMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -42,6 +46,12 @@ pub(super) struct Kept {
     nav: Rc<VecModel<NavGroup>>,
     pages: RefCell<Vec<Rc<VecModel<NavItem>>>>,
     acts: RefCell<Vec<Option<WindowMessage>>>,
+    /// What each project row sends, the sections of the open tree, and what the channel window's danger row sends.
+    links: RefCell<Vec<ProjectLink>>,
+    tree: RefCell<Vec<SectionId>>,
+    foot: RefCell<Option<WindowMessage>>,
+    trees: rows::Pool<TreeItem>,
+    link_items: Rc<VecModel<NavItem>>,
     close: RefCell<Option<WindowMessage>>,
     /// Whether settings were open at the last show, which is when the picture behind them was taken.
     behind: Cell<bool>,
@@ -66,7 +76,9 @@ pub(super) struct Kept {
     voice: voice::Models,
     overview: overview::Models,
     roles: roles::Models,
-    channels: channels::Models,
+    bans: bans::Models,
+    channel_overview: channel_overview::Models,
+    channel_access: channel_access::Models,
     emoji: emoji::Models,
     webhooks: webhooks::Models,
     invites: invites::Models,
@@ -81,6 +93,11 @@ impl Kept {
             nav: Rc::new(VecModel::default()),
             pages: RefCell::new(Vec::new()),
             acts: RefCell::new(Vec::new()),
+            links: RefCell::new(Vec::new()),
+            tree: RefCell::new(Vec::new()),
+            foot: RefCell::new(None),
+            trees: rows::Pool::new(),
+            link_items: Rc::new(VecModel::default()),
             close: RefCell::new(None),
             behind: Cell::new(false),
             place: Cell::new(None),
@@ -100,7 +117,9 @@ impl Kept {
             voice: voice::Models::new(),
             overview: overview::Models::new(),
             roles: roles::Models::new(),
-            channels: channels::Models::new(),
+            bans: bans::Models::new(),
+            channel_overview: channel_overview::Models::new(),
+            channel_access: channel_access::Models::new(),
             emoji: emoji::Models::new(),
             webhooks: webhooks::Models::new(),
             invites: invites::Models::new(),
@@ -115,22 +134,32 @@ pub(in crate::bind) use shared::{
     colour_picker as shared_colour_picker, pick as shared_pick, picture_row as shared_picture_row,
 };
 
-/// What a page of a server's settings is called.
-const fn name(page: Page) -> Phrase {
-    match page {
-        Page::Overview => Phrase::Overview,
-        Page::Roles => Phrase::Roles,
-        Page::Channels => Phrase::Channels,
-        Page::Emoji => Phrase::Emoji,
-        Page::Invites => Phrase::Invites,
-        Page::Members => Phrase::Members,
-        Page::About => Phrase::About,
-        Page::Webhooks => Phrase::Webhooks,
+/// The icon `icon` is in Slint.
+fn nav_icon(icon: PageIcon) -> NavIcon {
+    match icon {
+        PageIcon::User => NavIcon::User,
+        PageIcon::Shield => NavIcon::Shield,
+        PageIcon::PaintBrush => NavIcon::PaintBrush,
+        PageIcon::Swatches => NavIcon::Swatches,
+        PageIcon::Bell => NavIcon::Bell,
+        PageIcon::ChatCircle => NavIcon::ChatCircle,
+        PageIcon::Microphone => NavIcon::Microphone,
+        PageIcon::PersonSimpleCircle => NavIcon::PersonSimpleCircle,
+        PageIcon::Translate => NavIcon::Translate,
+        PageIcon::Desktop => NavIcon::Desktop,
+        PageIcon::Gear => NavIcon::Gear,
+        PageIcon::Info => NavIcon::Info,
+        PageIcon::Smiley => NavIcon::Smiley,
+        PageIcon::WebhooksLogo => NavIcon::WebhooksLogo,
+        PageIcon::Ticket => NavIcon::Ticket,
+        PageIcon::Prohibit => NavIcon::Prohibit,
+        PageIcon::Sparkle => NavIcon::Sparkle,
+        PageIcon::ChatCircleDots => NavIcon::ChatCircleDots,
     }
 }
 
-/// The icon's page in Slint for `target`.
-const fn icon(target: SettingsTarget) -> SettingsPage {
+/// The page `target` is in Slint, which decides which page's view is drawn.
+const fn settings_page(target: SettingsTarget) -> SettingsPage {
     match target {
         SettingsTarget::Profile => SettingsPage::Profile,
         SettingsTarget::Account => SettingsPage::Account,
@@ -146,12 +175,16 @@ const fn icon(target: SettingsTarget) -> SettingsPage {
         SettingsTarget::Device(DevicePage::Licences) => SettingsPage::Licences,
         SettingsTarget::Server(Page::Overview) => SettingsPage::Overview,
         SettingsTarget::Server(Page::Roles) => SettingsPage::Roles,
-        SettingsTarget::Server(Page::Channels) => SettingsPage::Channels,
+        SettingsTarget::Server(Page::About) => SettingsPage::ServerAbout,
         SettingsTarget::Server(Page::Emoji) => SettingsPage::Emoji,
         SettingsTarget::Server(Page::Webhooks) => SettingsPage::Webhooks,
-        SettingsTarget::Server(Page::Invites) => SettingsPage::Invites,
         SettingsTarget::Server(Page::Members) => SettingsPage::Members,
-        SettingsTarget::Server(Page::About) => SettingsPage::ServerAbout,
+        SettingsTarget::Server(Page::Invites) => SettingsPage::Invites,
+        SettingsTarget::Server(Page::Bans) => SettingsPage::Bans,
+        SettingsTarget::Channel(ChannelPage::Overview) => SettingsPage::ChannelOverview,
+        SettingsTarget::Channel(ChannelPage::Permissions) => SettingsPage::ChannelPermissions,
+        SettingsTarget::Channel(ChannelPage::Invites) => SettingsPage::ChannelInvites,
+        SettingsTarget::Channel(ChannelPage::Webhooks) => SettingsPage::ChannelWebhooks,
     }
 }
 
@@ -159,7 +192,7 @@ const fn icon(target: SettingsTarget) -> SettingsPage {
 fn act(window: &Window, target: SettingsTarget, searching: bool) -> Option<WindowMessage> {
     let account =
         |page| Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::OpenAccount(page))));
-    if searching && !matches!(target, SettingsTarget::Server(_)) {
+    if searching && !matches!(target, SettingsTarget::Server(_) | SettingsTarget::Channel(_)) {
         return Some(WindowMessage::SettingsSearch(screens::SettingsSearchMessage::Open(target)));
     }
     match target {
@@ -169,18 +202,17 @@ fn act(window: &Window, target: SettingsTarget, searching: bool) -> Option<Windo
         SettingsTarget::Server(page) => {
             Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::Settings(page))))
         }
+        SettingsTarget::Channel(page) => {
+            Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::ChannelPage(page))))
+        }
     }
-}
-
-/// The open server's name, which the list is titled or a group headed by.
-fn server_name(window: &Window) -> SharedString {
-    window.open().map(|place| said(place.server().shown())).unwrap_or_default()
 }
 
 /// What a page is named, in the list and on its heading line.
 fn heading(window: &Window, open: SettingsTarget, words: &Words) -> SharedString {
     match open {
-        SettingsTarget::Server(page) => phrase(words, name(page)),
+        SettingsTarget::Server(page) => phrase(words, page.entry().name),
+        SettingsTarget::Channel(page) => phrase(words, page.entry().name),
         SettingsTarget::Profile | SettingsTarget::Account | SettingsTarget::Device(_) => {
             screens::settings_catalogue::entry(open)
                 .map(|page| phrase(words, window.page_name(page)))
@@ -201,6 +233,10 @@ fn leave(window: &Window, open: &SettingsTarget) -> Option<WindowMessage> {
             let id = window.open()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseSettings)))
         }
+        SettingsTarget::Channel(_) => {
+            let id = window.open()?.id();
+            Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseChannelSettings)))
+        }
     }
 }
 
@@ -209,11 +245,17 @@ fn chrome(window: &Window, place: &Place, page: Page, frame: &screens::frame::Fr
     let Some(settings) = place.settings() else { return shared::Chrome::default() };
     match page {
         Page::Roles => roles::chrome(window, place, frame),
-        Page::Channels => channels::chrome(window, place, frame),
         Page::Emoji => emoji::chrome(window, place, settings),
-        Page::Invites => invites::chrome(window, place),
         Page::Webhooks => webhooks::chrome(window, place),
-        Page::Overview | Page::Members | Page::About => shared::Chrome::default(),
+        Page::Overview | Page::Invites | Page::Members | Page::About | Page::Bans => shared::Chrome::default(),
+    }
+}
+
+/// What a tab of a channel's window adds to the heading line.
+fn channel_chrome(window: &Window, place: &Place, page: ChannelPage) -> shared::Chrome {
+    match page {
+        ChannelPage::Webhooks => webhooks::chrome(window, place),
+        ChannelPage::Overview | ChannelPage::Invites | ChannelPage::Permissions => shared::Chrome::default(),
     }
 }
 
@@ -237,26 +279,66 @@ fn server_page(window: &Window, ui: &AppWindow, place: &Place, page: Page, frame
         Page::Roles => {
             set!(RolesSheet, roles::view(window, place, frame, &kept.roles));
         }
-        Page::Channels => {
-            set!(ChannelsSheet, channels::view(window, place, frame, &kept.channels, held));
-        }
         Page::Emoji => {
             set!(EmojiSheet, emoji::view(window, place, settings, &kept.emoji, held));
         }
         Page::Webhooks => {
             if let Some(open) = settings.webhooks() {
-                set!(WebhooksSheet, webhooks::view(window, place, open, &kept.webhooks, held));
+                set!(WebhooksSheet, webhooks::view(window, place, open, None, &kept.webhooks, held));
             }
         }
         Page::Invites => {
-            set!(InvitesSheet, invites::view(window, place, settings, &kept.invites));
+            set!(InvitesSheet, invites::view(window, place, None, &kept.invites, held));
+        }
+        Page::Bans => {
+            let beside = frame.search_beside(window.settings_shown(frame));
+            set!(BansSheet, bans::view(window, place, settings, beside, &kept.bans, held));
         }
         Page::Members => {
-            let beside = frame.search_beside(window.settings_shown(frame));
-            set!(MembersSheet, members::view(window, place, settings, beside, &kept.members, held));
+            set!(MembersSheet, members::view(window, place, settings, &kept.members, held));
         }
         Page::About => {
             set!(ServerAboutSheet, server_about::view(window, place, settings, &kept.server_about));
+        }
+    }
+}
+
+/// Sets the tab of the open channel's or category's window onto its own global.
+fn channel_page(
+    window: &Window,
+    ui: &AppWindow,
+    place: &Place,
+    page: ChannelPage,
+    frame: &screens::frame::Frame,
+    held: &Held,
+) {
+    let kept = &held.settings;
+    let Some(open) = place.channel_window() else { return };
+    let scope = match open.key() {
+        ListKey::Channel(id) => Some(id),
+        ListKey::Category(_) => None,
+    };
+    macro_rules! set {
+        ($global:ident, $now:expr) => {{
+            let global = ui.global::<crate::$global<'_>>();
+            let now = $now;
+            super::update(&global.get_view(), now, |now| global.set_view(now));
+        }};
+    }
+    match page {
+        ChannelPage::Overview => {
+            set!(ChannelOverviewSheet, channel_overview::view(window, place, open, &kept.channel_overview, held));
+        }
+        ChannelPage::Permissions => {
+            set!(AccessSheet, channel_access::view(window, place, open, frame, &kept.channel_access, held));
+        }
+        ChannelPage::Invites => {
+            set!(InvitesSheet, invites::view(window, place, scope, &kept.invites, held));
+        }
+        ChannelPage::Webhooks => {
+            if let Some(webhooks) = open.webhooks() {
+                set!(WebhooksSheet, webhooks::view(window, place, webhooks, scope, &kept.webhooks, held));
+            }
         }
     }
 }
@@ -286,6 +368,7 @@ fn unsaved(window: &Window, page: bool) -> UnsavedView {
         words: phrase(words, Phrase::UnsavedChanges),
         reset: phrase(words, Phrase::Reset),
         save: phrase(words, if page { Phrase::Save } else { Phrase::SaveChanges }),
+        saving: bar.saving,
     }
 }
 
@@ -329,11 +412,21 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         return;
     };
     let searching = list.searching != Searching::No;
-    let (title, owner) = match list.title {
-        SettingsTitle::Server => (server_name(window), SettingsOwner::Server),
-        SettingsTitle::Settings => (phrase(words, Phrase::SettingsLabel), SettingsOwner::Own),
+    let (title, owner, mark) = match &list.title {
+        SettingsTitle::Server(name) => (said(name), SettingsOwner::Server, TitleMark::None),
+        SettingsTitle::Settings => (phrase(words, Phrase::SettingsLabel), SettingsOwner::Own, TitleMark::None),
+        SettingsTitle::Channel { kind, name } => (
+            said(name),
+            SettingsOwner::Channel,
+            match kind {
+                TitleKind::Text => TitleMark::Text,
+                TitleKind::Voice => TitleMark::Voice,
+                TitleKind::Category => TitleMark::Category,
+            },
+        ),
     };
     let mut acts = Vec::new();
+    kept.tree.borrow_mut().clear();
     let mut pages = kept.pages.borrow_mut();
     let mut shown_groups = Vec::with_capacity(list.groups.len());
     for (at, group) in list.groups.iter().enumerate() {
@@ -343,10 +436,26 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         let first = i32::try_from(acts.len()).unwrap_or(i32::MAX);
         let mut items = Vec::with_capacity(group.items.len());
         for item in &group.items {
+            let tree = item.tree.as_ref();
+            let tree_items = kept.trees.at(acts.len());
+            let sections: &[screens::SectionItem] = tree.map_or(&[], |tree| tree.sections.as_slice());
+            super::rows(
+                &tree_items,
+                sections
+                    .iter()
+                    .map(|section| TreeItem { label: phrase(words, section.heading), current: section.current }),
+            );
+            if tree.is_some_and(|tree| tree.open) {
+                *kept.tree.borrow_mut() = sections.iter().map(|section| section.id).collect();
+            }
             items.push(NavItem {
-                label: heading(window, item.target, words),
+                label: phrase(words, item.name),
                 current: item.current,
-                page: icon(item.target),
+                icon: nav_icon(item.icon),
+                external: false,
+                tree: ModelRc::from(tree_items),
+                tree_open: tree.is_some_and(|tree| tree.open),
+                has_tree: tree.is_some(),
             });
             acts.push(act(window, item.target, searching));
         }
@@ -357,6 +466,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
                 .map(|heading| match heading {
                     SettingsHeading::YourAccount => phrase(words, Phrase::YourAccount),
                     SettingsHeading::AppSettings => phrase(words, Phrase::AppSettings),
+                    SettingsHeading::Expressions => phrase(words, Phrase::Expressions),
+                    SettingsHeading::Integrations => phrase(words, Phrase::Integrations),
+                    SettingsHeading::People => phrase(words, Phrase::EmojiGroupPeople),
                 })
                 .unwrap_or_default(),
             pages: ModelRc::from(pages[at].clone()),
@@ -365,6 +477,32 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     }
     drop(pages);
     *kept.acts.borrow_mut() = acts;
+    *kept.links.borrow_mut() = list.links.iter().map(|link| link.link).collect();
+    super::rows(
+        &kept.link_items,
+        list.links.iter().map(|link| NavItem {
+            label: phrase(words, link.name),
+            current: false,
+            icon: nav_icon(link.icon),
+            external: true,
+            tree: ModelRc::default(),
+            tree_open: false,
+            has_tree: false,
+        }),
+    );
+    *kept.foot.borrow_mut() = list.foot.and_then(|foot| {
+        let place = window.open()?;
+        let open = place.channel_window()?;
+        match (foot, open.key()) {
+            (SettingsFoot::DeleteChannel, ListKey::Channel(id)) => {
+                Some(WindowMessage::Channel(place.id(), screens::ChannelAction::Delete, id.clone()))
+            }
+            (SettingsFoot::DeleteCategory, ListKey::Category(id)) => {
+                Some(WindowMessage::Category(place.id(), screens::ChannelAction::Delete, id.clone()))
+            }
+            _ => None,
+        }
+    });
     super::rows(&kept.nav, shown_groups);
     *kept.close.borrow_mut() = leave(window, &open);
     let frame = window.frame(room);
@@ -385,9 +523,24 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     kept.rows.restart();
     let mut view = SettingsView {
         shown,
-        page: icon(open),
+        page: settings_page(open),
         title,
+        title_mark: mark,
         owner,
+        foot: list.foot.map_or_else(SharedString::default, |foot| {
+            phrase(
+                words,
+                match foot {
+                    SettingsFoot::DeleteChannel => Phrase::DeleteChannel,
+                    SettingsFoot::DeleteCategory => Phrase::DeleteCategory,
+                },
+            )
+        }),
+        links: ModelRc::from(kept.link_items.clone()),
+        opens_in_browser: phrase(words, Phrase::OpensInBrowser),
+        overrides: overrides::view(list.overrides, words),
+        scroll_to: window.settings_scroll().map_or(0.0, |scroll| scroll.offset * zoom),
+        scroll_serial: window.settings_scroll().map_or(0, |scroll| i32::try_from(scroll.serial).unwrap_or(i32::MAX)),
         heading: if searching { phrase(words, Phrase::SearchResults) } else { heading(window, open, words) },
         close_name: phrase(
             words,
@@ -427,6 +580,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         && match open {
             SettingsTarget::Device(_) | SettingsTarget::Profile | SettingsTarget::Account => screens::Measure::Column,
             SettingsTarget::Server(page) => page.measure(),
+            SettingsTarget::Channel(page) => page.entry().measure,
         } == screens::Measure::Wide;
     if searching {
         view.found = search::view(window, &kept.search, &kept.rows);
@@ -453,12 +607,26 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
                     });
                 }
             }
-            SettingsTarget::Device(_) | SettingsTarget::Account | SettingsTarget::Server(_) => {}
+            SettingsTarget::Device(_)
+            | SettingsTarget::Account
+            | SettingsTarget::Server(_)
+            | SettingsTarget::Channel(_) => {}
         }
-        if let SettingsTarget::Server(page) = open {
+        if matches!(open, SettingsTarget::Server(_) | SettingsTarget::Channel(_)) {
             if let Some(place) = window.open() {
-                server_page(window, ui, place, page, &frame, held);
-                let made = chrome(window, place, page, &frame);
+                let made = match open {
+                    SettingsTarget::Server(page) => {
+                        server_page(window, ui, place, page, &frame, held);
+                        chrome(window, place, page, &frame)
+                    }
+                    SettingsTarget::Channel(page) => {
+                        channel_page(window, ui, place, page, &frame, held);
+                        channel_chrome(window, place, page)
+                    }
+                    SettingsTarget::Device(_) | SettingsTarget::Profile | SettingsTarget::Account => {
+                        shared::Chrome::default()
+                    }
+                };
                 if let Some(made) = made.action {
                     view.action = made.label;
                     view.action_enabled = made.enabled;
@@ -476,7 +644,11 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
                 view.description = made.description;
                 view.note = made.note;
                 view.note_warns = made.warns;
-                notices = place.settings().map(screens::ServerSettings::notices).unwrap_or_default();
+                notices = place
+                    .settings()
+                    .map(screens::ServerSettings::notices)
+                    .or_else(|| place.channel_window().map(ChannelWindow::notices))
+                    .unwrap_or_default();
             }
         } else {
             view.body = rows::body(window, open, &kept.rows);
@@ -551,6 +723,44 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_copy_info(move || sent(WindowMessage::CopyClientInfo));
     let sent = send.clone();
     global.on_licences(move || sent(WindowMessage::OpenDevice(DevicePage::Licences)));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_delete_channel(move || {
+        if let Some(message) = kept.settings.foot.borrow().clone() {
+            sent(message);
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_link(move |index| {
+        let link = usize::try_from(index).ok().and_then(|at| kept.settings.links.borrow().get(at).copied());
+        if let Some(link) = link {
+            sent(WindowMessage::OpenLink(link));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_back_to_settings(move || shared::send_page(&kept, &sent, PageMessage::BackToSettings));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_show_overrides(move || shared::send_page(&kept, &sent, PageMessage::ShowOverrides));
+    let sent = send.clone();
+    global.on_fold(move || sent(WindowMessage::Spy(SpyMessage::Fold)));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_section(move |index| {
+        let id = usize::try_from(index).ok().and_then(|at| kept.settings.tree.borrow().get(at).copied());
+        if let Some(id) = id {
+            sent(WindowMessage::Spy(SpyMessage::Section(id)));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_section_top(move |index, top| {
+        if let Some(id) = rows::section_at(&kept, index) {
+            sent(WindowMessage::Spy(SpyMessage::Top(id, top / kept.zoom.get())));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_scrolled(move |by, reach, height| {
+        let zoom = kept.zoom.get();
+        sent(WindowMessage::Spy(SpyMessage::Scrolled { by: by / zoom, reach: reach / zoom, height: height / zoom }));
+    });
+    overrides::wire(ui, held, send);
     let sent = send.clone();
     global.on_unsaved_reset(move || sent(WindowMessage::Unsaved(UnsavedMessage::Reset)));
     let sent = send.clone();
@@ -562,7 +772,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     account::wire(ui, send, held);
     overview::wire(ui, send, held);
     roles::wire(ui, send, held);
-    channels::wire(ui, send, held);
+    bans::wire(ui, send, held);
+    channel_overview::wire(ui, send, held);
+    channel_access::wire(ui, send, held);
     emoji::wire(ui, send, held);
     webhooks::wire(ui, send, held);
     invites::wire(ui, send, held);

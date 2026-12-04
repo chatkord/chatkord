@@ -11,6 +11,18 @@ pub fn rgb(colour: Colour) -> design::Rgb {
     design::Rgb::new(r, g, b)
 }
 
+/// The colour `text` writes as CSS does, hex with or without the `#`, `rgb()`, `hsl()` or a colour name; none for text
+/// that is no colour, or one with an alpha below 1, since a role's colour is opaque.
+pub fn parse_css(text: &str) -> Option<Colour> {
+    let text = text.trim();
+    let read = csscolorparser::parse(text).ok().or_else(|| {
+        let digits = text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        digits.then(|| csscolorparser::parse(&format!("#{text}")).ok()).flatten()
+    })?;
+    let [red, green, blue, alpha] = read.to_rgba8();
+    (alpha == u8::MAX).then(|| Colour::new(red, green, blue))
+}
+
 /// Hue in degrees, `0..360`; saturation and brightness, `0..=1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hsv {
@@ -111,6 +123,11 @@ impl Picker {
     /// The Hex field's text.
     pub fn typed(&self) -> &str {
         &self.typed
+    }
+
+    /// The colour as it stands, none while it is the one of a pick of none: what a form holds for it.
+    pub fn current(&self) -> Option<Colour> {
+        (!self.is_fallback()).then(|| self.picked())
     }
 
     /// Whether the Hex field's text is not a colour, so the field says how one is written.
@@ -279,5 +296,22 @@ mod tests {
         let held = picker.picked();
         picker.follow(Some(colour("#112233")));
         assert_eq!(picker.picked(), held);
+    }
+
+    #[test]
+    fn css_colours_read_as_hex_rgb_and_hsl() {
+        let blue = Some(colour("#3D7FD6"));
+        for text in ["#3d7fd6", "3D7FD6", " #3d7fd6 ", "rgb(61, 127, 214)", "hsl(214, 65%, 54%)"] {
+            let read = parse_css(text).map(|colour| colour.rgb().map(i16::from));
+            let near = blue.map(|blue| blue.rgb().map(i16::from));
+            let close = read.zip(near).is_some_and(|(a, b)| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 2));
+            assert!(close, "{text}: {read:?}");
+        }
+        assert_eq!(parse_css("#f00"), Some(Colour::new(255, 0, 0)));
+        assert_eq!(parse_css("rebeccapurple"), Some(Colour::new(0x66, 0x33, 0x99)));
+        assert_eq!(parse_css("rgb(100%, 0%, 0%)"), Some(Colour::new(255, 0, 0)));
+        for text in ["", "plaid", "#12", "rgba(1, 2, 3, 0.5)", "rgb(1, 2)"] {
+            assert_eq!(parse_css(text), None, "{text:?}");
+        }
     }
 }

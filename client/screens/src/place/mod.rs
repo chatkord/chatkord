@@ -23,8 +23,8 @@ use crate::settings::{Page, ServerSettings};
 use crate::sign_in::Standing;
 use crate::tell::{Device, Telling};
 use crate::{
-    channel_settings::ChannelSettings, emoji_settings::EmojiSettings, members::ListedMember, overview::Overview,
-    roles::Roles, server_about::ServerAbout, webhooks::Webhooks,
+    emoji_settings::EmojiSettings, members::ListedMember, overview::Overview, roles::Roles, server_about::ServerAbout,
+    webhooks::Webhooks,
 };
 use choices::CallView;
 use choices::CameraAsk;
@@ -163,13 +163,8 @@ impl SignedIn {
 
     /// `content` shown in the content area in place of what was there, which leaves with where it was scrolled; the
     /// page over it closes, asking what it asks as it is left.
-    pub(crate) fn show(
-        &mut self,
-        content: Content,
-        held: &mut std::collections::HashMap<Compose, Held>,
-        roles: &RoleList,
-    ) -> Vec<Ask> {
-        let todo = pages::close_page(self, roles);
+    pub(crate) fn show(&mut self, content: Content, held: &mut std::collections::HashMap<Compose, Held>) -> Vec<Ask> {
+        let todo = pages::close_page(self);
         self.put(content, held);
         todo
     }
@@ -372,6 +367,8 @@ pub struct Place {
     pub(crate) call_view: CallView,
     /// The picture the host last said it has ready to paint.
     painted: Option<FileId>,
+    /// The server's banner, as it last said: its greeting's, then each `ServerChanged`.
+    pub(crate) banner: Option<FileId>,
     /// How loud this device plays the members here: this server's alone, kept with its address.
     pub(crate) volumes: Volumes,
     /// What each timeline keeps while it is open or not: its draft, its unsent sends and its scroll.
@@ -447,6 +444,7 @@ impl Place {
             share_starts: ShareQuality::default(),
             call_view: CallView::default(),
             painted: None,
+            banner: None,
             volumes: Volumes::default(),
             held: std::collections::HashMap::new(),
             directory: Directory::default(),
@@ -577,7 +575,7 @@ impl Place {
     pub fn panel(&self) -> Panel {
         match &self.status {
             Status::Signed(signed) => match (&signed.page, &signed.content) {
-                (Some(OpenPage::Settings(_)), _) => Panel::Settings,
+                (Some(OpenPage::Settings(_) | OpenPage::Channel(_)), _) => Panel::Settings,
                 (Some(OpenPage::Account(_)), _) => Panel::Account,
                 (None, Content::Discussion(_)) => Panel::Discussion,
                 (None, Content::Roll(Roll::Threads)) => Panel::Threads,
@@ -676,6 +674,13 @@ impl Place {
                 .min()
                 .and_then(|seconds| now.checked_add(Duration::from_secs(seconds)))
         });
-        marks.into_iter().chain(lapses).chain(unmutes).chain(self.search_due()).chain(self.preview_due()).min()
+        marks
+            .into_iter()
+            .chain(lapses)
+            .chain(unmutes)
+            .chain(self.invites_due(now, wall))
+            .chain(self.search_due())
+            .chain(self.preview_due())
+            .min()
     }
 }

@@ -1,12 +1,42 @@
 // Server settings › About: the server's release and protocol, and its debug report.
 
-import { Colors, Type } from "@tokens/tokens.slint";
+import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
 import { Label } from "../components/label.slint";
-import { PageStack, Section } from "../components/forms/section.slint";
-import { SettingRow } from "../components/forms/form_row.slint";
+import { TextField } from "../components/text_field.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
+import { RowInset, SettingRow } from "../components/forms/form_row.slint";
 import { SettingGroup } from "../components/forms/setting_card.slint";
 import { FactView } from "settings_licences.slint";
+
+/// A field of the hosting form.
+export struct HostingFieldView {
+    /// Its name, what is said beside it, what is typed and what the empty field shows.
+    name: string,
+    aside: string,
+    text: string,
+    placeholder: string,
+    /// The unit laid over its end; empty for none.
+    unit: string,
+    /// Whether the text is refused, and the line under the field.
+    invalid: bool,
+    note: NoteView,
+    /// Whether the text is set in mono, as an address is.
+    mono: bool,
+}
+
+/// Where the hosting form stands.
+export enum HostingShows {
+    /// Waiting for the server.
+    loading,
+    /// The server did not answer.
+    failed,
+    /// The fields.
+    ready,
+}
 
 /// Server settings › About, as Rust says it.
 export struct ServerAboutSheetView {
@@ -23,6 +53,17 @@ export struct ServerAboutSheetView {
     preparing: bool,
     /// Whether the debug report is offered at all.
     has-report: bool,
+    /// The Hosting heading, where it stands, and what it holds; the hosting form shows only to an administrator.
+    has-hosting: bool,
+    hosting-heading: string,
+    hosting: HostingShows,
+    /// Why there is no form, and the button that asks again.
+    hosting-failed: string,
+    try-again: string,
+    address: HostingFieldView,
+    address-note: NoteView,
+    files-line: string,
+    numbers: [HostingFieldView],
 }
 
 /// The server About page's view, and what a person does in it.
@@ -31,6 +72,46 @@ export global ServerAboutSheet {
     in property <ServerAboutSheetView> view;
     /// Download pressed.
     callback download();
+    /// Ask for the hosting facts again.
+    callback hosting-reload();
+    /// A hosting field's text after an edit, and Enter in it; the address is place 0, the numbers follow.
+    callback hosting-edited(index: int, text: string);
+    callback hosting-saved(index: int);
+}
+
+component HostingEntry inherits NamedField {
+    in property <HostingFieldView> field;
+    in property <int> index;
+    name: field.name;
+    aside: field.aside;
+    note: field.note;
+    Rectangle {
+        min-height: Size.field-height;
+        TextField {
+            width: parent.width;
+            height: parent.height;
+            text: field.text;
+            label: field.name;
+            placeholder: field.placeholder;
+            invalid: field.invalid;
+            look: field.mono ? Type.mono : Type.body;
+            trailing-room: field.unit != "" ? Size.field-unit-room : 0;
+            edited(text) => {
+                ServerAboutSheet.hosting-edited(index, text);
+            }
+            accepted => {
+                ServerAboutSheet.hosting-saved(index);
+            }
+        }
+        if field.unit != "": Label {
+            x: parent.width - self.width - Size.space-m;
+            y: (parent.height - self.height) / 2;
+            text: field.unit;
+            look: Type.small;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+        }
+    }
 }
 
 /// The page.
@@ -66,6 +147,53 @@ export component ServerAboutPage inherits PageStack {
                     loading: ServerAboutSheet.view.preparing;
                     clicked => {
                         ServerAboutSheet.download();
+                    }
+                }
+            }
+        }
+    }
+    if ServerAboutSheet.view.has-hosting: Section {
+        first: ServerAboutSheet.view.facts.length == 0 && !ServerAboutSheet.view.has-report;
+        heading: ServerAboutSheet.view.hosting-heading;
+        if ServerAboutSheet.view.hosting == HostingShows.failed: VerticalLayout {
+            spacing: Size.space-s;
+            Callout {
+                view: { shown: true, tone: Tone.danger, title: "", said: ServerAboutSheet.view.hosting-failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: ServerAboutSheet.view.try-again;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        ServerAboutSheet.hosting-reload();
+                    }
+                }
+            }
+        }
+        if ServerAboutSheet.view.hosting == HostingShows.ready: SettingGroup {
+            RowInset {
+                spacing: Size.space-xs;
+                HostingEntry {
+                    field: ServerAboutSheet.view.address;
+                    index: 0;
+                }
+                if ServerAboutSheet.view.address-note.tone != NoteTone.none: FieldNote {
+                    note: ServerAboutSheet.view.address-note;
+                }
+            }
+            RowInset {
+                spacing: Size.space-m;
+                QuietLine {
+                    text: ServerAboutSheet.view.files-line;
+                }
+                GridLayout {
+                    spacing: Size.space-m;
+                    for number[index] in ServerAboutSheet.view.numbers: HostingEntry {
+                        row: Math.floor(index / 2);
+                        col: Math.mod(index, 2);
+                        field: number;
+                        index: index + 1;
                     }
                 }
             }

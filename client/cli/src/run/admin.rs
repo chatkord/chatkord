@@ -72,10 +72,27 @@ pub(super) async fn invite_create(
         Some(name) => Some(role_called(&link, name).await?),
         None => None,
     };
-    let create = wire::CreateInvite { uses: terms.uses, days: terms.days, role_id: role, note: terms.note };
+    let channel_id = match terms.channel {
+        Some(channel) => channel,
+        None => first_text_channel(&link).await?,
+    };
+    let create = wire::CreateInvite {
+        role_id: role,
+        note: terms.note,
+        most_uses: terms.uses,
+        lifetime_seconds: terms.seconds,
+        channel_id,
+    };
     let made = link.ask(create).await.map_err(|e| crate::said(&e))?;
     terminal.say(&made.code);
     Ok(())
+}
+
+/// The first text channel the asker sees, which a newcomer lands in unless the command names another.
+async fn first_text_channel(link: &Link) -> Result<String, String> {
+    let listed = link.ask(wire::ChannelsList {}).await.map_err(|e| crate::said(&e))?;
+    let text = listed.channels.into_iter().find(|channel| channel.kind == i32::from(wire::ChannelKind::Text));
+    text.map(|channel| channel.channel_id).ok_or_else(|| "There is no text channel to invite people to.".to_string())
 }
 
 pub(super) async fn invite_list(
@@ -89,10 +106,9 @@ pub(super) async fn invite_list(
     for invite in link.ask(wire::ListInvites {}).await.map_err(|e| crate::said(&e))?.entries {
         let role = invite.role_id.map(|id| names.get(&id).cloned().unwrap_or(id)).unwrap_or_default();
         let note = invite.note.unwrap_or_default();
-        terminal.say(&format!(
-            "{}\t{} of {} used\tends {}\t{role}\t{note}",
-            invite.invite_id, invite.uses, invite.max_uses, invite.expires_at
-        ));
+        let most = invite.most_uses.map_or_else(|| "no limit".to_string(), |most| most.to_string());
+        let ends = invite.expires_at.map_or_else(|| "never ends".to_string(), |at| format!("ends {at}"));
+        terminal.say(&format!("{}\t{} of {most} used\t{ends}\t{role}\t{note}", invite.invite_id, invite.uses));
     }
     Ok(())
 }
@@ -335,8 +351,8 @@ pub(super) async fn server_picture(
         None => None,
         Some(file) => Some(upload_picture(&link, file).await?),
     };
-    let set = wire::SetServerPicture { picture: picture.map(|picture| picture.to_string()) };
-    link.ask(set).await.map_err(|e| crate::said(&e))?;
+    let change = wire::FileChange { file_id: picture.map(|picture| picture.to_string()) };
+    link.ask(wire::EditServer { picture: Some(change), ..Default::default() }).await.map_err(|e| crate::said(&e))?;
     terminal.say(if picture.is_some() { "The server's picture is set." } else { "The server has no picture now." });
     Ok(())
 }

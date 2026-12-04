@@ -1,0 +1,90 @@
+// A channel's settings window › Overview: its name, a text channel's topic, a voice channel's participant limit.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { NoteView } from "../components/field_note.slint";
+import { TextArea } from "../components/text_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { FieldRow } from "../components/forms/form_row.slint";
+import { FiguredSlider, FiguredView } from "../components/forms/figured_slider.slint";
+import { PageStack } from "../components/forms/section.slint";
+import { SettingGroup } from "../components/forms/setting_card.slint";
+
+/// What the tab edits.
+export enum ChannelOverviewKind {
+    text,
+    voice,
+    category,
+}
+
+/// A channel's Overview, as Rust says it.
+export struct ChannelOverviewSheetView {
+    /// Which fields show.
+    kind: ChannelOverviewKind,
+    /// The name's field.
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    /// The topic's field.
+    topic-label: string,
+    topic: string,
+    topic-placeholder: string,
+    topic-note: NoteView,
+    topic-invalid: bool,
+    /// The participant limit's slider.
+    limit-label: string,
+    limit: FiguredView,
+}
+
+/// The overview tab's view, and what a person does in it.
+export global ChannelOverviewSheet {
+    /// What it shows now.
+    in property <ChannelOverviewSheetView> view;
+    callback name-edited(text: string);
+    callback topic-edited(text: string);
+    /// The limit's slider moved to a value, 0 for none.
+    callback limit-set(value: int);
+}
+
+/// The tab.
+export component ChannelOverviewPage inherits PageStack {
+    SettingGroup {
+        FieldRow {
+            name: ChannelOverviewSheet.view.name-label;
+            note: ChannelOverviewSheet.view.name-note;
+            TextField {
+                text: ChannelOverviewSheet.view.name;
+                label: ChannelOverviewSheet.view.name-label;
+                placeholder: ChannelOverviewSheet.view.name-placeholder;
+                invalid: ChannelOverviewSheet.view.name-invalid;
+                edited(text) => {
+                    ChannelOverviewSheet.name-edited(text);
+                }
+            }
+        }
+        if ChannelOverviewSheet.view.kind == ChannelOverviewKind.text: FieldRow {
+            name: ChannelOverviewSheet.view.topic-label;
+            note: ChannelOverviewSheet.view.topic-note;
+            TextArea {
+                text: ChannelOverviewSheet.view.topic;
+                label: ChannelOverviewSheet.view.topic-label;
+                placeholder: ChannelOverviewSheet.view.topic-placeholder;
+                invalid: ChannelOverviewSheet.view.topic-invalid;
+                edited(text) => {
+                    ChannelOverviewSheet.topic-edited(text);
+                }
+            }
+        }
+        if ChannelOverviewSheet.view.kind == ChannelOverviewKind.voice: FiguredSlider {
+            view: ChannelOverviewSheet.view.limit;
+            label: ChannelOverviewSheet.view.limit-label;
+            settled(value) => {
+                ChannelOverviewSheet.limit-set(value);
+            }
+            tuned(value) => {
+                ChannelOverviewSheet.limit-set(value);
+            }
+        }
+    }
+}

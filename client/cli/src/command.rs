@@ -228,10 +228,12 @@ pub struct Access {
 /// What an invite made from the command line allows; the server checks the bounds.
 #[derive(Debug, PartialEq, Eq)]
 pub struct InviteTerms {
-    /// How many times it can be used.
-    pub uses: u32,
-    /// The days until it lapses.
-    pub days: u32,
+    /// How many people it admits; none for no limit.
+    pub uses: Option<u32>,
+    /// How many seconds it lives; none for ever.
+    pub seconds: Option<u64>,
+    /// The channel a newcomer lands in, by its id; none for the first text channel.
+    pub channel: Option<String>,
     /// The role it gives, by name.
     pub role: Option<String>,
     /// A note kept with it.
@@ -240,11 +242,12 @@ pub struct InviteTerms {
 
 impl Default for InviteTerms {
     fn default() -> Self {
-        Self { uses: 1, days: 7, role: None, note: None }
+        Self { uses: None, seconds: Some(proto::rules::MAX_INVITE_SECONDS), channel: None, role: None, note: None }
     }
 }
 
-/// `--uses N`, `--days D`, `--role NAME` and `--note TEXT`, in any order, each at most once.
+/// `--uses N` (0 for no limit), `--seconds S` (0 for ever), `--channel CHANNEL`, `--role NAME` and `--note TEXT`, in
+/// any order, each at most once.
 fn invite_terms(flags: &[&str]) -> Result<InviteTerms, String> {
     let mut terms = InviteTerms::default();
     let mut seen = Vec::new();
@@ -255,8 +258,11 @@ fn invite_terms(flags: &[&str]) -> Result<InviteTerms, String> {
         }
         seen.push(*flag);
         match *flag {
-            "--uses" => terms.uses = value.parse().map_err(|_| USAGE.to_string())?,
-            "--days" => terms.days = value.parse().map_err(|_| USAGE.to_string())?,
+            "--uses" => terms.uses = Some(value.parse().map_err(|_| USAGE.to_string())?).filter(|uses| *uses > 0),
+            "--seconds" => {
+                terms.seconds = Some(value.parse().map_err(|_| USAGE.to_string())?).filter(|seconds| *seconds > 0);
+            }
+            "--channel" => terms.channel = Some(value.to_string()),
             "--role" => terms.role = Some(value.to_string()),
             "--note" => terms.note = Some(value.to_string()),
             _ => return Err(USAGE.to_string()),
@@ -362,7 +368,7 @@ pub enum WatchTo {
 }
 
 /// An address is asked for as `ADDRESS`, not `URL`: nobody is asked to write a scheme.
-pub(crate) const USAGE: &str = "usage: chatkord-cli register ADDRESS NAME [DISPLAY_NAME] | sign-in ADDRESS NAME | channels ADDRESS NAME | speak ADDRESS NAME CHANNEL [--tone] | listen ADDRESS NAME CHANNEL | devices | use-microphone ID|--default | use-speaker ID|--default | pick [monitor|window] | capture [monitor|window] | share [monitor|window] [--sound APP]... ADDRESS NAME CHANNEL | watch ADDRESS NAME CHANNEL [--stream FILE] | sign-out ADDRESS NAME | change-password ADDRESS NAME | invite create ADDRESS NAME [--uses N] [--days D] [--role ROLE] [--note TEXT] | invite list ADDRESS NAME | invite revoke ADDRESS NAME INVITE | invite check ADDRESS | member reset ADDRESS NAME MEMBER | member list ADDRESS NAME | member role ADDRESS NAME MEMBER ROLE give|take | member kick ADDRESS NAME MEMBER | member ban|unban ADDRESS NAME MEMBER | role list ADDRESS NAME | role create ADDRESS NAME ROLE_NAME [COLOUR] | role rename ADDRESS NAME ROLE ROLE_NAME | role colour ADDRESS NAME ROLE [COLOUR] | role move ADDRESS NAME ROLE [BEFORE_ROLE] | role delete ADDRESS NAME ROLE | role word ADDRESS NAME ROLE WORD give|take | owner transfer ADDRESS NAME MEMBER | leave ADDRESS NAME | channel create ADDRESS NAME voice|text CHANNEL_NAME --category CATEGORY [--access private|read-only] [--role ROLE] | channel delete ADDRESS NAME CHANNEL | channel move ADDRESS NAME CHANNEL --category CATEGORY [--before CHANNEL] | channel overwrites ADDRESS NAME CHANNEL | channel overwrite ADDRESS NAME CHANNEL role ROLE|member MEMBER WORD allow|deny|inherit | category create ADDRESS NAME CATEGORY_NAME | category rename ADDRESS NAME CATEGORY CATEGORY_NAME | category delete ADDRESS NAME CATEGORY | category move ADDRESS NAME CATEGORY [BEFORE_CATEGORY] | server picture ADDRESS NAME FILE|--none";
+pub(crate) const USAGE: &str = "usage: chatkord-cli register ADDRESS NAME [DISPLAY_NAME] | sign-in ADDRESS NAME | channels ADDRESS NAME | speak ADDRESS NAME CHANNEL [--tone] | listen ADDRESS NAME CHANNEL | devices | use-microphone ID|--default | use-speaker ID|--default | pick [monitor|window] | capture [monitor|window] | share [monitor|window] [--sound APP]... ADDRESS NAME CHANNEL | watch ADDRESS NAME CHANNEL [--stream FILE] | sign-out ADDRESS NAME | change-password ADDRESS NAME | invite create ADDRESS NAME [--uses N] [--seconds S] [--channel CHANNEL] [--role ROLE] [--note TEXT] | invite list ADDRESS NAME | invite revoke ADDRESS NAME INVITE | invite check ADDRESS | member reset ADDRESS NAME MEMBER | member list ADDRESS NAME | member role ADDRESS NAME MEMBER ROLE give|take | member kick ADDRESS NAME MEMBER | member ban|unban ADDRESS NAME MEMBER | role list ADDRESS NAME | role create ADDRESS NAME ROLE_NAME [COLOUR] | role rename ADDRESS NAME ROLE ROLE_NAME | role colour ADDRESS NAME ROLE [COLOUR] | role move ADDRESS NAME ROLE [BEFORE_ROLE] | role delete ADDRESS NAME ROLE | role word ADDRESS NAME ROLE WORD give|take | owner transfer ADDRESS NAME MEMBER | leave ADDRESS NAME | channel create ADDRESS NAME voice|text CHANNEL_NAME --category CATEGORY [--access private|read-only] [--role ROLE] | channel delete ADDRESS NAME CHANNEL | channel move ADDRESS NAME CHANNEL --category CATEGORY [--before CHANNEL] | channel overwrites ADDRESS NAME CHANNEL | channel overwrite ADDRESS NAME CHANNEL role ROLE|member MEMBER WORD allow|deny|inherit | category create ADDRESS NAME CATEGORY_NAME | category rename ADDRESS NAME CATEGORY CATEGORY_NAME | category delete ADDRESS NAME CATEGORY | category move ADDRESS NAME CATEGORY [BEFORE_CATEGORY] | server picture ADDRESS NAME FILE|--none";
 
 /// The command the arguments name, or the usage line when they name none, or an address's fault in a sentence.
 pub fn parse(args: &[String]) -> Result<Command, String> {
@@ -471,16 +477,22 @@ mod tests {
     fn invite_and_channel_commands_parse_and_a_bad_flag_is_the_usage() {
         assert!(matches!(
             parse(&args("invite create example.invalid ada")),
-            Ok(Command::As { act: Act::InviteCreate(InviteTerms { uses: 1, days: 7, role: None, note: None }), .. })
+            Ok(Command::As { act: Act::InviteCreate(terms), .. }) if terms == InviteTerms::default()
         ));
-        let Ok(Command::As { act: Act::InviteCreate(terms), .. }) =
-            parse(&args("invite create example.invalid ada --note for-bo --uses 5 --role moderators --days 30"))
-        else {
+        let Ok(Command::As { act: Act::InviteCreate(terms), .. }) = parse(&args(
+            "invite create example.invalid ada --note for-bo --uses 5 --role moderators --seconds 0 --channel 7",
+        )) else {
             panic!("not an invite")
         };
         assert_eq!(
             terms,
-            InviteTerms { uses: 5, days: 30, role: Some("moderators".into()), note: Some("for-bo".into()) }
+            InviteTerms {
+                uses: Some(5),
+                seconds: None,
+                channel: Some("7".into()),
+                role: Some("moderators".into()),
+                note: Some("for-bo".into())
+            }
         );
         for bad in [
             "invite create example.invalid ada --uses",

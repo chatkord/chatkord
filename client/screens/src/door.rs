@@ -8,7 +8,7 @@ use crate::tell::{Action, Callout, FieldSaid};
 use proto::chatkord_v1::{ErrorCode, UsableInvite};
 use proto::pin::KeyPin;
 use proto::rules::{HandleRefused, handle_shape};
-use terms::{Address, AddressError, InviteLink, LinkError, Secret, ServerIs, ServerUrl};
+use terms::{Address, AddressError, ChannelId, InviteLink, LinkError, Secret, ServerIs, ServerUrl};
 use words::Phrase;
 use words::Sentence;
 
@@ -69,14 +69,16 @@ pub(crate) const CHATKORD: proto::rules::Colour = {
 };
 
 /// What a server said of an invite before an account is made with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Invite {
     /// It admits someone.
     Works {
-        /// When it stops admitting, in seconds since the epoch.
-        until: i64,
+        /// When it stops admitting, in seconds since the epoch; none when it never does.
+        until: Option<i64>,
         /// It makes whoever it admits the server's owner.
         owner: bool,
+        /// The channel it takes whoever it admits to, once registered; none when it names none.
+        channel: Option<ChannelId>,
     },
     /// Used up, run out, or never made.
     Refused,
@@ -85,7 +87,11 @@ pub enum Invite {
 impl From<Option<UsableInvite>> for Invite {
     fn from(usable: Option<UsableInvite>) -> Invite {
         match usable {
-            Some(usable) => Invite::Works { until: usable.expires_at, owner: usable.owner },
+            Some(usable) => Invite::Works {
+                until: usable.expires_at,
+                owner: usable.owner,
+                channel: ChannelId::parse(&usable.channel_id),
+            },
             None => Invite::Refused,
         }
     }
@@ -764,7 +770,7 @@ impl Door {
 
     /// What the server said of the invite; none without a link, or before it was asked.
     pub fn invite(&self) -> Option<Invite> {
-        self.held().and_then(|at| at.invite)
+        self.held().and_then(|at| at.invite.clone())
     }
 
     /// What the username field holds, untrimmed.
@@ -1474,7 +1480,7 @@ mod tests {
     }
 
     fn works(owner: bool) -> Option<Invite> {
-        Some(Invite::Works { until: 1_793_491_200, owner })
+        Some(Invite::Works { until: Some(1_793_491_200), owner, channel: None })
     }
 
     /// A door at "Is this the right server?" for a pasted invite link.

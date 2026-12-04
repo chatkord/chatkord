@@ -40,6 +40,10 @@ export enum RowPart {
     avatar,
     /// The profile's colour.
     accent-color,
+    /// The profile's pronouns, banner and about me.
+    pronouns,
+    banner,
+    about-me,
     /// The messages preview.
     messages-preview,
     /// The sentence that sends to Themes.
@@ -300,16 +304,20 @@ export component SettingsRow inherits VerticalLayout {
             text: setting.note;
         }
     }
-    if setting.kind == SettingKind.value: SettingRow {
-        carded: root.carded;
-        title: setting.label;
-        note: setting.note;
-        read: true;
+    if setting.kind == SettingKind.value: VerticalLayout {
+        spacing: Size.space-xs;
+        Label {
+            text: setting.label;
+            look: Type.label;
+        }
         Label {
             text: setting.value;
-            look: Type.row-title;
+            look: Type.body;
             color: Colors.content-muted;
             wrap: no-wrap;
+        }
+        if setting.note != "": QuietLine {
+            text: setting.note;
         }
     }
 }

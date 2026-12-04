@@ -3,15 +3,15 @@
 
 use crate::failure::{self, Failure};
 use crate::words::{
-    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, DayLineValues, DayMonthValues,
+    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, CountdownValues, DayLineValues, DayMonthValues,
     DesktopBuildValues, DropNoteValues, EmojiFullValues, EmojiNoteValues, FileNoteValues, FoundFileValues, FrozeValues,
     InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues, ListCommaValues, OpenPreviewValues, Phrase,
     PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues,
     PopupBodyThreadValues, PopupTitleValues, ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues,
     ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues, SettingsFoundValues, ShareRateOutOfRangeValues,
     SoundGoneValues, SystemLineValues, TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues,
-    UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, VoiceUnreachedValues,
-    WebhookPostedInValues, Words,
+    UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, UsesOfValues,
+    VoiceUnreachedValues, WebhookPostedInValues, Words,
 };
 use proto::chatkord_v1::CloseReason;
 use proto::rules::{HostingField, HostingRefused, Switch, TextRefused};
@@ -414,14 +414,59 @@ pub enum Sentence {
     CantUnban(String),
     /// A change to a role the server refused as not allowed: the role's name.
     CantChangeRole(String),
-    /// A role at or above this account's place, which only someone higher can change: its name.
-    RoleLocked(String),
     /// Where a role made now starts: the default role's name.
     CreateRoleBody(String),
     /// The delete-role confirmation's title: the role's name.
     DeleteRoleTitle(String),
     /// That confirmation's button: the role's name.
     DeleteRoleAction(String),
+    /// The delete-role confirmation’s note: the role’s name.
+    DeleteRoleBody(String),
+    /// The title of a role’s page: the role’s name.
+    EditRole(String),
+    /// The transfer-ownership button while it counts down: the seconds left.
+    TransferOwnershipCounting(u32),
+    /// What transferring ownership does: the new owner’s display name.
+    TransferOwnershipBody(String),
+    /// The heading of a channel’s overrides for a role or a member: its name.
+    EditAccessFor(String),
+    /// The delete-channel confirmation’s note: the channel’s name.
+    DeleteChannelBody(String),
+    /// What revoking a ban does: the member’s display name.
+    RevokeBanBody(String),
+    /// Said after a ban is revoked: the member’s display name.
+    RevokedBan(String),
+    /// The invite dialog’s title: the server’s name.
+    InviteFriendsTo(String),
+    /// An invite link that expires in so many days.
+    InviteExpiresDays(u64),
+    /// An invite link that expires in so many hours.
+    InviteExpiresHours(u64),
+    /// An invite link that expires in so many minutes.
+    InviteExpiresMinutes(u64),
+    /// An invite link that expires in so many seconds.
+    InviteExpiresSeconds(u64),
+    /// The note under a custom expiration: the most seconds it may be.
+    CustomExpirationNote(u64),
+    /// The note under a custom number of uses: the most it may be.
+    CustomMaxUsesNote(u32),
+    /// One choice of how many times an invite may be used.
+    UsesOption(u32),
+    /// A time left, in the invites table or a dialog: each part, shown as two digits.
+    Countdown {
+        /// Whole days.
+        days: u64,
+        /// Hours of the day, 0 to 23.
+        hours: u64,
+        /// Minutes of the hour, 0 to 59.
+        minutes: u64,
+        /// Seconds of the minute, 0 to 59.
+        seconds: u64,
+    },
+    /// The error when a banner file is past what the server takes: the most it takes, written as a size.
+    BannerTooLarge(String),
+    /// An invite’s uses against what it admits.
+    UsesOf(u32, u32),
     /// The server holds as many roles as it may.
     TooManyRoles,
     /// A role change the server refused as not allowed: the member's display name.
@@ -765,7 +810,7 @@ impl Phrase {
     /// A switch's name and the line under it.
     pub const fn switch(switch: Switch) -> (Phrase, Phrase) {
         match switch {
-            Switch::Conversations => (Phrase::DirectMessages, Phrase::SwitchConversationsLine),
+            Switch::Conversations => (Phrase::SwitchConversations, Phrase::SwitchConversationsLine),
             Switch::Threads => (Phrase::Threads, Phrase::SwitchThreadsLine),
             Switch::LinkPreviews => (Phrase::SwitchLinkPreviews, Phrase::SwitchLinkPreviewsLine),
             Switch::Search => (Phrase::SwitchSearch, Phrase::SwitchSearchLine),
@@ -1141,10 +1186,33 @@ impl Words {
             }
             Sentence::CantUnban(name) => self.cant_unban(name),
             Sentence::CantChangeRole(role) => self.cant_change_role(role),
-            Sentence::RoleLocked(role) => self.role_locked(role),
             Sentence::CreateRoleBody(role) => self.create_role_body(role),
             Sentence::DeleteRoleTitle(role) => self.delete_role_title(role),
             Sentence::DeleteRoleAction(role) => self.delete_role_action(role),
+            Sentence::DeleteRoleBody(name) => self.delete_role_body(name),
+            Sentence::EditRole(name) => self.edit_role_title(name),
+            Sentence::TransferOwnershipCounting(seconds) => self.transfer_ownership_counting(*seconds),
+            Sentence::TransferOwnershipBody(name) => self.transfer_ownership_body(name),
+            Sentence::EditAccessFor(name) => self.edit_access_for(name),
+            Sentence::DeleteChannelBody(name) => self.delete_channel_body(name),
+            Sentence::RevokeBanBody(name) => self.revoke_ban_body(name),
+            Sentence::RevokedBan(name) => self.revoked_ban(name),
+            Sentence::InviteFriendsTo(server) => self.invite_friends_to(server),
+            Sentence::InviteExpiresDays(days) => self.invite_expires_days(*days),
+            Sentence::InviteExpiresHours(hours) => self.invite_expires_hours(*hours),
+            Sentence::InviteExpiresMinutes(minutes) => self.invite_expires_minutes(*minutes),
+            Sentence::InviteExpiresSeconds(seconds) => self.invite_expires_seconds(*seconds),
+            Sentence::CustomExpirationNote(most) => self.custom_expiration_note(*most),
+            Sentence::CustomMaxUsesNote(most) => self.custom_max_uses_note(*most),
+            Sentence::UsesOption(count) => self.uses_option(*count),
+            Sentence::Countdown { days, hours, minutes, seconds } => self.countdown(CountdownValues {
+                days: format!("{days:02}").into(),
+                hours: format!("{hours:02}").into(),
+                minutes: format!("{minutes:02}").into(),
+                seconds: format!("{seconds:02}").into(),
+            }),
+            Sentence::BannerTooLarge(size) => self.banner_too_large(size),
+            Sentence::UsesOf(uses, most) => self.uses_of(UsesOfValues { uses: (*uses).into(), most: (*most).into() }),
             Sentence::TooManyRoles => self.too_many_roles(proto::rules::MAX_ROLES),
             Sentence::CantChangeRoles(name) => self.cant_change_roles(name),
             Sentence::CantReset(name) => self.cant_reset(name),

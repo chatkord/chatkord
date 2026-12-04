@@ -1,0 +1,70 @@
+// A glyph button at the end of a list's row.
+
+import { Size } from "@tokens/tokens.slint";
+import { ButtonLooks, ButtonVariant, Interaction } from "@tokens/looks.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { TooltipBubble } from "tooltip.slint";
+
+/// A row's glyph alone as a round button its own size, with no fill: muted, and in the primary ink under the pointer,
+/// under the focus or on a chosen row. Its name is its tooltip and what a screen reader says.
+export component RowGlyph {
+    /// Its name.
+    in property <string> text;
+    /// Its glyph.
+    in property <image> icon;
+    /// It is on the row chosen now.
+    in property <bool> chosen;
+    /// It was pressed.
+    callback clicked();
+    /// The pointer is over it.
+    out property <bool> hovered: touch.has-hover;
+    /// The focus is on it.
+    out property <bool> has-focus: scope.has-focus;
+
+    width: Size.icon-s;
+    height: Size.icon-s;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+
+    Icon {
+        source: icon;
+        size: Size.icon-s;
+        tint: ButtonLooks.button(
+            ButtonVariant.quiet,
+            chosen || touch.has-hover || scope.has-focus ? Interaction.hover : Interaction.idle).text;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Tooltip {
+        TooltipBubble {
+            text: root.text;
+        }
+    }
+
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.height / 2;
+    }
+}

@@ -15,11 +15,11 @@ use proto::rules::Grants;
 use screens::colour::Message as Picking;
 use screens::harness::{self, ADA, ADMIN_ROLE, Clock, MEMBER_ROLE, accepted, books, flow, owls, token};
 use screens::{
-    Ask, Channel, ChannelAction, DialogMessage, InviteMessage, MemberAction, MenuFrom, Message, Moment, Opening, Page,
-    Person, Pick, PlaceId, PlaceMessage, Report, RoomEvent, Track, Window, WindowMessage,
+    Ask, Channel, ChannelAction, DialogMessage, InviteMenu, InviteMessage, MemberAction, MenuFrom, Message, Moment,
+    Opening, Page, Person, Pick, PlaceId, PlaceMessage, Report, RoomEvent, Track, Window, WindowMessage,
 };
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use terms::{Ended, Secret};
 
 /// The window every state is drawn in.
@@ -36,6 +36,7 @@ fn channel(id: &str, name: &str) -> Channel {
         name: name.into(),
         people: Vec::new(),
         timeline: screens::harness::timeline_id(id),
+        limit: None,
     }
 }
 
@@ -137,10 +138,7 @@ fn connection_open() -> Window {
     let id = first(&window);
     let flow = |bits_per_second, packets| screens::Flow { bits_per_second, packets };
     let health = screens::Health {
-        round_trip: Some(screens::RoundTrip {
-            took: std::time::Duration::from_millis(172),
-            on: screens::MeasuredOn::Route,
-        }),
+        round_trip: Some(screens::RoundTrip { took: Duration::from_millis(172), on: screens::MeasuredOn::Route }),
         quality: Some(screens::Quality::Fair),
         sending: flow(48_000, 12_408),
         receiving: flow(96_000, 24_117),
@@ -235,6 +233,7 @@ fn states() -> Vec<Window> {
         adding(Some("chat.example.invalid")),
         owner_menu(),
         inviting(),
+        inviting_settings(),
         invite_made(),
         invites_page(),
         delete_asked(),
@@ -244,7 +243,7 @@ fn states() -> Vec<Window> {
         reset_done(),
         transfer_asked(),
         owner().0,
-        channels_page(),
+        channels_pane(),
         channel_asked(None),
         channel_asked(Some(ChannelAction::Rename)),
         channel_asked(Some(ChannelAction::Delete)),
@@ -288,6 +287,11 @@ fn states() -> Vec<Window> {
         invite_role_menu(),
         held_own(true),
         held_own(false),
+        members_in(Page::Bans, true),
+        bans_asked(),
+        channel_window(OPENED, screens::ChannelPage::Overview),
+        channel_window(OPENED, screens::ChannelPage::Permissions),
+        section_tree(),
     ]
 }
 
@@ -353,12 +357,8 @@ fn overview_page(picking: bool, typed: Option<&str>) -> Window {
     );
     window.update(WindowMessage::Pick(id, Pick::Settings), at());
     if let Some(typed) = typed {
-        let typed = screens::NameFieldMessage::Typed(typed.into());
-        tell(
-            &mut window,
-            id,
-            PlaceMessage::Page(screens::PageMessage::Overview(screens::OverviewMessage::Name(typed))),
-        );
+        let typed = screens::OverviewMessage::Name(typed.into());
+        tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Overview(typed)));
     }
     if picking {
         tell(
@@ -580,7 +580,7 @@ fn account_named(typed: Option<&str>) -> Window {
         tell(
             &mut window,
             id,
-            PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Typed(typed.into()))),
+            PlaceMessage::Page(screens::PageMessage::Profile(screens::ProfileMessage::DisplayName(typed.into()))),
         );
     }
     window
@@ -590,9 +590,10 @@ fn account_named(typed: Option<&str>) -> Window {
 fn profile_refused() -> Window {
     let mut window = account_named(Some("Countess"));
     let id = first(&window);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Name(screens::NameFieldMessage::Save)));
+    window.update(WindowMessage::Unsaved(screens::UnsavedMessage::Save), at());
     let refused = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::InvalidRequest);
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::NameSet(Err(refused))));
+    let saved = screens::PageMessage::Saved { form: screens::Form::Profile, answer: Err(refused) };
+    tell(&mut window, id, PlaceMessage::Page(saved));
     window
 }
 
@@ -647,11 +648,9 @@ fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
         .collect()
 }
 
-/// Server settings › Channels, the first page an owner opens, with two people in the Lounge's call.
-fn channels_page() -> Window {
+/// The owner over the channels, with two people in the Lounge's call.
+fn channels_pane() -> Window {
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), at());
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Channels)));
     tell(
         &mut window,
         id,
@@ -665,7 +664,7 @@ fn channels_page() -> Window {
 
 /// Create channel with a name typed (`None`), or a button on the Lounge's row.
 fn channel_asked(action: Option<ChannelAction>) -> Window {
-    let mut window = channels_page();
+    let mut window = channels_pane();
     let id = first(&window);
     match action {
         Some(action) => window.update(WindowMessage::Channel(id, action, screens::harness::channel_id("b")), at()),
@@ -697,10 +696,25 @@ fn owner_menu() -> Window {
     window
 }
 
+/// The invite dialog on its link view: the link is made.
 fn inviting() -> Window {
     let (mut window, id) = owner();
     window.update(WindowMessage::Pick(id, Pick::Invite), at());
-    window.update(WindowMessage::Dialog(DialogMessage::Invite(InviteMessage::Note("for Grace".into()))), at());
+    link_made(&mut window, id);
+    window
+}
+
+/// The server's answer to the invite the dialog asked for on opening.
+fn link_made(window: &mut Window, id: PlaceId) {
+    let invited = terms::Invited { code: Secret::new("Kx7fQ2".repeat(7) + "a"), expires_at: Some(1_793_491_200) };
+    tell(window, id, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
+}
+
+/// The invite dialog on its settings view, a note typed.
+fn inviting_settings() -> Window {
+    let mut window = inviting();
+    invite_said(&mut window, InviteMessage::Edit);
+    invite_said(&mut window, InviteMessage::Note("for Grace".into()));
     window
 }
 
@@ -709,6 +723,8 @@ fn inviting_with_roles() -> Window {
     let (mut window, id) = owner();
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(harness::server_roles()))));
     window.update(WindowMessage::Pick(id, Pick::Invite), at());
+    link_made(&mut window, id);
+    invite_said(&mut window, InviteMessage::Edit);
     window
 }
 
@@ -719,24 +735,23 @@ fn invite_said(window: &mut Window, said: InviteMessage) {
 /// Custom picked among the people an invite admits, `typed` in its field.
 fn invite_custom(typed: &str) -> Window {
     let mut window = inviting_with_roles();
-    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Custom));
-    invite_said(&mut window, InviteMessage::Uses(screens::UsesMessage::Typed(typed.into())));
+    invite_said(&mut window, InviteMessage::MostUses(screens::MostUses::Custom));
+    invite_said(&mut window, InviteMessage::CustomUses(typed.into()));
     window
 }
 
 /// The Role field open, the default role taken.
 fn invite_role_menu() -> Window {
     let mut window = inviting_with_roles();
-    invite_said(&mut window, InviteMessage::RoleMenu);
+    invite_said(&mut window, InviteMessage::Menu(InviteMenu::Role));
     window
 }
 
 fn invite_made() -> Window {
-    let mut window = inviting();
+    let mut window = inviting_settings();
     let id = first(&window);
     window.update(WindowMessage::Dialog(DialogMessage::Confirm), at());
-    let invited = terms::Invited { code: Secret::new("Kx7fQ2".repeat(7) + "a"), expires_at: 1_793_491_200 };
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
+    link_made(&mut window, id);
     window
 }
 
@@ -744,11 +759,11 @@ fn invites_page() -> Window {
     let (mut window, id) = owner();
     window.update(WindowMessage::Pick(id, Pick::Settings), at());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
-    let row = |id: &str, uses, max_uses, note: Option<&str>| proto::chatkord_v1::InviteSummary {
+    let row = |id: &str, uses, most_uses, expires_at, note: Option<&str>| proto::chatkord_v1::InviteSummary {
         invite_id: id.into(),
         uses,
-        max_uses,
-        expires_at: 1_793_491_200,
+        most_uses,
+        expires_at,
         note: note.map(str::to_string),
         ..Default::default()
     };
@@ -756,8 +771,8 @@ fn invites_page() -> Window {
         &mut window,
         id,
         PlaceMessage::Page(screens::PageMessage::Invites(Ok(vec![
-            row("1", 2, 5, Some("for Grace")),
-            row("2", 0, 1, None),
+            row("1", 2, Some(5), Some(1_793_491_200), Some("for Grace")),
+            row("2", 0, None, None, None),
         ]))),
     );
     window
@@ -818,17 +833,22 @@ fn member(id: &str, name: &str, owner: bool, admin: bool) -> proto::chatkord_v1:
 
 /// The members page, as the server's owner Ada, or as Ada an admin while mira owns it.
 fn members_page(owner: bool) -> Window {
+    members_in(Page::Members, owner)
+}
+
+/// The members read, `page` open.
+fn members_in(page: Page, owner: bool) -> Window {
     let mut window = listed(voices());
     let id = first(&window);
     let grants = proto::rules::Grant::ALL.into_iter().collect();
     let place = if owner { proto::rules::Place::OWNER } else { screens::harness::ADMIN_PLACE };
     tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Standing { place, grants }));
     window.update(WindowMessage::Open(id), at());
-    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Members)));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(page)));
     let members = vec![
         member("ada", ADA, owner, !owner),
         member("2", "grace", false, true),
-        member("3", "Bo", false, false),
+        proto::chatkord_v1::MemberEntry { banned: page == Page::Bans, ..member("3", "Bo", false, false) },
         member("4", "mira", !owner, false),
     ];
     harness::roles_listed(&mut window, &Clock(Instant::now()), id);
@@ -879,10 +899,16 @@ fn reset_done() -> Window {
     window
 }
 
+/// The transfer's confirmation, asked long enough ago that its countdown is over: a count still running would be
+/// drawn at whatever second the drawing reached it.
 fn transfer_asked() -> Window {
-    let mut window = members_page(true);
-    let id = first(&window);
-    window.update(WindowMessage::Member(id, MemberAction::MakeOwner, screens::harness::member("2")), at());
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Pick(id, Pick::Settings), at());
+    let before = Instant::now().checked_sub(Duration::from_secs(60)).unwrap_or_else(Instant::now);
+    for message in [screens::TransferMessage::Pick(screens::harness::member("grace")), screens::TransferMessage::Ask] {
+        let message = screens::PageMessage::Overview(screens::OverviewMessage::Transfer(message));
+        harness::tell(&mut window, &Clock(before), id, PlaceMessage::Page(message));
+    }
     window
 }
 
@@ -916,4 +942,54 @@ fn every_state_renders() {
             }
         }
     }
+}
+
+const OPENED: &str = "b";
+
+/// The channel `id`'s own window on `page`, its overrides read: Moderators barred from reading, Bo let in.
+fn channel_window(id: &str, page: screens::ChannelPage) -> Window {
+    let (mut window, owls) = owner();
+    harness::people_listed(&mut window, &Clock(Instant::now()), owls);
+    harness::roles_listed(&mut window, &Clock(Instant::now()), owls);
+    let key = screens::ListKey::Channel(screens::harness::channel_id(id));
+    tell(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key)));
+    tell(&mut window, owls, PlaceMessage::Page(screens::PageMessage::ChannelPage(page)));
+    if page == screens::ChannelPage::Permissions {
+        use proto::chatkord_v1::{ChannelOverwrite, OverwriteState, channel_overwrite::Whom};
+        let read = proto::rules::Grant::ChannelRead.word().to_string();
+        let mark = |whom, state: OverwriteState| ChannelOverwrite {
+            whom: Some(whom),
+            word: read.clone(),
+            state: state.into(),
+        };
+        let marks = vec![
+            mark(Whom::RoleId(harness::MEMBER_ROLE.into()), OverwriteState::Deny),
+            mark(Whom::UserId("bo".into()), OverwriteState::Allow),
+        ];
+        let told = screens::ServerMessage::Overwrites { channel: screens::harness::channel_id(id), listed: Ok(marks) };
+        tell(&mut window, owls, PlaceMessage::Server(told));
+    }
+    window
+}
+
+/// Revoke asked of the banned member on the Bans tab.
+fn bans_asked() -> Window {
+    let mut window = members_in(Page::Bans, true);
+    let id = first(&window);
+    window.update(WindowMessage::Member(id, MemberAction::Unban, screens::harness::member("2")), at());
+    window
+}
+
+/// The Appearance page with its sections' tops measured and the second one in view, its tree beneath its row.
+fn section_tree() -> Window {
+    let mut window = appearance_page();
+    let target = window.settings_target().expect("a page is open");
+    let sections: Vec<_> = window.sections_shown(target).iter().map(|section| section.id).collect();
+    let mut top = 0.0_f32;
+    for id in sections {
+        window.update(WindowMessage::Spy(screens::SpyMessage::Top(id, top)), at());
+        top += 400.0;
+    }
+    window.update(WindowMessage::Spy(screens::SpyMessage::Scrolled { by: 380.0, reach: 2000.0, height: 600.0 }), at());
+    window
 }

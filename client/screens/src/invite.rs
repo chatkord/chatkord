@@ -4,139 +4,125 @@
 use crate::Asked;
 use crate::place;
 use crate::place::ops;
-use crate::roles::RoleList;
-use crate::settings::Page;
 use crate::window::{Confirming, Copied, DialogMessage, Next};
 use proto::chatkord_v1::{ErrorCode, InviteSummary};
-use proto::rules::{Colour, Grant, MAX_INVITE_USES, MAX_NAME_CHARS, TextRefused, text_shape};
-use terms::{ErrorKind, InviteId, Invited, LinkError, RoleId, Secret};
-use words::{Sentence, Words};
+use proto::rules::{
+    Colour, Grant, MAX_INVITE_NOTE_CHARS, MAX_INVITE_SECONDS, MAX_INVITE_USES, TextRefused, text_shape,
+};
+use std::time::{Duration, Instant};
+use terms::{ChannelId, ErrorKind, InviteId, Invited, LinkError, MemberId, RoleId, Secret};
+use words::{Phrase, Sentence};
 
-/// How many people an invite admits: a whole number from one to what a server allows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Uses(u32);
-
-/// Why a count of people was not taken: nothing typed, or not a whole number from one to [`Uses::MOST`] (a letter,
-/// nought, one more than a server allows).
-pub type UsesRefused = choices::TypedRefused;
-
-impl Uses {
-    /// One person.
-    pub const ONE: Uses = Uses(1);
-    /// Five people, the dialog's default.
-    pub const FIVE: Uses = Uses(5);
-    /// Twenty-five people.
-    pub const TWENTY_FIVE: Uses = Uses(25);
-    /// A hundred people.
-    pub const HUNDRED: Uses = Uses(100);
-    /// The counts the dialog offers as they are, in its order; any other is a custom one.
-    pub const PRESETS: [Uses; 4] = [Uses::ONE, Uses::FIVE, Uses::TWENTY_FIVE, Uses::HUNDRED];
-    /// The fewest an invite admits.
-    pub const LEAST: Uses = Uses(1);
-    /// The most an invite admits, as the server rules.
-    pub const MOST: Uses = Uses(MAX_INVITE_USES);
-
-    /// `count` people, if an invite may admit that many.
-    pub fn new(count: u32) -> Result<Uses, UsesRefused> {
-        if (Uses::LEAST.0..=Uses::MOST.0).contains(&count) { Ok(Uses(count)) } else { Err(UsesRefused::OutOfBounds) }
-    }
-
-    /// The count `typed` writes, spaces round it left out: digits alone.
-    pub fn parse(typed: &str) -> Result<Uses, UsesRefused> {
-        let typed = typed.trim();
-        if typed.is_empty() {
-            return Err(UsesRefused::Empty);
-        }
-        if !typed.bytes().all(|digit| digit.is_ascii_digit()) {
-            return Err(UsesRefused::OutOfBounds);
-        }
-        typed.parse::<u32>().map_err(|_| UsesRefused::OutOfBounds).and_then(Uses::new)
-    }
-
-    /// How many people, as the server is asked for them.
-    pub const fn count(self) -> u32 {
-        self.0
-    }
-}
-
-const _: () = assert!(Uses::HUNDRED.0 <= MAX_INVITE_USES, "a preset the server would refuse");
-
-impl Default for Uses {
-    fn default() -> Self {
-        Uses::FIVE
-    }
-}
-
-impl choices::Bounded for Uses {
-    const LEAST: Uses = Uses::LEAST;
-    const MOST: Uses = Uses::MOST;
-
-    fn parse(typed: &str) -> Result<Uses, UsesRefused> {
-        Uses::parse(typed)
-    }
-
-    fn written(self) -> String {
-        self.0.to_string()
-    }
-
-    fn nearest(typed: &str) -> Option<Uses> {
-        typed.trim().parse::<u32>().ok().map(|count| Uses(count.clamp(Uses::LEAST.0, Uses::MOST.0)))
-    }
-
-    fn position(self) -> u32 {
-        self.0
-    }
-
-    fn at_position(position: u32) -> Uses {
-        Uses(position.clamp(Uses::LEAST.0, Uses::MOST.0))
-    }
-}
-
-impl choices::Preset for Uses {
-    type Value = Uses;
-
-    fn starts_custom(self) -> Uses {
-        self
-    }
-
-    fn custom(value: Uses) -> Uses {
-        value
-    }
-}
-
-/// How many people an invite is to admit, as the dialog has it: one of [`Uses::PRESETS`], or a count typed or slid,
-/// kept as typed so a number out of bounds stays on screen beside its refusal.
-pub type UsesChoice = choices::PresetOrCustom<Uses>;
+/// How long the link's Copy button reads "Copied".
+pub(crate) const COPIED_FOR: Duration = Duration::from_secs(3);
 
 /// How long an invite works, as the dialog offers it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Days {
+pub enum Expiry {
+    /// Until it is revoked.
+    Never,
+    /// Thirty minutes.
+    Minutes30,
+    /// An hour.
+    Hour1,
+    /// Six hours.
+    Hours6,
+    /// Twelve hours.
+    Hours12,
     /// A day.
-    One,
+    Day1,
     /// A week, the dialog's default.
     #[default]
-    Seven,
-    /// Thirty days.
-    Thirty,
+    Days7,
+    /// A number of seconds typed.
+    Custom,
 }
 
-impl Days {
+impl Expiry {
     /// Every choice, in the order the dialog offers them.
-    pub const ALL: [Days; 3] = [Days::One, Days::Seven, Days::Thirty];
+    pub const ALL: [Expiry; 8] = [
+        Expiry::Never,
+        Expiry::Minutes30,
+        Expiry::Hour1,
+        Expiry::Hours6,
+        Expiry::Hours12,
+        Expiry::Day1,
+        Expiry::Days7,
+        Expiry::Custom,
+    ];
 
-    /// How many days, as the server is asked for them.
-    pub const fn count(self) -> u32 {
+    /// The seconds a fixed choice lasts; none for Never and for Custom, which says its own.
+    pub const fn seconds(self) -> Option<u64> {
         match self {
-            Days::One => 1,
-            Days::Seven => 7,
-            Days::Thirty => 30,
+            Expiry::Minutes30 => Some(30 * 60),
+            Expiry::Hour1 => Some(60 * 60),
+            Expiry::Hours6 => Some(6 * 60 * 60),
+            Expiry::Hours12 => Some(12 * 60 * 60),
+            Expiry::Day1 => Some(24 * 60 * 60),
+            Expiry::Days7 => Some(7 * 24 * 60 * 60),
+            Expiry::Never | Expiry::Custom => None,
         }
     }
 }
 
-/// Why an invite was not made, or its note cannot be sent.
+/// How many people an invite admits, as the dialog offers it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MostUses {
+    /// As many as come, the dialog's default.
+    #[default]
+    NoLimit,
+    /// One person.
+    One,
+    /// Five people.
+    Five,
+    /// Ten people.
+    Ten,
+    /// Twenty-five people.
+    TwentyFive,
+    /// Fifty people.
+    Fifty,
+    /// A hundred people.
+    Hundred,
+    /// A count typed.
+    Custom,
+}
+
+impl MostUses {
+    /// Every choice, in the order the dialog offers them.
+    pub const ALL: [MostUses; 8] = [
+        MostUses::NoLimit,
+        MostUses::One,
+        MostUses::Five,
+        MostUses::Ten,
+        MostUses::TwentyFive,
+        MostUses::Fifty,
+        MostUses::Hundred,
+        MostUses::Custom,
+    ];
+
+    /// The count a fixed choice admits; none for No limit and for Custom, which says its own.
+    pub const fn count(self) -> Option<u32> {
+        match self {
+            MostUses::One => Some(1),
+            MostUses::Five => Some(5),
+            MostUses::Ten => Some(10),
+            MostUses::TwentyFive => Some(25),
+            MostUses::Fifty => Some(50),
+            MostUses::Hundred => Some(100),
+            MostUses::NoLimit | MostUses::Custom => None,
+        }
+    }
+}
+
+const _: () = assert!(MAX_INVITE_USES >= 100, "a preset the server would refuse");
+
+/// Why an invite was not made, or its terms cannot be sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InviteProblem {
+    /// The custom lifetime is not a whole number of seconds from 0 to what the server allows.
+    ExpiryOutOfRange,
+    /// The custom count is not a whole number from 0 to what the server allows.
+    UsesOutOfRange,
     /// The note is over its bound in characters.
     NoteTooLong,
     /// The note holds a line break or another control character.
@@ -151,46 +137,182 @@ pub enum InviteProblem {
     NoAnswer,
 }
 
+/// The terms an invite is made with.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct InviteTerms {
+    expiry: Expiry,
+    custom_seconds: String,
+    most: MostUses,
+    custom_uses: String,
+    role: Option<RoleId>,
+    note: String,
+}
+
+/// The whole number `typed` writes, digits alone.
+fn digits(typed: &str) -> Option<u64> {
+    let typed = typed.trim();
+    if typed.is_empty() || !typed.bytes().all(|digit| digit.is_ascii_digit()) {
+        return None;
+    }
+    typed.parse().ok()
+}
+
+impl InviteTerms {
+    /// How long the invite is to work, as chosen.
+    pub fn expiry(&self) -> Expiry {
+        self.expiry
+    }
+
+    /// The custom lifetime as it is typed.
+    pub fn custom_seconds(&self) -> &str {
+        &self.custom_seconds
+    }
+
+    /// How many people the invite is to admit, as chosen.
+    pub fn most(&self) -> MostUses {
+        self.most
+    }
+
+    /// The custom count as it is typed.
+    pub fn custom_uses(&self) -> &str {
+        &self.custom_uses
+    }
+
+    /// The role the invite is to give beside the default one; none for the default role alone.
+    pub fn role(&self) -> Option<&RoleId> {
+        self.role.as_ref()
+    }
+
+    /// The note as it is typed, untrimmed.
+    pub fn note_typed(&self) -> &str {
+        &self.note
+    }
+
+    /// The lifetime to send: none for never; an error where a custom one is empty or out of bounds.
+    fn lifetime(&self) -> Result<Option<u64>, InviteProblem> {
+        if self.expiry != Expiry::Custom {
+            return Ok(self.expiry.seconds());
+        }
+        match digits(&self.custom_seconds) {
+            Some(0) => Ok(None),
+            Some(seconds) if seconds <= MAX_INVITE_SECONDS => Ok(Some(seconds)),
+            Some(_) | None => Err(InviteProblem::ExpiryOutOfRange),
+        }
+    }
+
+    /// The count to send: none for no limit; an error where a custom one is empty or out of bounds.
+    fn limit(&self) -> Result<Option<u32>, InviteProblem> {
+        if self.most != MostUses::Custom {
+            return Ok(self.most.count());
+        }
+        match digits(&self.custom_uses).map(u32::try_from) {
+            Some(Ok(0)) => Ok(None),
+            Some(Ok(count)) if count <= MAX_INVITE_USES => Ok(Some(count)),
+            Some(Ok(_) | Err(_)) | None => Err(InviteProblem::UsesOutOfRange),
+        }
+    }
+
+    /// The note to send: none when nothing is typed, else trimmed and in its bounds.
+    fn shaped_note(&self) -> Result<Option<String>, InviteProblem> {
+        match text_shape(&self.note, MAX_INVITE_NOTE_CHARS) {
+            Ok(note) => Ok(Some(note.to_string())),
+            Err(TextRefused::Empty) => Ok(None),
+            Err(TextRefused::TooLong) => Err(InviteProblem::NoteTooLong),
+            Err(TextRefused::ControlCharacter) => Err(InviteProblem::NoteCharacters),
+        }
+    }
+
+    /// Seconds the invite lives from now; none for never. What `CreateInvite` carries.
+    pub fn lifetime_seconds(&self) -> Option<u64> {
+        self.lifetime().ok().flatten()
+    }
+
+    /// How many people the invite admits; none for no limit. What `CreateInvite` carries.
+    pub fn most_uses(&self) -> Option<u32> {
+        self.limit().ok().flatten()
+    }
+
+    /// The note to send; none when there is none. What `CreateInvite` carries.
+    pub fn note(&self) -> Option<String> {
+        self.shaped_note().ok().flatten()
+    }
+
+    /// Whether every term can be sent.
+    pub fn ready(&self) -> bool {
+        self.lifetime().is_ok() && self.limit().is_ok() && self.shaped_note().is_ok()
+    }
+
+    /// What is wrong with a term typed, said under it; a custom field still empty only waits.
+    pub fn problem(&self) -> Option<InviteProblem> {
+        let custom = |chosen: bool, typed: &str, problem| (chosen && !typed.trim().is_empty()).then_some(problem);
+        custom(self.expiry == Expiry::Custom, &self.custom_seconds, InviteProblem::ExpiryOutOfRange)
+            .filter(|_| self.lifetime().is_err())
+            .or_else(|| {
+                custom(self.most == MostUses::Custom, &self.custom_uses, InviteProblem::UsesOutOfRange)
+                    .filter(|_| self.limit().is_err())
+            })
+            .or(self.shaped_note().err())
+    }
+
+    fn apply(&mut self, message: &InviteMessage) {
+        match message {
+            InviteMessage::Expiry(expiry) => self.expiry = *expiry,
+            InviteMessage::CustomSeconds(typed) => self.custom_seconds.clone_from(typed),
+            InviteMessage::MostUses(most) => self.most = *most,
+            InviteMessage::CustomUses(typed) => self.custom_uses.clone_from(typed),
+            InviteMessage::Role(role) => self.role.clone_from(role),
+            InviteMessage::Note(note) => self.note.clone_from(note),
+            InviteMessage::Menu(_)
+            | InviteMessage::CloseMenu
+            | InviteMessage::CopyLink
+            | InviteMessage::Edit
+            | InviteMessage::Back => {}
+        }
+    }
+}
+
 /// What is done in the invite dialog, beside its main button and Cancel.
 #[derive(Clone, Debug)]
 pub enum InviteMessage {
-    /// How many people, picked, typed or slid.
-    Uses(UsesMessage),
     /// How long, picked.
-    Days(Days),
-    /// The Role field pressed: its menu opens, or closes while it is open.
-    RoleMenu,
-    /// A press outside the Role field's open menu, or Escape: it closes.
-    CloseRoleMenu,
+    Expiry(Expiry),
+    /// The custom lifetime's whole text after an edit.
+    CustomSeconds(String),
+    /// How many people, picked.
+    MostUses(MostUses),
+    /// The custom count's whole text after an edit.
+    CustomUses(String),
+    /// A select pressed: its menu opens, or closes while it is open.
+    Menu(InviteMenu),
+    /// A press outside the open menu, or Escape: it closes.
+    CloseMenu,
     /// The role the invite gives beside the default one, picked; none for the default role alone.
     Role(Option<RoleId>),
     /// The note as it is typed, whole.
     Note(String),
     /// Copy beside the link.
     CopyLink,
-    /// "Manage invites": the settings' invites open.
-    Manage,
+    /// "Edit invite link": the settings view opens.
+    Edit,
+    /// Cancel in the settings view: back to the link, the edits dropped.
+    Back,
 }
 
-/// What is done to the choice of how many people.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum UsesMessage {
-    /// A preset picked.
-    Preset(Uses),
-    /// Custom picked: its field starts at the count now chosen.
-    Custom,
-    /// The custom field's whole text after an edit.
-    Typed(String),
-    /// The custom slider moved to this many people.
-    Slid(u16),
+/// A select of the settings view, whose menu at most one is open at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InviteMenu {
+    /// How long it lives.
+    Expiry,
+    /// How many people it admits.
+    Uses,
+    /// The role it gives.
+    Role,
 }
 
 /// The link an invite made, shown once and copied from here.
 #[derive(Debug)]
 pub struct Made {
     link: Secret,
-    expires_at: i64,
-    copied: bool,
 }
 
 impl Made {
@@ -198,20 +320,19 @@ impl Made {
     pub fn link(&self) -> &Secret {
         &self.link
     }
-
-    /// Whether the link went onto the clipboard.
-    pub fn copied(&self) -> bool {
-        self.copied
-    }
 }
 
-/// What the server is asked to make an invite of.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Terms {
-    pub(crate) uses: Uses,
-    pub(crate) days: Days,
-    pub(crate) role: Option<RoleId>,
-    pub(crate) note: Option<String>,
+/// Which view the invite dialog shows.
+#[derive(Debug)]
+pub enum Stage {
+    /// The invite is being made with the defaults; the link is not there yet.
+    Making,
+    /// The link, made.
+    Link(Made),
+    /// The terms, to make another link with.
+    Settings,
+    /// The first ask was refused.
+    Refused(InviteProblem),
 }
 
 /// A choice of the Role field.
@@ -227,37 +348,55 @@ pub struct RoleOption<'a> {
     pub chosen: bool,
 }
 
-/// The invite dialog: the terms, then the link.
-#[derive(Debug, Default)]
+/// The invite dialog: the link made on opening, and its settings.
+#[derive(Debug)]
 pub struct Inviting {
-    uses: UsesChoice,
-    days: Days,
-    role: Option<RoleId>,
-    role_menu: bool,
-    note: String,
+    channel: ChannelId,
+    terms: InviteTerms,
+    editing: InviteTerms,
+    stage: Stage,
+    before_settings: Option<Stage>,
     asked: Asked<InviteProblem>,
-    made: Option<Made>,
+    menu: Option<InviteMenu>,
+    copied_until: Option<Instant>,
 }
 
 impl Inviting {
-    /// How many people the invite is to admit.
-    pub fn uses(&self) -> &UsesChoice {
-        &self.uses
+    /// The dialog opened for `channel`, and the ask that makes its first link with the defaults.
+    pub(crate) fn open(channel: ChannelId) -> (Inviting, place::Ask) {
+        let terms = InviteTerms::default();
+        let ask = ops::create_invite(&terms, &channel);
+        let inviting = Inviting {
+            channel,
+            editing: terms.clone(),
+            terms,
+            stage: Stage::Making,
+            before_settings: None,
+            asked: Asked::Idle,
+            menu: None,
+            copied_until: None,
+        };
+        (inviting, ask)
     }
 
-    /// Why the count of people is not one: none while it is, or while nothing is typed yet.
-    pub fn uses_refused(&self) -> Option<UsesRefused> {
-        self.uses.value().err().filter(|refused| *refused == UsesRefused::OutOfBounds)
+    /// The channel whoever registers with the link lands in.
+    pub fn channel(&self) -> &ChannelId {
+        &self.channel
     }
 
-    /// How long the invite is to work.
-    pub fn days(&self) -> Days {
-        self.days
+    /// The view shown.
+    pub fn stage(&self) -> &Stage {
+        &self.stage
     }
 
-    /// The role the invite is to give beside the default one; none for the default role alone.
-    pub fn role(&self) -> Option<&RoleId> {
-        self.role.as_ref()
+    /// The terms of the link made, or of the one being made.
+    pub fn terms(&self) -> &InviteTerms {
+        &self.terms
+    }
+
+    /// The terms the settings view edits.
+    pub fn editing(&self) -> &InviteTerms {
+        &self.editing
     }
 
     /// The Role field's choices in `place`, the default role first, then each role its account may give; none where
@@ -265,133 +404,156 @@ impl Inviting {
     pub fn role_options<'a>(&self, place: &'a place::Place) -> Option<Vec<RoleOption<'a>>> {
         let (list, grants) = (place.role_list(), place.grants());
         let default = list.default_role().filter(|_| grants.holds(Grant::ManageRoles))?;
-        let first = RoleOption { role: None, name: &default.name, colour: default.colour, chosen: self.role.is_none() };
+        let chosen = self.editing.role.as_ref();
+        let first = RoleOption { role: None, name: &default.name, colour: default.colour, chosen: chosen.is_none() };
         let given = list.givable(place.role_place(), grants).map(|role| RoleOption {
             role: Some(role.id.clone()),
             name: &role.name,
             colour: role.colour,
-            chosen: self.role.as_ref() == Some(&role.id),
+            chosen: chosen == Some(&role.id),
         });
         Some(std::iter::once(first).chain(given).collect())
     }
 
-    /// Whether the Role field's menu is open.
-    pub fn role_menu_open(&self) -> bool {
-        self.role_menu
+    /// Whether the menu of `select` is the one open.
+    pub fn menu_open(&self, select: InviteMenu) -> bool {
+        self.menu == Some(select)
     }
 
-    /// The note as it is typed, untrimmed; empty when there is none.
-    pub fn note(&self) -> &str {
-        &self.note
-    }
-
-    /// What is wrong, said under the fields: the note as it is typed, else the server's answer.
+    /// What is wrong, said under the fields or the link.
     pub fn problem(&self) -> Option<InviteProblem> {
-        self.shaped_note().err().or(self.asked.refused())
+        match &self.stage {
+            Stage::Refused(problem) => Some(*problem),
+            Stage::Settings => self.editing.problem().or(self.asked.refused()),
+            Stage::Making | Stage::Link(_) => None,
+        }
     }
 
-    /// Whether the server is being asked for the invite.
+    /// Whether the server is being asked for a link.
     pub fn asking(&self) -> bool {
-        self.asked.asking()
+        matches!(self.stage, Stage::Making) || self.asked.asking()
     }
 
     /// The link the server's answer made; none until it answered with one.
     pub fn made(&self) -> Option<&Made> {
-        self.made.as_ref()
-    }
-
-    /// Whether "Create invite link" does something now.
-    pub fn ready(&self) -> bool {
-        !self.asking() && self.made.is_none() && self.shaped_note().is_ok() && self.uses.value().is_ok()
-    }
-
-    /// Something typed or made, which a press outside the dialog must not throw away.
-    pub(crate) fn kept(&self) -> bool {
-        !self.note.is_empty() || self.asking() || self.made.is_some()
-    }
-
-    /// "5 people · Regulars · until 1 November · for Grace": what the link made admits, the role named in `roles`.
-    pub fn summary(&self, words: &Words, roles: &RoleList) -> Option<String> {
-        let made = self.made.as_ref()?;
-        let note = self.shaped_note().ok().flatten();
-        let uses = self.uses.value().ok()?.count();
-        let role = roles.granted_name(self.role.as_ref(), words);
-        Some(words.say(&Sentence::InviteTerms { uses, role, until: made.expires_at, note }))
-    }
-
-    /// The note to send: none when nothing is typed, else trimmed and in its bounds.
-    pub(crate) fn shaped_note(&self) -> Result<Option<String>, InviteProblem> {
-        match text_shape(&self.note, MAX_NAME_CHARS) {
-            Ok(note) => Ok(Some(note.to_string())),
-            Err(TextRefused::Empty) => Ok(None),
-            Err(TextRefused::TooLong) => Err(InviteProblem::NoteTooLong),
-            Err(TextRefused::ControlCharacter) => Err(InviteProblem::NoteCharacters),
+        match &self.stage {
+            Stage::Link(made) => Some(made),
+            Stage::Making | Stage::Settings | Stage::Refused(_) => None,
         }
     }
 
-    /// A choice or the note changed; nothing changes while the server is asked or once the link is made.
+    /// Whether "Create new link" does something now.
+    pub fn ready(&self) -> bool {
+        matches!(self.stage, Stage::Settings) && !self.asked.asking() && self.editing.ready()
+    }
+
+    /// Whether the Copy button reads "Copied" at `now`.
+    pub fn copied(&self, now: Instant) -> bool {
+        self.copied_until.is_some_and(|until| now < until)
+    }
+
+    /// When the Copy button stops reading "Copied", which the place wakes for.
+    pub fn due(&self) -> Option<Instant> {
+        self.copied_until
+    }
+
+    /// The clipboard took, or did not take, the link at `now`.
+    pub(crate) fn copy_done(&mut self, done: bool, now: Instant) {
+        self.copied_until = done.then_some(now + COPIED_FOR);
+    }
+
+    /// A time passed: a "Copied" that ran out goes.
+    pub(crate) fn tick(&mut self, now: Instant) {
+        if self.copied_until.is_some_and(|until| now >= until) {
+            self.copied_until = None;
+        }
+    }
+
+    /// What the link made lives for, in the largest whole unit: "Your invite link expires in 7 days."
+    pub fn expiry_line(&self) -> Sentence {
+        let Some(seconds) = self.terms.lifetime_seconds() else {
+            return Sentence::Phrase(Phrase::InviteNeverExpires);
+        };
+        match seconds {
+            s if s % 86_400 == 0 => Sentence::InviteExpiresDays(s / 86_400),
+            s if s % 3_600 == 0 => Sentence::InviteExpiresHours(s / 3_600),
+            s if s % 60 == 0 => Sentence::InviteExpiresMinutes(s / 60),
+            s => Sentence::InviteExpiresSeconds(s),
+        }
+    }
+
+    /// Something typed or being made, which a press outside the dialog must not throw away.
+    pub(crate) fn kept(&self) -> bool {
+        self.asking() || (matches!(self.stage, Stage::Settings) && !self.editing.note.is_empty())
+    }
+
+    /// A choice or the note changed; nothing changes outside the settings view or while the server is asked.
     pub(crate) fn choose(&mut self, message: &InviteMessage) {
-        if self.asking() || self.made.is_some() {
+        if !matches!(self.stage, Stage::Settings) || self.asked.asking() {
             return;
         }
         match message {
-            InviteMessage::Uses(uses) => self.chose_uses(uses),
-            InviteMessage::Days(days) => self.days = *days,
-            InviteMessage::RoleMenu => {
-                self.role_menu = !self.role_menu;
+            InviteMessage::Menu(select) => {
+                self.menu = (self.menu != Some(*select)).then_some(*select);
                 return;
             }
-            InviteMessage::CloseRoleMenu => {
-                self.role_menu = false;
+            InviteMessage::CloseMenu => {
+                self.menu = None;
                 return;
             }
-            InviteMessage::Role(role) => {
-                self.role.clone_from(role);
-                self.role_menu = false;
-            }
-            InviteMessage::Note(note) => self.note.clone_from(note),
-            InviteMessage::CopyLink | InviteMessage::Manage => return,
+            InviteMessage::Expiry(_) | InviteMessage::MostUses(_) | InviteMessage::Role(_) => self.menu = None,
+            InviteMessage::CustomSeconds(_) | InviteMessage::CustomUses(_) | InviteMessage::Note(_) => {}
+            InviteMessage::CopyLink | InviteMessage::Edit | InviteMessage::Back => return,
         }
+        self.editing.apply(message);
         self.asked.forget();
     }
 
-    fn chose_uses(&mut self, message: &UsesMessage) {
-        self.uses = match message {
-            UsesMessage::Preset(uses) => UsesChoice::Preset(*uses),
-            UsesMessage::Custom => self.uses.custom(),
-            UsesMessage::Typed(typed) => UsesChoice::typed(typed.clone()),
-            UsesMessage::Slid(at) => UsesChoice::slid(u32::from(*at)),
-        };
-    }
-
-    /// The server is asked: the terms to send, or none when it cannot be now.
-    pub(crate) fn ask(&mut self) -> Option<Terms> {
-        if !self.ready() {
-            return None;
+    /// "Edit invite link": the settings view opens on the terms of the link made.
+    fn edit(&mut self) {
+        if matches!(self.stage, Stage::Link(_) | Stage::Refused(_)) {
+            self.editing = self.terms.clone();
+            self.menu = None;
+            self.asked = Asked::Idle;
+            self.before_settings = Some(std::mem::replace(&mut self.stage, Stage::Settings));
         }
-        let note = self.shaped_note().ok()?;
-        let uses = self.uses.value().ok()?;
-        self.asked.ask();
-        Some(Terms { uses, days: self.days, role: self.role.clone(), note })
     }
 
-    /// The server's answer: the link to the server greeted as `host`, or why there is none; the dialog stays.
+    /// Cancel in the settings view: the link again, with the old terms.
+    fn back(&mut self) -> bool {
+        if !matches!(self.stage, Stage::Settings) || self.asking() {
+            return false;
+        }
+        self.menu = None;
+        self.asked = Asked::Idle;
+        self.stage = self.before_settings.take().unwrap_or(Stage::Refused(InviteProblem::NoAnswer));
+        true
+    }
+
+    /// The server's answer: the link to the server greeted as `host`, or why there is none.
     pub(crate) fn answered(&mut self, answer: Result<Invited, LinkError>, host: &str) -> Next {
+        let with_role = self.editing.role.is_some() && matches!(self.stage, Stage::Settings);
         match answer {
             Ok(invited) => {
-                self.asked.answered(None);
                 let link = Secret::new(proto::envelope::join_link(host, invited.code.expose()));
-                self.made = Some(Made { link, expires_at: invited.expires_at, copied: false });
+                if matches!(self.stage, Stage::Settings) {
+                    self.terms = self.editing.clone();
+                }
+                self.asked = Asked::Idle;
+                self.copied_until = None;
+                self.before_settings = None;
+                self.stage = Stage::Link(Made { link });
             }
-            Err(refused) => self.asked.answered(Some(refusal(&refused, self.role.is_some()))),
+            Err(refused) => {
+                let problem = refusal(&refused, with_role);
+                match self.stage {
+                    Stage::Making => self.stage = Stage::Refused(problem),
+                    Stage::Settings => self.asked.answered(Some(problem)),
+                    Stage::Link(_) | Stage::Refused(_) => {}
+                }
+            }
         }
         Next::Stays
-    }
-
-    pub(crate) fn copied(&mut self, done: bool) {
-        if let Some(made) = self.made.as_mut() {
-            made.copied = done;
-        }
     }
 }
 
@@ -402,54 +564,30 @@ fn refusal(refused: &LinkError, with_role: bool) -> InviteProblem {
         ErrorKind::Refused(ErrorCode::NotAuthorized | ErrorCode::NotFound) if with_role => {
             InviteProblem::RoleNotGivable
         }
-        // The note was checked as the server checks it, so a refused shape is the cap on working invites.
+        // The terms were checked as the server checks them, so a refused shape is the cap on working invites.
         ErrorKind::Refused(ErrorCode::InvalidRequest) => InviteProblem::TooMany,
         ErrorKind::Refused(ErrorCode::RateLimited) => InviteProblem::TooManyTries,
         ErrorKind::Refused(_) | ErrorKind::Lasting | ErrorKind::Unreached => InviteProblem::NoAnswer,
     }
 }
 
-/// Why deleting an invite was refused, said in its confirmation.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeleteInviteRefused {
-    /// It gives a role the asker does not hold every word of.
-    NotYours,
-    /// The server refused: too many asks too soon.
-    TooManyTries,
-    /// The server could not be reached, or did not answer.
-    NoAnswer,
+/// Which of an invite's two dates the Invites tab shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum InviteDates {
+    /// When it stops working, the default.
+    #[default]
+    Expires,
+    /// When it was made.
+    Created,
 }
 
-/// Deleting one invite: asked first.
-#[derive(Debug)]
-pub struct DeletingInvite {
-    pub(crate) id: InviteId,
-    asked: Asked<DeleteInviteRefused>,
-}
-
-impl DeletingInvite {
-    pub(crate) fn new(id: InviteId) -> DeletingInvite {
-        DeletingInvite { id, asked: Asked::Idle }
-    }
-
-    /// Whether the server is being asked to delete it.
-    pub fn asking(&self) -> bool {
-        self.asked.asking()
-    }
-
-    /// Why the last ask was refused; none while asking and before a refusal.
-    pub fn refused(&self) -> Option<DeleteInviteRefused> {
-        self.asked.refused()
-    }
-}
-
-/// What the server’s answer to a delete means: gone (deleted now, or already), or why not.
-fn invite_gone(answer: &Result<(), LinkError>) -> Result<(), DeleteInviteRefused> {
-    match answer.as_ref().map_err(LinkError::kind) {
-        Ok(()) | Err(ErrorKind::Refused(ErrorCode::NotFound)) => Ok(()),
-        Err(ErrorKind::Refused(ErrorCode::NotAuthorized)) => Err(DeleteInviteRefused::NotYours),
-        Err(ErrorKind::Refused(ErrorCode::RateLimited)) => Err(DeleteInviteRefused::TooManyTries),
-        Err(ErrorKind::Refused(_) | ErrorKind::Lasting | ErrorKind::Unreached) => Err(DeleteInviteRefused::NoAnswer),
+impl InviteDates {
+    /// The other one: the switch "Show creation date instead of expiration date" pressed.
+    pub const fn toggled(self) -> InviteDates {
+        match self {
+            InviteDates::Expires => InviteDates::Created,
+            InviteDates::Created => InviteDates::Expires,
+        }
     }
 }
 
@@ -458,16 +596,22 @@ fn invite_gone(answer: &Result<(), LinkError>) -> Result<(), DeleteInviteRefused
 pub struct ListedInvite {
     /// The invite's id on the server.
     pub id: InviteId,
-    /// The note it was made with; none when it has none.
-    pub note: Option<String>,
     /// How many people it has admitted.
-    pub used: u32,
-    /// How many people it admits in all.
-    pub of: u32,
-    /// When it stops working, in seconds since the epoch.
-    pub ends: i64,
+    pub uses: u32,
+    /// How many people it admits in all; none for no limit.
+    pub most_uses: Option<u32>,
+    /// When it stops working, in seconds since the epoch; none when it never does.
+    pub expires_at: Option<i64>,
+    /// When it was made, in seconds since the epoch.
+    pub created_at: i64,
     /// The role it gives beside the default one; none for the default role alone.
     pub role: Option<RoleId>,
+    /// The note it was made with; none when it has none.
+    pub note: Option<String>,
+    /// The channel whoever registers with it lands in.
+    pub channel: Option<ChannelId>,
+    /// Who made it; none once that account is gone.
+    pub inviter: Option<MemberId>,
 }
 
 impl ListedInvite {
@@ -475,16 +619,62 @@ impl ListedInvite {
     pub(crate) fn read(summary: InviteSummary) -> Option<ListedInvite> {
         Some(ListedInvite {
             id: InviteId::parse(&summary.invite_id)?,
-            note: summary.note,
-            used: summary.uses,
-            of: summary.max_uses,
-            ends: summary.expires_at,
+            uses: summary.uses,
+            most_uses: summary.most_uses,
+            expires_at: summary.expires_at,
+            created_at: summary.created_at,
             role: summary.role_id.as_deref().and_then(RoleId::parse),
+            note: summary.note,
+            channel: ChannelId::parse(&summary.channel_id),
+            inviter: summary.inviter.as_deref().and_then(MemberId::parse),
         })
+    }
+
+    /// Whole seconds left at `now` (seconds since the epoch) as `Expired`, `Never` or a countdown.
+    pub fn expires(&self, now: i64) -> Sentence {
+        match self.expires_at {
+            None => Sentence::Phrase(Phrase::Never),
+            Some(at) if at <= now => Sentence::Phrase(Phrase::Expired),
+            Some(at) => {
+                let left = u64::try_from(at - now).unwrap_or(0);
+                Sentence::Countdown {
+                    days: left / 86_400,
+                    hours: left % 86_400 / 3_600,
+                    minutes: left % 3_600 / 60,
+                    seconds: left % 60,
+                }
+            }
+        }
+    }
+
+    /// The day it was made, as "1 November".
+    pub fn created(&self) -> Sentence {
+        Sentence::Ends(self.created_at)
+    }
+
+    /// What the date column shows for `dates` at `now`.
+    pub fn date(&self, dates: InviteDates, now: i64) -> Sentence {
+        match dates {
+            InviteDates::Expires => self.expires(now),
+            InviteDates::Created => self.created(),
+        }
+    }
+
+    /// "3 / 5", or the count alone for an invite with no limit.
+    pub fn used(&self) -> Sentence {
+        match self.most_uses {
+            Some(most) => Sentence::UsesOf(self.uses, most),
+            None => Sentence::Said(self.uses.to_string()),
+        }
+    }
+
+    /// Whether its countdown still runs at `now`, which the place wakes each second for.
+    pub fn counting(&self, now: i64) -> bool {
+        self.expires_at.is_some_and(|at| at > now)
     }
 }
 
-/// The invite dialog: the terms, asked once, then the link.
+/// The invite dialog: the link made on opening, then its settings.
 impl Confirming for Inviting {
     fn holds_outside(&self) -> bool {
         self.kept()
@@ -493,17 +683,23 @@ impl Confirming for Inviting {
     fn said(&mut self, said: DialogMessage) -> Next {
         match said {
             DialogMessage::Confirm if self.made().is_some() => Next::Closes,
-            DialogMessage::Confirm => match self.ask() {
-                Some(Terms { uses, days, role, note }) => {
-                    Next::Asks(ops::create_invite(uses.count(), days.count(), role.as_ref(), note))
-                }
-                None => Next::Stays,
-            },
+            DialogMessage::Confirm if self.ready() => {
+                self.asked.ask();
+                Next::Asks(ops::create_invite(&self.editing, &self.channel))
+            }
+            DialogMessage::Confirm => Next::Stays,
             DialogMessage::Invite(InviteMessage::CopyLink) => match self.made() {
                 Some(made) => Next::Copies(made.link().clone(), Copied::Invite),
                 None => Next::Stays,
             },
-            DialogMessage::Invite(InviteMessage::Manage) => Next::Opens(Page::Invites),
+            DialogMessage::Invite(InviteMessage::Edit) => {
+                self.edit();
+                Next::Stays
+            }
+            DialogMessage::Invite(InviteMessage::Back) => {
+                self.back();
+                Next::Stays
+            }
             DialogMessage::Invite(chosen) => {
                 self.choose(&chosen);
                 Next::Stays
@@ -521,340 +717,290 @@ impl Confirming for Inviting {
     }
 }
 
-/// Deleting an invite is asked once at a time.
-impl Confirming for DeletingInvite {
-    fn holds_outside(&self) -> bool {
-        self.asking()
-    }
-
-    fn said(&mut self, said: DialogMessage) -> Next {
-        match said {
-            DialogMessage::Confirm if !self.asking() => {
-                self.asked.ask();
-                Next::Asks(ops::delete_invite(&self.id))
-            }
-            DialogMessage::Confirm
-            | DialogMessage::Password(_)
-            | DialogMessage::Reveal
-            | DialogMessage::AlsoDelete
-            | DialogMessage::Cancel
-            | DialogMessage::Outside
-            | DialogMessage::Invite(_)
-            | DialogMessage::CopyTemporary
-            | DialogMessage::Named(_)
-            | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
-        }
-    }
-}
-
-impl DeletingInvite {
-    /// The server's answer: gone, the dialog closing and the invites listed again, or why not.
-    pub(crate) fn answered(&mut self, answer: &Result<(), LinkError>) -> Next {
-        match invite_gone(answer) {
-            Ok(()) => {
-                self.asked.answered(None);
-                Next::Closing(vec![ops::list_invites()])
-            }
-            Err(refused) => {
-                self.asked.answered(Some(refused));
-                Next::Stays
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{Clock, inviter, tell};
-    use crate::harness::{sends, wire};
-    use crate::place::{self, Panel, PlaceId};
-    use crate::window::{Asking, Dialog, DialogMessage, Pick, Window};
-    use crate::{Ask, WindowMessage};
+    use crate::harness::{self, Clock, sends, tell, wire};
+    use crate::place::PlaceId;
+    use crate::window::Window;
     use proto::chatkord_v1::ErrorCode;
-    use proto::rules::{MAX_INVITE_DAYS, MAX_INVITE_USES};
     use std::time::Instant;
-    use terms::{LinkError, Secret};
-    use words::Words;
 
-    #[test]
-    fn every_offered_term_is_one_the_server_takes_and_the_defaults_are_five_people_for_a_week() {
-        assert!(Uses::PRESETS.iter().all(|uses| Uses::new(uses.count()) == Ok(*uses)));
-        assert!(Days::ALL.iter().all(|days| (1..=MAX_INVITE_DAYS).contains(&days.count())));
-        let inviting = Inviting::default();
-        assert_eq!((inviting.uses().value().map(Uses::count), inviting.days().count()), (Ok(5), 7));
-    }
-
-    #[test]
-    fn a_note_is_trimmed_and_one_over_its_bound_is_refused_never_cut() {
-        let mut inviting = Inviting::default();
-        inviting.choose(&InviteMessage::Note("  for Bo ".into()));
-        assert_eq!(inviting.shaped_note(), Ok(Some("for Bo".into())));
-        inviting.choose(&InviteMessage::Note("n".repeat(MAX_NAME_CHARS + 1)));
-        assert_eq!(inviting.problem(), Some(InviteProblem::NoteTooLong));
-        assert!(!inviting.ready() && inviting.ask().is_none(), "nothing is asked");
-        inviting.choose(&InviteMessage::Note("a\nb".into()));
-        assert_eq!(inviting.problem(), Some(InviteProblem::NoteCharacters));
-        inviting.choose(&InviteMessage::Note(String::new()));
-        assert_eq!(inviting.ask(), Some(Terms { uses: Uses::FIVE, days: Days::Seven, role: None, note: None }));
-    }
-
-    fn inviting(window: &Window) -> &Inviting {
-        match window.dialog().map(Dialog::asking) {
-            Some(Asking::Invite(inviting)) => inviting,
-            other => panic!("not inviting: {other:?}"),
-        }
-    }
-
-    fn invite(window: &mut Window, clock: &Clock, message: InviteMessage) -> Vec<Ask> {
-        window.update(WindowMessage::Dialog(DialogMessage::Invite(message)), clock.at())
+    fn general() -> ChannelId {
+        harness::channel_id("general")
     }
 
     fn code() -> String {
         "c".repeat(proto::rules::TOKEN_LEN)
     }
 
-    fn made(window: &mut Window, clock: &Clock, owls_id: PlaceId) {
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let invited = terms::Invited { code: Secret::new(code()), expires_at: 1_793_491_200 };
-        tell(window, clock, owls_id, place::Message::Page(place::PageMessage::Invited(Ok(invited))));
+    fn invited(expires_at: Option<i64>) -> Invited {
+        Invited { code: Secret::new(code()), expires_at }
     }
 
-    #[test]
-    fn an_invite_is_asked_for_with_the_terms_chosen_and_its_link_names_this_server() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        assert_eq!(
-            (inviting(&window).uses(), inviting(&window).days()),
-            (&UsesChoice::Preset(Uses::FIVE), Days::Seven)
-        );
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Preset(Uses::ONE)));
-        invite(&mut window, &clock, InviteMessage::Days(Days::Thirty));
-        invite(&mut window, &clock, InviteMessage::Note(" for Bo ".into()));
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(at, ask)]
-                if *at == owls_id
-                    && sends(ask, wire::CreateInvite { uses: 1, days: 30, role_id: None, note: Some("for Bo".into()) })),
-            "{todo:?}"
-        );
-        assert!(window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty(), "asked once");
-        let invited = terms::Invited { code: Secret::new(code()), expires_at: 1_793_491_200 };
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Ok(invited))));
-        let made = inviting(&window).made().expect("a link");
-        assert_eq!(made.link().expose(), format!("https://chat.example.invalid/join#{}", code()));
-        assert_eq!(
-            inviting(&window)
-                .summary(&Words::english(), window.open().unwrap().role_list())
-                .as_deref()
-                .map(words::without_isolation)
-                .as_deref(),
-            Some("1 person · Member · until 1 November · for Bo")
-        );
-        window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
-        assert!(window.dialog().is_some(), "a press outside keeps a link made");
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(window.dialog().is_none(), "Done closes it");
-    }
-
-    #[test]
-    fn a_press_outside_closes_an_untouched_invite_and_keeps_a_typed_note() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Preset(Uses::HUNDRED)));
-        window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
-        assert!(window.dialog().is_none(), "a choice alone is not kept");
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        invite(&mut window, &clock, InviteMessage::Note("for Bo".into()));
-        window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
-        assert_eq!(inviting(&window).note(), "for Bo");
-        window.update(WindowMessage::Dialog(DialogMessage::Cancel), clock.at());
-        assert!(window.dialog().is_none());
-    }
-
-    #[test]
-    fn copying_an_invite_link_says_so_on_its_button_and_not_in_a_toast() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        made(&mut window, &clock, owls_id);
-        invite(&mut window, &clock, InviteMessage::CopyLink);
-        assert_eq!(window.copying().map(str::to_string), Some(format!("https://chat.example.invalid/join#{}", code())));
-        window.update(WindowMessage::Copied(Ok(())), clock.at());
-        assert!(inviting(&window).made().unwrap().copied());
-        assert_eq!((window.copying(), window.toast().map(|toast| toast.said().in_english()).as_deref()), (None, None));
-    }
-
-    #[test]
-    fn a_refused_invite_says_why_and_can_be_asked_again() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        let refused = |code| LinkError::Refused(code);
-        for (answer, problem) in [
-            (refused(ErrorCode::InvalidRequest), InviteProblem::TooMany),
-            (refused(ErrorCode::RateLimited), InviteProblem::TooManyTries),
-            (LinkError::Timeout, InviteProblem::NoAnswer),
-        ] {
-            assert!(!window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty());
-            tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Err(answer))));
-            assert_eq!((inviting(&window).problem(), inviting(&window).asking()), (Some(problem), false));
+    fn summary(most_uses: Option<u32>, expires_at: Option<i64>) -> InviteSummary {
+        InviteSummary {
+            invite_id: "i1".into(),
+            uses: 3,
+            expires_at,
+            role_id: None,
+            note: None,
+            most_uses,
+            channel_id: "general".into(),
+            inviter: Some("ada".into()),
+            created_at: 1_793_000_000,
         }
-        invite(&mut window, &clock, InviteMessage::Note("x".repeat(proto::rules::MAX_NAME_CHARS + 1)));
-        assert_eq!(inviting(&window).problem(), Some(InviteProblem::NoteTooLong));
-        assert!(
-            window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty(),
-            "never cut, never sent"
-        );
+    }
+
+    fn made() -> Inviting {
+        let (mut inviting, _) = Inviting::open(general());
+        inviting.answered(Ok(invited(None)), "chat.example.invalid");
+        inviting
+    }
+
+    fn settings() -> Inviting {
+        let mut inviting = made();
+        inviting.said(DialogMessage::Invite(InviteMessage::Edit));
+        inviting
+    }
+
+    fn choose(inviting: &mut Inviting, message: InviteMessage) {
+        inviting.said(DialogMessage::Invite(message));
     }
 
     #[test]
-    fn manage_opens_the_invites_and_a_delete_is_asked_first_then_listed_again() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        made(&mut window, &clock, owls_id);
-        let todo = invite(&mut window, &clock, InviteMessage::Manage);
-        assert!(window.dialog().is_none());
-        assert_eq!(window.open().unwrap().panel(), Panel::Settings);
+    fn opening_makes_an_invite_with_the_defaults_in_its_channel() {
+        let (inviting, ask) = Inviting::open(general());
+        assert!(matches!(inviting.stage(), Stage::Making) && inviting.asking());
         assert!(
-            matches!(&todo[..], [Ask::At(at, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListInvites) && (*at == owls_id)),
-            "{todo:?}"
+            sends(
+                &ask,
+                wire::CreateInvite {
+                    role_id: None,
+                    note: None,
+                    most_uses: None,
+                    lifetime_seconds: Some(604_800),
+                    channel_id: "general".into(),
+                }
+            ),
+            "{ask:?}"
         );
-        let summary = proto::chatkord_v1::InviteSummary {
-            invite_id: "7".into(),
-            uses: 2,
-            max_uses: 5,
-            expires_at: 1_793_491_200,
-            note: Some("for Bo".into()),
-            role_id: Some("14".into()),
+        assert_eq!(inviting.channel(), &general());
+    }
+
+    #[test]
+    fn an_answer_makes_the_link_naming_this_server_and_a_refusal_is_said() {
+        let inviting = made();
+        let link = inviting.made().expect("made").link().expose().to_string();
+        assert_eq!(link, proto::envelope::join_link("chat.example.invalid", &code()));
+        let (mut refused, _) = Inviting::open(general());
+        refused.answered(Err(harness::refused(ErrorCode::InvalidRequest)), "chat.example.invalid");
+        assert_eq!(refused.problem(), Some(InviteProblem::TooMany));
+        assert!(!refused.asking() && refused.made().is_none());
+        refused.said(DialogMessage::Invite(InviteMessage::Edit));
+        assert!(matches!(refused.stage(), Stage::Settings));
+    }
+
+    #[test]
+    fn never_and_no_limit_send_neither_field() {
+        let mut inviting = settings();
+        choose(&mut inviting, InviteMessage::Expiry(Expiry::Never));
+        choose(&mut inviting, InviteMessage::MostUses(MostUses::NoLimit));
+        let Next::Asks(ask) = inviting.said(DialogMessage::Confirm) else { panic!("not asked") };
+        assert!(
+            sends(
+                &ask,
+                wire::CreateInvite {
+                    role_id: None,
+                    note: None,
+                    most_uses: None,
+                    lifetime_seconds: None,
+                    channel_id: "general".into(),
+                }
+            ),
+            "{ask:?}"
+        );
+        let listed = ListedInvite::read(summary(None, None)).expect("listed");
+        assert_eq!((listed.most_uses, listed.expires_at), (None, None));
+        assert_eq!(listed.expires(1_793_000_100), Sentence::Phrase(Phrase::Never));
+        assert_eq!(listed.used(), Sentence::Said("3".into()));
+        let limited = ListedInvite::read(summary(Some(5), None)).expect("listed");
+        assert_eq!(limited.used(), Sentence::UsesOf(3, 5));
+    }
+
+    #[test]
+    fn a_new_link_uses_the_edited_terms_and_leaves_the_old_one_until_it_answers() {
+        let mut inviting = settings();
+        choose(&mut inviting, InviteMessage::Expiry(Expiry::Hour1));
+        choose(&mut inviting, InviteMessage::MostUses(MostUses::Ten));
+        choose(&mut inviting, InviteMessage::Note("  for Bo ".into()));
+        let Next::Asks(ask) = inviting.said(DialogMessage::Confirm) else { panic!("not asked") };
+        assert!(
+            sends(
+                &ask,
+                wire::CreateInvite {
+                    role_id: None,
+                    note: Some("for Bo".into()),
+                    most_uses: Some(10),
+                    lifetime_seconds: Some(3_600),
+                    channel_id: "general".into(),
+                }
+            ),
+            "{ask:?}"
+        );
+        assert!(inviting.asking() && matches!(inviting.stage(), Stage::Settings));
+        assert_eq!(inviting.terms().lifetime_seconds(), Some(604_800), "the live link's terms until it answers");
+        inviting.answered(Ok(invited(None)), "chat.example.invalid");
+        assert_eq!(inviting.terms().lifetime_seconds(), Some(3_600));
+        assert!(inviting.made().is_some());
+        let mut cancelled = settings();
+        choose(&mut cancelled, InviteMessage::Expiry(Expiry::Hour1));
+        cancelled.said(DialogMessage::Invite(InviteMessage::Back));
+        assert!(cancelled.made().is_some(), "Cancel goes back to the link");
+        assert_eq!(cancelled.terms().expiry(), Expiry::Days7);
+    }
+
+    #[test]
+    fn the_expiry_line_says_the_largest_whole_unit() {
+        let line = |expiry, custom: &str| {
+            let mut inviting = settings();
+            choose(&mut inviting, InviteMessage::Expiry(expiry));
+            choose(&mut inviting, InviteMessage::CustomSeconds(custom.into()));
+            inviting.said(DialogMessage::Confirm);
+            inviting.answered(Ok(invited(None)), "chat.example.invalid");
+            inviting.expiry_line()
         };
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invites(Ok(vec![summary]))));
-        let listed = window.open().unwrap().settings().unwrap().invites().clone();
-        assert!(
-            matches!(listed, crate::Loaded::Ready(ref rows) if rows[0].id.as_str() == "7" && rows[0].used == 2
-                && rows[0].role == Some(crate::harness::role_id("14"))),
-            "the list says the role it gives: {listed:?}"
-        );
-        window.update(WindowMessage::DeleteInvite(owls_id, crate::harness::invite_id("7")), clock.at());
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)] if sends(ask, wire::RevokeInvite { invite_id: "7".into() })),
-            "{todo:?}"
-        );
-        let refused = LinkError::Refused(ErrorCode::NotAuthorized);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::InviteDeleted(Err(refused))));
-        assert!(
-            matches!(window.dialog().map(Dialog::asking), Some(Asking::DeleteInvite(s)) if s.refused() == Some(DeleteInviteRefused::NotYours))
-        );
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let todo = tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::InviteDeleted(Ok(()))));
-        assert!(window.dialog().is_none());
-        assert_eq!(window.toast().map(|toast| toast.said().in_english()).as_deref(), None, "the list shows it gone");
-        assert!(
-            todo.iter().any(
-                |done| matches!(done, Ask::At(_, ask1) if crate::harness::is(ask1, crate::harness::Op::ListInvites))
-            ),
-            "{todo:?}"
-        );
-        window.update(WindowMessage::DeleteInvite(owls_id, crate::harness::invite_id("8")), clock.at());
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let gone = LinkError::Refused(ErrorCode::NotFound);
-        let todo =
-            tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::InviteDeleted(Err(gone))));
-        assert!(
-            window.dialog().is_none() && window.toast().map(|toast| toast.said().in_english()).as_deref().is_none(),
-            "one already gone leaves the list quietly"
-        );
-        assert!(
-            todo.iter().any(
-                |done| matches!(done, Ask::At(_, ask1) if crate::harness::is(ask1, crate::harness::Op::ListInvites))
-            ),
-            "{todo:?}"
-        );
+        assert_eq!(line(Expiry::Days7, ""), Sentence::InviteExpiresDays(7));
+        assert_eq!(line(Expiry::Hours12, ""), Sentence::InviteExpiresHours(12));
+        assert_eq!(line(Expiry::Minutes30, ""), Sentence::InviteExpiresMinutes(30));
+        assert_eq!(line(Expiry::Custom, "90"), Sentence::InviteExpiresSeconds(90));
+        assert_eq!(line(Expiry::Never, ""), Sentence::Phrase(Phrase::InviteNeverExpires));
+        assert_eq!(line(Expiry::Custom, "0"), Sentence::Phrase(Phrase::InviteNeverExpires));
+        assert_eq!(line(Expiry::Custom, "45"), Sentence::InviteExpiresSeconds(45));
     }
 
     #[test]
-    fn a_count_of_people_is_a_whole_number_from_one_to_what_the_server_takes() {
-        assert_eq!(Uses::parse("1"), Ok(Uses::LEAST));
-        assert_eq!(Uses::parse(&MAX_INVITE_USES.to_string()), Ok(Uses::MOST));
-        assert_eq!(Uses::parse(" 12 ").map(Uses::count), Ok(12), "spaces round it are not part of it");
-        assert_eq!(Uses::parse("0"), Err(UsesRefused::OutOfBounds));
-        assert_eq!(Uses::parse(&(MAX_INVITE_USES + 1).to_string()), Err(UsesRefused::OutOfBounds));
-        assert_eq!(Uses::parse("99999999999999999999"), Err(UsesRefused::OutOfBounds), "no wrap round");
-        assert_eq!(Uses::parse(""), Err(UsesRefused::Empty));
-        assert_eq!(Uses::parse("  "), Err(UsesRefused::Empty));
-        for typed in ["five", "-3", "+5", "5.5", "1e1", "٣"] {
-            assert_eq!(Uses::parse(typed), Err(UsesRefused::OutOfBounds), "{typed}");
+    fn copied_lasts_3_seconds() {
+        let start = Instant::now();
+        let mut inviting = made();
+        assert!(!inviting.copied(start) && inviting.due().is_none());
+        assert!(matches!(
+            inviting.said(DialogMessage::Invite(InviteMessage::CopyLink)),
+            Next::Copies(_, Copied::Invite)
+        ));
+        inviting.copy_done(true, start);
+        assert!(inviting.copied(start + Duration::from_millis(2_999)));
+        assert!(!inviting.copied(start + Duration::from_secs(3)));
+        assert_eq!(inviting.due(), Some(start + COPIED_FOR));
+        inviting.tick(start + Duration::from_secs(3));
+        assert_eq!(inviting.due(), None);
+        inviting.copy_done(false, start);
+        assert!(!inviting.copied(start));
+    }
+
+    #[test]
+    fn a_custom_value_out_of_range_keeps_create_disabled() {
+        let mut inviting = settings();
+        choose(&mut inviting, InviteMessage::Expiry(Expiry::Custom));
+        assert!(!inviting.ready() && inviting.problem().is_none(), "empty only waits");
+        for (typed, ok) in [("0", true), ("604800", true), ("604801", false), ("-5", false), ("1e3", false)] {
+            choose(&mut inviting, InviteMessage::CustomSeconds(typed.into()));
+            assert_eq!(inviting.ready(), ok, "{typed}");
+            assert_eq!(inviting.problem(), (!ok).then_some(InviteProblem::ExpiryOutOfRange), "{typed}");
         }
-        assert_eq!(Uses::new(0), Err(UsesRefused::OutOfBounds));
+        assert!(matches!(inviting.said(DialogMessage::Confirm), Next::Stays), "nothing is asked");
+        choose(&mut inviting, InviteMessage::Expiry(Expiry::Days7));
+        choose(&mut inviting, InviteMessage::MostUses(MostUses::Custom));
+        for (typed, ok) in [("0", true), ("100", true), ("101", false), ("x", false)] {
+            choose(&mut inviting, InviteMessage::CustomUses(typed.into()));
+            assert_eq!(inviting.ready(), ok, "{typed}");
+            assert_eq!(inviting.problem(), (!ok).then_some(InviteProblem::UsesOutOfRange), "{typed}");
+        }
+        choose(&mut inviting, InviteMessage::CustomUses("100".into()));
+        choose(&mut inviting, InviteMessage::Note("n".repeat(MAX_INVITE_NOTE_CHARS + 1)));
+        assert_eq!(inviting.problem(), Some(InviteProblem::NoteTooLong));
+        choose(&mut inviting, InviteMessage::Note("a\nb".into()));
+        assert_eq!(inviting.problem(), Some(InviteProblem::NoteCharacters));
+        choose(&mut inviting, InviteMessage::Note(String::new()));
+        assert!(inviting.ready());
     }
 
     #[test]
-    fn custom_starts_at_the_count_chosen_and_the_slider_and_the_field_are_one_value() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Preset(Uses::TWENTY_FIVE)));
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Custom));
-        assert_eq!(inviting(&window).uses(), &UsesChoice::Custom("25".into()));
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Slid(40)));
-        assert_eq!(inviting(&window).uses().value().map(Uses::count), Ok(40));
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Typed("7".into())));
-        assert_eq!(inviting(&window).uses().slid_to().count(), 7, "the slider follows the field");
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Custom));
-        assert_eq!(inviting(&window).uses(), &UsesChoice::Custom("7".into()), "Custom again keeps what is typed");
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)] if sends(ask, wire::CreateInvite { uses: 7, days: 7, role_id: None, note: None })),
-            "{todo:?}"
-        );
-        let invited = terms::Invited { code: Secret::new(code()), expires_at: 1_793_491_200 };
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Ok(invited))));
+    fn the_countdown_reads_dd_hh_mm_ss_and_expired_once_past() {
+        let now = 1_793_000_000;
+        let ends = |left: i64| ListedInvite::read(summary(None, Some(now + left))).expect("listed");
         assert_eq!(
-            inviting(&window)
-                .summary(&Words::english(), window.open().unwrap().role_list())
-                .as_deref()
-                .map(words::without_isolation)
-                .as_deref(),
-            Some("7 people · Member · until 1 November"),
-            "the summary says the custom count"
+            ends(2 * 86_400 + 3 * 3_600 + 4 * 60 + 5).expires(now),
+            Sentence::Countdown { days: 2, hours: 3, minutes: 4, seconds: 5 }
         );
+        assert_eq!(ends(1).expires(now), Sentence::Countdown { days: 0, hours: 0, minutes: 0, seconds: 1 });
+        assert_eq!(ends(0).expires(now), Sentence::Phrase(Phrase::Expired));
+        assert_eq!(ends(-9).expires(now), Sentence::Phrase(Phrase::Expired));
+        assert!(ends(1).counting(now) && !ends(0).counting(now));
+        let words = words::Words::english();
+        let said = |sentence: &Sentence| words::without_isolation(&words.say(sentence));
+        assert_eq!(said(&ends(2 * 86_400 + 3 * 3_600 + 4 * 60 + 5).expires(now)), "02:03:04:05");
+        let listed = ends(5);
+        assert_eq!(listed.date(InviteDates::Created, now), Sentence::Ends(1_793_000_000));
+        assert_eq!(InviteDates::default().toggled(), InviteDates::Created);
+        assert_eq!(InviteDates::Created.toggled(), InviteDates::Expires);
     }
 
     #[test]
-    fn a_custom_count_out_of_bounds_is_refused_in_a_sentence_and_nothing_is_asked_and_an_empty_one_only_waits() {
-        let clock = Clock(Instant::now());
-        let (mut window, owls_id) = inviter(&clock);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Custom));
-        for (typed, refused) in [
-            ("1", None),
-            (&MAX_INVITE_USES.to_string(), None),
-            ("0", Some(UsesRefused::OutOfBounds)),
-            (&(MAX_INVITE_USES + 1).to_string(), Some(UsesRefused::OutOfBounds)),
-            ("", None),
-            ("ten", Some(UsesRefused::OutOfBounds)),
-        ] {
-            invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Typed(typed.into())));
-            let held = inviting(&window);
-            assert_eq!(held.uses_refused(), refused, "{typed:?}");
-            assert_eq!(held.ready(), held.uses().value().is_ok(), "{typed:?}");
-            assert_eq!(
-                typed,
-                match held.uses() {
-                    UsesChoice::Custom(kept) => kept.as_str(),
-                    UsesChoice::Preset(_) => "a preset",
-                },
-                "what is typed stays on screen"
-            );
+    fn an_invite_without_an_id_is_not_listed() {
+        let mut nameless = summary(None, None);
+        nameless.invite_id = String::new();
+        assert!(ListedInvite::read(nameless).is_none());
+    }
+
+    #[test]
+    fn a_refused_role_is_said_in_one_sentence_and_no_role_has_no_such_refusal() {
+        let mut inviting = settings();
+        choose(&mut inviting, InviteMessage::Role(Some(harness::role_id("14"))));
+        let Next::Asks(_) = inviting.said(DialogMessage::Confirm) else { panic!("not asked") };
+        for code in [ErrorCode::NotAuthorized, ErrorCode::NotFound] {
+            inviting.answered(Err(harness::refused(code)), "chat.example.invalid");
+            assert_eq!(inviting.problem(), Some(InviteProblem::RoleNotGivable), "{code:?}");
+            assert!(matches!(inviting.said(DialogMessage::Confirm), Next::Asks(_)), "asked again");
         }
-        invite(&mut window, &clock, InviteMessage::Uses(UsesMessage::Typed("0".into())));
-        assert!(window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty(), "never sent");
-        assert_eq!(inviting(&window).uses().slid_to(), Uses::LEAST, "the slider rests at an end");
-        assert_eq!(UsesChoice::Custom("500".into()).slid_to(), Uses::MOST);
+        inviting.answered(Err(harness::refused(ErrorCode::NotFound)), "chat.example.invalid");
+        choose(&mut inviting, InviteMessage::Role(None));
+        let Next::Asks(ask) = inviting.said(DialogMessage::Confirm) else { panic!("not asked") };
+        assert!(matches!(ask.op(), Some(harness::Body::CreateInvite(made)) if made.role_id.is_none()));
+        inviting.answered(Err(harness::refused(ErrorCode::NotAuthorized)), "chat.example.invalid");
+        assert_eq!(inviting.problem(), Some(InviteProblem::NoAnswer), "no role, no refusal of one");
+    }
+
+    #[test]
+    fn one_select_s_menu_is_open_at_a_time_and_a_choice_or_a_press_outside_closes_it() {
+        let mut inviting = settings();
+        let open = |inviting: &Inviting| {
+            [InviteMenu::Expiry, InviteMenu::Uses, InviteMenu::Role]
+                .into_iter()
+                .filter(|menu| inviting.menu_open(*menu))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(open(&inviting), []);
+        choose(&mut inviting, InviteMessage::Menu(InviteMenu::Expiry));
+        assert_eq!(open(&inviting), [InviteMenu::Expiry]);
+        choose(&mut inviting, InviteMessage::Menu(InviteMenu::Uses));
+        assert_eq!(open(&inviting), [InviteMenu::Uses], "another select's menu takes its place");
+        choose(&mut inviting, InviteMessage::MostUses(MostUses::Five));
+        assert_eq!(open(&inviting), [], "a choice closes it");
+        choose(&mut inviting, InviteMessage::Menu(InviteMenu::Role));
+        choose(&mut inviting, InviteMessage::Menu(InviteMenu::Role));
+        assert_eq!(open(&inviting), [], "pressed again, it closes");
+        choose(&mut inviting, InviteMessage::Menu(InviteMenu::Expiry));
+        choose(&mut inviting, InviteMessage::CloseMenu);
+        assert_eq!(open(&inviting), [], "a press outside closes it");
+    }
+
+    #[test]
+    fn a_typed_note_is_kept_by_a_press_outside() {
+        let mut inviting = settings();
+        assert!(!inviting.kept());
+        choose(&mut inviting, InviteMessage::Note("for Bo".into()));
+        assert!(inviting.kept() && inviting.holds_outside());
     }
 
     /// Roles the invite dialog's asker may be offered: Admin high up, Helpers lower holding one word, Greeters
@@ -888,9 +1034,8 @@ mod tests {
             offered.map(|options| options.into_iter().map(|(name, _)| name).collect::<Vec<_>>())
         };
         let ask = |at: Place, grants: Grants| {
-            let (mut window, owls_id) = with_roles(&clock, at, grants);
-            window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-            let held = Inviting::default();
+            let (window, _) = with_roles(&clock, at, grants);
+            let held = Inviting::open(harness::channel_id("general")).0;
             (names(offered(&window, &held)), offered(&window, &held).map(|options| options[0].1))
         };
         let every: Grants = Grant::ALL.into_iter().collect();
@@ -914,65 +1059,5 @@ mod tests {
         let plain: Grants = [Grant::InviteMember].into_iter().collect();
         assert_eq!(ask(crate::harness::ADMIN_PLACE, plain).0, None, "someone who may invite but not give roles");
         assert_eq!(ask(Place::OWNER, plain).0, None, "nor the owner's place, without the word");
-    }
-
-    #[test]
-    fn the_role_picked_is_sent_and_a_refusal_of_it_is_said_in_one_sentence() {
-        use proto::rules::{Grant, Place};
-        let clock = Clock(Instant::now());
-        let every = Grant::ALL.into_iter().collect();
-        let (mut window, owls_id) = with_roles(&clock, Place::OWNER, every);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        let helpers = crate::harness::role_id("14");
-        invite(&mut window, &clock, InviteMessage::RoleMenu);
-        assert!(inviting(&window).role_menu_open());
-        invite(&mut window, &clock, InviteMessage::Role(Some(helpers.clone())));
-        assert!(!inviting(&window).role_menu_open(), "a pick closes its menu");
-        assert_eq!(offered(&window, inviting(&window)).map(|options| options[2].1), Some(true));
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)]
-                if matches!(ask.op(), Some(crate::harness::Body::CreateInvite(made)) if made.role_id.as_deref() == Some(helpers.as_str()))),
-            "{todo:?}"
-        );
-        for code in [ErrorCode::NotAuthorized, ErrorCode::NotFound] {
-            let refused = LinkError::Refused(code);
-            tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Err(refused))));
-            assert_eq!(inviting(&window).problem(), Some(InviteProblem::RoleNotGivable), "{code:?}");
-            assert!(!window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty());
-        }
-        let refused = LinkError::Refused(ErrorCode::NotAuthorized);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Err(refused))));
-        invite(&mut window, &clock, InviteMessage::Role(None));
-        let todo = window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        assert!(
-            matches!(&todo[..], [Ask::At(_, ask)] if matches!(ask.op(), Some(crate::harness::Body::CreateInvite(made)) if made.role_id.is_none())),
-            "{todo:?}"
-        );
-        let refused = LinkError::Refused(ErrorCode::NotAuthorized);
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Err(refused))));
-        assert_eq!(inviting(&window).problem(), Some(InviteProblem::NoAnswer), "no role, no refusal of one");
-    }
-
-    #[test]
-    fn the_link_made_names_its_role_the_default_one_too() {
-        use proto::rules::{Grant, Place};
-        let clock = Clock(Instant::now());
-        let every = Grant::ALL.into_iter().collect();
-        let (mut window, owls_id) = with_roles(&clock, Place::OWNER, every);
-        window.update(WindowMessage::Pick(owls_id, Pick::Invite), clock.at());
-        invite(&mut window, &clock, InviteMessage::Role(Some(crate::harness::role_id("14"))));
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at());
-        let invited = terms::Invited { code: Secret::new(code()), expires_at: 1_793_491_200 };
-        tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::Invited(Ok(invited))));
-        let said = |window: &Window| {
-            inviting(window)
-                .summary(&Words::english(), window.open().unwrap().role_list())
-                .map(|said| words::without_isolation(&said))
-        };
-        assert_eq!(said(&window).as_deref(), Some("5 people · Helpers · until 1 November"));
-        let (mut window, owls_id) = with_roles(&clock, Place::OWNER, every);
-        made(&mut window, &clock, owls_id);
-        assert_eq!(said(&window).as_deref(), Some("5 people · Member · until 1 November"));
     }
 }

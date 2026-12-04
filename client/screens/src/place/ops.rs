@@ -209,9 +209,15 @@ pub(crate) fn leave_server(password: &Secret, delete_messages: bool) -> Ask {
     op(ask, |answer| SessionMessage::LeaveAnswered(done(answer)))
 }
 
-/// Makes an invite for `uses` people and `days` days, giving `role` beside the default one, with a note.
-pub(crate) fn create_invite(uses: u32, days: u32, role: Option<&RoleId>, note: Option<String>) -> Ask {
-    let ask = wire::CreateInvite { uses, days, role_id: role.map(|role| role.as_str().to_owned()), note };
+/// Makes an invite to `channel` as `terms` say; the answer is the link, shown once.
+pub(crate) fn create_invite(terms: &crate::invite::InviteTerms, channel: &ChannelId) -> Ask {
+    let ask = wire::CreateInvite {
+        role_id: terms.role().map(|role| role.as_str().to_owned()),
+        note: terms.note(),
+        most_uses: terms.most_uses(),
+        lifetime_seconds: terms.lifetime_seconds(),
+        channel_id: channel.as_str().to_owned(),
+    };
     op(ask, |made| {
         PageMessage::Invited(made.map(|made| Invited { code: Secret::new(made.code), expires_at: made.expires_at }))
     })
@@ -233,44 +239,31 @@ pub(crate) fn change_password(current: &Secret, new: &Secret) -> Ask {
     op(ask, |answer| PageMessage::PasswordChanged(done(answer)))
 }
 
-/// Sets the name others see, or with none goes back to the username.
-pub(crate) fn set_display_name(name: Option<String>) -> Ask {
-    op(wire::SetDisplayName { display_name: name }, |answer| PageMessage::NameSet(done(answer)))
+/// Edits this account's profile in one write; what the server answers reaches the form saving it.
+pub(crate) fn edit_profile(edit: wire::EditProfile) -> Ask {
+    op(edit, |answer| PageMessage::Saved { form: Form::Profile, answer: done(answer) })
 }
 
-/// Sets the colour others see this account in, or with none takes it off.
-pub(crate) fn set_profile_colour(colour: Option<proto::rules::Colour>) -> Ask {
-    let ask = wire::SetProfileColour { colour: colour.map(|colour| colour.to_string()) };
-    op(ask, |answer| PageMessage::ProfileColourSet(done(answer)))
+/// Sets the picture others see this account with, or with none takes it off: shown at once, apart from the form.
+pub(crate) fn edit_profile_picture(picture: Option<FileId>) -> Ask {
+    let picture = Some(wire::FileChange { file_id: picture.map(|picture| picture.to_string()) });
+    op(wire::EditProfile { picture, ..Default::default() }, |answer| PageMessage::ProfilePictureSet(done(answer)))
 }
 
-/// Sets the picture others see this account with, or with none takes it off.
-pub(crate) fn set_profile_picture(picture: Option<FileId>) -> Ask {
-    let ask = wire::SetProfilePicture { picture: picture.map(|picture| picture.to_string()) };
-    op(ask, |answer| PageMessage::ProfilePictureSet(done(answer)))
+/// Sets the colour others see this account in, or with none takes it off: shown at once, apart from the form.
+pub(crate) fn edit_profile_colour(colour: Option<proto::rules::Colour>) -> Ask {
+    let colour = Some(wire::ColourChange { colour: colour.map(|colour| colour.to_string()) });
+    op(wire::EditProfile { colour, ..Default::default() }, |answer| PageMessage::ProfileColourSet(done(answer)))
 }
 
-/// Names the server, or with none leaves it nameless.
-pub(crate) fn set_server_name(name: Option<String>) -> Ask {
-    op(wire::SetServerName { name }, |answer| PageMessage::ServerNameSet(done(answer)))
+/// What a member's profile holds beyond what the people list says.
+pub(crate) fn get_profile(member: &MemberId) -> Ask {
+    op(wire::GetProfile { user_id: member.as_str().to_owned() }, PageMessage::ProfileRead)
 }
 
-/// Colours the server's picture, or with none goes back to Chatkord's.
-pub(crate) fn set_server_colour(colour: Option<proto::rules::Colour>) -> Ask {
-    let ask = wire::SetServerColour { colour: colour.map(|colour| colour.to_string()) };
-    op(ask, |answer| PageMessage::ServerColourSet(done(answer)))
-}
-
-/// Sets the server's picture to an uploaded file, or with none takes it off.
-pub(crate) fn set_server_picture(picture: Option<FileId>) -> Ask {
-    let ask = wire::SetServerPicture { picture: picture.map(|picture| picture.to_string()) };
-    op(ask, |answer| PageMessage::ServerPictureSet(done(answer)))
-}
-
-/// Turns `switch` on or off for the whole server.
-pub(crate) fn set_server_switch(switch: proto::rules::Switch, on: bool) -> Ask {
-    let ask = wire::SetServerSwitch { switch: switch.wire() as i32, on };
-    op(ask, move |answer| PageMessage::SwitchSet { switch, on, answer: done(answer) })
+/// Edits the server in one write; what the server answers reaches the form saving it.
+pub(crate) fn edit_server(edit: wire::EditServer) -> Ask {
+    op(edit, |answer| PageMessage::Saved { form: Form::Server, answer: done(answer) })
 }
 
 /// The server's hosting facts and the switches an administrator has set off.
@@ -361,29 +354,9 @@ pub(crate) fn create_role(name: String) -> Ask {
     op(ask, |made| PageMessage::RoleCreated(made.map(|roles| roles.entries)))
 }
 
-/// Renames a role.
-pub(crate) fn set_role_name(role: RoleId, name: String) -> Ask {
-    let ask = wire::SetRoleName { role_id: role.as_str().to_owned(), name };
-    op(ask, move |answer| PageMessage::RoleNamed { role, answer: done(answer) })
-}
-
-/// Colours a role, or with none takes its colour off; `name` is what the answer says of the role.
-pub(crate) fn set_role_colour(role: &RoleId, name: String, colour: Option<proto::rules::Colour>) -> Ask {
-    let ask =
-        wire::SetRoleColour { role_id: role.as_str().to_owned(), colour: colour.map(|colour| colour.to_string()) };
-    op(ask, move |answer| PageMessage::RoleChanged { name, answer: done(answer) })
-}
-
-/// Gives a role the grant word `grant`, or takes it.
-pub(crate) fn set_role_word(role: &RoleId, name: String, grant: Grant, held: bool) -> Ask {
-    let ask = wire::SetRoleWord { role_id: role.as_str().to_owned(), word: grant.word().to_string(), held };
-    op(ask, move |answer| PageMessage::RoleChanged { name, answer: done(answer) })
-}
-
-/// Moves a role just above the role `before`, or with none just above the default role.
-pub(crate) fn move_role(role: &RoleId, name: String, before: Option<&RoleId>) -> Ask {
-    let ask = wire::MoveRole { role_id: role.as_str().to_owned(), before: before.map(|role| role.as_str().to_owned()) };
-    op(ask, move |answer| PageMessage::RoleChanged { name, answer: done(answer) })
+/// Edits the roles, and their order, in one write; what the server answers reaches the form saving them.
+pub(crate) fn edit_roles(edit: wire::EditRoles) -> Ask {
+    op(edit, |answer| PageMessage::Saved { form: Form::Roles, answer: done(answer) })
 }
 
 /// Deletes a role; its holders lose it.
@@ -410,25 +383,11 @@ pub(crate) fn create_channel(
     op(ask, PageMessage::ChannelCreated)
 }
 
-/// Sets what `whom` may do with `word` in `channel`: allowed, denied, or with none left to the roles' own words.
-pub(crate) fn set_overwrite(
-    channel: ChannelId,
-    whom: &Whom,
-    word: Grant,
-    state: Option<proto::rules::Overwrite>,
-) -> Ask {
-    let whom = match whom {
-        Whom::Role(role) => wire::set_channel_overwrite::Whom::RoleId(role.as_str().to_owned()),
-        Whom::Member(member) => wire::set_channel_overwrite::Whom::UserId(member.as_str().to_owned()),
-    };
-    let state = state.map_or(wire::OverwriteState::Inherit, proto::rules::Overwrite::wire);
-    let ask = wire::SetChannelOverwrite {
-        channel_id: channel.as_str().to_owned(),
-        whom: Some(whom),
-        word: word.word().to_string(),
-        state: state.into(),
-    };
-    op(ask, move |answer| PageMessage::OverwriteSet { channel, answer: done(answer) })
+/// Sets what each target in `edits` may do in `channel`, whole, in one write; what the server answers reaches the
+/// form saving them, or the dialog that made the channel.
+pub(crate) fn edit_channel_access(channel: ChannelId, edits: Vec<wire::OverwriteEdit>) -> Ask {
+    let ask = wire::EditChannelAccess { channel_id: channel.as_str().to_owned(), edits };
+    op(ask, move |answer| PageMessage::Saved { form: Form::Access(channel), answer: done(answer) })
 }
 
 /// Makes a category named `name`, last in the order.
@@ -438,8 +397,8 @@ pub(crate) fn create_category(name: String) -> Ask {
 
 /// Renames a category.
 pub(crate) fn rename_category(category: &CategoryId, name: String) -> Ask {
-    let ask = wire::CategoryRename { category_id: category.as_str().to_owned(), name };
-    op(ask, |answer| PageMessage::CategoryRenamed(done(answer)))
+    let edit = wire::EditChannel { name: Some(name), ..Default::default() };
+    edit_named(&ListKey::Category(category.clone()), edit, PageMessage::CategoryRenamed)
 }
 
 /// Deletes a category, with its channels and their messages.
@@ -472,8 +431,28 @@ pub(crate) fn move_category(id: &CategoryId, before: Option<&CategoryId>, versio
 
 /// Renames a channel.
 pub(crate) fn rename_channel(channel: &ChannelId, name: String) -> Ask {
-    let ask = wire::ChannelRename { channel_id: channel.as_str().to_owned(), name };
-    op(ask, |answer| PageMessage::ChannelRenamed(done(answer)))
+    let edit = wire::EditChannel { name: Some(name), ..Default::default() };
+    edit_named(&ListKey::Channel(channel.clone()), edit, PageMessage::ChannelRenamed)
+}
+
+/// `edit` of the channel or category `key` names, its answer becoming the message `answer` makes of it.
+fn edit_named(key: &ListKey, mut edit: wire::EditChannel, answer: fn(Result<(), LinkError>) -> PageMessage) -> Ask {
+    edit.which = Some(which(key));
+    op(edit, move |reply| answer(done(reply)))
+}
+
+/// What an edit of a channel or category names.
+fn which(key: &ListKey) -> wire::edit_channel::Which {
+    match key {
+        ListKey::Channel(id) => wire::edit_channel::Which::ChannelId(id.as_str().to_owned()),
+        ListKey::Category(id) => wire::edit_channel::Which::CategoryId(id.as_str().to_owned()),
+    }
+}
+
+/// Edits a channel or category in one write; what the server answers reaches the window saving it.
+pub(crate) fn edit_channel(key: ListKey, mut edit: wire::EditChannel) -> Ask {
+    edit.which = Some(which(&key));
+    op(edit, move |answer| PageMessage::Saved { form: Form::Channel(key), answer: done(answer) })
 }
 
 /// Deletes a channel; everyone in its voice room is taken out.
@@ -486,7 +465,7 @@ pub(crate) fn delete_channel(channel: &ChannelId) -> Ask {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{role_id, wire as proto_wire};
+    use crate::harness::wire as proto_wire;
     use proto::chatkord_v1::wire_message::Body;
 
     fn answered(ask: Ask, reply: Result<Body, LinkError>) -> Option<Message> {
@@ -498,12 +477,28 @@ mod tests {
 
     #[test]
     fn an_answer_reaches_the_message_its_op_feeds_with_what_the_ask_carried() {
-        let ask = set_role_name(role_id("r1"), "Mods".into());
-        assert!(matches!(ask.op(), Some(Body::SetRoleName(set)) if set.role_id == "r1" && set.name == "Mods"));
+        let ask = edit_channel_access(ChannelId::parse("c1").unwrap(), Vec::new());
+        assert!(matches!(ask.op(), Some(Body::EditChannelAccess(edit)) if edit.channel_id == "c1"));
         let told = answered(ask, Ok(Body::Ok(proto_wire::Ok {})));
-        assert!(
-            matches!(told, Some(Message::Page(PageMessage::RoleNamed { role, answer: Ok(()) })) if role.as_str() == "r1")
-        );
+        assert!(matches!(
+            told,
+            Some(Message::Page(PageMessage::Saved { form: Form::Access(channel), answer: Ok(()) })) if channel.as_str() == "c1"
+        ));
+    }
+
+    #[test]
+    fn a_rename_is_one_edit_of_the_name_alone_answered_as_a_rename() {
+        let ask = rename_category(&CategoryId::parse("k1").unwrap(), "Chat".into());
+        assert!(matches!(
+            ask.op(),
+            Some(Body::EditChannel(edit))
+                if edit.name.as_deref() == Some("Chat")
+                    && edit.topic.is_none()
+                    && edit.limit.is_none()
+                    && matches!(&edit.which, Some(proto_wire::edit_channel::Which::CategoryId(id)) if id == "k1")
+        ));
+        let told = answered(ask, Ok(Body::Ok(proto_wire::Ok {})));
+        assert!(matches!(told, Some(Message::Page(PageMessage::CategoryRenamed(Ok(()))))));
     }
 
     #[test]

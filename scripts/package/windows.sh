@@ -6,8 +6,8 @@
 # else scripts/release/next.py's (a release's at its tag, else the next release's pre-release), so none is restated.
 #
 # Usage: scripts/package/windows.sh   (needs build/deps from scripts/deps/ffmpeg-windows.sh at this tree's recipe)
-# CHATKORD_CHANNEL names the channel built (stable by default). CHATKORD_UPDATES, when set, is the update channel the
-# window is built with; a build without it, as any local one, has none.
+# CHATKORD_CHANNEL names the channel built (stable by default). CHATKORD_REPOSITORY, when set, is the public repository the
+# build was made from, which its update feed and links derive from; a local build has none.
 set -euo pipefail
 # shellcheck source=../../protocol/scripts/cargo/guarded.sh
 . "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"

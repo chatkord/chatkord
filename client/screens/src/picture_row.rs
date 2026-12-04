@@ -82,14 +82,19 @@ pub enum Ask {
 }
 
 impl PictureRow {
+    /// A row of a `kind` of picture, holding `held`.
+    pub(crate) fn of(kind: FileKind, held: Option<FileId>) -> PictureRow {
+        PictureRow { held, kind, doing: Doing::Nothing, refused: None }
+    }
+
     /// A row of a server's picture, holding `held`.
     pub(crate) fn new(held: Option<FileId>) -> PictureRow {
-        PictureRow { held, kind: FileKind::ServerPicture, doing: Doing::Nothing, refused: None }
+        PictureRow::of(FileKind::ServerPicture, held)
     }
 
     /// A row of this account's own picture, holding `held`.
     pub(crate) fn profile(held: Option<FileId>) -> PictureRow {
-        PictureRow { held, kind: FileKind::ProfilePicture, doing: Doing::Nothing, refused: None }
+        PictureRow::of(FileKind::ProfilePicture, held)
     }
 
     /// Whose picture the row is: what an upload from it is checked as.
@@ -213,6 +218,18 @@ mod tests {
             row.refused().map(|refused| refused.sentence().in_english()),
             Some("That picture can’t be read. Choose another one.".into())
         );
+    }
+
+    #[test]
+    fn a_row_is_made_of_the_kind_it_is_and_checks_its_upload_as_that() {
+        for kind in [FileKind::ServerPicture, FileKind::ServerBanner, FileKind::ProfilePicture, FileKind::ProfileBanner]
+        {
+            let mut row = PictureRow::of(kind, Some(OWL));
+            assert_eq!((row.kind(), row.held()), (kind, Some(OWL)));
+            row.update(Message::Choose);
+            row.update(Message::Picked(Picked::Unreadable));
+            assert_eq!(row.refused(), Some(&Refused::File(FileError::Unreadable { kind })));
+        }
     }
 
     #[test]

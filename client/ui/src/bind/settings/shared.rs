@@ -40,6 +40,22 @@ pub(in crate::bind) fn picture_row(row: &PictureRow, avatar: AvatarView, words: 
     }
 }
 
+/// The row of a picture whose buttons have words of their own, `choose` always and `remove` while one is held.
+pub(super) fn named_picture_row(
+    row: &PictureRow,
+    avatar: AvatarView,
+    choose: Phrase,
+    remove: Phrase,
+    words: &Words,
+) -> PictureRowView {
+    let mut view = picture_row(row, avatar, words);
+    view.choose = phrase(words, choose);
+    if row.held().is_some() {
+        view.remove = phrase(words, remove);
+    }
+    view
+}
+
 /// A fraction of the picker's range in the single precision a drawn handle needs.
 #[expect(
     clippy::cast_possible_truncation,

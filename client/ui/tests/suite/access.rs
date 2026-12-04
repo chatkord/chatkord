@@ -123,8 +123,8 @@ fn a_plain_field_s_value_is_what_it_holds_and_an_empty_one_has_none() {
         let id = first(&window);
         tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenAccount(screens::AccountPage::Profile)));
         if let Some(typed) = typed {
-            let typed = screens::NameFieldMessage::Typed(typed.into());
-            tell(&mut window, id, PlaceMessage::Page(PageMessage::Name(typed)));
+            let typed = screens::ProfileMessage::DisplayName(typed.into());
+            tell(&mut window, id, PlaceMessage::Page(PageMessage::Profile(typed)));
         }
         shown(window)
     };

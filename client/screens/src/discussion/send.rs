@@ -254,6 +254,7 @@ mod tests {
             name: "random".into(),
             timeline,
             revision: 0,
+            topic: None,
         });
         listed.standings.insert(
             crate::harness::channel_id(RANDOM),

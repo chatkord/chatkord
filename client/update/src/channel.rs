@@ -10,9 +10,6 @@ use std::fmt;
 /// This channel's public key, from the file `channel::THIS.update_key` names when the build had it (`build.rs`).
 const RELEASE_KEY: Option<[u8; VerifyingKey::LEN]> = include!(concat!(env!("OUT_DIR"), "/release_key.rs"));
 
-/// The feed this build was stamped with at build time: the directory of a repository's latest release.
-const STAMPED: Option<&str> = option_env!("CHATKORD_UPDATES");
-
 /// The variable naming, at run time, another feed for a stamped build: for a check by hand. This channel's key still
 /// decides what is taken from it.
 pub const FEED_VARIABLE: &str = "CHATKORD_UPDATES_FEED";
@@ -31,7 +28,7 @@ pub struct Channel {
 pub enum NoChannel {
     /// It was built without this channel's public key, so no update could be verified.
     NoReleaseKey,
-    /// It was built without a feed (`CHATKORD_UPDATES`): a local build.
+    /// It was built without a repository (`CHATKORD_REPOSITORY`): a local build.
     NotStamped,
     /// Its feed is not an `https` directory, nor, named at run time, a plain one on this machine's loopback.
     BadFeed,
@@ -54,7 +51,8 @@ impl Channel {
     /// alone (a key `trust` keeps for a server is not taken for a feed's host), and this channel's key.
     pub fn of_this_build(trust: &Trust) -> Result<Channel, NoChannel> {
         let feed = std::env::var_os(FEED_VARIABLE);
-        Channel::of(RELEASE_KEY.map(VerifyingKey::new), STAMPED, feed.as_deref(), trust.for_server(None))
+        let stamped = channel::REPOSITORY.map(channel::Repository::feed);
+        Channel::of(RELEASE_KEY.map(VerifyingKey::new), stamped.as_deref(), feed.as_deref(), trust.for_server(None))
     }
 
     /// The channel of `key` and `stamped`, its feed `named` instead when one is.
@@ -137,7 +135,7 @@ mod tests {
 
     #[test]
     fn this_build_has_a_channel_only_with_both_its_release_key_and_a_feed() {
-        let expected = match (RELEASE_KEY, STAMPED.filter(|stamped| !stamped.is_empty())) {
+        let expected = match (RELEASE_KEY, channel::REPOSITORY) {
             (None, _) => Err(NoChannel::NoReleaseKey),
             (Some(_), None) => Err(NoChannel::NotStamped),
             (Some(_), Some(_)) => Ok(()),
@@ -147,8 +145,11 @@ mod tests {
 
     #[test]
     fn the_feed_this_build_was_stamped_with_is_one() {
-        if let Some(stamped) = STAMPED.filter(|stamped| !stamped.is_empty()) {
-            assert!(Address::base(stamped, Loopback::Refused).is_ok(), "CHATKORD_UPDATES is not an https directory");
+        if let Some(stamped) = channel::REPOSITORY.map(channel::Repository::feed) {
+            assert!(
+                Address::base(&stamped, Loopback::Refused).is_ok(),
+                "the repository's feed is not an https directory"
+            );
         }
     }
 }

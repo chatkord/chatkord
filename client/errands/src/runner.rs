@@ -459,6 +459,14 @@ impl<H: Host> Runner<H> {
                     asks.act(&self.runtime, call::room::Command::Levels(shown));
                 }
             }
+            Ask::OpenLink(link) => {
+                crate::errand::spawn(&self.runtime, report::word!("open link"), async move {
+                    if let Err(why) = platform::open::url(&link).await {
+                        report::note!(warn, "a link was not opened", why = why);
+                        mailbox.tell(WindowMessage::LinkNotOpened).await;
+                    }
+                });
+            }
             Ask::WakeAt(when) => {
                 let wake = crate::errand::spawn(&self.runtime, report::word!("wake at"), async move {
                     tokio::time::sleep_until(tokio::time::Instant::from_std(when)).await;

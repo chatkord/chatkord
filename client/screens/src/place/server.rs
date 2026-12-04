@@ -35,7 +35,11 @@ pub enum ServerMessage {
         identity: ServerIdentity,
         /// Its switches and caps now.
         offers: Offers,
+        /// Its banner; none for none.
+        banner: Option<FileId>,
     },
+    /// The banner the server greeted this session with; none when it has none.
+    Banner(Option<FileId>),
     /// The host has this picture ready to paint.
     PictureReady(FileId),
     /// This device's cache has no copy of this picture.
@@ -50,19 +54,25 @@ pub enum ServerMessage {
     LetGo(FileId),
     /// A view drew these pictures and the host holds none of them.
     Missing(Vec<FileId>),
-    /// Someone chose the name others see, or went back to their username.
-    Renamed {
+    /// Someone's name, colour or picture changed, all as they are now.
+    MemberChanged {
         /// Their id at the server.
         user_id: MemberId,
         /// The name others see now: the chosen one, else the username.
         name: String,
-    },
-    /// Someone picked the colour others see them in, or went back to none.
-    Recoloured {
-        /// Their id at the server.
-        user_id: MemberId,
         /// The colour picked; none for none.
         colour: Option<proto::rules::Colour>,
+        /// The picture; none for none.
+        picture: Option<FileId>,
+    },
+    /// This account's pronouns, about me or banner changed, here or on another device.
+    ProfileChanged {
+        /// About me, as it is now; none for none.
+        bio: Option<String>,
+        /// The pronouns, as they are now; none for none.
+        pronouns: Option<String>,
+        /// The banner; none for none.
+        banner: Option<FileId>,
     },
     /// A role was made, renamed, recoloured, moved or deleted, or given or taken a word.
     RolesChanged,
@@ -115,6 +125,7 @@ impl Place {
         let Status::Signed(signed) = &mut self.status else { return };
         if let Some(open) = opened::<Overview>(&mut signed.page) {
             open.follow(&self.server);
+            open.follow_banner(self.banner);
         }
     }
 
@@ -153,8 +164,14 @@ impl Place {
                 self.protocol = Some(version);
                 Vec::new()
             }
-            ServerMessage::ServerChanged { identity, offers } => {
+            ServerMessage::Banner(banner) => {
+                self.banner = banner;
+                self.follow_server();
+                Vec::new()
+            }
+            ServerMessage::ServerChanged { identity, offers, banner } => {
                 self.server.said(identity.clone());
+                self.banner = banner;
                 let Offers { served, limits } = offers;
                 let was = std::mem::replace(&mut self.served, served);
                 self.limits = limits;
@@ -198,28 +215,31 @@ impl Place {
             }
             ServerMessage::LetGo(file) => self.let_go(file),
             ServerMessage::Missing(files) => self.missing(files),
-            ServerMessage::Recoloured { user_id, colour } => {
+            ServerMessage::MemberChanged { user_id, name, colour, picture } => {
                 let Status::Signed(signed) = &mut self.status else { return Vec::new() };
                 if let Some(standing) = self.standing.as_mut().filter(|standing| standing.user_id == user_id) {
                     standing.colour = colour;
+                    standing.shown = Some(name.clone());
                     if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
                         open.recoloured(colour);
+                        open.renamed(&standing.username, &name);
+                        open.pictured(picture);
                     }
                 }
                 recoloured(signed, &user_id, colour, at.now);
-                self.follow_person(&user_id, |person| person.colour = colour);
+                renamed(signed, &user_id, &name, at.now);
+                self.follow_person(&user_id, |person| {
+                    person.colour = colour;
+                    person.name.clone_from(&name);
+                    person.picture = picture;
+                });
                 Vec::new()
             }
-            ServerMessage::Renamed { user_id, name } => {
+            ServerMessage::ProfileChanged { bio, pronouns, banner } => {
                 let Status::Signed(signed) = &mut self.status else { return Vec::new() };
-                if let Some(standing) = self.standing.as_mut().filter(|standing| standing.user_id == user_id) {
-                    standing.shown = Some(name.clone());
-                    if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
-                        open.renamed(&standing.username, &name);
-                    }
+                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
+                    open.profile_followed(pronouns, bio, banner);
                 }
-                renamed(signed, &user_id, &name, at.now);
-                self.follow_person(&user_id, |person| person.name.clone_from(&name));
                 Vec::new()
             }
             // The place's roles are read again; the members page lists the members again, whose places may have moved.
@@ -239,6 +259,9 @@ impl Place {
                     }
                     Err(failed) => Loaded::Failed(failed),
                 };
+                if let Some(open) = opened::<crate::channel_window::ChannelWindow>(&mut signed.page) {
+                    open.overwrites(&channel, &read);
+                }
                 signed.overwrites.insert(channel, read);
                 Vec::new()
             }
@@ -332,6 +355,41 @@ mod tests {
         assert_eq!(window.open().unwrap().picture(), None, "the initials stay");
         tell(&mut window, &clock, owls_id, server(place::ServerMessage::PictureReady(OWL)));
         assert_eq!(window.open().unwrap().picture(), Some(OWL));
+    }
+
+    #[test]
+    fn member_changed_renames_and_recolours_this_account_at_once() {
+        const OWL: proto::files::FileId = proto::files::FileId::from_bytes([7; proto::files::FileId::LEN]);
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::holding(&clock, proto::rules::Grants::default());
+        let blue = proto::rules::Colour::parse("#3366CC").ok();
+        let told = place::Message::Server(place::ServerMessage::MemberChanged {
+            user_id: crate::harness::member("ada"),
+            name: "Countess".into(),
+            colour: blue,
+            picture: Some(OWL),
+        });
+        tell(&mut window, &clock, owls_id, told);
+        let open = window.place(owls_id).unwrap();
+        assert_eq!(open.shown(), Some("Countess"));
+        assert_eq!(open.standing.as_ref().and_then(|standing| standing.colour), blue);
+    }
+
+    #[test]
+    fn profile_changed_reaches_the_open_profile() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::holding(&clock, proto::rules::Grants::default());
+        let open = place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Profile));
+        tell(&mut window, &clock, owls_id, open);
+        let told = place::Message::Server(place::ServerMessage::ProfileChanged {
+            bio: Some("Wrote the first program".into()),
+            pronouns: Some("she/her".into()),
+            banner: None,
+        });
+        tell(&mut window, &clock, owls_id, told);
+        let account = window.place(owls_id).unwrap().account().expect("the account page is open");
+        assert_eq!(account.pronouns(), "she/her");
+        assert_eq!(account.bio(), "Wrote the first program");
     }
 
     #[test]

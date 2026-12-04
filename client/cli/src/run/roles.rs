@@ -4,9 +4,10 @@
 use super::admin::{role_called, role_names};
 use super::{Servers, Terminal, sign_in};
 use crate::command::Whom;
+use link::Link;
 use proto::chatkord_v1 as wire;
-use proto::chatkord_v1::{channel_overwrite, set_channel_overwrite};
-use proto::rules::{Colour, Grant, Overwrite};
+use proto::chatkord_v1::{channel_overwrite, overwrite_edit};
+use proto::rules::{Colour, Grant, Overwrite, Place};
 use terms::Address;
 
 pub(super) async fn create(
@@ -34,7 +35,7 @@ pub(super) async fn rename(
 ) -> Result<(), String> {
     let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
     let role = role_called(&link, &role).await?;
-    link.ask(wire::SetRoleName { role_id: role, name }).await.map_err(|e| crate::said(&e))?;
+    edit(&link, wire::RoleEdit { role_id: role, name: Some(name), ..Default::default() }).await?;
     terminal.say("Role renamed.");
     Ok(())
 }
@@ -49,8 +50,8 @@ pub(super) async fn colour(
 ) -> Result<(), String> {
     let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
     let role = role_called(&link, &role).await?;
-    let set = wire::SetRoleColour { role_id: role, colour: colour.map(|colour| colour.to_string()) };
-    link.ask(set).await.map_err(|e| crate::said(&e))?;
+    let change = wire::ColourChange { colour: colour.map(|colour| colour.to_string()) };
+    edit(&link, wire::RoleEdit { role_id: role, colour: Some(change), ..Default::default() }).await?;
     terminal.say(if colour.is_some() { "The role's colour is set." } else { "The role has no colour now." });
     Ok(())
 }
@@ -63,13 +64,27 @@ pub(super) async fn move_to(
     terminal: &mut dyn Terminal,
     servers: &Servers<'_>,
 ) -> Result<(), String> {
-    let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
+    let (link, _events, ack, _, _) = sign_in(&address, &identity, terminal, servers).await?;
     let role = role_called(&link, &role).await?;
     let before = match before {
         Some(name) => Some(role_called(&link, &name).await?),
         None => None,
     };
-    link.ask(wire::MoveRole { role_id: role, before }).await.map_err(|e| crate::said(&e))?;
+    let place = Place::of_wire(ack.place);
+    let roles = link.ask(wire::ListRoles {}).await.map_err(|e| crate::said(&e))?.entries;
+    let mut order: Vec<String> = roles
+        .into_iter()
+        .filter(|entry| !entry.is_default && !entry.is_owner && place.outranks(Place::at(entry.position)))
+        .map(|entry| entry.role_id)
+        .collect();
+    let Some(from) = order.iter().position(|id| *id == role) else {
+        return Err("You can move only a role below your own.".to_string());
+    };
+    order.remove(from);
+    let to = before.and_then(|before| order.iter().position(|id| *id == before)).unwrap_or(order.len());
+    order.insert(to, role);
+    let edit = wire::EditRoles { edits: Vec::new(), order: Some(wire::RoleOrder { role_ids: order }) };
+    link.ask(edit).await.map_err(|e| crate::said(&e))?;
     terminal.say("Role moved.");
     Ok(())
 }
@@ -99,8 +114,16 @@ pub(super) async fn word(
 ) -> Result<(), String> {
     let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
     let role = role_called(&link, &role).await?;
-    let set = wire::SetRoleWord { role_id: role, word: word.word().to_string(), held };
-    link.ask(set).await.map_err(|e| crate::said(&e))?;
+    let roles = link.ask(wire::ListRoles {}).await.map_err(|e| crate::said(&e))?.entries;
+    let Some(entry) = roles.into_iter().find(|entry| entry.role_id == role) else {
+        return Err("No role is called that.".to_string());
+    };
+    let mut words: Vec<String> = entry.grants.into_iter().filter(|held| held.as_str() != word.word()).collect();
+    if held {
+        words.push(word.word().to_string());
+    }
+    let grants = Some(wire::GrantSet { words });
+    edit(&link, wire::RoleEdit { role_id: role, grants, ..Default::default() }).await?;
     terminal.say(if held { "Word given." } else { "Word taken." });
     Ok(())
 }
@@ -158,23 +181,40 @@ pub(super) async fn overwrite(
     let (link, _events, _, _, _) = sign_in(&address, &identity, terminal, servers).await?;
     let (whom, inherited) = match set.whom {
         Whom::Role(name) => (
-            set_channel_overwrite::Whom::RoleId(role_called(&link, &name).await?),
+            overwrite_edit::Whom::RoleId(role_called(&link, &name).await?),
             "The role's own words decide in this channel now.",
         ),
-        Whom::Member(id) => (set_channel_overwrite::Whom::UserId(id), "The member's roles decide in this channel now."),
+        Whom::Member(id) => (overwrite_edit::Whom::UserId(id), "The member's roles decide in this channel now."),
     };
-    let state = set.overwrite.map_or(wire::OverwriteState::Inherit, Overwrite::wire);
-    let overwritten = wire::SetChannelOverwrite {
-        channel_id: set.channel_id,
-        whom: Some(whom),
-        word: set.word.word().to_string(),
-        state: state.into(),
+    let listed = link.ask(wire::ListChannelOverwrites { channel_id: set.channel_id.clone() });
+    let entries = listed.await.map_err(|e| crate::said(&e))?.entries;
+    let named = |entry: &wire::ChannelOverwrite| match (&entry.whom, &whom) {
+        (Some(channel_overwrite::Whom::RoleId(held)), overwrite_edit::Whom::RoleId(asked)) => held == asked,
+        (Some(channel_overwrite::Whom::UserId(held)), overwrite_edit::Whom::UserId(asked)) => held == asked,
+        _ => false,
     };
-    link.ask(overwritten).await.map_err(|e| crate::said(&e))?;
+    let word = set.word.word();
+    let mut words: Vec<wire::WordState> = entries
+        .into_iter()
+        .filter(|entry| named(entry) && entry.word != word)
+        .map(|entry| wire::WordState { word: entry.word, state: entry.state })
+        .collect();
+    if let Some(overwrite) = set.overwrite {
+        words.push(wire::WordState { word: word.to_string(), state: overwrite.wire().into() });
+    }
+    let target = wire::OverwriteEdit { whom: Some(whom), words };
+    let edit = wire::EditChannelAccess { channel_id: set.channel_id, edits: vec![target] };
+    link.ask(edit).await.map_err(|e| crate::said(&e))?;
     terminal.say(match set.overwrite {
         Some(Overwrite::Allow) => "Allowed in this channel.",
         Some(Overwrite::Deny) => "Denied in this channel.",
         None => inherited,
     });
     Ok(())
+}
+
+/// Asks for one role's change, the rest of every role as it is.
+async fn edit(link: &Link, change: wire::RoleEdit) -> Result<(), String> {
+    let edit = wire::EditRoles { edits: vec![change], order: None };
+    link.ask(edit).await.map(drop).map_err(|e| crate::said(&e))
 }

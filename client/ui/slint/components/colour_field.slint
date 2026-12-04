@@ -1,0 +1,142 @@
+// A role's colour: its written hex beside a swatch, and the area and hue strip in a popover under them.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "button.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { FieldNote, NoteTone } from "field_note.slint";
+import { Label } from "label.slint";
+import { Popover } from "popover.slint";
+import { TextField } from "text_field.slint";
+import { ColourAct, ColourPickerView, PointField } from "forms/colour_picker.slint";
+
+/// The field: `view.written` is what the text field holds, `view.swatch` the colour as it stands; the popover shows
+/// while `view.open`.
+export component ColourField inherits VerticalLayout {
+    /// What it shows.
+    in property <ColourPickerView> view;
+    /// Whether the asker may not change it.
+    in property <bool> locked;
+    /// Something done, with the point (`x`, `y`) or the `text` it comes with.
+    callback acted(act: ColourAct, x: float, y: float, text: string);
+    spacing: Size.space-xs;
+    // One box: the written colour, a rule, and the button that shows the colour and opens the picker.
+    Rectangle {
+        height: Size.field-height;
+        border-radius: Size.input-radius;
+        border-width: Size.border-width;
+        border-color: view.hex-invalid ? Colors.status-danger-text : field.has-focus ? Colors.border-focus : Colors.border-subtle;
+        clip: true;
+        HorizontalLayout {
+            field := TextField {
+                text: view.written;
+                label: view.name;
+                invalid: view.hex-invalid;
+                enabled: !root.locked;
+                bare: true;
+                look: Type.mono;
+                min-width: Size.role-colour-field-least;
+                horizontal-stretch: 1;
+                edited(text) => {
+                    root.acted(ColourAct.typed, 0, 0, text);
+                }
+            }
+            Rectangle {
+                width: Size.border-width;
+                background: Colors.border-subtle;
+                accessible-role: none;
+            }
+            Rectangle {
+                width: Size.role-colour-swatch;
+                background: view.swatch;
+                accessible-role: button;
+                accessible-label: view.name;
+                accessible-enabled: !root.locked;
+                accessible-action-default => {
+                    root.acted(ColourAct.toggle, 0, 0, "");
+                }
+                Icon {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    source: Icons.eyedropper-fill;
+                    size: Size.icon-m;
+                    tint: Colors.on-scrim;
+                }
+                TouchArea {
+                    enabled: !root.locked;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.acted(ColourAct.toggle, 0, 0, "");
+                    }
+                }
+            }
+        }
+    }
+    if view.hex-invalid: FieldNote {
+        note: { tone: NoteTone.refusal, said: view.hex-hint };
+    }
+    if view.open: HorizontalLayout {
+        alignment: start;
+        Popover {
+            title: view.name;
+            inset: Size.colour-popover-pad;
+            width: Size.colour-popover-width;
+            FocusScope {
+                key-pressed(event) => {
+                    if event.text == Key.Escape {
+                        root.acted(ColourAct.done, 0, 0, "");
+                        return accept;
+                    }
+                    reject
+                }
+                VerticalLayout {
+                    spacing: Size.space-m;
+                    PointField {
+                        label: view.area-label;
+                        height: Size.colour-area;
+                        across: view.saturation;
+                        down: 1 - view.value;
+                        border-radius: Size.input-radius;
+                        background: @linear-gradient(90deg, #ffffff 0%, hsv(view.hue * 360, 1, 1) 100%);
+                        Rectangle {
+                            background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+                        }
+                        picked(x, y) => {
+                            root.acted(ColourAct.area, x, y, "");
+                        }
+                    }
+                    PointField {
+                        label: view.hue-label;
+                        both: false;
+                        height: Size.colour-hue;
+                        across: view.hue;
+                        border-radius: Size.input-radius;
+                        background: @linear-gradient(90deg, hsv(0, 1, 1) 0%, hsv(60, 1, 1) 16.6%, hsv(120, 1, 1) 33.3%, hsv(180, 1, 1) 50%, hsv(240, 1, 1) 66.6%, hsv(300, 1, 1) 83.3%, hsv(360, 1, 1) 100%);
+                        picked(x, y) => {
+                            root.acted(ColourAct.hue, x, 0, "");
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: Size.space-s;
+                        Button {
+                            text: view.reset;
+                            clicked => {
+                                root.acted(ColourAct.reset, 0, 0, "");
+                            }
+                        }
+                        Button {
+                            text: view.done;
+                            variant: ButtonVariant.primary;
+                            size: ButtonHeight.target;
+                            clicked => {
+                                root.acted(ColourAct.done, 0, 0, "");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

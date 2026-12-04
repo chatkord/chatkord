@@ -18,6 +18,7 @@ mod app;
 mod appearance;
 mod attachments;
 mod call;
+mod channel_window;
 mod choosers;
 mod common;
 mod components;

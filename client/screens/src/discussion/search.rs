@@ -504,6 +504,7 @@ mod tests {
             name: "ideas".into(),
             timeline: ideas.clone(),
             revision: 0,
+            topic: None,
         });
         tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed))));
         type_in(&mut window, &clock, owls, "dice");

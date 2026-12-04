@@ -59,7 +59,7 @@ export enum ColourAct {
 
 /// A surface the pointer picks a point of: `picked` carries where, each as a fraction of its side, while it is pressed
 /// and dragged; a key moves it by `step`.
-component PointField inherits Rectangle {
+export component PointField inherits Rectangle {
     /// Whether the point moves across and down, or across only.
     in property <bool> both: true;
     /// Where the handle stands, each as a fraction of the side.

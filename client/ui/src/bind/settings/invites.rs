@@ -1,21 +1,24 @@
-//! Server settings › Invites: the invites that still work, each with Delete, and New invite as the page's action.
+//! Server settings › Invites and a channel's Invites tab: the invites that still work, each with Revoke.
 
-use super::shared::{Action, Chrome};
+use super::shared::send_page;
 use super::{phrase, said};
 use crate::bind::Held;
+use crate::bind::place_held::{Colouring, palette, person_avatar, rgb};
 use crate::{AppWindow, InviteRowView, InvitesSheet, InvitesSheetView, Loads, Send};
-use screens::{Loaded, Pick, Place, Window, WindowMessage};
+use screens::{InviteDates, ListedInvite, Loaded, Lobby, PageMessage, Place, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use terms::InviteId;
-use words::{Phrase, Sentence};
+use terms::{ChannelId, InviteId};
+use words::{Phrase, Sentence, Text};
 
-/// The page's lists and what Delete on each row asks for.
+/// The page's list and what Revoke on each row asks for.
 pub(super) struct Models {
     invites: Rc<VecModel<InviteRowView>>,
     ids: RefCell<Vec<InviteId>>,
-    heads: Rc<VecModel<SharedString>>,
+    dates: Cell<InviteDates>,
+    /// The channel a channel's tab is of, which its Create invite is for.
+    scope: RefCell<Option<ChannelId>>,
 }
 
 impl Models {
@@ -23,77 +26,169 @@ impl Models {
         Models {
             invites: Rc::new(VecModel::default()),
             ids: RefCell::new(Vec::new()),
-            heads: Rc::new(VecModel::default()),
+            dates: Cell::new(InviteDates::default()),
+            scope: RefCell::new(None),
         }
     }
 }
 
-/// What the heading line adds on the invites page: New invite.
-pub(super) fn chrome(window: &Window, place: &Place) -> Chrome {
-    let new = Action::of(phrase(window.words(), Phrase::NewInvite), WindowMessage::Pick(place.id(), Pick::Invite));
-    Chrome { action: Some(new), ..Chrome::default() }
+/// An invite's channel: its name, whether it is a voice channel, and the kind it says; none where it is not listed.
+fn placed(place: &Place, channel: &ChannelId, words: &words::Words) -> Option<(String, bool, SharedString)> {
+    let Some(Lobby::Ready(list)) = place.lobby() else { return None };
+    match list.find(channel) {
+        Some(screens::ListEntry::Text(text)) => {
+            Some((text.name.clone(), false, phrase(words, Phrase::KindTextChannels)))
+        }
+        Some(screens::ListEntry::Voice(voice)) => {
+            Some((voice.name.clone(), true, phrase(words, Phrase::KindVoiceChannels)))
+        }
+        Some(screens::ListEntry::Category(_)) | None => None,
+    }
 }
 
-/// The page of `place`, open on `settings`.
+fn row(
+    window: &Window,
+    place: &Place,
+    held: &Held,
+    invite: &ListedInvite,
+    dates: InviteDates,
+    wall: i64,
+) -> InviteRowView {
+    let words = window.words();
+    let name = invite
+        .inviter
+        .as_ref()
+        .and_then(|user| place.name_of(user))
+        .unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
+    let face = invite.inviter.as_ref().map(|user| {
+        let picked = place.directory().person(user).and_then(|person| person.colour);
+        person_avatar(
+            &name,
+            Colouring::Called(screens::colour_of(user, picked)),
+            place.picture_of(user),
+            false,
+            &palette(held),
+            &mut held.pictures.borrow_mut(),
+        )
+    });
+    let roles = place.role_list();
+    let granted = invite.role.as_ref().map(|id| {
+        let colour = roles.role(id).and_then(|role| role.colour);
+        (roles.granted_name(Some(id), words), colour)
+    });
+    let landing = invite.channel.as_ref().and_then(|id| placed(place, id, words));
+    let (channel, voice, kind) = landing.unwrap_or_default();
+    InviteRowView {
+        has_inviter: face.is_some(),
+        inviter: face.unwrap_or_default(),
+        inviter_name: said(&name),
+        note: said(invite.note.as_deref().unwrap_or_default()),
+        role: said(granted.as_ref().map(|(name, _)| name.as_str()).unwrap_or_default()),
+        role_coloured: granted.as_ref().is_some_and(|(_, colour)| colour.is_some()),
+        role_colour: granted
+            .and_then(|(_, colour)| colour)
+            .map(|colour| rgb(screens::colour::rgb(colour)))
+            .unwrap_or_default(),
+        channel: said(channel),
+        channel_voice: voice,
+        kind,
+        uses: said(words.say(&invite.used())),
+        date: said(words.say(&invite.date(dates, wall))),
+        revoke_name: phrase(words, Phrase::RevokeInvite),
+    }
+}
+
+/// The tab of `place`: the server's invites, or those of `scope`'s channel.
 pub(super) fn view(
     window: &Window,
     place: &Place,
-    settings: &screens::ServerSettings,
+    scope: Option<&ChannelId>,
     models: &Models,
+    held: &Held,
 ) -> InvitesSheetView {
     let words = window.words();
-    crate::bind::rows(
-        &models.heads,
-        [Phrase::NoteLabel, Phrase::RoleLabel, Phrase::UsedHead, Phrase::EndsHead].map(|head| phrase(words, head)),
-    );
-    let listed = match settings.invites() {
-        Loaded::Loading => {
-            return InvitesSheetView {
-                loads: Loads::Loading,
-                table: phrase(words, Phrase::Invites),
-                heads: ModelRc::from(models.heads.clone()),
-                loading: phrase(words, Phrase::LoadingList),
-                ..InvitesSheetView::default()
-            };
-        }
-        Loaded::Failed(_) => {
-            return InvitesSheetView {
-                loads: Loads::Failed,
-                failed: said(words.say(&Sentence::NoAnswer(place.server().shown().to_string()))),
-                ..InvitesSheetView::default()
-            };
-        }
-        Loaded::Ready(listed) => listed,
+    let scoped = scope.is_some();
+    let (read, dates): (Loaded<Vec<&ListedInvite>>, InviteDates) = match (place.channel_window(), place.settings()) {
+        (Some(open), _) if scoped => (open.invites(), *open.invite_dates()),
+        (_, Some(open)) => (
+            match open.invites() {
+                Loaded::Loading => Loaded::Loading,
+                Loaded::Failed(why) => Loaded::Failed(why.clone()),
+                Loaded::Ready(listed) => Loaded::Ready(listed.iter().collect()),
+            },
+            *open.invite_dates(),
+        ),
+        _ => (Loaded::Loading, InviteDates::default()),
     };
-    crate::bind::rows(
-        &models.invites,
-        listed.iter().map(|invite| InviteRowView {
-            note: invite.note.as_deref().map_or_else(|| phrase(words, Phrase::NoNote), said),
-            role: said(place.role_list().granted_name(invite.role.as_ref(), words)),
-            used: said(words.say(&Sentence::Used { used: invite.used, of: invite.of })),
-            ends: said(words.say(&Sentence::Ends(invite.ends))),
-        }),
-    );
-    *models.ids.borrow_mut() = listed.iter().map(|invite| invite.id.clone()).collect();
-    InvitesSheetView {
-        loads: Loads::Ready,
+    models.dates.set(dates);
+    *models.scope.borrow_mut() = scope.cloned();
+    let created = dates == InviteDates::Created;
+    let mut view = InvitesSheetView {
+        loads: Loads::Loading,
         table: phrase(words, Phrase::Invites),
-        heads: ModelRc::from(models.heads.clone()),
+        description: if scoped {
+            phrase(words, Phrase::ChannelInvitesNote)
+        } else {
+            said(words.text(Text::InvitesNote))
+        },
+        create: if scoped { phrase(words, Phrase::CreateInvite) } else { SharedString::default() },
+        dates_label: phrase(words, Phrase::ShowCreatedDate),
+        created,
+        inviter_head: phrase(words, Phrase::Inviter),
+        channel_head: phrase(words, Phrase::WebhookChannelHead),
+        uses_head: phrase(words, Phrase::UsesColumn),
+        date_head: phrase(words, if created { Phrase::CreatedColumn } else { Phrase::ExpiresColumn }),
+        scoped,
         invites: ModelRc::from(models.invites.clone()),
-        none: phrase(words, Phrase::NoInvites),
-        delete: phrase(words, Phrase::Delete),
+        loading: phrase(words, Phrase::LoadingList),
         ..InvitesSheetView::default()
+    };
+    match read {
+        Loaded::Loading => {}
+        Loaded::Failed(_) => {
+            view.loads = Loads::Failed;
+            view.failed = said(words.say(&Sentence::NoAnswer(place.server().shown().to_string())));
+        }
+        Loaded::Ready(listed) => {
+            view.loads = Loads::Ready;
+            let wall = window.wall().unwrap_or_default();
+            crate::bind::rows(
+                &models.invites,
+                listed.iter().map(|invite| row(window, place, held, invite, dates, wall)),
+            );
+            *models.ids.borrow_mut() = listed.iter().map(|invite| invite.id.clone()).collect();
+            if scoped {
+                view.none = phrase(words, Phrase::NoInviteLinks);
+                view.none_note = said(words.text(Text::ChannelNoInvites));
+            } else {
+                view.none = said(words.text(Text::ServerNoInvites));
+                view.none_note = SharedString::default();
+            }
+        }
     }
+    view
 }
 
 /// The page's callbacks.
 pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<InvitesSheet<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_delete(move |index| {
+    global.on_revoke(move |index| {
         let id = usize::try_from(index).ok().and_then(|at| kept.settings.invites.ids.borrow().get(at).cloned());
         if let (Some(place), Some(id)) = (kept.settings.place.get(), id) {
             sent(WindowMessage::DeleteInvite(place, id));
         }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_create_invite(move || {
+        let scope = kept.settings.invites.scope.borrow().clone();
+        if let (Some(place), Some(channel)) = (kept.settings.place.get(), scope) {
+            sent(WindowMessage::InviteTo(place, channel));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_dates_toggled(move || {
+        let dates = kept.settings.invites.dates.get().toggled();
+        send_page(&kept, &sent, PageMessage::InviteDates(dates));
     });
 }

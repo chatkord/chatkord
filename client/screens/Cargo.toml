@@ -24,6 +24,8 @@ design = { path = "../design" }
 notices = { path = "../notices" }
 # Grapheme clusters, so an initial is a whole letter with its accent or a whole emoji, never half of one; the latest release.
 unicode-segmentation = "1.13.3"
+# Reads a role's colour as hex, rgb(), hsl() or a CSS colour name, as Fluxer's note promises; the latest release.
+csscolorparser.workspace = true
 
 [dev-dependencies]
 # The fuzz target's corpus.

@@ -1,20 +1,40 @@
-//! The pages: the server's settings and the person's own account.
+//! The pages: the server's settings, a channel's settings window and the person's own account.
 
 use super::*;
+use crate::channel_window::{self, ChannelPage, ChannelWindow};
+use crate::draft::Editing;
+use crate::settings::OverridePanel;
 
 /// The page open over a server's channels, one at a time, in place of the side pane and the content.
 #[derive(Debug)]
-pub(super) enum OpenPage {
+pub(crate) enum OpenPage {
     /// The server's settings.
     Settings(Box<ServerSettings>),
     /// The person's own account.
     Account(Box<Account>),
+    /// A channel's or category's settings window.
+    Channel(Box<ChannelWindow>),
 }
 
-/// `T` of the server's settings, while they are the page open: one way to every page's part, borrowing only the page.
+/// `T` of the open page, while it is the page open: one way to every page's part, borrowing only the page.
 pub(super) fn opened<T: crate::settings::Part>(page: &mut Option<OpenPage>) -> Option<&mut T> {
+    T::of(page.as_mut()?)
+}
+
+/// The webhooks part of the open page: the server's settings' or a channel's window's.
+fn webhooks_of(page: &mut Option<OpenPage>) -> Option<&mut Webhooks> {
     match page.as_mut()? {
-        OpenPage::Settings(open) => T::of(open),
+        OpenPage::Settings(open) => open.webhooks.as_mut(),
+        OpenPage::Channel(open) => open.webhooks_mut(),
+        OpenPage::Account(_) => None,
+    }
+}
+
+/// The invites part of the open page: the server's settings' or a channel's window's.
+fn invites_of(page: &mut Option<OpenPage>) -> Option<&mut Loaded<Vec<ListedInvite>>> {
+    match page.as_mut()? {
+        OpenPage::Settings(open) => Some(&mut open.invites),
+        OpenPage::Channel(open) => Some(open.invites_mut()),
         OpenPage::Account(_) => None,
     }
 }
@@ -24,7 +44,7 @@ impl OpenPage {
     pub(super) fn settings(&self) -> Option<&ServerSettings> {
         match self {
             OpenPage::Settings(open) => Some(open),
-            OpenPage::Account(_) => None,
+            OpenPage::Account(_) | OpenPage::Channel(_) => None,
         }
     }
 
@@ -32,7 +52,7 @@ impl OpenPage {
     fn account(&self) -> Option<&Account> {
         match self {
             OpenPage::Account(open) => Some(open),
-            OpenPage::Settings(_) => None,
+            OpenPage::Settings(_) | OpenPage::Channel(_) => None,
         }
     }
 
@@ -40,12 +60,61 @@ impl OpenPage {
     pub(super) fn account_mut(&mut self) -> Option<&mut Account> {
         match self {
             OpenPage::Account(open) => Some(open),
-            OpenPage::Settings(_) => None,
+            OpenPage::Settings(_) | OpenPage::Channel(_) => None,
+        }
+    }
+
+    /// A channel's window, while it is the page.
+    fn channel(&self) -> Option<&ChannelWindow> {
+        match self {
+            OpenPage::Channel(open) => Some(open),
+            OpenPage::Settings(_) | OpenPage::Account(_) => None,
+        }
+    }
+
+    /// The form the open tab is, if it is one saved through the unsaved-changes bar.
+    fn editing(&self) -> Option<&dyn Editing> {
+        match self {
+            OpenPage::Settings(open) => match open.page {
+                Page::Overview => open.overview.as_ref().map(|form| form as &dyn Editing),
+                Page::Roles => open.roles.as_ref().map(|form| form as &dyn Editing),
+                Page::About | Page::Emoji | Page::Webhooks | Page::Members | Page::Invites | Page::Bans => None,
+            },
+            OpenPage::Account(open) => (open.page() == AccountPage::Profile).then_some(&**open as &dyn Editing),
+            OpenPage::Channel(open) => open.editing(),
+        }
+    }
+
+    /// The same, to change.
+    fn editing_mut(&mut self) -> Option<&mut dyn Editing> {
+        match self {
+            OpenPage::Settings(open) => match open.page {
+                Page::Overview => open.overview.as_mut().map(|form| form as &mut dyn Editing),
+                Page::Roles => open.roles.as_mut().map(|form| form as &mut dyn Editing),
+                Page::About | Page::Emoji | Page::Webhooks | Page::Members | Page::Invites | Page::Bans => None,
+            },
+            OpenPage::Account(open) => (open.page() == AccountPage::Profile).then_some(&mut **open as &mut dyn Editing),
+            OpenPage::Channel(open) => open.editing_mut(),
         }
     }
 }
 
-/// The pages: the server's settings and the account.
+/// A form saved through the unsaved-changes bar: which one an answer to its edit op is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// This account's profile.
+    Profile,
+    /// The server's overview.
+    Server,
+    /// The roles, and their order.
+    Roles,
+    /// A channel's or category's overview.
+    Channel(ListKey),
+    /// A channel's access overrides.
+    Access(ChannelId),
+}
+
+/// The pages: the server's settings, a channel's window and the account.
 #[derive(Clone, Debug)]
 pub enum PageMessage {
     /// What the open settings page says of this subject, put away.
@@ -54,25 +123,23 @@ pub enum PageMessage {
     Settings(Page),
     /// The server's settings closed.
     CloseSettings,
-    /// Something done in the account page's name field.
-    Name(crate::name_field::Message),
-    /// The server's answer to setting the name others see.
-    NameSet(Result<(), LinkError>),
+    /// The server's answer to an edit saved through the unsaved-changes bar.
+    Saved {
+        /// The form that asked.
+        form: Form,
+        /// The server's answer.
+        answer: Result<(), LinkError>,
+    },
+    /// The tab's own list put away: the sidebar is back.
+    BackToSettings,
+    /// The tab's own list stands in the sidebar's place again.
+    ShowOverrides,
     /// Something done on Server settings › Overview.
     Overview(overview::Message),
     /// Something done on Server settings › About.
     About(server_about::Message),
-    /// Something done on Server settings › Webhooks.
+    /// Something done on a Webhooks tab: the server's or a channel's.
     Webhooks(crate::webhooks::Message),
-    /// The server's answer to turning a switch on or off.
-    SwitchSet {
-        /// The switch.
-        switch: proto::rules::Switch,
-        /// What it was asked to be.
-        on: bool,
-        /// The server's answer.
-        answer: Result<(), LinkError>,
-    },
     /// How the server is hosted and which switches are off, or why there is no answer.
     ServerHostingListed(Result<proto::chatkord_v1::ServerHosting, LinkError>),
     /// The server's answer to setting how it is hosted.
@@ -83,23 +150,23 @@ pub enum PageMessage {
     WebhookMade(Result<(proto::chatkord_v1::Webhook, Secret), LinkError>),
     /// The server's answer to deleting a webhook.
     WebhookDeleted(Result<(), LinkError>),
-    /// The server's answer to naming it.
-    ServerNameSet(Result<(), LinkError>),
-    /// The server's answer to colouring its picture.
-    ServerColourSet(Result<(), LinkError>),
     /// The server's answer to its debug report: its text as sent, already read as a report.
     ServerReported(Result<terms::ArrivedReport, terms::ReportError>),
     /// The picture row's picker or upload answered (Overview's, the account page's, or the set-up dialog's): the row
-    /// of the page open takes it.
+    /// of the page open that is busy takes it.
     Picture(picture_row::Message),
-    /// The server's answer to setting its picture.
-    ServerPictureSet(Result<(), LinkError>),
+    /// Something done on the account's avatar row.
+    Avatar(picture_row::Message),
     /// The server's answer to setting this account's own picture.
     ProfilePictureSet(Result<(), LinkError>),
     /// Something done with the account page's colour picker.
     ProfileColour(crate::colour::Message),
     /// The server's answer to setting this account's colour.
     ProfileColourSet(Result<(), LinkError>),
+    /// Something done in the profile form.
+    Profile(account::ProfileMessage),
+    /// This account's pronouns, about me and banner, or why there is no answer.
+    ProfileRead(Result<proto::chatkord_v1::Profile, LinkError>),
     /// One of the account's pages opened (the gear on the account strip, the profile card, the list).
     OpenAccount(AccountPage),
     /// The account page closed.
@@ -110,12 +177,16 @@ pub enum PageMessage {
     PasswordChanged(Result<(), LinkError>),
     /// The invites that still work, or why there is no list.
     Invites(Result<Vec<InviteSummary>, LinkError>),
+    /// Which date the invites tab shows.
+    InviteDates(crate::invite::InviteDates),
     /// The server's answer to making an invite; the window's to read.
     Invited(Result<Invited, LinkError>),
     /// The server's answer to deleting one; the window's to read.
     InviteDeleted(Result<(), LinkError>),
     /// Something done on the members page apart from acting on a member: its lists, its search, a row's menu.
     Members(members::Message),
+    /// Something done on the bans page.
+    Bans(members::BanMessage),
     /// Every member, page after page, or why there is no list.
     MembersListed(Result<Vec<MemberEntry>, LinkError>),
     /// The server's answer to giving the member named `name` a role or taking it; the window's to read.
@@ -133,20 +204,6 @@ pub enum PageMessage {
     Roles(roles::Message),
     /// The server's answer to making a role: every role it now holds; the window's to read.
     RoleCreated(Result<Vec<RoleEntry>, LinkError>),
-    /// The server's answer to renaming a role.
-    RoleNamed {
-        /// The role renamed.
-        role: RoleId,
-        /// The server's answer.
-        answer: Result<(), LinkError>,
-    },
-    /// The server's answer to a change of a role shown at once: its colour, a word, its place; the window's to read.
-    RoleChanged {
-        /// The role's name, for what the page says of the answer.
-        name: String,
-        /// The server's answer.
-        answer: Result<(), LinkError>,
-    },
     /// The server's answer to deleting a role; the window's to read.
     RoleDeleted(Result<(), LinkError>),
     /// The server's answer to a reset: the temporary password to hand over; the window's to read.
@@ -159,15 +216,16 @@ pub enum PageMessage {
     ChannelRenamed(Result<(), LinkError>),
     /// The server's answer to deleting a channel; the window's to read.
     ChannelDeleted(Result<(), LinkError>),
-    /// Something done on the channels page.
-    Channels(crate::channel_settings::Message),
-    /// The server's answer to a change of a channel's overwrite.
-    OverwriteSet {
-        /// The channel.
-        channel: ChannelId,
-        /// The server's answer.
-        answer: Result<(), LinkError>,
-    },
+    /// A channel's or category's settings window opened, on its Overview.
+    OpenChannelSettings(ListKey),
+    /// A tab of the open channel's window opened.
+    ChannelPage(ChannelPage),
+    /// The channel's window closed.
+    CloseChannelSettings,
+    /// Something done on the channel window's Overview.
+    ChannelOverview(channel_window::overview::Message),
+    /// Something done on the channel window's Permissions.
+    Access(channel_window::access::Message),
     /// The server's answer to making a category: every channel and category it now holds; the window's to read.
     CategoryCreated(Result<ChannelsSummary, LinkError>),
     /// The server's answer to renaming a category; the window's to read.
@@ -178,15 +236,100 @@ pub enum PageMessage {
     Emoji(crate::emoji_settings::Message),
 }
 
+/// What `key` names in `listed`: none when nothing listed is it, else its kind (none for a category).
+fn named(listed: &ChannelList, key: &ListKey) -> Option<Option<proto::rules::Kind>> {
+    match key {
+        ListKey::Category(id) => listed.categories.iter().any(|category| category.id == *id).then_some(None),
+        ListKey::Channel(id) => match listed.find(id)? {
+            ListEntry::Text(_) => Some(Some(proto::rules::Kind::Text)),
+            ListEntry::Voice(_) => Some(Some(proto::rules::Kind::Voice)),
+            ListEntry::Category(_) => None,
+        },
+    }
+}
+
+/// A channel's window whose channel or category is no longer listed closes: it has nothing to say of one that is gone.
+pub(super) fn close_gone(signed: &mut SignedIn, listed: &ChannelList) {
+    let gone = match signed.page.as_mut() {
+        Some(OpenPage::Channel(open)) => !open.follow(listed),
+        Some(OpenPage::Settings(_) | OpenPage::Account(_)) | None => false,
+    };
+    if gone {
+        signed.page = None;
+    }
+}
+
+/// The success a saved form says.
+fn updated(form: &Form) -> Sentence {
+    Sentence::Phrase(match form {
+        Form::Profile => Phrase::ProfileUpdated,
+        Form::Server => Phrase::ServerUpdated,
+        Form::Roles => Phrase::RolesUpdated,
+        Form::Channel(_) => Phrase::ChannelUpdated,
+        Form::Access(_) => Phrase::ChannelAccessUpdated,
+    })
+}
+
 impl Place {
     /// The pages of the server's settings this account may open here.
     pub fn pages(&self) -> Vec<Page> {
         Page::offered(self.grants())
     }
 
+    /// The tabs of the open channel's window this account may open.
+    pub fn channel_pages(&self) -> Vec<ChannelPage> {
+        let Some(window) = self.channel_window() else { return Vec::new() };
+        let Some(Lobby::Ready(listed)) = self.lobby() else { return Vec::new() };
+        match named(listed, window.key()) {
+            Some(_) => channel_window::offered(window.key(), window.kind(), self.grants()),
+            None => Vec::new(),
+        }
+    }
+
+    /// A channel's or category's settings window, while it is the page open.
+    pub fn channel_window(&self) -> Option<&ChannelWindow> {
+        match &self.status {
+            Status::Signed(signed) => signed.page.as_ref().and_then(OpenPage::channel),
+            Status::Door(_) | Status::Reconnecting(_) => None,
+        }
+    }
+
+    /// The open tab's form saved through the unsaved-changes bar, when it is one.
+    pub(crate) fn editing(&self) -> Option<&dyn Editing> {
+        match &self.status {
+            Status::Signed(signed) => signed.page.as_ref()?.editing(),
+            Status::Door(_) | Status::Reconnecting(_) => None,
+        }
+    }
+
+    /// The same, to change.
+    pub(crate) fn editing_mut(&mut self) -> Option<&mut dyn Editing> {
+        match &mut self.status {
+            Status::Signed(signed) => signed.page.as_mut()?.editing_mut(),
+            Status::Door(_) | Status::Reconnecting(_) => None,
+        }
+    }
+
+    /// Save pressed on the unsaved-changes bar: the one edit the open form makes, if it has anything to send.
+    pub(crate) fn save_unsaved(&mut self) -> Vec<Ask> {
+        self.editing_mut().and_then(Editing::save).into_iter().collect()
+    }
+
+    /// Reset pressed on the unsaved-changes bar: the open form goes back to what the server last said.
+    pub(crate) fn reset_unsaved(&mut self) {
+        if let Some(form) = self.editing_mut() {
+            form.reset();
+        }
+    }
+
     /// Whether this account may make, rename and delete the channels, as listed.
     pub fn manages_channels(&self) -> bool {
         self.grants().holds(Grant::ManageChannel) && matches!(self.lobby(), Some(Lobby::Ready(_)))
+    }
+
+    /// Whether this account may invite people to the server's channels: the grant, over a listed server.
+    pub fn invites(&self) -> bool {
+        self.grants().holds(Grant::InviteMember) && matches!(self.lobby(), Some(Lobby::Ready(_)))
     }
 
     /// Says `notice` on the open settings page, if one is open.
@@ -203,6 +346,30 @@ impl Place {
         self.settings().is_some_and(|open| open.page == page)
     }
 
+    /// Whether a tab that lists the server's invites is open: the server's Invites or a channel's.
+    pub(crate) fn showing_invites(&self) -> bool {
+        self.showing(Page::Invites) || self.channel_window().is_some_and(|open| open.page() == ChannelPage::Invites)
+    }
+
+    /// The next whole second, while a listed invite on the open tab still counts down to its end at `wall` (seconds
+    /// since the epoch).
+    pub(crate) fn invites_due(&self, now: Instant, wall: Option<i64>) -> Option<Instant> {
+        let wall = wall?;
+        let counting = |invites: Vec<&ListedInvite>| invites.into_iter().any(|invite| invite.counting(wall));
+        let counts = match (self.settings(), self.channel_window()) {
+            (Some(open), _) if open.page() == Page::Invites => match open.invites() {
+                Loaded::Ready(listed) => counting(listed.iter().collect()),
+                Loaded::Loading | Loaded::Failed(_) => false,
+            },
+            (_, Some(open)) if open.page() == ChannelPage::Invites => match open.invites() {
+                Loaded::Ready(listed) => counting(listed),
+                Loaded::Loading | Loaded::Failed(_) => false,
+            },
+            _ => false,
+        };
+        counts.then(|| now + Duration::from_secs(1))
+    }
+
     /// The server's settings, while they are open.
     pub fn settings(&self) -> Option<&ServerSettings> {
         match &self.status {
@@ -213,7 +380,15 @@ impl Place {
 
     /// The URL a made or regenerated webhook shows, while it is shown: what Copy puts on the clipboard.
     pub(crate) fn webhook_url(&self) -> Option<&Secret> {
-        self.settings()?.webhooks()?.url()
+        let page = match &self.status {
+            Status::Signed(signed) => signed.page.as_ref()?,
+            Status::Door(_) | Status::Reconnecting(_) => return None,
+        };
+        match page {
+            OpenPage::Settings(open) => open.webhooks()?.url(),
+            OpenPage::Channel(open) => open.webhooks()?.url(),
+            OpenPage::Account(_) => None,
+        }
     }
 
     /// The channels a webhook may be made in: those listed, which this account sees, of a kind that holds webhooks;
@@ -245,14 +420,14 @@ impl Place {
         let context =
             crate::webhooks::Context { channels: &channels, may_mention_everyone: self.may_mention_everyone() };
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
-        let open = opened::<Webhooks>(&mut signed.page);
+        let open = webhooks_of(&mut signed.page);
         open.and_then(|open| open.update(message, &context)).map(webhook_ask).into_iter().collect()
     }
 
     /// The webhook's URL went onto the clipboard, or could not.
     pub(crate) fn webhook_copied(&mut self, done: bool) {
         let Status::Signed(signed) = &mut self.status else { return };
-        if let Some(open) = opened::<Webhooks>(&mut signed.page) {
+        if let Some(open) = webhooks_of(&mut signed.page) {
             open.copied(done);
         }
     }
@@ -262,7 +437,7 @@ impl Place {
         self.settings().and_then(ServerSettings::about).map(crate::ServerAbout::report)
     }
 
-    /// The name others see of this account, as the server last said it, else its username.
+    /// The name others see of this account, as the server last said, else its username.
     pub fn shown(&self) -> Option<&str> {
         self.standing.as_ref().and_then(|standing| standing.shown.as_deref()).or(self.identity.as_deref())
     }
@@ -278,15 +453,6 @@ impl Place {
         self.standing.as_ref().map(|standing| colour_of(&standing.user_id, standing.colour))
     }
 
-    /// The open account's typed name put back to the saved one.
-    pub(crate) fn reset_account_name(&mut self) {
-        if let Status::Signed(signed) = &mut self.status
-            && let Some(account) = signed.page.as_mut().and_then(OpenPage::account_mut)
-        {
-            account.reset_name();
-        }
-    }
-
     /// The person's own account page, while it is open.
     pub fn account(&self) -> Option<&Account> {
         match &self.status {
@@ -295,14 +461,40 @@ impl Place {
         }
     }
 
+    /// What this account's profile page asks for when it shows the profile: the pronouns, about me and banner, which
+    /// the people list leaves out.
+    fn profile_read(&self) -> Option<Ask> {
+        self.me().map(ops::get_profile)
+    }
+
     /// The pages: only a signed-in server opens them.
     pub(super) fn on_page(&mut self, message: PageMessage, told: &mut Option<Told>, at: Moment) -> Vec<Ask> {
         let grants = self.grants();
-        let place = self.role_place();
+        let asker = self.role_asker();
         let message = match message {
-            PageMessage::Channels(message) => return self.on_channels(message),
+            PageMessage::Access(message) => return self.on_access(message),
             PageMessage::Webhooks(message) => return self.on_webhooks(message),
             PageMessage::Emoji(message) => return self.on_emoji_page(message),
+            PageMessage::OpenAccount(page) => {
+                let profile = (page == AccountPage::Profile).then(|| self.profile_read()).flatten();
+                let Status::Signed(signed) = &mut self.status else { return Vec::new() };
+                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
+                    open.show(page);
+                    return profile.into_iter().collect();
+                }
+                let mut todo = close_page(signed);
+                let opened = match self.standing.as_ref() {
+                    Some(standing) => {
+                        let colour = Picker::new(standing.colour, unpicked(&standing.user_id));
+                        let held = self.directory.person(&standing.user_id).and_then(|person| person.picture);
+                        Account::new(&standing.username, standing.shown.as_deref(), Some(colour)).holding(held)
+                    }
+                    None => Account::unknown(),
+                };
+                signed.page = Some(OpenPage::Account(Box::new(opened.on(page))));
+                todo.extend(profile);
+                return todo;
+            }
             message => message,
         };
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
@@ -314,56 +506,153 @@ impl Place {
                 Vec::new()
             }
             PageMessage::Settings(page) if Page::offered(grants).contains(&page) => {
-                let mut todo = close_page(signed, &self.roles);
+                // The tab chosen again shows its own list again, and reads nothing.
+                if let Some(open) = opened::<ServerSettings>(&mut signed.page)
+                    && open.page == page
+                    && page == Page::Roles
+                {
+                    open.overrides = OverridePanel::Shown;
+                    return Vec::new();
+                }
+                let mut todo = close_page(signed);
                 let mut open = ServerSettings::new(page, &self.server, &self.served);
                 if let Some(roles) = open.roles.as_mut() {
-                    roles.follow(&self.roles, place);
+                    roles.follow(&self.roles, &asker);
                 }
-                if page == Page::Channels
-                    && let Lobby::Ready(listed) = &signed.lobby
-                {
-                    let channels = crate::channel_settings::ChannelSettings::new(listed);
-                    let lists = grants.holds(Grant::ManageRoles);
-                    if let Some(chosen) = channels.chosen().filter(|_| lists) {
-                        signed.overwrites.entry(chosen.clone()).or_default();
-                        todo.push(ops::list_overwrites(chosen.clone()));
-                    }
-                    open.channels = Some(channels);
+                if let Some(overview) = open.overview.as_mut() {
+                    overview.follow_banner(self.banner);
                 }
                 signed.page = Some(OpenPage::Settings(Box::new(open)));
                 todo.extend(match page {
-                    // The server's name and colour came with its greeting; its hosting facts are asked for.
-                    Page::Overview => Some(ops::get_server_hosting()),
-                    // The channels are the list the pane shows, which the server's events keep current.
-                    Page::Channels | Page::About => None,
+                    // The server's name, colour, picture and banner came with its greeting.
+                    Page::Overview => None,
+                    // Its hosting facts are asked for.
+                    Page::About => Some(ops::get_server_hosting()),
                     Page::Webhooks => Some(ops::list_webhooks()),
                     // The emoji are the place's list, which the server's events keep current.
                     Page::Emoji => None,
                     // The roles are the place's own, read again for the page.
                     Page::Roles => Some(ops::list_roles()),
                     Page::Invites => Some(ops::list_invites()),
-                    Page::Members => Some(Ask::ListMembers),
+                    Page::Members | Page::Bans => Some(Ask::ListMembers),
                 });
                 todo
             }
             PageMessage::CloseSettings => match signed.page {
-                Some(OpenPage::Settings(_)) => close_page(signed, &self.roles),
-                Some(OpenPage::Account(_)) | None => Vec::new(),
+                Some(OpenPage::Settings(_)) => close_page(signed),
+                Some(OpenPage::Account(_) | OpenPage::Channel(_)) | None => Vec::new(),
             },
+            PageMessage::Saved { form, answer } => {
+                let taken = answer.is_ok();
+                let mut todo = Vec::new();
+                match &form {
+                    Form::Profile => {
+                        if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
+                            open.saved(taken);
+                        }
+                    }
+                    Form::Server => {
+                        if let Some(open) = opened::<Overview>(&mut signed.page) {
+                            open.saved(taken);
+                            if taken {
+                                open.follow(&self.server);
+                                open.follow_banner(self.banner);
+                            }
+                        }
+                    }
+                    Form::Roles => {
+                        if let Some(open) = opened::<Roles>(&mut signed.page) {
+                            todo.extend(open.saved(taken));
+                        }
+                    }
+                    Form::Channel(key) => {
+                        if let Some(open) = opened::<ChannelWindow>(&mut signed.page).filter(|open| open.key() == key) {
+                            open.overview_mut().answered(taken);
+                        }
+                    }
+                    Form::Access(channel) => {
+                        let shown = opened::<ChannelWindow>(&mut signed.page).is_some_and(|open| {
+                            let mine = open.access_mut().filter(|access| access.channel() == channel);
+                            mine.map(|access| access.answered(&answer)).is_some()
+                        });
+                        // The overrides listed are the server's: read again, where they were read.
+                        if taken && signed.overwrites.contains_key(channel) {
+                            todo.push(ops::list_overwrites(channel.clone()));
+                        }
+                        // A change made by the create dialog says nothing more than the dialog did.
+                        if !shown {
+                            return todo;
+                        }
+                    }
+                }
+                *told = Some(Told::Toast(match &answer {
+                    Ok(()) => Telling::of(design::Status::Success, updated(&form)),
+                    Err(refused) => Telling::of(design::Status::Danger, failure::said(refused)),
+                }));
+                todo
+            }
+            PageMessage::BackToSettings => {
+                put_overrides(signed, OverridePanel::Dismissed);
+                Vec::new()
+            }
+            PageMessage::ShowOverrides => {
+                put_overrides(signed, OverridePanel::Shown);
+                Vec::new()
+            }
+            PageMessage::OpenChannelSettings(key) => {
+                let Lobby::Ready(listed) = &signed.lobby else { return Vec::new() };
+                let Some(kind) = named(listed, &key) else { return Vec::new() };
+                if channel_window::offered(&key, kind, grants).is_empty() {
+                    return Vec::new();
+                }
+                let Some(open) = ChannelWindow::new(key, listed) else { return Vec::new() };
+                let todo = close_page(signed);
+                signed.page = Some(OpenPage::Channel(Box::new(open)));
+                todo
+            }
+            PageMessage::ChannelPage(page) => {
+                let Some(OpenPage::Channel(open)) = signed.page.as_mut() else { return Vec::new() };
+                let Lobby::Ready(listed) = &signed.lobby else { return Vec::new() };
+                let Some(kind) = named(listed, open.key()) else { return Vec::new() };
+                let offered = channel_window::offered(open.key(), kind, grants);
+                if page == ChannelPage::Permissions
+                    && let ListKey::Channel(channel) = open.key()
+                {
+                    signed.overwrites.entry(channel.clone()).or_default();
+                }
+                open.show(page, &offered)
+            }
+            PageMessage::CloseChannelSettings => match signed.page {
+                Some(OpenPage::Channel(_)) => close_page(signed),
+                Some(OpenPage::Settings(_) | OpenPage::Account(_)) | None => Vec::new(),
+            },
+            PageMessage::ChannelOverview(message) => {
+                if let Some(open) = opened::<ChannelWindow>(&mut signed.page) {
+                    open.overview_mut().update(message);
+                }
+                Vec::new()
+            }
             PageMessage::Picture(message) => {
                 if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
-                    return match open.update_picture(message) {
-                        Some(picture_row::Ask::Pick) => vec![Ask::PickPicture],
-                        Some(picture_row::Ask::Upload(bytes)) => {
-                            vec![Ask::UploadPicture { bytes, kind: proto::files::FileKind::ProfilePicture }]
-                        }
-                        Some(picture_row::Ask::Hold(picture)) => vec![ops::set_profile_picture(picture)],
-                        None => Vec::new(),
-                    };
+                    return open.update_picture(message).into_iter().collect();
                 }
                 let asked = opened::<Overview>(&mut signed.page)
                     .and_then(|open| open.update(overview::Message::Picture(message)));
-                asked.map(asked_of).into_iter().collect()
+                asked.map(Into::into).into_iter().collect()
+            }
+            PageMessage::Avatar(message) => {
+                let asked = signed.page.as_mut().and_then(OpenPage::account_mut);
+                asked.and_then(|open| open.update_avatar(message)).into_iter().collect()
+            }
+            PageMessage::Profile(message) => {
+                let asked = signed.page.as_mut().and_then(OpenPage::account_mut);
+                asked.and_then(|open| open.update_profile(message)).into_iter().collect()
+            }
+            PageMessage::ProfileRead(answer) => {
+                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
+                    open.profile_read(answer);
+                }
+                Vec::new()
             }
             PageMessage::ProfilePictureSet(Err(failed)) => {
                 let me = self.standing.as_ref().map(|standing| &standing.user_id);
@@ -374,73 +663,40 @@ impl Place {
                 Vec::new()
             }
             PageMessage::ProfilePictureSet(Ok(())) => Vec::new(),
-            PageMessage::ServerPictureSet(Err(failed)) => {
-                if let Some(open) = opened::<Overview>(&mut signed.page) {
-                    open.picture.not_set(self.server.picture, failed);
-                }
-                Vec::new()
-            }
-            PageMessage::ServerPictureSet(Ok(())) => Vec::new(),
             PageMessage::Overview(message) => {
                 let asked = opened::<Overview>(&mut signed.page).and_then(|open| open.update(message));
-                asked.map(asked_of).into_iter().collect()
+                asked.map(Into::into).into_iter().collect()
             }
             PageMessage::WebhooksListed(answer) => {
-                if let Some(open) = opened::<Webhooks>(&mut signed.page) {
+                if let Some(open) = webhooks_of(&mut signed.page) {
                     open.listed(answer);
                 }
                 Vec::new()
             }
             PageMessage::WebhookMade(answer) => {
                 let host = self.server.host().to_owned();
-                let open = opened::<Webhooks>(&mut signed.page);
+                let open = webhooks_of(&mut signed.page);
                 open.and_then(|open| open.made(answer, &host)).map(webhook_ask).into_iter().collect()
             }
             PageMessage::WebhookDeleted(answer) => {
-                let open = opened::<Webhooks>(&mut signed.page);
+                let open = webhooks_of(&mut signed.page);
                 open.and_then(|open| open.deleted(answer)).map(webhook_ask).into_iter().collect()
             }
-            PageMessage::SwitchSet { switch, on, answer } => {
-                if let Some(open) = opened::<Overview>(&mut signed.page) {
-                    open.switched(switch, on, &answer);
-                }
-                Vec::new()
-            }
             PageMessage::ServerHostingListed(answer) => {
-                if let Some(open) = opened::<Overview>(&mut signed.page) {
-                    open.listed(&answer);
+                if let Some(open) = opened::<ServerAbout>(&mut signed.page) {
+                    open.hosting_listed(&answer);
                 }
                 Vec::new()
             }
             PageMessage::ServerHostingSet(answer) => {
-                let open = opened::<Overview>(&mut signed.page);
-                if let Some(open) = open {
+                if let Some(open) = opened::<ServerAbout>(&mut signed.page) {
                     open.hosting.answered(&answer);
                 }
                 Vec::new()
             }
             PageMessage::About(message) => {
                 let asked = opened::<ServerAbout>(&mut signed.page).and_then(|open| open.update(message));
-                asked
-                    .map(|asked| match asked {
-                        server_about::Ask::ServerReport => Ask::GetServerReport,
-                        server_about::Ask::SaveReport(download) => Ask::SaveReport(download),
-                    })
-                    .into_iter()
-                    .collect()
-            }
-            PageMessage::ServerNameSet(answer) => {
-                if let Some(open) = opened::<Overview>(&mut signed.page) {
-                    open.name.answered(&answer);
-                }
-                Vec::new()
-            }
-            PageMessage::ServerColourSet(answer) => {
-                if let Some(open) = opened::<Overview>(&mut signed.page) {
-                    open.colour.answered(&answer);
-                }
-                *told = colour_refused(&answer);
-                Vec::new()
+                asked.map(about_ask).into_iter().collect()
             }
             PageMessage::ServerReported(answer) => {
                 if let Some(open) = opened::<ServerAbout>(&mut signed.page) {
@@ -448,15 +704,10 @@ impl Place {
                 }
                 Vec::new()
             }
-            PageMessage::Name(message) => {
-                let asked =
-                    signed.page.as_mut().and_then(OpenPage::account_mut).and_then(|open| open.update_name(message));
-                asked.map(ops::set_display_name).into_iter().collect()
-            }
             PageMessage::ProfileColour(message) => {
                 let asked =
                     signed.page.as_mut().and_then(OpenPage::account_mut).and_then(|open| open.update_colour(message));
-                asked.map(ops::set_profile_colour).into_iter().collect()
+                asked.map(ops::edit_profile_colour).into_iter().collect()
             }
             PageMessage::ProfileColourSet(answer) => {
                 if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
@@ -465,32 +716,9 @@ impl Place {
                 *told = colour_refused(&answer);
                 Vec::new()
             }
-            PageMessage::NameSet(answer) => {
-                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
-                    open.name_answered(&answer);
-                }
-                Vec::new()
-            }
-            PageMessage::OpenAccount(page) => {
-                if let Some(open) = signed.page.as_mut().and_then(OpenPage::account_mut) {
-                    open.show(page);
-                    return Vec::new();
-                }
-                let todo = close_page(signed, &self.roles);
-                let opened = match self.standing.as_ref() {
-                    Some(standing) => {
-                        let colour = Picker::new(standing.colour, unpicked(&standing.user_id));
-                        let held = self.directory.person(&standing.user_id).and_then(|person| person.picture);
-                        Account::new(&standing.username, standing.shown.as_deref(), Some(colour)).holding(held)
-                    }
-                    None => Account::unknown(),
-                };
-                signed.page = Some(OpenPage::Account(Box::new(opened.on(page))));
-                todo
-            }
             PageMessage::CloseAccount => match signed.page {
-                Some(OpenPage::Account(_)) => close_page(signed, &self.roles),
-                Some(OpenPage::Settings(_)) | None => Vec::new(),
+                Some(OpenPage::Account(_)) => close_page(signed),
+                Some(OpenPage::Settings(_) | OpenPage::Channel(_)) | None => Vec::new(),
             },
             PageMessage::Account(message) => {
                 let asked = signed.page.as_mut().and_then(OpenPage::account_mut).and_then(|open| open.update(message));
@@ -503,11 +731,19 @@ impl Place {
                 Vec::new()
             }
             PageMessage::Invites(listed) => {
-                if let Some(open) = opened::<ServerSettings>(&mut signed.page) {
-                    open.invites = match listed {
+                if let Some(open) = invites_of(&mut signed.page) {
+                    *open = match listed {
                         Ok(invites) => Loaded::Ready(invites.into_iter().filter_map(ListedInvite::read).collect()),
                         Err(failed) => Loaded::Failed(failed),
                     };
+                }
+                Vec::new()
+            }
+            PageMessage::InviteDates(dates) => {
+                match signed.page.as_mut() {
+                    Some(OpenPage::Settings(open)) => open.invite_dates = dates,
+                    Some(OpenPage::Channel(open)) => open.invite_dates = dates,
+                    Some(OpenPage::Account(_)) | None => {}
                 }
                 Vec::new()
             }
@@ -517,45 +753,15 @@ impl Place {
                 }
                 Vec::new()
             }
-            PageMessage::Roles(message) => {
-                let asked = opened::<Roles>(&mut signed.page)
-                    .map(|open| open.update(message, &mut self.roles, place, grants))
-                    .unwrap_or_default();
-                asked.into_iter().map(Ask::from).collect()
-            }
-            PageMessage::OverwriteSet { channel, answer } => {
-                let said = opened::<ChannelSettings>(&mut signed.page)
-                    .and_then(|open| open.answered(&channel, &answer, &mut signed.overwrites));
-                match said {
-                    Some(said) => {
-                        if let Some(settings) = opened::<ServerSettings>(&mut signed.page) {
-                            notice::raise(
-                                &mut settings.notices,
-                                Notice::new(Subject::Channels, design::Status::Warning, said),
-                            );
-                        }
-                        vec![ops::list_overwrites(channel)]
-                    }
-                    // A change asked from the create dialog that did not go through: said where the dialog was.
-                    None if answer.is_err()
-                        && signed
-                            .page
-                            .as_ref()
-                            .and_then(OpenPage::settings)
-                            .is_none_or(|open| open.channels.is_none()) =>
-                    {
-                        let refused = answer.as_ref().err().map(failure::said);
-                        *told = refused.map(|said| Told::Toast(Telling::of(design::Status::Danger, said)));
-                        Vec::new()
-                    }
-                    None => Vec::new(),
-                }
-            }
-            PageMessage::RoleNamed { role, answer } => {
-                if let Some(open) = opened::<Roles>(&mut signed.page) {
-                    open.named(&role, &answer);
+            PageMessage::Bans(message) => {
+                if let Some(open) = opened::<ServerSettings>(&mut signed.page) {
+                    open.bans.update(message);
                 }
                 Vec::new()
+            }
+            PageMessage::Roles(message) => {
+                let asked = opened::<Roles>(&mut signed.page).map(|open| open.update(message, &self.roles, &asker));
+                asked.into_iter().flatten().collect()
             }
             PageMessage::MembersListed(listed) => {
                 let me = self.standing.as_ref().map(|standing| &standing.user_id);
@@ -576,7 +782,6 @@ impl Place {
             | PageMessage::Kicked(_)
             | PageMessage::BanSet(_)
             | PageMessage::RoleCreated(_)
-            | PageMessage::RoleChanged { .. }
             | PageMessage::RoleDeleted(_)
             | PageMessage::PasswordReset(_)
             | PageMessage::Transferred(_)
@@ -587,16 +792,15 @@ impl Place {
             | PageMessage::CategoryRenamed(_)
             | PageMessage::CategoryDeleted(_) => Vec::new(),
             // Read before the place was borrowed.
-            PageMessage::Channels(_) | PageMessage::Webhooks(_) | PageMessage::Emoji(_) => Vec::new(),
+            PageMessage::Access(_) | PageMessage::Webhooks(_) | PageMessage::Emoji(_) | PageMessage::OpenAccount(_) => {
+                Vec::new()
+            }
         }
     }
 
-    /// The channels page.
-    fn on_channels(&mut self, message: crate::channel_settings::Message) -> Vec<Ask> {
+    /// The channel window's Permissions tab, over who asks.
+    fn on_access(&mut self, message: channel_window::access::Message) -> Vec<Ask> {
         let held = self.grants();
-        let roles = held.holds(Grant::ManageRoles) && held.holds(Grant::ManageChannel);
-        let chosen = self.channel_settings().and_then(|open| open.chosen().cloned());
-        let held_there = chosen.as_ref().map_or(Grants::NONE, |chosen| self.grants_in(chosen));
         let me = self.standing.as_ref().map(|standing| standing.user_id.clone());
         let mine: Vec<RoleId> =
             me.as_ref().and_then(|me| self.directory.person(me)).map(|me| me.roles.clone()).unwrap_or_default();
@@ -604,49 +808,21 @@ impl Place {
             crate::channel_settings::Asker { me: me.as_ref(), roles: &mine, place: self.role_place(), base: held };
         let context = crate::channel_settings::Context { roles: &self.roles, directory: &self.directory, asker };
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
-        let Lobby::Ready(listed) = &signed.lobby else { return Vec::new() };
-        let Some(open) = opened::<ChannelSettings>(&mut signed.page) else {
-            return Vec::new();
-        };
-        let asked = open.update(message, &context, listed, &mut signed.overwrites, held_there, roles);
-        let manages = held.holds(Grant::ManageChannel);
-        let mut todo = Vec::new();
-        for asked in asked {
-            match asked {
-                crate::channel_settings::Asked::Server(asked) => todo.push(asked),
-                crate::channel_settings::Asked::Move(moved) => {
-                    todo.extend(super::arrange::moved(signed, manages, moved))
-                }
-            }
+        if let Some(access) = opened::<ChannelWindow>(&mut signed.page).and_then(ChannelWindow::access_mut) {
+            access.update(message, &context, held);
         }
-        todo
+        Vec::new()
     }
 
-    /// The channels page, while it is open.
-    pub fn channel_settings(&self) -> Option<&crate::channel_settings::ChannelSettings> {
-        self.settings().and_then(ServerSettings::channels)
-    }
-
-    /// Who asks, as the channels page and the create dialog read it.
+    /// Who asks, as the permissions tab and the create dialog read it.
     pub(crate) fn asker(&self) -> (Option<&MemberId>, &[RoleId]) {
         let me = self.me();
         let roles = me.and_then(|me| self.directory.person(me)).map_or(&[][..], |me| me.roles.as_slice());
         (me, roles)
     }
 
-    /// The chosen channel's editor on the channels page, as drawn.
-    pub fn channel_editor(&self) -> Option<crate::channel_settings::EditorView<'_>> {
-        let open = self.channel_settings()?;
-        let Status::Signed(signed) = &self.status else { return None };
-        let Lobby::Ready(listed) = &signed.lobby else { return None };
-        let held = self.grants();
-        let roles = held.holds(Grant::ManageRoles) && held.holds(Grant::ManageChannel);
-        let held_there = open.chosen().map_or(Grants::NONE, |chosen| self.grants_in(chosen));
-        open.editor(&self.context(), listed, &signed.overwrites, held_there, roles)
-    }
-
-    /// What who asks reads for the channels page and the create dialog.
-    fn context(&self) -> crate::channel_settings::Context<'_> {
+    /// What who asks reads for the permissions tab and the create dialog.
+    pub(crate) fn context(&self) -> crate::channel_settings::Context<'_> {
         let (me, mine) = self.asker();
         let asker = crate::channel_settings::Asker { me, roles: mine, place: self.role_place(), base: self.grants() };
         crate::channel_settings::Context { roles: &self.roles, directory: &self.directory, asker }
@@ -676,12 +852,33 @@ impl Place {
         held.holds(Grant::ManageChannel) && held.holds(Grant::ManageRoles)
     }
 
-    /// The server's answer to a channel's name saved from the channels page.
-    pub(crate) fn channel_named(&mut self, answer: &Result<(), LinkError>) {
-        let Status::Signed(signed) = &mut self.status else { return };
-        if let Some(open) = opened::<ChannelSettings>(&mut signed.page) {
-            open.named(answer);
+    /// Who asks of the roles page: where their highest role stands, their words, and the roles they hold.
+    pub(super) fn role_asker(&self) -> roles::Asker {
+        let held = self.me().and_then(|me| self.directory.person(me)).map_or_else(Vec::new, |me| me.roles.clone());
+        let default = self.roles.default_role().map(|role| role.id.clone());
+        roles::Asker {
+            place: self.role_place(),
+            grants: self.grants(),
+            held: held.into_iter().filter(|role| Some(role) != default.as_ref()).collect(),
         }
+    }
+
+    /// The channel window's add menu, while its Permissions tab is adding.
+    pub fn channel_add_menu(&self) -> Option<crate::channel_settings::AddMenu> {
+        let access = self.channel_window()?.access()?;
+        access.add_menu(&self.context())
+    }
+
+    /// The channel window's Permissions tab's list of overrides, as drawn; empty while another tab shows.
+    pub fn access_rows(&self) -> Vec<crate::channel_window::access::OverrideRow> {
+        self.channel_window()
+            .and_then(ChannelWindow::access)
+            .map_or_else(Vec::new, |access| access.rows(&self.context()))
+    }
+
+    /// The channel window's Permissions tab's editor of the chosen override, as drawn.
+    pub fn access_editor(&self, words: &words::Words) -> Option<crate::channel_window::access::AccessEditor> {
+        self.channel_window()?.access()?.editor(&self.context(), self.grants(), words)
     }
 
     /// The place's roles in their order, as last read: one list every page and popover reads.
@@ -713,16 +910,18 @@ impl Place {
         Some(crate::roles::RolesView::new(page, &self.roles))
     }
 
-    /// The roles a made role was answered with: listed, the new one chosen on the roles page; what that saves of the
-    /// one chosen before is asked.
+    /// The roles a made role was answered with: listed, the new one chosen on the roles page.
     pub(crate) fn roles_created(&mut self, listed: Vec<RoleEntry>) -> Vec<Ask> {
-        let place = self.role_place();
+        let asker = self.role_asker();
         let Status::Signed(signed) = &mut self.status else {
             self.roles.read(Ok(listed));
             return Vec::new();
         };
         match opened::<Roles>(&mut signed.page) {
-            Some(open) => open.created(&mut self.roles, listed, place).into_iter().map(Ask::from).collect(),
+            Some(open) => {
+                open.created(&mut self.roles, listed, &asker);
+                Vec::new()
+            }
             None => {
                 self.roles.read(Ok(listed));
                 Vec::new()
@@ -739,23 +938,13 @@ impl Place {
         }
     }
 
-    /// The server took a change shown at once.
-    pub(crate) fn role_kept(&mut self) {
-        self.roles.kept();
-    }
-
-    /// The server refused a change shown at once: a move is put back.
-    pub(crate) fn role_refused(&mut self) {
-        self.roles.refused();
-    }
-
     /// The roles as the server listed them: the place's list, which the roles page follows.
     pub(super) fn roles_read(&mut self, listed: Result<Vec<RoleEntry>, LinkError>) {
         self.roles.read(listed);
-        let place = self.role_place();
+        let asker = self.role_asker();
         let Status::Signed(signed) = &mut self.status else { return };
         if let Some(open) = opened::<Roles>(&mut signed.page) {
-            open.follow(&self.roles, place);
+            open.follow(&self.roles, &asker);
         }
     }
 
@@ -781,37 +970,20 @@ impl Place {
     /// Every page open over this server's channels or call closed, asking what each asks as it closes.
     pub(crate) fn close_pages(&mut self) -> Vec<Ask> {
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
-        close_page(signed, &self.roles)
+        close_page(signed)
     }
 }
 
-/// The page open over the channels closed. One that saves what it holds on leaving asks it now: the account's name
-/// and the colour its open picker holds, the server's name and colour on Overview, and the chosen role's on Roles,
-/// typed or picked and not yet sent; the unsaved changes bar refuses a person's own leave first.
-pub(crate) fn close_page(signed: &mut SignedIn, roles: &RoleList) -> Vec<Ask> {
+/// The page open over the channels closed. The account's colour picker, still open, and About's hosting fields typed
+/// and not yet sent save what they hold as they are left; every other form is saved through the unsaved-changes bar,
+/// which refuses a person's own leave first.
+pub(crate) fn close_page(signed: &mut SignedIn) -> Vec<Ask> {
     match signed.page.take() {
+        Some(OpenPage::Account(mut open)) => open.left_colour().map(ops::edit_profile_colour).into_iter().collect(),
         Some(OpenPage::Settings(mut open)) => {
-            let mut todo: Vec<Ask> = Vec::new();
-            if let Some(open) = open.overview.as_mut() {
-                todo.extend(open.left().into_iter().map(asked_of));
-            }
-            if let Some(open) = open.roles.as_mut() {
-                todo.extend(open.left(roles).into_iter().map(Ask::from));
-            }
-            if let Some(open) = open.channels.as_mut() {
-                todo.extend(open.left().into_iter().filter_map(|asked| match asked {
-                    crate::channel_settings::Asked::Server(asked) => Some(asked),
-                    crate::channel_settings::Asked::Move(_) => None,
-                }));
-            }
-            todo
+            open.about.as_mut().and_then(ServerAbout::left).map(about_ask).into_iter().collect()
         }
-        Some(OpenPage::Account(mut open)) => {
-            let name = open.ask_name().map(ops::set_display_name);
-            let colour = open.left_colour().map(ops::set_profile_colour);
-            name.into_iter().chain(colour).collect()
-        }
-        None => Vec::new(),
+        Some(OpenPage::Channel(_)) | None => Vec::new(),
     }
 }
 
@@ -820,19 +992,25 @@ fn colour_refused(answer: &Result<(), LinkError>) -> Option<Told> {
     answer.is_err().then(|| Told::Toast(Telling::of(design::Status::Danger, Sentence::Phrase(Phrase::ColourRefused))))
 }
 
-/// What Overview asks, as the host carries it out.
-pub(super) fn asked_of(ask: overview::Ask) -> Ask {
+/// The open tab's own list put away or brought back, in the settings or the channel's window.
+fn put_overrides(signed: &mut SignedIn, panel: OverridePanel) {
+    match signed.page.as_mut() {
+        Some(OpenPage::Settings(open)) => open.overrides = panel,
+        Some(OpenPage::Channel(open)) => match panel {
+            OverridePanel::Shown => open.show_overrides(),
+            OverridePanel::Dismissed => open.back_to_settings(),
+        },
+        Some(OpenPage::Account(_)) | None => {}
+    }
+}
+
+/// What About asks, as the host carries it out.
+fn about_ask(ask: server_about::Ask) -> Ask {
     match ask {
-        overview::Ask::PickPicture => Ask::PickPicture,
-        overview::Ask::UploadPicture(bytes) => {
-            Ask::UploadPicture { bytes, kind: proto::files::FileKind::ServerPicture }
-        }
-        overview::Ask::Picture(picture) => ops::set_server_picture(picture),
-        overview::Ask::Name(name) => ops::set_server_name(name),
-        overview::Ask::Colour(colour) => ops::set_server_colour(colour),
-        overview::Ask::Switch(switch, on) => ops::set_server_switch(switch, on),
-        overview::Ask::Hosting(crate::hosting::Ask::Get) => ops::get_server_hosting(),
-        overview::Ask::Hosting(crate::hosting::Ask::Set(hosting)) => ops::set_server_hosting(hosting),
+        server_about::Ask::ServerReport => Ask::GetServerReport,
+        server_about::Ask::SaveReport(download) => Ask::SaveReport(download),
+        server_about::Ask::Hosting(crate::hosting::Ask::Get) => ops::get_server_hosting(),
+        server_about::Ask::Hosting(crate::hosting::Ask::Set(hosting)) => ops::set_server_hosting(hosting),
     }
 }
 
@@ -851,7 +1029,8 @@ fn webhook_ask(ask: crate::webhooks::Ask) -> Ask {
 #[cfg(test)]
 mod tests {
     use crate::harness::{Clock, every_switch_on, holding, tell};
-    use crate::place::{self, PageMessage};
+    use crate::place::{self, Form, PageMessage};
+    use crate::server_about::Message as About;
     use crate::settings::Page;
     use crate::webhooks::{Message as Said, Stage};
     use proto::rules::Grant;
@@ -880,5 +1059,41 @@ mod tests {
             assert_eq!(turn.is_some(), turns, "{held:?}");
             assert!(turn.is_none_or(|said| matches!(said, Said::MentionEveryone(true))), "turned on from off");
         }
+    }
+
+    #[test]
+    fn a_hosting_field_typed_on_about_and_not_sent_is_saved_as_the_settings_close() {
+        use crate::harness::{sends, wire};
+        use crate::hosting::{Field, Message as Hosting};
+        use proto::rules::HostingField;
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = holding(&clock, [Grant::ManageServer].into_iter().collect());
+        tell(&mut window, &clock, owls, place::Message::Page(PageMessage::Settings(Page::About)));
+        let facts = proto::rules::Hosting::DEFAULT.to_wire();
+        let read = wire::ServerHosting { hosting: Some(facts.clone()), switched_off: Vec::new() };
+        tell(&mut window, &clock, owls, place::Message::Page(PageMessage::ServerHostingListed(Ok(read))));
+        let typed = Hosting::Typed(Field::Number(HostingField::AttachmentMax), "99".into());
+        let asked = tell(&mut window, &clock, owls, place::Message::Page(PageMessage::About(About::Hosting(typed))));
+        assert!(asked.is_empty(), "typing sends nothing: {asked:?}");
+        let asked = tell(&mut window, &clock, owls, place::Message::Page(PageMessage::CloseSettings));
+        let set = wire::SetServerHosting { hosting: Some(wire::Hosting { attachment_max_mib: 99, ..facts }) };
+        assert!(matches!(&asked[..], [crate::Ask::At(_, one)] if sends(one, set.clone())), "{asked:?}");
+    }
+
+    #[test]
+    fn a_saved_form_tells_what_the_server_answered() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = holding(&clock, proto::rules::Grants::default());
+        let saved = |answer| place::Message::Page(PageMessage::Saved { form: Form::Server, answer });
+        tell(&mut window, &clock, owls, saved(Ok(())));
+        let toast = window.toast().expect("a toast");
+        assert_eq!(toast.kind(), design::Status::Success);
+        assert_eq!(toast.said(), &words::Sentence::Phrase(words::Phrase::ServerUpdated));
+        tell(&mut window, &clock, owls, saved(Err(terms::LinkError::Malformed)));
+        assert_eq!(
+            window.toast().expect("a toast").kind(),
+            design::Status::Danger,
+            "a refusal keeps the edit and says so"
+        );
     }
 }

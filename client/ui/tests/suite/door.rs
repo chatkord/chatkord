@@ -326,7 +326,7 @@ fn the_foot_offers_the_language_and_the_debug_report_beside_the_form_and_under_i
     let link = WORDS.phrase(Phrase::ReportAskLink);
     let tall = crate::common::SIZE.height as f32;
     // The least width puts the foot under the form; at the least height too it scrolls, as another test reaches it.
-    for size in [(crate::common::SIZE.width as f32, tall), (design::WINDOW_LEAST.0, tall)] {
+    for size in [(crate::common::SIZE.width as f32, tall), (design::NARROWEST.0, tall)] {
         let drawn = at_size(first_run(), size);
         assert!(says(&drawn, &offer), "{size:?}: {:#?}", labels(&drawn));
         control(&drawn, AccessibleRole::Button, &link).element.invoke_accessible_default_action();
@@ -438,7 +438,7 @@ fn every_step_fits_the_least_window_and_the_first_one_on_windows_with_its_foot()
     let first_on_windows = (548.0, 437.0);
     let (tagline, language) = (WORDS.phrase(Phrase::Tagline), WORDS.phrase(Phrase::LanguageLabel));
     let link = WORDS.phrase(Phrase::ReportAskLink);
-    for size in [design::WINDOW_LEAST, first_on_windows] {
+    for size in [design::NARROWEST, first_on_windows] {
         for (name, window) in steps() {
             let mut drawn = at_size(window, size);
             assert!(!says(&drawn, &tagline), "{name} at {size:?}: the side is drawn");
@@ -452,7 +452,7 @@ fn every_step_fits_the_least_window_and_the_first_one_on_windows_with_its_foot()
             assert!(shows(&drawn, AccessibleRole::Button, &link), "{name} at {size:?}: the report link");
         }
     }
-    at_size(previewed(works()), design::WINDOW_LEAST).matches("door-preview-narrow-dark");
+    at_size(previewed(works()), design::NARROWEST).matches("door-preview-narrow-dark");
 }
 
 #[test]

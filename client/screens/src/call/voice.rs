@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(Stage::of(Stage::STRIP_FROM), Stage::Tall);
         assert_eq!(Stage::of(Stage::STRIP_FROM - 1.0), Stage::Short);
         let header = design::PANE_HEADER_HEIGHT;
-        assert_eq!(Stage::of(design::WINDOW_LEAST.1 - header), Stage::Short);
+        assert_eq!(Stage::of(design::NARROWEST.1 - header), Stage::Short);
     }
 
     #[test]

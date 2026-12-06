@@ -191,6 +191,14 @@ mod tests {
     }
 
     #[test]
+    fn a_released_desktop_window_at_its_least_is_never_mobile() {
+        let (width, height) = design::DESKTOP_LEAST;
+        for last in [Shape::Desktop, Shape::Mobile] {
+            assert_eq!(Viewport::after(last, Room { width, height }, Input::Pointer).shape, Shape::Desktop);
+        }
+    }
+
+    #[test]
     fn a_desktop_window_turns_mobile_below_640_and_a_mobile_one_desktop_only_from_768() {
         assert_eq!(Shape::Desktop.after(640.0, Input::Pointer), Shape::Desktop);
         assert_eq!(Shape::Desktop.after(639.9, Input::Pointer), Shape::Mobile);

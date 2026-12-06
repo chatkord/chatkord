@@ -36,7 +36,7 @@ const MENU: AccessibleRole = AccessibleRole::List;
 
 /// The least window, as `design` says it.
 fn least() -> PhysicalSize {
-    PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32)
+    PhysicalSize::new(design::NARROWEST.0 as u32, design::NARROWEST.1 as u32)
 }
 
 /// The words of `phrase`.
@@ -2276,7 +2276,7 @@ fn in_a_narrow_window_a_members_buttons_go_under_the_name() {
         more.at.y >= bo.at.y + bo.size.height
     };
     assert!(!below(PhysicalSize::new(960, 600)), "beside the name at the usual width");
-    let narrow = PhysicalSize::new(design::WINDOW_LEAST.0 as u32, 600);
+    let narrow = PhysicalSize::new(design::NARROWEST.0 as u32, 600);
     assert!(below(narrow), "under the name when narrow");
     drawn_in(members_page(true), Scheme::Dark, narrow).matches("app-members-narrow");
 }
@@ -2762,7 +2762,7 @@ fn the_frame_folds_by_room_and_keeps_every_control_inside_the_window() {
     let splitter = word(Phrase::PaneWidth);
     let channels_button = word(Phrase::ShowChannelsButton);
     let sizes = [
-        PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32),
+        PhysicalSize::new(design::NARROWEST.0 as u32, design::NARROWEST.1 as u32),
         PhysicalSize::new(MOBILE_BELOW as u32 - 1, 400),
         PhysicalSize::new(MOBILE_BELOW as u32, 400),
         PhysicalSize::new(DOCKS_FROM as u32 - 1, 600),

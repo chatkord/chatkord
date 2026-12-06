@@ -176,7 +176,7 @@ fn a_press_selects_a_card_and_share_sends_only_once_one_is() {
 /// the window's sides.
 #[test]
 fn the_picker_fits_a_small_window_with_its_cards_one_or_two_across() {
-    let least = PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32);
+    let least = PhysicalSize::new(design::NARROWEST.0 as u32, design::NARROWEST.1 as u32);
     for (size, across) in [(least, 1), (PhysicalSize::new(480, 360), 2), (crate::common::SIZE, 2)] {
         let window = picking(listed(), SourcesTab::Applications, Some("w2"));
         let mut drawn = Drawn::new(window, design::Scheme::Dark, size);
@@ -222,7 +222,7 @@ fn painted(drawn: &Drawn) {
 #[test]
 fn the_picker_in_each_tab_with_a_card_selected_and_in_the_least_window_is_the_reference() {
     let canvas = PhysicalSize::new(1280, 768);
-    let least = PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32);
+    let least = PhysicalSize::new(design::NARROWEST.0 as u32, design::NARROWEST.1 as u32);
     for (name, tab, selected, size) in [
         ("screens", SourcesTab::Screens, None, canvas),
         ("apps", SourcesTab::Applications, None, canvas),

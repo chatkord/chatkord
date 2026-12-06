@@ -657,7 +657,7 @@ impl Frame {
 mod tests {
     use super::*;
     use crate::viewport::{DESKTOP_FROM, Input, MOBILE_BELOW};
-    use design::WINDOW_LEAST;
+    use design::NARROWEST;
 
     fn view(width: f32) -> Viewport {
         Viewport::first(Room { width, height: 600.0 }, Input::Pointer)
@@ -708,8 +708,8 @@ mod tests {
 
     #[test]
     fn a_drawer_leaves_a_target_of_the_content_beside_it_even_in_the_least_window() {
-        assert!(WINDOW_LEAST.0 >= RAIL + PANE_LEAST + HIT_TARGET, "the least window holds the widest drawer's least");
-        for width in [WINDOW_LEAST.0, 360.0, MOBILE_BELOW - 1.0, MOBILE_BELOW, DOCKS_FROM - 1.0] {
+        assert!(NARROWEST.0 >= RAIL + PANE_LEAST + HIT_TARGET, "the least window holds the widest drawer's least");
+        for width in [NARROWEST.0, 360.0, MOBILE_BELOW - 1.0, MOBILE_BELOW, DOCKS_FROM - 1.0] {
             for pane in [PaneWidth::LEAST, PaneWidth::MOST] {
                 let frame = Frame::of(view(width), Some(pane), Drawer::Open, None);
                 assert!(frame.drawer_open());
@@ -825,8 +825,8 @@ mod tests {
             frame.settings_page(SettingsShown::Beside),
             card.width - nav - BORDER_WIDTH - 2.0 * SettingsShown::Beside.gutter(1280.0),
         );
-        let narrow = window(WINDOW_LEAST.0, 600.0);
-        assert_eq!(narrow.settings_page(SettingsShown::Page), WINDOW_LEAST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
+        let narrow = window(NARROWEST.0, 600.0);
+        assert_eq!(narrow.settings_page(SettingsShown::Page), NARROWEST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
         assert!(frame.search_beside(SettingsShown::Beside) && !narrow.search_beside(SettingsShown::Page));
     }
 

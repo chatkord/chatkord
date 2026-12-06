@@ -324,7 +324,7 @@ fn a_menu_is_read_over_the_screen_opened_by_the_keyboard_on_its_first_item_and_g
 
 #[test]
 fn a_layer_taller_than_the_window_scrolls_inside_it() {
-    let least = slint::PhysicalSize::new(design::WINDOW_LEAST.0 as u32, design::WINDOW_LEAST.1 as u32);
+    let least = slint::PhysicalSize::new(design::NARROWEST.0 as u32, design::NARROWEST.1 as u32);
     let window = listed(voices());
     let id = first(&window);
     let mut drawn = Drawn::new(window, design::Scheme::Dark, least);

@@ -12,8 +12,13 @@ pub const COMPOSER_ROWS: u16 = 8;
 pub const PERSON_CARD_BIO_LINES: u16 = 5;
 /// A dashed edge's dash and the gap after it, as the rail's add tile draws them: an add button's edge.
 pub const DASH: [f32; 2] = [4.0, 3.0];
-/// The least window, inside the frame the system draws, in logical pixels before the zoom.
-pub const WINDOW_LEAST: (f32, f32) = (360.0, 294.0);
+/// The narrowest screen every screen fits, inside the frame the system draws, in logical pixels before the zoom:
+/// GNOME's least for an adaptive app, and a phone's.
+pub const NARROWEST: (f32, f32) = (360.0, 294.0);
+/// A released desktop window's least, Fluxer's desktop app's: wider than the mobile shape begins, so it never turns.
+pub const DESKTOP_LEAST: (f32, f32) = (800.0, 600.0);
+/// The window's least: a test build's narrows to [`NARROWEST`] so the mobile shape can be drawn and driven.
+pub const WINDOW_LEAST: (f32, f32) = if cfg!(debug_assertions) { NARROWEST } else { DESKTOP_LEAST };
 
 /// The colour picker's area of saturation and brightness.
 pub const COLOUR_PICKER_AREA: (f32, f32) = (240.0, 150.0);

@@ -18,6 +18,30 @@ export enum Lift {
     toast,
 }
 
+/// The shadow a surface as big as this casts by `lift`: each layer a copy of its ground under it. Its own component,
+/// as a surface is given children and so copied into each use, and this part need not be.
+component CastShadow {
+    /// What it casts.
+    in property <Lift> lift;
+    /// The surface's corners.
+    in property <length> radius;
+    /// The surface's ground.
+    in property <color> fill;
+    property <[ShadowLook]> layers: lift == Lift.menu ? Shadows.menu : lift == Lift.tooltip ? Shadows.tooltip
+        : lift == Lift.dialog ? Shadows.dialog : lift == Lift.toast ? Shadows.toast : [];
+    for layer in layers: Rectangle {
+        x: -layer.spread;
+        y: -layer.spread;
+        width: root.width + 2 * layer.spread;
+        height: root.height + 2 * layer.spread;
+        border-radius: max(0px, root.radius + layer.spread);
+        background: root.fill;
+        drop-shadow-offset-y: layer.offset-y;
+        drop-shadow-blur: layer.blur;
+        drop-shadow-color: layer.color;
+    }
+}
+
 /// A surface at `elevation`, with its corners and the shadow its `lift` casts; what it holds is laid out inside.
 export component Surface inherits Rectangle {
     /// How far it stands.
@@ -35,18 +59,12 @@ export component Surface inherits Rectangle {
         : elevation == Elevation.raised ? Colors.surface-raised : Colors.surface-base;
     background: transparent;
 
-    property <[ShadowLook]> layers: lift == Lift.menu ? Shadows.menu : lift == Lift.tooltip ? Shadows.tooltip
-        : lift == Lift.dialog ? Shadows.dialog : lift == Lift.toast ? Shadows.toast : [];
-    for layer in layers: Rectangle {
-        x: -layer.spread;
-        y: -layer.spread;
-        width: root.width + 2 * layer.spread;
-        height: root.height + 2 * layer.spread;
-        border-radius: max(0px, root.radius + layer.spread);
-        background: root.fill;
-        drop-shadow-offset-y: layer.offset-y;
-        drop-shadow-blur: layer.blur;
-        drop-shadow-color: layer.color;
+    CastShadow {
+        width: root.width;
+        height: root.height;
+        lift: root.lift;
+        radius: root.radius;
+        fill: root.fill;
     }
     Rectangle {
         width: root.width;

@@ -281,6 +281,8 @@ pub enum Ask {
     LookUpPicture {
         /// The picture, by its file id.
         picture: FileId,
+        /// Which kind of picture it is, which says how the cache reads it back.
+        kind: proto::files::FileKind,
     },
     /// Fetch a picture (the server's, or a person's) from the server, keep it in the cache and hold it; report
     /// [`ServerMessage::PictureReady`], or [`ServerMessage::PictureUnfetched`].
@@ -297,7 +299,17 @@ pub enum Ask {
     /// report [`PageMessage::Picture`] with the file's id or the refusal.
     UploadPicture {
         /// The picture as picked, unchecked.
-        bytes: Vec<u8>,
+        bytes: std::sync::Arc<[u8]>,
+        /// Whose picture it is: the server's or this account's.
+        kind: proto::files::FileKind,
+        /// The crop to render first; none sends the picture as picked.
+        crop: Option<portrait::Crop>,
+    },
+    /// Read a picked picture to crop it, within the bounds it would be sent under, and hold it to paint as the crop's
+    /// preview; report [`PageMessage::Picture`] with `Read`.
+    ReadPicture {
+        /// The picture as picked, unchecked.
+        bytes: std::sync::Arc<[u8]>,
         /// Whose picture it is: the server's or this account's.
         kind: proto::files::FileKind,
     },

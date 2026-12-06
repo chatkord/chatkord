@@ -133,6 +133,7 @@ pub use place::{
     MARK_EVERY, MuteFor, NoPicker, NotifyDialog, NotifyMessage, Notifying, Pane, Pins, Quoted, RateMessage, Replying,
     SaveAnswer, ServerEmoji, Typers, Upload, Uploaded, Viewing, level_phrase,
 };
+pub use place::{Banner, MemberProfile, ProfileState, Profiles, Seen as PresenceSeen};
 pub use place::{
     Brief, ComposerGone, Conversation, ConversationRow, DeviceUse, FollowedThread, Idleness, Owner, PlaceUnread,
     PreviewLine, Readings, Roll, Root, Rows, Served, Talk, TalkMessage, ThreadRow, TimelineStanding, Title, Unread,
@@ -169,10 +170,12 @@ pub use update::{
     UpdateButton, UpdateCard, UpdateFound, UpdateMessage, UpdateNotice, UpdateStage, Updates, clock_in, is_due,
 };
 pub use window::{
-    Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, Carried, Clicked, DevicePage, Dialog, DialogMessage,
-    DropTarget, Entry, FullView, LanguageSaid, ListButton, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom,
-    Message as WindowMessage, NotCopied, Origin, PersonCard, PersonFrom, PersonOpen, Pick, PoppedOut, ReportDialog,
-    Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Stated, Window, whole_seconds,
+    Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, CardFoot, CardForm, CardProfile, Carried, Clicked,
+    CropFor, CropView, CustomLine, DevicePage, Dialog, DialogMessage, DropTarget, Entry, FullView, LanguageSaid,
+    ListButton, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom, Message as WindowMessage, NotCopied,
+    Origin, PersonCard, PersonCardPick, PersonFrom, PersonMenu, PersonMenuPick, PersonOpen, Pick, PoppedOut,
+    ProfileMessage as ProfileDialogMessage, ProfileView, Profiling, ReportDialog, Revision, RoleBadge, RoleShown,
+    RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Stated, Window, whole_seconds,
 };
 pub use window::{
     Awake, Badge, BadgeShown, IDLE_AFTER, IdleRun, IdleWatch, POPUP_BODY_MAX, POPUP_ID_MAX, POPUP_TITLE_MAX, PopupId,
@@ -186,7 +189,7 @@ pub use settings_catalogue::{
     PageEntry, PageIcon, PageName, RowDid, RowEntry, RowId, Said, SectionEntry, SectionId, SectionLook, SelectWidth,
     Step as RowStep, SubEntry,
 };
-pub use window::{DeletingEmoji, DeletingMessage};
+pub use window::{DeletingEmoji, DeletingMessage, profile_width};
 pub use window::{
     Found as SettingsFound, FoundItem, LinkItem, Os, OverrideList, Overrides, PageFound, ProfileCard, ProjectLink,
     ScrollTo, SearchMessage as SettingsSearchMessage, Searching, SectionItem, SectionTree, SettingsFoot, SettingsGroup,

@@ -1,39 +1,198 @@
 // A dialog over the window.
 
-import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, DialogLooks, DialogWidth } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Lift, Surface } from "panel.slint";
-import { Button } from "button.slint";
+import { ActionView, Button } from "button.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { ScrollArea } from "scroll_area.slint";
 import { Opening, OpeningWatch } from "opening.slint";
 import { CloseButton, CloseKind } from "close_button.slint";
 
-/// A dialog's, a step's or a form's buttons in a row, a little clear of what is above them: Back at the start where
-/// `back-label` names it, `@children` (Cancel, then the main action) at the end.
-export component ActionRow inherits HorizontalLayout {
-    /// Back's words; empty for no Back.
-    in property <string> back-label;
-    /// Back pressed.
+/// One of a footer's buttons, as its action says.
+component FooterButton inherits Button {
+    in property <ActionView> action;
+    text: root.action.label;
+    enabled: root.action.enabled;
+    loading: root.action.loading;
+}
+
+/// A dialog's, a step's or a form's buttons, a little clear of what is above them, each where its action is shown. In
+/// a row, Back at the start and Reset, the dismissal, the aside and the main action at the end; stacked, as Fluxer's
+/// mobile footer, each as wide as the dialog in the reverse order, the main action on top.
+export component ActionRow inherits VerticalLayout {
+    /// Back, at the start of the row.
+    in property <ActionView> back-action;
+    /// Putting what was changed back.
+    in property <ActionView> reset-action;
+    /// Leaving without doing: Cancel, Keep or Skip.
+    in property <ActionView> dismiss-action;
+    /// Another way through, next to the main action.
+    in property <ActionView> aside-action;
+    /// What the dialog is for.
+    in property <ActionView> main-action;
+    /// The main action's look: primary, or danger where it cannot be undone.
+    in property <ButtonVariant> main-variant: ButtonVariant.primary;
+    /// Whether the buttons stand in a column: a dialog's in the mobile shape, not a page's form.
+    in property <bool> stacked: DialogShape.narrow;
     callback back();
-    spacing: Size.space-s;
+    callback reset();
+    callback dismiss();
+    callback aside();
+    callback act();
     padding-top: Size.space-xs;
-    if root.back-label != "": Button {
-        text: root.back-label;
-        clicked => {
-            root.back();
+    if !root.stacked: HorizontalLayout {
+        spacing: Size.space-s;
+        if root.back-action.shown: FooterButton {
+            action: root.back-action;
+            clicked => {
+                root.back();
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        if root.reset-action.shown: FooterButton {
+            action: root.reset-action;
+            clicked => {
+                root.reset();
+            }
+        }
+        if root.dismiss-action.shown: FooterButton {
+            action: root.dismiss-action;
+            clicked => {
+                root.dismiss();
+            }
+        }
+        if root.aside-action.shown: FooterButton {
+            action: root.aside-action;
+            clicked => {
+                root.aside();
+            }
+        }
+        if root.main-action.shown: FooterButton {
+            action: root.main-action;
+            variant: root.main-variant;
+            clicked => {
+                root.act();
+            }
         }
     }
-    Rectangle {
-        horizontal-stretch: 1;
+    if root.stacked: VerticalLayout {
+        spacing: Size.space-s;
+        if root.main-action.shown: FooterButton {
+            action: root.main-action;
+            variant: root.main-variant;
+            clicked => {
+                root.act();
+            }
+        }
+        if root.aside-action.shown: FooterButton {
+            action: root.aside-action;
+            clicked => {
+                root.aside();
+            }
+        }
+        if root.dismiss-action.shown: FooterButton {
+            action: root.dismiss-action;
+            clicked => {
+                root.dismiss();
+            }
+        }
+        if root.reset-action.shown: FooterButton {
+            action: root.reset-action;
+            clicked => {
+                root.reset();
+            }
+        }
+        if root.back-action.shown: FooterButton {
+            action: root.back-action;
+            clicked => {
+                root.back();
+            }
+        }
     }
-    @children
 }
 
 /// A body of a dialog that needs one block of its own (one a condition shows): its parts a dialog's gap apart.
 export component DialogBody inherits VerticalLayout {
     spacing: Size.dialog-gap;
+}
+
+/// A dialog's title on the ✕'s row, and under it the line naming where it leads where `lead` has words, Fluxer's
+/// header room over what follows.
+component DialogHead inherits VerticalLayout {
+    /// Whether it shows; where not, it takes no room.
+    in property <bool> shown;
+    /// Its title.
+    in property <string> title;
+    /// The line's words, the name after them, and whether that name is a voice channel's; empty words for none.
+    in property <string> lead;
+    in property <string> lead-name;
+    in property <bool> lead-voice;
+    padding-bottom: root.shown ? Size.dialog-header-pad : 0;
+    if root.shown: VerticalLayout {
+        spacing: Size.dialog-gap;
+        // The title is centred on the ✕'s row, which the ✕ is drawn over.
+        HorizontalLayout {
+            padding-right: Size.space-xxl;
+            min-height: Size.close-size;
+            Label {
+                text: root.title;
+                look: Type.dialog-title;
+            }
+        }
+        if root.lead != "": HorizontalLayout {
+            spacing: Size.space-xs-plus;
+            alignment: start;
+            cross-axis-alignment: center;
+            Label {
+                text: root.lead;
+                look: Type.caption;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+            }
+            Icon {
+                source: root.lead-voice ? Icons.speaker-high-fill : Icons.hash-bold;
+                size: Size.icon-line;
+                tint: Colors.content-secondary;
+            }
+            Label {
+                text: root.lead-name;
+                look: Type.caption;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// A dialog's ✕ where `shown`, `Size.close-size` square.
+component DialogClose {
+    in property <bool> shown;
+    /// Its name, for a screen reader.
+    in property <string> label;
+    /// Pressed.
+    callback clicked();
+    width: Size.close-size;
+    height: Size.close-size;
+    if root.shown: CloseButton {
+        kind: CloseKind.dialog;
+        label: root.label;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// How every dialog stands at the window's shape, as `screens`' viewport decides it.
+export global DialogShape {
+    /// The mobile shape's: narrowed to `Size.dialog-mobile-most`, kept `Size.dialog-mobile-side` from each side,
+    /// rounder at its corners.
+    in property <bool> narrow;
 }
 
 /// A dialog: the scrim over the whole window, and on it a panel `wide` across with its title, a ✕, and what
@@ -51,8 +210,18 @@ export component Dialog inherits Rectangle {
     in property <string> lead;
     in property <string> lead-name;
     in property <bool> lead-voice;
-    /// How wide its panel is.
-    in property <length> wide: Size.dialog-small-width;
+    /// Which of Fluxer's three widths its panel is.
+    in property <DialogWidth> size: DialogWidth.small;
+    /// How wide its panel is: `size`'s unless a dialog sets its own.
+    in property <length> wide: DialogLooks.dialog(size).width;
+    /// Whether it ends in a row of buttons, which a small one then holds up to a least height for.
+    in property <bool> footed;
+    /// Whether its content draws its own frame to the panel's edge: no title, close mark or padding here.
+    in property <bool> bare;
+    /// The colour of its panel's edge.
+    in property <color> edge-colour: Colors.border-dialog;
+    /// The width of its panel's edge.
+    in property <length> edge-width: Size.border-width;
     /// Escape, or the ✕.
     callback close();
     /// A press on the scrim.
@@ -62,8 +231,12 @@ export component Dialog inherits Rectangle {
 
     // Slint's own modality: Tab stays in the open popup, a press reaches only it, and closing gives the focus back
     // to what had it. The model builds a dialog as it opens it, so it is shown as it is built.
+    property <bool> shown;
+    property <length> radius: DialogShape.narrow ? Size.dialog-mobile-radius : Size.radius-l;
+    property <length> least: min(root.footed ? DialogLooks.dialog(root.size).least-footed : DialogLooks.dialog(root.size).least, root.height - 2 * Size.space-l);
     init => {
         layer.show();
+        root.shown = true;
     }
 
     layer := PopupWindow {
@@ -110,13 +283,19 @@ export component Dialog inherits Rectangle {
                 panel := Surface {
                     fill: Colors.surface-raised;
                     lift: Lift.dialog;
-                    edged: true;
-                    edge: Colors.border-dialog;
-                    radius: Size.radius-l;
-                    width: min(root.wide, root.width - 2 * Size.space-l);
-                    height: min(self.preferred-height, root.height - 2 * Size.space-l);
+                    radius: root.radius;
+                    width: DialogShape.narrow
+                        ? min(Size.dialog-mobile-most, root.width - 2 * Size.dialog-mobile-side)
+                        : min(root.wide, root.width - 2 * Size.space-l);
+                    height: max(root.least, min(self.preferred-height, root.height - 2 * Size.space-l));
                     x: (root.width - self.width) / 2;
                     y: (root.height - self.height) / 2;
+                    transform-scale: root.shown ? 1 : Size.dialog-open-scale;
+                    opacity: root.shown ? 1 : 0;
+                    animate transform-scale, opacity {
+                        duration: Motion.reduced ? 0ms : Time.dialog-open;
+                        easing: ease-out;
+                    }
                     accessible-role: groupbox;
                     accessible-label: root.title;
 
@@ -125,54 +304,38 @@ export component Dialog inherits Rectangle {
 
                     ScrollArea {
                         fill-height: false;
+                        // The dialog's own parts carry their conditions inside them: this component is copied
+                        // into each dialog for its children, and a condition here with it.
                         VerticalLayout {
-                            padding: Size.space-l;
-                            spacing: Size.dialog-gap;
-                            if root.headed: VerticalLayout {
-                                spacing: Size.space-xs;
-                                HorizontalLayout {
-                                    padding-right: Size.space-xxl;
-                                    Label {
-                                        text: root.title;
-                                        look: Type.dialog-title;
-                                    }
-                                }
-                                if root.lead != "": HorizontalLayout {
-                                    spacing: Size.space-xs-plus;
-                                    alignment: start;
-                                    cross-axis-alignment: center;
-                                    Label {
-                                        text: root.lead;
-                                        look: Type.caption;
-                                        color: Colors.content-secondary;
-                                        wrap: no-wrap;
-                                    }
-                                    Icon {
-                                        source: root.lead-voice ? Icons.speaker-high-fill : Icons.hash-bold;
-                                        size: Size.icon-line;
-                                        tint: Colors.content-secondary;
-                                    }
-                                    Label {
-                                        text: root.lead-name;
-                                        look: Type.caption;
-                                        color: Colors.content-secondary;
-                                        wrap: no-wrap;
-                                        overflow: elide;
-                                    }
-                                }
+                            padding: root.bare ? 0px : Size.space-l;
+                            DialogHead {
+                                shown: root.headed && !root.bare;
+                                title: root.title;
+                                lead: root.lead;
+                                lead-name: root.lead-name;
+                                lead-voice: root.lead-voice;
                             }
-                            @children
+                            VerticalLayout {
+                                spacing: Size.dialog-gap;
+                                @children
+                            }
                         }
                     }
 
-                    CloseButton {
-                        kind: CloseKind.dialog;
+                    DialogClose {
                         x: parent.width - self.width - Size.space-l;
                         y: Size.space-l;
+                        shown: !root.bare;
                         label: root.close-label;
                         clicked => {
                             root.close();
                         }
+                    }
+
+                    Rectangle {
+                        border-radius: root.radius;
+                        border-width: root.edge-width;
+                        border-color: root.edge-colour;
                     }
                 }
             }

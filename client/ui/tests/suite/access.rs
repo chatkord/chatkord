@@ -150,6 +150,29 @@ fn a_plain_field_s_value_is_what_it_holds_and_an_empty_one_has_none() {
     );
 }
 
+/// The preview card in Settings › Profile is the person's own, named as the form's display name field has it now.
+#[test]
+fn the_profile_preview_follows_the_display_name_as_it_is_typed() {
+    let account = |typed: &str| {
+        let mut window = listed(voices());
+        let id = first(&window);
+        tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenAccount(screens::AccountPage::Profile)));
+        let typed = screens::ProfileMessage::DisplayName(typed.into());
+        tell(&mut window, id, PlaceMessage::Page(PageMessage::Profile(typed)));
+        window
+    };
+    let mut drawn = shown(account("Lady"));
+    let preview = control(&drawn, AccessibleRole::Groupbox, "Lady");
+    assert!(preview.size.width > 0.0, "the preview card is drawn");
+    let id = first(&drawn.window);
+    let typed = screens::ProfileMessage::DisplayName("Lady Ada".into());
+    tell(&mut drawn.window, id, PlaceMessage::Page(PageMessage::Profile(typed)));
+    drawn.shown.show(&drawn.window);
+    settle(&mut drawn);
+    assert!(shows(&drawn, AccessibleRole::Groupbox, "Lady Ada"), "the card follows the field");
+    assert!(!shows(&drawn, AccessibleRole::Groupbox, "Lady"), "and keeps no earlier name");
+}
+
 /// Ada in #general, Bo's message the last; `message` told to the model and the window shown again.
 fn chatting_told(drawn: &mut ui::headless::Drawn, message: PlaceMessage) {
     let id = first(&drawn.window);

@@ -44,7 +44,7 @@ impl AudioMixerSource for Source {
             return None;
         }
         let gain = f32::from_bits(self.gain.load(Ordering::Relaxed));
-        #[expect(clippy::cast_possible_truncation, reason = "a gain from 0 to 1 keeps a sample within i16")]
+        #[expect(clippy::cast_possible_truncation, reason = "a cast saturates, so a gain past 1 clips at i16's ends")]
         let data: Vec<i16> = samples.iter().map(|sample| (f32::from(*sample) * gain) as i16).collect();
         let loudest = data.iter().map(|sample| u32::from(sample.unsigned_abs())).max().unwrap_or(0);
         self.mixed.fetch_max(loudest, Ordering::Relaxed);

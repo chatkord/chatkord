@@ -8,6 +8,8 @@ use crate::scheme::Scheme;
 
 /// The most lines the composer grows to before it scrolls.
 pub const COMPOSER_ROWS: u16 = 8;
+/// The most lines of a bio a person's card shows, as Fluxer's `line-clamp` cuts it; the rest is the profile's.
+pub const PERSON_CARD_BIO_LINES: u16 = 5;
 /// A dashed edge's dash and the gap after it, as the rail's add tile draws them: an add button's edge.
 pub const DASH: [f32; 2] = [4.0, 3.0];
 /// The least window, inside the frame the system draws, in logical pixels before the zoom.
@@ -80,6 +82,39 @@ impl IconSize {
             IconSize::M => 20.0,
             IconSize::Composer => 22.0,
             IconSize::L => 24.0,
+        }
+    }
+}
+
+listed! {
+    /// How wide a dialog is, Fluxer's three: a question, a form, a wide editor.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum DialogWidth {
+        /// A question or a short form: 440.
+        Small,
+        /// A form with a picture or a list: 600.
+        Medium,
+        /// An editor: 800.
+        Large,
+    }
+}
+
+impl DialogWidth {
+    /// Its width, in logical pixels.
+    pub const fn px(self) -> f32 {
+        match self {
+            Self::Small => 440.0,
+            Self::Medium => 600.0,
+            Self::Large => 800.0,
+        }
+    }
+
+    /// The least its panel is tall: a small one 200 only with a footer of buttons, the others 400.
+    pub const fn least_height(self, footed: bool) -> f32 {
+        match self {
+            Self::Small if footed => 200.0,
+            Self::Small => 0.0,
+            Self::Medium | Self::Large => 400.0,
         }
     }
 }
@@ -287,6 +322,8 @@ listed! {
     /// How heavy a text is set.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Weight {
+        /// A quiet line that says there is none.
+        Light,
         /// Running text.
         Regular,
         /// A field's name.
@@ -302,6 +339,7 @@ impl Weight {
     /// Its number on the 100 to 900 scale a font's weights are named on.
     pub const fn number(self) -> u16 {
         match self {
+            Weight::Light => 300,
             Weight::Regular => 400,
             Weight::Medium => 500,
             Weight::SemiBold => 600,
@@ -381,6 +419,8 @@ listed! {
         RowTitle,
         /// A settings row's note, a section's or a page's description.
         RowNote,
+        /// The label over a card shown as a preview of what a form would save.
+        PreviewLabel,
         /// A permission's name in an editor's list: a row's name, set tighter.
         PermissionTitle,
         /// The initials on a person's tile in a call.
@@ -407,6 +447,12 @@ listed! {
         ListTitle,
         /// A message's words in a text channel: the body's size, a little more leading for running lines.
         Message,
+        /// A person's name on their card.
+        CardName,
+        /// A person's name atop their profile.
+        ProfileName,
+        /// A line that says there is none: no roles; italic, as Fluxer's.
+        Muted,
         /// The name over a run of one author's messages.
         Author,
         /// A message's time beside its author, and in the gutter of one that carries a run on.
@@ -419,11 +465,12 @@ impl TypeStyle {
     pub const fn size(self) -> f32 {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
-            TypeStyle::Stamp => 12.0,
+            TypeStyle::Stamp | TypeStyle::Muted => 12.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
             TypeStyle::Section
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
             | TypeStyle::Field
             | TypeStyle::MonoRow
@@ -441,7 +488,8 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Toast => 16.0,
             TypeStyle::Subheading => 17.0,
-            TypeStyle::Title => 20.0,
+            TypeStyle::Title | TypeStyle::CardName => 20.0,
+            TypeStyle::ProfileName => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
             TypeStyle::Display => 28.0,
             TypeStyle::DisplayLarge => 40.0,
@@ -451,14 +499,14 @@ impl TypeStyle {
     /// The height of one line of it, in logical pixels.
     pub const fn line_height(self) -> f32 {
         match self {
-            TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 16.0,
+            TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption | TypeStyle::Muted => 16.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::Tab => 18.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
             TypeStyle::ListTitle => 22.0,
             TypeStyle::PermissionTitle => 17.5,
             TypeStyle::Field | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
             TypeStyle::SettingsSub => 19.5,
-            TypeStyle::OptionLabel => 21.0,
+            TypeStyle::OptionLabel | TypeStyle::PreviewLabel => 21.0,
             TypeStyle::Toast => 22.0,
             TypeStyle::Section
             | TypeStyle::Body
@@ -469,10 +517,12 @@ impl TypeStyle {
             TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp => 22.0,
             TypeStyle::HeaderTitle
             | TypeStyle::Title
+            | TypeStyle::CardName
             | TypeStyle::Subheading
             | TypeStyle::PageHeader
             | TypeStyle::PageHeaderNarrow => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 28.0,
+            TypeStyle::ProfileName => 30.0,
             TypeStyle::Display => 36.0,
             TypeStyle::DisplayLarge => 50.0,
         }
@@ -492,12 +542,15 @@ impl TypeStyle {
             | TypeStyle::RowNote
             | TypeStyle::Field
             | TypeStyle::Footnote => Weight::Regular,
+            TypeStyle::Muted => Weight::Light,
             TypeStyle::Label
             | TypeStyle::HeaderTitle
             | TypeStyle::Author
             | TypeStyle::RowTitle
             | TypeStyle::PermissionTitle
             | TypeStyle::OptionLabel
+            | TypeStyle::PreviewLabel
+            | TypeStyle::CardName
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -510,6 +563,7 @@ impl TypeStyle {
             | TypeStyle::Toast
             | TypeStyle::Tab
             | TypeStyle::SettingsSub
+            | TypeStyle::ProfileName
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -524,6 +578,11 @@ impl TypeStyle {
     /// Whether it is one of a message's own styles, which [`crate::MessageSize`] sets at the person's size.
     pub const fn in_message(self) -> bool {
         matches!(self, TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp)
+    }
+
+    /// Whether the style is slanted.
+    pub const fn italic(self) -> bool {
+        matches!(self, TypeStyle::Muted)
     }
 
     /// The typeface it is set in.
@@ -553,6 +612,7 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
             | TypeStyle::Field
             | TypeStyle::DialogTitle
@@ -562,6 +622,9 @@ impl TypeStyle {
             | TypeStyle::SliderMark
             | TypeStyle::Footnote
             | TypeStyle::ListTitle
+            | TypeStyle::CardName
+            | TypeStyle::ProfileName
+            | TypeStyle::Muted
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Face::Sans,
         }
@@ -658,6 +721,18 @@ impl Lift {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dialog_widths_are_fluxers() {
+        assert_eq!(
+            [DialogWidth::Small, DialogWidth::Medium, DialogWidth::Large].map(DialogWidth::px),
+            [440.0, 600.0, 800.0]
+        );
+        assert_eq!(DialogWidth::Small.least_height(true), 200.0);
+        assert_eq!(DialogWidth::Small.least_height(false), 0.0);
+        assert_eq!(DialogWidth::Medium.least_height(false), 400.0);
+        assert_eq!(DialogWidth::Large.least_height(true), 400.0);
+    }
 
     #[test]
     fn the_scales_grow_and_text_fits_its_line() {
@@ -761,14 +836,6 @@ crate::sized! {
     pub const BUTTON_PAD_TIGHT: f32 = 10.0;
     /// The same on a tiny button.
     pub const BUTTON_PAD_TINY: f32 = 7.0;
-    /// A small dialog's width.
-    pub const DIALOG_SMALL_WIDTH: f32 = 440.0;
-    /// A medium dialog's width.
-    pub const DIALOG_MEDIUM_WIDTH: f32 = 600.0;
-    /// A large dialog's width.
-    pub const DIALOG_LARGE_WIDTH: f32 = 800.0;
-    /// A medium dialog's least height.
-    pub const DIALOG_MEDIUM_LEAST_HEIGHT: f32 = 400.0;
     /// The room between a dialog's heading, the lines of its body and its buttons.
     pub const DIALOG_GAP: f32 = Space::M.px() + Space::Xxs.px();
     /// A menu's least width.
@@ -1205,6 +1272,178 @@ crate::sized! {
     pub const TEXT_AREA_HEIGHT: f32 = 96.0;
     /// The column at a field of several lines' end that holds its count: the canvas's.
     pub const TEXT_AREA_ACTIONS: f32 = 48.0;
+    /// The round mark at the end of a menu's radio item: Fluxer's.
+    pub const MENU_RADIO: f32 = 16.0;
+    /// The dot inside a chosen radio mark: Fluxer's.
+    pub const MENU_RADIO_DOT: f32 = 6.0;
+    /// The room between a menu slider's words and its rail: Fluxer's.
+    pub const MENU_SLIDER_GAP: f32 = 4.0;
+    /// The room above and below a menu slider item's content: Fluxer's.
+    pub const MENU_SLIDER_PAD_Y: f32 = 6.0;
+    /// A menu slider's own height: Fluxer's.
+    pub const MENU_SLIDER_HEIGHT: f32 = 20.0;
+    /// A menu slider's rail thickness: Fluxer's.
+    pub const MENU_SLIDER_TRACK: f32 = 4.0;
+    /// A menu slider's handle size: Fluxer's.
+    pub const MENU_SLIDER_HANDLE: f32 = 12.0;
+    /// How far a menu slider reaches past its item's padding on each side: Fluxer's.
+    pub const MENU_SLIDER_BLEED: f32 = 8.0;
+    /// The room between a slider's words and its rail in a mobile menu sheet: Fluxer's.
+    pub const MENU_SHEET_SLIDER_GAP: f32 = 12.0;
+    /// The room round a slider item in a mobile menu sheet: Fluxer's.
+    pub const MENU_SHEET_SLIDER_PAD: f32 = 16.0;
+    /// The size a dialog starts at as it opens, as a share of its own: Fluxer's.
+    pub const DIALOG_OPEN_SCALE: f32 = 0.98;
+    /// The room round a dialog's heading: Fluxer's.
+    pub const DIALOG_HEADER_PAD: f32 = 16.0;
+    /// The room between the buttons of a dialog's footer: Fluxer's.
+    pub const DIALOG_FOOTER_GAP: f32 = 8.0;
+    /// A person's card's width: Fluxer's.
+    pub const PERSON_CARD_WIDTH: f32 = 300.0;
+    /// The coloured edge round a person's card: Fluxer's.
+    pub const PERSON_CARD_EDGE: f32 = 2.5;
+    /// The height of a person's card's header, banner and picture: Fluxer's.
+    pub const PERSON_CARD_HEADER: f32 = 140.0;
+    /// The height of the banner in a person's card: Fluxer's.
+    pub const PERSON_CARD_BANNER: f32 = 105.0;
+    /// A person's picture on their card: Fluxer's.
+    pub const PERSON_CARD_PICTURE: f32 = 80.0;
+    /// How far in from the card's edge that picture stands: Fluxer's.
+    pub const PERSON_CARD_PICTURE_X: f32 = 10.0;
+    /// How far down the header that picture stands: Fluxer's.
+    pub const PERSON_CARD_PICTURE_Y: f32 = 55.0;
+    /// The ring round that picture: Fluxer's.
+    pub const PERSON_CARD_RING: f32 = 3.2;
+    /// The room between the lines of a person's card: Fluxer's.
+    pub const PERSON_CARD_GAP: f32 = 8.0;
+    /// The room above a person's card's lines, under its header: Fluxer's.
+    pub const PERSON_CARD_TOP: f32 = 8.0;
+    /// The room each side of a person's card's lines: Fluxer's.
+    pub const PERSON_CARD_SIDE: f32 = 16.0;
+    /// The room above a person's pronouns on their card: Fluxer's.
+    pub const PERSON_CARD_PRONOUNS_ABOVE: f32 = 4.0;
+    /// The room above a person's card's foot: Fluxer's.
+    pub const PERSON_CARD_FOOT_ABOVE: f32 = 16.0;
+    /// The room each side of a person's card's foot: Fluxer's.
+    pub const PERSON_CARD_FOOT_SIDE: f32 = 12.0;
+    /// The icon of an action on a person's card: Fluxer's.
+    pub const PERSON_CARD_ACTION_ICON: f32 = 20.0;
+    /// The widest a person's profile dialog is: Fluxer's.
+    pub const PROFILE_DIALOG_MOST: f32 = 640.0;
+    /// The coloured edge round a person's profile dialog: Fluxer's.
+    pub const PROFILE_DIALOG_EDGE: f32 = 4.0;
+    /// A person's picture on their profile: Fluxer's.
+    pub const PROFILE_PICTURE: f32 = 120.0;
+    /// The ring round that picture: Fluxer's.
+    pub const PROFILE_RING: f32 = 4.8;
+    /// The room round the names under a profile's banner: Fluxer's.
+    pub const PROFILE_HEADER_PAD: f32 = 16.0;
+    /// The least a profile's names row is tall: Fluxer's.
+    pub const PROFILE_HEADER_LEAST: f32 = 38.0;
+    /// The room between the buttons of a profile: Fluxer's.
+    pub const PROFILE_BUTTON_GAP: f32 = 8.0;
+    /// The room between the sections of a profile: Fluxer's.
+    pub const PROFILE_SECTION_GAP: f32 = 20.0;
+    /// A profile's banner's height as a share of its width: seven in twenty, Fluxer's.
+    pub const PROFILE_BANNER_ASPECT_SHARE: f32 = 0.35;
+    /// A profile dialog's height as a share of its width: thirteen in ten, Fluxer's.
+    pub const PROFILE_HEIGHT_SHARE: f32 = 1.3;
+    /// The width at which a profile's sizes are as drawn: narrower, they shrink with it: Fluxer's.
+    pub const PROFILE_SCALE_BASE: f32 = 600.0;
+    /// The room round the words of a note field: Fluxer's.
+    pub const NOTE_PAD: f32 = 4.0;
+    /// The least a note field is tall: two lines and its padding.
+    pub const NOTE_LEAST_HEIGHT: f32 = 40.0;
+    /// The most a note field is tall: eight lines and its padding.
+    pub const NOTE_MOST_HEIGHT: f32 = 136.0;
+    /// The top corners of a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_RADIUS: f32 = 24.0;
+    /// The height of the banner in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_BANNER: f32 = 184.0;
+    /// The width of the grab mark atop a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_NOTCH_WIDTH: f32 = 40.0;
+    /// The height of that mark: Fluxer's.
+    pub const PROFILE_SHEET_NOTCH_HEIGHT: f32 = 4.0;
+    /// The room above that mark: Fluxer's.
+    pub const PROFILE_SHEET_NOTCH_ABOVE: f32 = 12.0;
+    /// A person's picture in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_PICTURE: f32 = 80.0;
+    /// The ring round that picture: Fluxer's.
+    pub const PROFILE_SHEET_RING: f32 = 4.0;
+    /// How far in from the sheet's edge that picture stands: Fluxer's.
+    pub const PROFILE_SHEET_PICTURE_X: f32 = 16.0;
+    /// How far that picture rises over the banner: Fluxer's.
+    pub const PROFILE_SHEET_PICTURE_RISE: f32 = 40.0;
+    /// The room each side of a profile's mobile sheet's lines: Fluxer's.
+    pub const PROFILE_SHEET_SIDE: f32 = 16.0;
+    /// The room above a profile's mobile sheet's lines, from the banner's foot: Fluxer's.
+    pub const PROFILE_SHEET_TOP: f32 = 48.0;
+    /// How much of the window's height a profile's mobile sheet takes: Fluxer's snap point.
+    pub const PROFILE_SHEET_HEIGHT_SHARE: f32 = 0.9;
+    /// The corners of a section's card in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_CARD_RADIUS: f32 = 12.0;
+    /// The round of an action in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_ACTION_ICON: f32 = 48.0;
+    /// The round of the edit button on a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_PENCIL: f32 = 32.0;
+    /// A button's height in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_BUTTON: f32 = 40.0;
+    /// The room round a button in a profile's mobile sheet: Fluxer's.
+    pub const PROFILE_SHEET_BUTTON_INSET: f32 = 16.0;
+    /// The square a picture is cropped in: Fluxer's.
+    pub const CROP_STAGE: f32 = 350.0;
+    /// That square on a short window: Fluxer's.
+    pub const CROP_STAGE_SHORT: f32 = 200.0;
+    /// The window height under which the crop stage is the short one: Fluxer's.
+    pub const CROP_STAGE_SHORT_BELOW: f32 = 800.0;
+    /// The edge of the crop's frame: Fluxer's.
+    pub const CROP_FRAME_EDGE: f32 = 5.0;
+    /// The corners of a banner's crop frame: Fluxer's.
+    pub const CROP_BANNER_RADIUS: f32 = 4.0;
+    /// The room above and below the crop's controls row: Fluxer's.
+    pub const CROP_ROW_PAD_Y: f32 = 16.0;
+    /// The room each side of the crop's controls row: Fluxer's.
+    pub const CROP_ROW_PAD_X: f32 = 24.0;
+    /// The room between the crop's controls: Fluxer's.
+    pub const CROP_ROW_GAP: f32 = 24.0;
+    /// The room between the crop's sliders, and between its controls stacked at the mobile shape: Fluxer's.
+    pub const CROP_SLIDERS_GAP: f32 = 16.0;
+    /// The room between a crop slider and the pictures either side of it: Fluxer's.
+    pub const CROP_SLIDER_ICONS_GAP: f32 = 10.0;
+    /// The room between a crop slider's name and the slider under it: Fluxer's.
+    pub const CROP_SLIDER_LABEL_GAP: f32 = 4.0;
+    /// The least the crop's zoom slider is wide: Fluxer's.
+    pub const CROP_SLIDER_LEAST: f32 = 120.0;
+    /// The small picture before the crop's zoom slider: Fluxer's.
+    pub const CROP_ICON_SMALL: f32 = 12.0;
+    /// The large picture after the crop's zoom slider: Fluxer's.
+    pub const CROP_ICON_LARGE: f32 = 24.0;
+    /// The width of a tick of the crop's zoom slider: Fluxer's.
+    pub const CROP_BAR_WIDTH: f32 = 12.0;
+    /// The height of a short tick of the crop's zoom slider: Fluxer's.
+    pub const CROP_BAR_SHORT: f32 = 6.0;
+    /// The height of a tall tick of the crop's zoom slider: Fluxer's.
+    pub const CROP_BAR_TALL: f32 = 16.0;
+    /// How strongly a short tick shows, as a share: Fluxer's.
+    pub const CROP_BAR_SHORT_DIM: f32 = 0.6;
+    /// How strongly a tall tick shows, as a share: Fluxer's.
+    pub const CROP_BAR_TALL_DIM: f32 = 0.9;
+    /// The round of the crop's rotate button: Fluxer's.
+    pub const CROP_ROTATE: f32 = 32.0;
+    /// The room round the rotate button's icon: Fluxer's.
+    pub const CROP_ROTATE_PAD: f32 = 6.0;
+    /// The widest a dialog is at the mobile shape, whatever its width: Fluxer's `centeredOnMobile`.
+    pub const DIALOG_MOBILE_MOST: f32 = 400.0;
+    /// The least room each side of a dialog at the mobile shape: Fluxer's.
+    pub const DIALOG_MOBILE_SIDE: f32 = 16.0;
+    /// The corners of a dialog at the mobile shape: Fluxer's.
+    pub const DIALOG_MOBILE_RADIUS: f32 = 16.0;
+    /// The room between the crop's stage and its controls: Fluxer's.
+    pub const CROP_BODY_GAP: f32 = 16.0;
+    /// The room under the crop's description, over the gap to its stage: Fluxer's.
+    pub const CROP_DESCRIPTION_BELOW: f32 = 16.0;
+    /// The room before the rotate button beside the sliders: Fluxer's.
+    pub const CROP_ROTATE_BEFORE: f32 = 8.0;
 }
 
 crate::sized! {
@@ -1252,4 +1491,8 @@ crate::sized! {
     pub const TRANSFER_COUNTDOWN: std::time::Duration = std::time::Duration::from_secs(10);
     /// How long a channel's override panel takes to fade in: Fluxer's.
     pub const OVERRIDE_PANEL_FADE: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long a dialog takes to open: Fluxer's.
+    pub const DIALOG_OPEN: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long a person card's actions take to show under the pointer, or to go: Fluxer's.
+    pub const CARD_ACTIONS_FADE: std::time::Duration = std::time::Duration::from_millis(300);
 }

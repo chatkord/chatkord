@@ -579,8 +579,9 @@ const SCREENS: &[Screen] = &[
         make: || {
             owning_no_categories(|window, owls| {
                 use proto::status::Shown;
-                let online = ["ada", "grace", "bo"].map(|id| (screens::harness::member(id), Shown::Online));
-                let shown = online.into_iter().chain([(screens::harness::member("mira"), Shown::Offline)]).collect();
+                let online = ["ada", "grace", "bo"].map(|id| (screens::harness::member(id), Shown::Online.into()));
+                let shown =
+                    online.into_iter().chain([(screens::harness::member("mira"), Shown::Offline.into())]).collect();
                 let presence = screens::PeopleMessage::Presence { generation: 5, shown };
                 at(window, owls, PlaceMessage::People(presence));
             })
@@ -756,6 +757,18 @@ const SCREENS: &[Screen] = &[
     },
     Screen { name: "chat.members.person.offline", make: || in_general(cy_opened) },
     Screen { name: "chat.members.person.member", make: || in_general(member_opened) },
+    Screen { name: "card.person", make: || in_general(grace_card) },
+    Screen { name: "card.person.nobanner", make: || in_general(bo_card_bare) },
+    Screen { name: "card.person.own", make: || in_general(own_card) },
+    Screen { name: "card.person.noroles", make: || in_general(sam_card) },
+    Screen { name: "dialog.profile", make: || in_general(grace_profile) },
+    Screen { name: "dialog.profile.note", make: || in_general(grace_profile_noted) },
+    Screen { name: "dialog.profile.more", make: || in_general(grace_profile_more) },
+    Screen { name: "sheet.profile.mobile", make: || in_general(grace_card) },
+    Screen { name: "dialog.crop.avatar", make: || cropping_profile(false) },
+    Screen { name: "dialog.crop.banner.profile", make: || cropping_profile(true) },
+    Screen { name: "dialog.crop.banner.server", make: || cropping_server(true) },
+    Screen { name: "dialog.crop.mobile", make: || cropping_server(false) },
     Screen {
         name: "chat.account.person",
         make: || in_general(|window, owls| own_status(window, owls, proto::status::Choice::Online, None)),
@@ -1995,6 +2008,8 @@ fn avatar(ground: [u8; 3], sun: [u8; 3], wave: [u8; 3]) -> slint::Image {
 /// The host's picture of grace and of Bo, which the canvas gives them.
 const GRACE_PICTURE: proto::files::FileId = file_id(0x60);
 const BO_PICTURE: proto::files::FileId = file_id(0x61);
+/// A profile banner, which the host holds.
+const BANNER: proto::files::FileId = file_id(0x62);
 
 /// A screen being shared, as the canvas draws one: window dots over a dark ground, a sun, a block and an arch on a floor.
 fn screen_sample(width: u32, height: u32) -> slint::Image {
@@ -2064,6 +2079,9 @@ fn held(file: proto::files::FileId) -> Option<slint::Image> {
     if file == BO_PICTURE {
         return Some(avatar([0x1F, 0x7A, 0x6E], [0xF6, 0xE7, 0xB8], [0x13, 0x19, 0x3A]));
     }
+    if file == BANNER {
+        return Some(screen_sample(680, 240));
+    }
     (0..).zip(EMOJI).find(|(at, _)| emoji_file(*at) == file).map(|(_, (_, _, colour))| scene(32, 32, colour, colour))
 }
 
@@ -2089,6 +2107,7 @@ fn paint(painted: &ui::Painted) -> slint::Image {
             camera_sample([0x24, 0x1C, 0x38], if bo { [0x1F, 0x7A, 0x6E] } else { [0x6A, 0x4B, 0xC4] })
         }
         ui::Painted::OwnCamera(..) => camera_sample([0x24, 0x1C, 0x38], [0xA5, 0x5B, 0xC8]),
+        ui::Painted::Cropping => screen_sample(1200, 800),
         ui::Painted::Still(screens::Painting(at), _) if (100..200).contains(at) => app_icon(*at - 100),
         ui::Painted::Still(screens::Painting(2), _) => screen_sample(360, 640),
         _ => screen_sample(640, 360),
@@ -4591,10 +4610,10 @@ fn channel_people(window: &mut Window, owls: PlaceId) {
         picture: None,
     };
     let entries = vec![
-        (screens::harness::member(ME), named(ADA, &[]), proto::status::Shown::Online),
-        (screens::harness::member("grace"), named("grace", &[]), proto::status::Shown::Online),
-        (screens::harness::member("bo"), named("Bo", &[REGULARS_ROLE]), proto::status::Shown::Online),
-        (screens::harness::member("mira"), named("mira", &[MODS_ROLE]), proto::status::Shown::Online),
+        (screens::harness::member(ME), named(ADA, &[]), proto::status::Shown::Online.into()),
+        (screens::harness::member("grace"), named("grace", &[]), proto::status::Shown::Online.into()),
+        (screens::harness::member("bo"), named("Bo", &[REGULARS_ROLE]), proto::status::Shown::Online.into()),
+        (screens::harness::member("mira"), named("mira", &[MODS_ROLE]), proto::status::Shown::Online.into()),
     ];
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
@@ -4628,8 +4647,8 @@ fn channel_window_people(window: &mut Window, owls: PlaceId) {
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(listed))));
     let named = |name: &str| screens::Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
     let entries = vec![
-        (screens::harness::member(ME), named(ADA), proto::status::Shown::Online),
-        (screens::harness::member(CYD), named("Cyd"), proto::status::Shown::Online),
+        (screens::harness::member(ME), named(ADA), proto::status::Shown::Online.into()),
+        (screens::harness::member(CYD), named("Cyd"), proto::status::Shown::Online.into()),
     ];
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
@@ -5818,6 +5837,145 @@ fn member_opened(window: &mut Window, owls: PlaceId) {
     window.update(WindowMessage::Person(owls, screens::harness::member("bo"), screens::PersonFrom::Members), moment());
 }
 
+/// A profile as the server answers it for `who`: pronouns where given, a bio, the day they joined (seconds since the
+/// epoch) and the host's banner where `banner` says.
+fn read_profile(who: &str, pronouns: Option<&str>, bio: &str, since: i64, banner: bool) -> screens::PeopleMessage {
+    let profile = proto::chatkord_v1::Profile {
+        pronouns: pronouns.map(Into::into),
+        bio: Some(bio.into()),
+        banner: banner.then(|| BANNER.to_string()),
+        banner_width: if banner { 680 } else { 0 },
+        banner_height: if banner { 240 } else { 0 },
+        member_since: Some(since),
+        ..proto::chatkord_v1::Profile::default()
+    };
+    screens::PeopleMessage::Profile { user_id: screens::harness::member(who), answer: Ok(profile) }
+}
+
+/// `who` online with `words` for a custom status, as everyone is shown them.
+fn custom_status(window: &mut Window, owls: PlaceId, who: &str, words: &str) {
+    let status = proto::chatkord_v1::CustomStatus { words: Some(words.into()), emoji: None, until: None };
+    let custom = proto::status::Worded::read(&status, screens::harness::WALL).ok();
+    let seen = screens::PresenceSeen { shown: proto::status::Shown::Online, custom };
+    let told = screens::PeopleMessage::Presence { generation: 7, shown: vec![(screens::harness::member(who), seen)] };
+    at(window, owls, PlaceMessage::People(told));
+}
+
+/// grace's bio, as the canvas gives it: longer than a card shows.
+const GRACE_BIO: &str = "Night owl, amateur astronomer and keeper of this server's star charts. Ask me about the next \
+    meteor shower, the darkest skies within an hour's drive, or how to keep a telescope's mirror clean. Weekends are \
+    for long exposures, cold fingers and far too much tea, and I post the best frames in #clips.";
+
+/// grace holding Game hosts and out stargazing.
+fn grace_out(window: &mut Window, owls: PlaceId) {
+    people(window, owls, &[HOSTS_ROLE], false);
+    custom_status(window, owls, "grace", "Out stargazing until late");
+}
+
+/// grace's profile as read: she/her, her bio, a member since 14 March 2026.
+fn grace_read(window: &mut Window, owls: PlaceId) {
+    at(window, owls, PlaceMessage::People(read_profile("grace", Some("she/her"), GRACE_BIO, 1_773_489_600, true)));
+}
+
+/// grace's card opened from the members column, her profile read.
+fn grace_card(window: &mut Window, owls: PlaceId) {
+    grace_out(window, owls);
+    window
+        .update(WindowMessage::Person(owls, screens::harness::member("grace"), screens::PersonFrom::Members), moment());
+    grace_read(window, owls);
+}
+
+/// Bo's card, with no banner: the header is his colour; they/them, a member since 2 June 2026.
+fn bo_card_bare(window: &mut Window, owls: PlaceId) {
+    people(window, owls, &[HOSTS_ROLE], false);
+    window.update(WindowMessage::Person(owls, screens::harness::member("bo"), screens::PersonFrom::Members), moment());
+    let bio = "Board games every Friday. Bring snacks.";
+    at(window, owls, PlaceMessage::People(read_profile("bo", Some("they/them"), bio, 1_780_401_600, false)));
+}
+
+/// Ada's own card, opened from the members column: a moderator writing release notes, a member since 9 January 2026.
+fn own_card(window: &mut Window, owls: PlaceId) {
+    people(window, owls, &[HOSTS_ROLE], false);
+    let held = screens::PeopleMessage::Roles {
+        user_id: screens::harness::member(ME),
+        roles: vec![screens::harness::role_id(MODS_ROLE)],
+    };
+    at(window, owls, PlaceMessage::People(held));
+    custom_status(window, owls, ME, "Writing release notes");
+    window.update(WindowMessage::Person(owls, screens::harness::member(ME), screens::PersonFrom::Members), moment());
+    let bio = "Runs this server. Ask me anything about the rules.";
+    at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
+}
+
+/// Sam, offline and holding no role but the default one, opened from the members column: a member since 21 September
+/// 2026.
+fn sam_card(window: &mut Window, owls: PlaceId) {
+    people(window, owls, &[HOSTS_ROLE], false);
+    let sam = screens::harness::member("sam");
+    let person = screens::Named { name: "Sam".into(), colour: None, roles: Vec::new(), picture: None };
+    at(window, owls, PlaceMessage::People(screens::PeopleMessage::Arrived { user_id: sam.clone(), person }));
+    window.update(WindowMessage::Person(owls, sam, screens::PersonFrom::Members), moment());
+    at(window, owls, PlaceMessage::People(read_profile("sam", None, "Mostly reading along.", 1_789_992_000, false)));
+}
+
+/// grace's profile dialog, her profile read.
+fn grace_profile(window: &mut Window, owls: PlaceId) {
+    grace_out(window, owls);
+    window.update(WindowMessage::Profile(owls, screens::harness::member("grace")), moment());
+    grace_read(window, owls);
+}
+
+/// grace's profile dialog with a note typed in its field.
+fn grace_profile_noted(window: &mut Window, owls: PlaceId) {
+    grace_profile(window, owls);
+    let typed = screens::ProfileDialogMessage::Typed("Met at the spring star party.".into());
+    window.update(WindowMessage::Dialog(screens::DialogMessage::Profile(typed)), moment());
+}
+
+/// grace's profile dialog with its More menu open.
+fn grace_profile_more(window: &mut Window, owls: PlaceId) {
+    grace_profile(window, owls);
+    let more = screens::DialogMessage::Profile(screens::ProfileDialogMessage::More);
+    window.update(WindowMessage::Dialog(more), moment());
+}
+
+/// A picture picked and read at 1200 by 800 on the account's profile page, for its avatar or its banner.
+fn cropping_profile(banner: bool) -> Window {
+    use screens::picture_row::{Message as Row, Picked};
+    let mut window = profile();
+    let owls = window.places()[0].id();
+    let choose = if banner {
+        screens::PageMessage::Profile(screens::ProfileMessage::Banner(Row::Choose))
+    } else {
+        screens::PageMessage::Avatar(Row::Choose)
+    };
+    at(&mut window, owls, PlaceMessage::Page(choose));
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok((1200, 800))))));
+    window
+}
+
+/// A picture picked for the server's banner on Overview, read at 1920 by 1080 so it may go uncropped, or for its icon
+/// at 1200 by 800.
+fn cropping_server(banner: bool) -> Window {
+    use screens::picture_row::{Message as Row, Picked};
+    let mut window = server_overview(false, None);
+    let owls = window.places()[0].id();
+    let which = if banner { OverviewMessage::Banner(Row::Choose) } else { OverviewMessage::Picture(Row::Choose) };
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Overview(which)));
+    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
+    at(
+        &mut window,
+        owls,
+        PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok(if banner {
+            (1920, 1080)
+        } else {
+            (1200, 800)
+        })))),
+    );
+    window
+}
+
 /// Ada an administrator outside the call, grace a moderator in Lounge: her popover from her seat in the pane.
 fn mod_pane() -> Window {
     let mut window = both(books_signed_in);
@@ -5895,10 +6053,10 @@ fn talk(window: &mut Window, owls: PlaceId, message: screens::TalkMessage) {
 }
 
 /// Ada, grace and mira shown online and Bo offline, as a presence change tells them.
-fn grace_online_bo_not() -> Vec<(terms::MemberId, proto::status::Shown)> {
+fn grace_online_bo_not() -> Vec<(terms::MemberId, screens::PresenceSeen)> {
     use proto::status::Shown;
-    let online = ["ada", "grace", "mira"].map(|id| (screens::harness::member(id), Shown::Online));
-    online.into_iter().chain([(screens::harness::member("bo"), Shown::Offline)]).collect()
+    let online = ["ada", "grace", "mira"].map(|id| (screens::harness::member(id), Shown::Online.into()));
+    online.into_iter().chain([(screens::harness::member("bo"), Shown::Offline.into())]).collect()
 }
 
 /// The people of the canvas's conversations, grace online and Bo not.
@@ -6150,7 +6308,7 @@ fn members_status(window: &mut Window, owls: PlaceId) {
 
 /// The server telling each member's status as everyone is shown it.
 fn shown(window: &mut Window, owls: PlaceId, statuses: &[(&str, proto::status::Shown)]) {
-    let shown = statuses.iter().map(|(who, shown)| (screens::harness::member(who), *shown)).collect();
+    let shown = statuses.iter().map(|(who, shown)| (screens::harness::member(who), (*shown).into())).collect();
     let told = screens::PeopleMessage::Presence { generation: 6, shown };
     at(window, owls, PlaceMessage::People(told));
 }
@@ -6186,7 +6344,7 @@ fn badges() -> Window {
     let named = |name: &str| screens::Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
     let (here, away) = (proto::status::Shown::Online, proto::status::Shown::Offline);
     let entries = [(ME, ADA, here), ("bo", "Bo", here), ("grace", "grace", here), ("mira", "mira", away)]
-        .map(|(id, name, state)| (screens::harness::member(id), named(name), state))
+        .map(|(id, name, state)| (screens::harness::member(id), named(name), state.into()))
         .into();
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
     at(&mut window, plants, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));

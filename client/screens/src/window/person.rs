@@ -5,13 +5,14 @@
 
 use super::*;
 use crate::place::Moderation;
+use crate::place::ProfileState;
 use crate::place::ops;
 use crate::status::{StatusMenu, StatusMessage, StatusWord, TOMORROW_AT};
 use proto::rules::Colour;
 use proto::status::{Choice, Chosen};
 
 /// Where a person's popover was opened, which is where it is drawn beside.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PersonFrom {
     /// A row of the members column: to its left.
     Members,
@@ -19,8 +20,10 @@ pub enum PersonFrom {
     Seat,
     /// A card in a call.
     Card,
-    /// A message's author: under the name.
-    Author,
+    /// The author's name or picture at the head of this message: under the name.
+    Author(chat::MessageId),
+    /// A mention of them, or their name in a role's list: at the press.
+    Press,
     /// The account bar at the pane's foot, where the account's own picture and name are: above it.
     AccountBar,
 }
@@ -56,6 +59,77 @@ pub struct AdminPart {
     pub take_out: Moderation,
 }
 
+/// How wide a name may be before its size shrinks, in the card's own pixels: a name of `n` characters is drawn
+/// `NAME_SIZE_SPAN / n` high, between the least and the most, as Fluxer's card sizes it.
+const NAME_SIZE_SPAN: f32 = 480.0;
+/// The smallest a card's name is drawn.
+const NAME_SIZE_LEAST: f32 = 17.0;
+/// The largest a card's name is drawn.
+const NAME_SIZE_MOST: f32 = 20.0;
+
+/// The card's form: beside what opened it, as a sheet from the bottom of a narrow window, or the account's own as
+/// Settings previews it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardForm {
+    /// Hung at what opened it.
+    Popout,
+    /// A sheet from the bottom, in the mobile shape.
+    Sheet,
+    /// The account's own beside its profile form, as the form would save it: no shadow, nothing in it to press.
+    Preview,
+}
+
+/// The button at a card's foot, and what pressing it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardFoot {
+    /// "Message": a conversation with them opens.
+    Message,
+    /// "Edit profile", on the account's own card: Settings › Profile opens.
+    EditProfile,
+    /// "Message", shown and not to be pressed: the account's own card previewed, which no one messages.
+    MessageWithheld,
+}
+
+/// What a part of the open card does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersonCardPick {
+    /// Their name, their picture, the Note action or "View full profile": their profile opens.
+    Profile,
+    /// Copy user ID: their id goes on the clipboard.
+    CopyUserId,
+    /// The button at its foot.
+    Foot,
+}
+
+/// What a card shows of the profile, as far as it was read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CardProfile {
+    /// Asked, not answered.
+    Loading,
+    /// Why it could not be had.
+    Failed(words::Sentence),
+    /// Read.
+    Shown {
+        /// Their pronouns.
+        pronouns: Option<String>,
+        /// What they wrote about themselves.
+        bio: Option<String>,
+        /// Their banner's file, to fetch and draw.
+        banner: Option<proto::files::FileId>,
+        /// The day they joined, said where the person is; none where the server does not say.
+        member_since: Option<words::Sentence>,
+    },
+}
+
+/// A custom status as the card shows it: words, an emoji, or both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomLine {
+    /// What they said.
+    pub words: Option<String>,
+    /// Their emoji.
+    pub emoji: Option<proto::rules::Reacted>,
+}
+
 /// A person's popover, as drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersonCard {
@@ -71,19 +145,116 @@ pub struct PersonCard {
     pub status: Option<StatusMenu>,
     /// Every role they hold but the default, highest first, each in its colour.
     pub roles: Vec<RoleBadge>,
-    /// How loud this device plays them, only on the popup opened from their card in a call, while this account hears
-    /// them: that popup is their name and this alone.
-    pub volume: Option<choices::Volume>,
     /// What an administrator may do to them, while this account may; none otherwise.
     pub admin: Option<AdminPart>,
-    /// The "Message" button shows: the server has conversations and this is not the account's own popover.
-    pub may_message: bool,
+    /// The button at its foot; none where the server has no conversations to open with them.
+    pub foot: Option<CardFoot>,
+    /// The profile, as far as it was read.
+    pub profile: CardProfile,
+    /// Their custom status, until it ends; none for none, or before the time is known.
+    pub custom: Option<CustomLine>,
+    /// This account's private note on them.
+    pub note: Option<String>,
+    /// The popover is the account's own: its button edits the profile.
+    pub own: bool,
+    /// The colour they picked, which the header takes; none for one who picked none, whose header is the accent.
+    pub accent: Option<Colour>,
+    /// How tall their name is drawn, by its length.
+    pub name_size: f32,
+    /// Where it is drawn.
+    pub form: CardForm,
+}
+
+/// What the profile form holds that is not saved yet, which the card shown beside it takes in place of what the server
+/// last said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Edited {
+    /// The display name as typed; empty for the username.
+    pub display_name: String,
+    /// The pronouns as typed; empty for none.
+    pub pronouns: String,
+    /// About me as typed; empty for none.
+    pub bio: String,
+    /// The banner; none for none.
+    pub banner: Option<proto::files::FileId>,
+    /// The colour picked; none for the id's swatch.
+    pub accent: Option<Colour>,
+}
+
+impl Edited {
+    /// The name the card shows: the typed one, else the username.
+    fn name(&self, username: Option<&str>) -> Option<String> {
+        let typed = self.display_name.trim();
+        if typed.is_empty() { username.map(str::to_owned) } else { Some(typed.to_owned()) }
+    }
+
+    /// The pronouns the card shows.
+    fn pronouns(&self) -> Option<String> {
+        let typed = self.pronouns.trim();
+        (!typed.is_empty()).then(|| typed.to_owned())
+    }
+
+    /// About me as the card shows it.
+    fn bio(&self) -> Option<String> {
+        let typed = self.bio.trim();
+        (!typed.is_empty()).then(|| typed.to_owned())
+    }
+}
+
+/// A member's menu, open: their profile, how loud they play here while heard, and their id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PersonMenu {
+    /// Where it is open, and on whom.
+    pub open: PersonOpen,
+    /// The name others see.
+    pub name: String,
+    /// How loud this device plays them, while this account hears them.
+    pub volume: Option<choices::Volume>,
+    /// This device plays them at no volume, which Mute for me set or the slider reached.
+    pub muted: bool,
+}
+
+/// What an item of a member's menu does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PersonMenuPick {
+    /// Their profile opens.
+    Profile,
+    /// This device plays them at no volume, or at the volume it was before.
+    MuteForMe,
+    /// Their id goes on the clipboard.
+    CopyUserId,
 }
 
 impl Window {
     /// The person's popover open, as drawn; none where it is not, or its person is no longer known.
     pub fn person(&self) -> Option<PersonCard> {
         let Some(menu::Opened::Person(open)) = self.desk.menu.as_ref() else { return None };
+        self.card_of(open)
+    }
+
+    /// Whose popover is open and from where, without drawing it; none where none is.
+    pub fn person_open(&self) -> Option<&PersonOpen> {
+        let Some(menu::Opened::Person(open)) = self.desk.menu.as_ref() else { return None };
+        Some(open)
+    }
+
+    /// The card `open` names, as drawn: one body for the popover and the profile dialog.
+    pub(super) fn card_of(&self, open: &PersonOpen) -> Option<PersonCard> {
+        self.card_with(open, None)
+    }
+
+    /// The account's own card as the open profile form would save it, shown in Settings beside the form; none while no
+    /// profile form is open.
+    pub fn profile_preview(&self) -> Option<PersonCard> {
+        let place = self.open()?;
+        let edited = place.account()?.edited();
+        let open =
+            PersonOpen { place: place.id(), user_id: place.me()?.clone(), from: PersonFrom::Card, picking: None };
+        self.card_with(&open, Some(&edited))
+    }
+
+    /// The card `open` names, with what `edited` holds in place of what the server last said of the person.
+    fn card_with(&self, open: &PersonOpen, edited: Option<&Edited>) -> Option<PersonCard> {
         let place = self.place(open.place)?;
         let user_id = &open.user_id;
         let named = place.directory().person(user_id);
@@ -93,8 +264,12 @@ impl Window {
             }
             Lobby::Loading | Lobby::Failed(_) => None,
         });
-        let name = named.map(|named| named.name.clone()).or_else(|| seated.map(|seat| seat.name.clone()))?;
-        let colour = named.and_then(|named| named.colour).or_else(|| seated.and_then(|seat| seat.colour));
+        let listed = named.map(|named| named.name.clone()).or_else(|| seated.map(|seat| seat.name.clone()));
+        let name = edited.and_then(|edited| edited.name(place.identity())).or(listed)?;
+        let colour = match edited {
+            Some(edited) => edited.accent,
+            None => named.and_then(|named| named.colour).or_else(|| seated.and_then(|seat| seat.colour)),
+        };
         let own = place.me() == Some(user_id);
         let chosen = own.then(|| self.times.wall.and_then(|wall| place.chosen(wall))).flatten();
         let presence = match chosen {
@@ -109,13 +284,46 @@ impl Window {
             .into_iter()
             .map(|role| RoleBadge { name: role.name.clone(), colour: role.colour })
             .collect();
-        let volume = (open.from == PersonFrom::Card && place.hears(user_id))
-            .then(|| place.volumes().of(user_id, choices::Audio::Voice));
         let admin = place.may_moderate(user_id).then(|| AdminPart {
             mute: Moderation::Mute(!place.held(user_id).unwrap_or(false)),
             take_out: Moderation::TakeOut,
         });
-        let may_message = place.offers_conversations() && !own;
+        let read = match place.profile(user_id) {
+            Some(ProfileState::Shown(read)) => Some(read),
+            Some(ProfileState::Failed(_) | ProfileState::Loading) | None => None,
+        };
+        let profile = match (place.profile(user_id), edited) {
+            (_, Some(edited)) => CardProfile::Shown {
+                pronouns: edited.pronouns(),
+                bio: edited.bio(),
+                banner: edited.banner,
+                member_since: read.and_then(|read| self.member_since(read)),
+            },
+            (Some(ProfileState::Shown(read)), None) => CardProfile::Shown {
+                pronouns: read.pronouns.clone(),
+                bio: read.bio.clone(),
+                banner: read.banner.map(|banner| banner.file),
+                member_since: self.member_since(read),
+            },
+            (Some(ProfileState::Failed(failed)), None) => CardProfile::Failed(words::failure::said(failed)),
+            (Some(ProfileState::Loading) | None, None) => CardProfile::Loading,
+        };
+        let custom = self
+            .times
+            .wall
+            .and_then(|wall| place.directory().custom(user_id, wall))
+            .map(|worded| CustomLine { words: worded.words().map(str::to_owned), emoji: worded.emoji().cloned() });
+        let name_size = (NAME_SIZE_SPAN / name.chars().count() as f32).clamp(NAME_SIZE_LEAST, NAME_SIZE_MOST);
+        let form = match (edited, self.layout.shape) {
+            (Some(_), _) => CardForm::Preview,
+            (None, crate::viewport::Shape::Mobile) => CardForm::Sheet,
+            (None, crate::viewport::Shape::Desktop) => CardForm::Popout,
+        };
+        let foot = match (form, own) {
+            (CardForm::Preview, _) => Some(CardFoot::MessageWithheld),
+            (CardForm::Popout | CardForm::Sheet, true) => Some(CardFoot::EditProfile),
+            (CardForm::Popout | CardForm::Sheet, false) => place.offers_conversations().then_some(CardFoot::Message),
+        };
         Some(PersonCard {
             open: open.clone(),
             name,
@@ -123,10 +331,101 @@ impl Window {
             presence,
             status,
             roles,
-            volume,
             admin,
-            may_message,
+            foot,
+            profile,
+            custom,
+            note: place.note_on(user_id).map(str::to_owned),
+            own,
+            accent: colour,
+            name_size,
+            form,
         })
+    }
+
+    /// The day `read` says they joined, said where the person is.
+    fn member_since(&self, read: &crate::place::MemberProfile) -> Option<words::Sentence> {
+        read.member_since
+            .and_then(|at| chat::local(at, &self.times.zone))
+            .map(|at| words::Sentence::SinceDay(at.date()))
+    }
+
+    /// The member's menu open, as drawn; none where it is not, or its person is no longer known.
+    pub fn person_menu(&self) -> Option<PersonMenu> {
+        let Some(menu::Opened::PersonMenu(open)) = self.desk.menu.as_ref() else { return None };
+        let place = self.place(open.place)?;
+        let name = place.name_of(&open.user_id)?;
+        let volume = place.hears(&open.user_id).then(|| place.volumes().of(&open.user_id, choices::Audio::Voice));
+        Some(PersonMenu { open: open.clone(), name, volume, muted: volume.is_some_and(choices::Volume::silent) })
+    }
+
+    /// A member's menu pressed where it opens: it opens, or closes when it is open on them already.
+    pub(super) fn open_person_menu(&mut self, id: PlaceId, user_id: MemberId) -> Vec<Ask> {
+        let same = matches!(&self.desk.menu, Some(menu::Opened::PersonMenu(open)) if open.place == id && open.user_id == user_id);
+        let known = self.place(id).is_some_and(|place| place.signed_in() && place.name_of(&user_id).is_some());
+        self.desk.role_open = None;
+        self.desk.menu = match (same, known) {
+            (false, true) => {
+                Some(menu::Opened::PersonMenu(PersonOpen { place: id, user_id, from: PersonFrom::Card, picking: None }))
+            }
+            (true, _) | (false, false) => None,
+        };
+        self.desk.toast = None;
+        Vec::new()
+    }
+
+    /// An item of the member's menu: Profile opens their profile, Mute for me goes to the call, Copy user ID goes on
+    /// the clipboard. One for a menu no longer open does nothing.
+    pub(super) fn person_menu_pick(&mut self, pick: PersonMenuPick, at: Moment) -> Vec<Ask> {
+        let Some(menu::Opened::PersonMenu(open)) = self.desk.menu.clone() else { return Vec::new() };
+        let (id, user_id) = (open.place, open.user_id);
+        match pick {
+            PersonMenuPick::Profile => self.open_profile(id, user_id),
+            PersonMenuPick::MuteForMe => {
+                let mute = place::CallMessage::MuteForMe(user_id, choices::Audio::Voice);
+                self.at(id, place::Message::Call(mute), at)
+            }
+            PersonMenuPick::CopyUserId => {
+                self.desk.menu = None;
+                self.copy_user_id(id, &user_id);
+                Vec::new()
+            }
+        }
+    }
+
+    /// A part of the open card pressed: Profile opens their profile, Copy user ID copies their id, and the foot's button
+    /// does what [`CardFoot`] says. One for a card no longer open does nothing.
+    pub(super) fn person_card_pick(&mut self, pick: PersonCardPick, at: Moment) -> Vec<Ask> {
+        let Some(card) = self.person() else { return Vec::new() };
+        let (id, user_id) = (card.open.place, card.open.user_id);
+        match (pick, card.foot) {
+            (PersonCardPick::Profile, _) => self.open_profile(id, user_id),
+            (PersonCardPick::CopyUserId, _) => {
+                self.copy_user_id(id, &user_id);
+                Vec::new()
+            }
+            (PersonCardPick::Foot, Some(foot)) => {
+                self.desk.menu = None;
+                self.foot_pressed(id, user_id, foot, at)
+            }
+            (PersonCardPick::Foot, None) => Vec::new(),
+        }
+    }
+
+    /// The button at the foot of `user_id`'s card or profile pressed.
+    pub(super) fn foot_pressed(&mut self, id: PlaceId, user_id: MemberId, foot: CardFoot, at: Moment) -> Vec<Ask> {
+        let told = match foot {
+            CardFoot::Message => place::Message::Talk(place::TalkMessage::Message(user_id)),
+            CardFoot::EditProfile => place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Profile)),
+            CardFoot::MessageWithheld => return Vec::new(),
+        };
+        self.update(Message::At(id, told), at)
+    }
+
+    /// `user_id` goes on the clipboard, and a toast says it went.
+    pub(super) fn copy_user_id(&mut self, id: PlaceId, user_id: &MemberId) {
+        let text = Secret::new(user_id.as_str().to_owned());
+        self.desk.copying = Some(Copying { place: Some(id), text, what: Copied::UserId });
     }
 
     /// A person pressed where they show: their popover opens, or closes when it is open on them already.
@@ -138,12 +437,17 @@ impl Window {
             .filter(|place| place.signed_in())
             .is_some_and(|place| place.directory().person(&user_id).is_some() || place.held(&user_id).is_some());
         self.desk.role_open = None;
-        self.desk.menu = match (same, known) {
-            (false, true) => Some(menu::Opened::Person(PersonOpen { place: id, user_id, from, picking: None })),
-            (true, _) | (false, false) => None,
-        };
+        let opened = (!same && known).then_some(PersonOpen { place: id, user_id, from, picking: None });
         self.desk.toast = None;
-        Vec::new()
+        let ask = opened.as_ref().and_then(|open| self.ask_profile(id, &open.user_id));
+        self.desk.menu = opened.map(menu::Opened::Person);
+        ask.into_iter().collect()
+    }
+
+    /// The profile of `user_id` at `id` asked for unless it is read.
+    pub(super) fn ask_profile(&mut self, id: PlaceId, user_id: &MemberId) -> Option<Ask> {
+        let place = self.places.iter_mut().find(|place| place.id() == id)?;
+        place.ask_profile(user_id).map(|ask| Ask::At(id, ask))
     }
 
     /// When `chosen` ends, said where the person is; none for a choice with no end, or before the day is known.
@@ -387,7 +691,7 @@ mod tests {
             picture: None,
         };
         let page = place::PeoplePage {
-            entries: vec![(member("grace"), grace, proto::status::Shown::Offline)],
+            entries: vec![(member("grace"), grace, proto::status::Shown::Offline.into())],
             next: None,
             presence: 3,
         };
@@ -409,7 +713,7 @@ mod tests {
         tell(&mut window, &clock, owls, place::Message::People(raised));
         let online = place::PeopleMessage::Presence {
             generation: 4,
-            shown: vec![(member("grace"), proto::status::Shown::Online)],
+            shown: vec![(member("grace"), proto::status::Shown::Online.into())],
         };
         tell(&mut window, &clock, owls, place::Message::People(online));
         let card = window.person().expect("still open");
@@ -418,8 +722,7 @@ mod tests {
         let lowered = place::PeopleMessage::Roles { user_id: member("grace"), roles: vec![role_id("5")] };
         tell(&mut window, &clock, owls, place::Message::People(lowered));
         let card = window.person().expect("still open");
-        let badges: Vec<_> = card.roles.iter().map(|badge| (badge.name.as_str(), badge.colour)).collect();
-        assert_eq!(badges, [("Member", None)], "a member holding no other role is shown with the default one");
+        assert!(card.roles.is_empty(), "a member holding only the default role holds none on their card");
     }
 
     #[test]
@@ -431,7 +734,7 @@ mod tests {
         tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::RolesListed(Ok(roles))));
         let grace = place::Named { name: "grace".into(), colour: None, roles: vec![role_id("3")], picture: None };
         let page = place::PeoplePage {
-            entries: vec![(member("grace"), grace, proto::status::Shown::Offline)],
+            entries: vec![(member("grace"), grace, proto::status::Shown::Offline.into())],
             next: None,
             presence: 3,
         };
@@ -439,36 +742,191 @@ mod tests {
         window.update(Message::Clicked(owls, Clicked::Role(role_id("3"))), clock.at());
         let shown = window.role_shown().expect("the role card");
         assert_eq!(shown.members, [(member("grace"), "grace".to_string())]);
-        window.update(Message::Person(owls, member("grace"), PersonFrom::Author), clock.at());
+        window.update(Message::Person(owls, member("grace"), PersonFrom::Press), clock.at());
         assert!(window.role_shown().is_none(), "the card is put away");
         assert!(window.person().is_some(), "the member's popover is open");
     }
 
     #[test]
-    fn the_popup_of_a_call_card_offers_the_volume_of_someone_heard_and_no_other_popover_does() {
+    fn the_volume_is_in_the_person_menu_while_heard() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::moderator_in_call(&clock, ADMIN_PLACE, moderates());
-        window.update(Message::Person(owls, member("bo"), PersonFrom::Card), clock.at());
-        let card = window.person().expect("Bo's popup");
-        assert_eq!(card.volume, Some(choices::Volume::FULL));
-        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
-        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
-        let card = window.person().expect("Bo's popover");
-        assert_eq!(card.volume, None, "the member popover has no volume");
-        window.update(Message::Person(owls, member("ada"), PersonFrom::Card), clock.at());
-        assert_eq!(window.person().map(|card| card.volume), Some(None), "one's own volume is not offered");
+        window.update(Message::PersonMenu(owls, member("bo")), clock.at());
+        let menu = window.person_menu().expect("Bo's menu");
+        assert_eq!((menu.name.as_str(), menu.volume, menu.muted), ("Bo", Some(choices::Volume::FULL), false));
+        assert!(window.person().is_none(), "the menu is not the popover");
+        window.update(Message::PersonMenu(owls, member("bo")), clock.at());
+        assert!(window.person_menu().is_none(), "a second press closes it");
+        window.update(Message::PersonMenu(owls, member("ada")), clock.at());
+        assert_eq!(window.person_menu().map(|menu| menu.volume), Some(None), "one's own volume is not offered");
+        let todo = window.update(Message::PersonMenuPick(PersonMenuPick::CopyUserId), clock.at());
+        assert!(todo.is_empty() && window.person_menu().is_none(), "Copy user ID closes the menu");
+        assert_eq!(window.copying(), Some("ada"));
+        window.update(Message::PersonMenu(owls, member("bo")), clock.at());
+        window.update(Message::PersonMenuPick(PersonMenuPick::Profile), clock.at());
+        assert!(window.person_menu().is_none() && window.profile_dialog().is_some(), "Profile opens the dialog");
+    }
+
+    /// The profile `bio` told for Bo, with `banner` and `since` as given.
+    fn bo_profile(banner: Option<crate::place::Banner>, since: Option<i64>) -> place::PeopleMessage {
+        let profile = wire::Profile {
+            bio: Some("Plays at night".into()),
+            pronouns: Some("they/them".into()),
+            banner: banner.map(|banner| banner.file.to_string()),
+            banner_width: banner.map_or(0, |banner| banner.width),
+            banner_height: banner.map_or(0, |banner| banner.height),
+            member_since: since,
+            ..Default::default()
+        };
+        place::PeopleMessage::Profile { user_id: member("bo"), answer: Ok(profile) }
+    }
+
+    /// Ada in a server that lists its people.
+    fn listed(clock: &Clock) -> (Window, PlaceId) {
+        let (mut window, owls) = crate::harness::chatting(clock);
+        crate::harness::people_listed(&mut window, clock, owls);
+        (window, owls)
+    }
+
+    fn asks_profile(todo: &[Ask], owls: PlaceId) -> bool {
+        matches!(todo, [Ask::At(at, ask)] if *at == owls && sends(ask, wire::GetProfile { user_id: "bo".into() }))
     }
 
     #[test]
-    fn the_account_bar_opens_one_s_own_popover_with_no_message_and_no_volume() {
+    fn opening_a_card_asks_the_profile_once() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        let opened = window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert!(asks_profile(&opened, owls), "{opened:?}");
+        assert_eq!(window.person().map(|card| card.profile), Some(CardProfile::Loading));
+        assert!(window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at()).is_empty());
+        tell(&mut window, &clock, owls, place::Message::People(bo_profile(None, None)));
+        let again = window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert!(again.is_empty(), "a profile read is not asked again: {again:?}");
+        let shown = window.person().map(|card| card.profile);
+        assert!(
+            matches!(&shown, Some(CardProfile::Shown { bio: Some(bio), pronouns: Some(_), .. }) if bio == "Plays at night"),
+            "{shown:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_profile_says_so_and_is_asked_again() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        let failed =
+            place::PeopleMessage::Profile { user_id: member("bo"), answer: Err(refused(ErrorCode::NotAuthorized)) };
+        tell(&mut window, &clock, owls, place::Message::People(failed));
+        let said = match window.person().map(|card| card.profile) {
+            Some(CardProfile::Failed(said)) => said.in_english(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(said, "Your account may not do that.");
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        let again = window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert!(asks_profile(&again, owls), "a failed one is asked again: {again:?}");
+    }
+
+    #[test]
+    fn a_note_changed_is_kept_and_cleared() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert_eq!(window.person().and_then(|card| card.note), None);
+        let note = |text: Option<&str>| {
+            place::Message::People(place::PeopleMessage::Note { user_id: member("bo"), note: text.map(str::to_owned) })
+        };
+        tell(&mut window, &clock, owls, note(Some("  met at the game night ")));
+        assert_eq!(window.person().and_then(|card| card.note).as_deref(), Some("met at the game night"));
+        tell(&mut window, &clock, owls, note(None));
+        assert_eq!(window.person().and_then(|card| card.note), None);
+    }
+
+    #[test]
+    fn member_since_shows_only_when_said() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        let since = |window: &Window| match window.person().map(|card| card.profile) {
+            Some(CardProfile::Shown { member_since, .. }) => member_since.map(|said| said.in_english()),
+            other => panic!("{other:?}"),
+        };
+        tell(&mut window, &clock, owls, place::Message::People(bo_profile(None, None)));
+        assert_eq!(since(&window), None, "a server that does not say");
+        tell(&mut window, &clock, owls, place::Message::People(bo_profile(None, Some(crate::harness::WALL))));
+        assert_eq!(since(&window).as_deref(), Some("13 Nov 2025"));
+    }
+
+    #[test]
+    fn the_banner_is_fetched_as_a_profile_banner() {
+        const BANNER: proto::files::FileId = proto::files::FileId::from_bytes([5; proto::files::FileId::LEN]);
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        let banner = crate::place::Banner { file: BANNER, width: 680, height: 240 };
+        tell(&mut window, &clock, owls, place::Message::People(bo_profile(Some(banner), None)));
+        let shown = window.person().map(|card| card.profile);
+        assert!(matches!(&shown, Some(CardProfile::Shown { banner: Some(held), .. }) if *held == BANNER), "{shown:?}");
+        let drawn = place::Message::Server(place::ServerMessage::Missing(vec![BANNER]));
+        let todo = tell(&mut window, &clock, owls, drawn);
+        assert!(
+            matches!(&todo[..], [Ask::At(_, place::Ask::FetchFile { file, kind: proto::files::FileKind::ProfileBanner })]
+                if *file == BANNER),
+            "{todo:?}"
+        );
+    }
+
+    #[test]
+    fn the_card_is_a_sheet_below_640() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        window.set_room(crate::frame::Room { width: 1280.0, height: 800.0 });
+        assert_eq!(window.person().map(|card| card.form), Some(CardForm::Popout));
+        window.set_room(crate::frame::Room { width: 390.0, height: 844.0 });
+        assert_eq!(window.person().map(|card| card.form), Some(CardForm::Sheet));
+    }
+
+    #[test]
+    fn a_name_is_drawn_between_17_and_20_by_its_length() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert_eq!(window.person().map(|card| card.name_size), Some(20.0));
+    }
+
+    #[test]
+    fn the_card_copies_the_id_itself_and_one_s_own_foot_opens_the_profile_page() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert!(window.update(Message::PersonCardPick(PersonCardPick::CopyUserId), clock.at()).is_empty());
+        assert_eq!(window.copying(), Some("bo"));
+        assert!(window.person().is_some() && window.person_menu().is_none(), "no menu is opened on the way");
+        let me = window.places()[0].me().cloned().expect("signed in");
+        window.update(Message::Person(owls, me, PersonFrom::AccountBar), clock.at());
+        assert_eq!(window.person().and_then(|card| card.foot), Some(CardFoot::EditProfile));
+        window.update(Message::PersonCardPick(PersonCardPick::Foot), clock.at());
+        assert!(window.person().is_none(), "the card is done with");
+        assert!(window.places()[0].account().is_some(), "Settings › Profile is open");
+    }
+
+    #[test]
+    fn the_account_bar_opens_one_s_own_popover_with_no_message() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::moderator_in_call(&clock, ADMIN_PLACE, moderates());
         crate::harness::people_listed(&mut window, &clock, owls);
         window.update(Message::Person(owls, member("ada"), PersonFrom::AccountBar), clock.at());
         let card = window.person().expect("one's own popover");
         assert_eq!((card.open.from, card.name.as_str()), (PersonFrom::AccountBar, "Ada"));
-        assert!(!card.may_message, "one does not message oneself");
-        assert_eq!((card.volume, card.admin), (None, None));
+        assert_eq!(
+            card.foot,
+            Some(CardFoot::EditProfile),
+            "one does not message oneself: one's button edits the profile"
+        );
+        assert_eq!(card.admin, None);
+        assert!(card.own);
         assert_eq!(card.presence, StatusWord::Online);
         window.update(Message::Person(owls, member("ada"), PersonFrom::AccountBar), clock.at());
         assert!(window.person().is_none(), "a second press closes it");

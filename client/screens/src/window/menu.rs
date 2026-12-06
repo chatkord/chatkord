@@ -38,6 +38,8 @@ pub(crate) enum Opened {
     Row(super::row_menu::RowMenu),
     /// A person's popover.
     Person(PersonOpen),
+    /// A member's menu: their profile, how loud they play here while heard, and their id.
+    PersonMenu(PersonOpen),
     /// An app's About.
     App(super::app_about::AppOpen),
 }

@@ -802,8 +802,8 @@ fn statuses() -> Window {
     let (mut window, owls) = harness::chatting(&clock);
     harness::people_listed_as(&mut window, &clock, owls, proto::status::Shown::Offline, &[]);
     let shown = vec![
-        (harness::member("grace"), proto::status::Shown::Away),
-        (harness::member("bo"), proto::status::Shown::DoNotDisturb),
+        (harness::member("grace"), proto::status::Shown::Away.into()),
+        (harness::member("bo"), proto::status::Shown::DoNotDisturb.into()),
     ];
     harness::tell(
         &mut window,

@@ -144,7 +144,8 @@ impl Confirming for SetUp {
             | DialogMessage::Invite(_)
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }
@@ -153,8 +154,9 @@ impl Confirming for SetUp {
 fn picture_asked(asked: picture_row::Ask) -> place::Ask {
     match asked {
         picture_row::Ask::Pick => place::Ask::PickPicture,
-        picture_row::Ask::Upload(bytes) => {
-            place::Ask::UploadPicture { bytes, kind: proto::files::FileKind::ServerPicture }
+        picture_row::Ask::Read(bytes) => place::Ask::ReadPicture { bytes, kind: proto::files::FileKind::ServerPicture },
+        picture_row::Ask::Upload(bytes, crop) => {
+            place::Ask::UploadPicture { bytes, kind: proto::files::FileKind::ServerPicture, crop }
         }
         picture_row::Ask::Hold(picture) => ops::edit_server(proto::chatkord_v1::EditServer {
             picture: Some(proto::chatkord_v1::FileChange { file_id: picture.map(|picture| picture.to_string()) }),
@@ -234,7 +236,13 @@ mod tests {
         let mut first = SetUp::new(&unnamed());
         first.update(Message::Name("Night Owls".into()));
         assert_eq!(first.update(Message::Picture(Row::Choose)), Some(Ask::Pick));
-        assert_eq!(first.update(Message::Picture(Row::Picked(Picked::File(vec![1])))), Some(Ask::Upload(vec![1])));
+        assert_eq!(
+            first.update(Message::Picture(Row::Picked(Picked::File(vec![1])))),
+            Some(Ask::Read(std::sync::Arc::from(&[1u8][..])))
+        );
+        assert_eq!(first.update(Message::Picture(Row::Read(Ok((512, 512))))), None);
+        let skipped = first.update(Message::Picture(Row::Crop(crate::picture_row::CropMessage::Skip)));
+        assert!(matches!(skipped, Some(Ask::Upload(_, None))));
         assert!(first.kept());
         assert_eq!(first.saved(), None, "Save waits for the picture");
         assert_eq!(first.update(Message::Picture(Row::Uploaded(Ok(owl)))), None, "held, not set");
@@ -282,6 +290,26 @@ mod tests {
         let admitted = door::Admitted { token: None, named: None, standing };
         tell(&mut window, clock, adding, door(door::Message::Reported(Heard::Registered(Ok(admitted)))));
         window
+    }
+
+    #[test]
+    fn the_set_up_dialog_stays_under_its_crop() {
+        use crate::picture_row::{Message as Row, Picked};
+        let clock = Clock(Instant::now());
+        let mut window = owner_arrives(&clock);
+        assert!(window.cropping().is_none());
+        let owls = window.open().unwrap().id();
+        let picture = |row| WindowMessage::Dialog(DialogMessage::SetUp(SetUpMessage::Picture(row)));
+        window.update(picture(Row::Choose), clock.at());
+        window.update(picture(Row::Picked(Picked::File(vec![1]))), clock.at());
+        assert!(window.cropping().is_none(), "read first");
+        window.update(picture(Row::Read(Ok((512, 512)))), clock.at());
+        let view = window.cropping().expect("cropping");
+        assert_eq!((view.place, view.of, view.round), (owls, crate::CropFor::ServerIcon, true));
+        assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::SetUp(_))), "the dialog stays open");
+        window.update(picture(Row::Crop(crate::picture_row::CropMessage::Cancel)), clock.at());
+        assert!(window.cropping().is_none());
+        assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::SetUp(_))));
     }
 
     /// Save sends what changed, and the note that they own the server is there after.

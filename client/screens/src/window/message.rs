@@ -101,6 +101,14 @@ pub enum Message {
     RowPick(PlaceId, super::SettingsRow, super::RowPick),
     /// A person pressed where they show: their popover opens, or closes.
     Person(PlaceId, MemberId, PersonFrom),
+    /// A part of the open person's card pressed.
+    PersonCardPick(super::PersonCardPick),
+    /// A member's menu pressed where it opens: it opens, or closes.
+    PersonMenu(PlaceId, MemberId),
+    /// An item of the member's menu.
+    PersonMenuPick(super::PersonMenuPick),
+    /// A member's profile asked to open as a dialog: from their card, or the member's menu.
+    Profile(PlaceId, MemberId),
     /// An app's name pressed beside its post: its About opens, or closes.
     AppAbout(PlaceId, MessageId),
     /// An administrator's entry of the open person's popover.

@@ -277,19 +277,13 @@ export component WebhookDialog inherits Dialog {
             }
         }
         ActionRow {
-            Button {
-                text: WebhooksSheet.view.dialog.cancel;
-                clicked => {
-                    WebhooksSheet.cancel();
-                }
+            dismiss-action: { shown: true, label: WebhooksSheet.view.dialog.cancel, enabled: true, loading: false };
+            main-action: { shown: true, label: WebhooksSheet.view.dialog.create, enabled: true, loading: WebhooksSheet.view.dialog.asking };
+            dismiss => {
+                WebhooksSheet.cancel();
             }
-            Button {
-                text: WebhooksSheet.view.dialog.create;
-                variant: ButtonVariant.primary;
-                loading: WebhooksSheet.view.dialog.asking;
-                clicked => {
-                    WebhooksSheet.submit();
-                }
+            act => {
+                WebhooksSheet.submit();
             }
         }
     }
@@ -314,12 +308,9 @@ export component WebhookDialog inherits Dialog {
             note: { tone: NoteTone.warning, said: WebhooksSheet.view.dialog.once };
         }
         ActionRow {
-            Button {
-                text: WebhooksSheet.view.dialog.done;
-                variant: ButtonVariant.primary;
-                clicked => {
-                    WebhooksSheet.cancel();
-                }
+            main-action: { shown: true, label: WebhooksSheet.view.dialog.done, enabled: true, loading: false };
+            act => {
+                WebhooksSheet.cancel();
             }
         }
     }

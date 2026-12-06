@@ -5,6 +5,7 @@ import { Icons } from "@tokens/icons.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { ListRow } from "../components/list_row.slint";
+import { Opens } from "../components/opens.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { SettingRow } from "../components/forms/form_row.slint";
 import { QuietLine } from "../components/forms/section.slint";
@@ -81,8 +82,7 @@ export component BuiltWithPart inherits VerticalLayout {
                 label: notice.name + ", " + notice.what + ", " + notice.licence;
                 row-height: Size.field-height;
                 // It folds its notice open.
-                accessible-expandable: true;
-                accessible-expanded: notice.open;
+                opens: notice.open ? Opens.open : Opens.shut;
                 clicked => {
                     root.notice-toggled(index);
                 }

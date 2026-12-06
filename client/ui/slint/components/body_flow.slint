@@ -93,6 +93,8 @@ export struct BodyLaid {
     pictures: [BodyPicture],
     presses: [BodyPress],
     strokes: [BodyStroke],
+    /// Where each line ends, down from the top, in order.
+    line-feet: [length],
 }
 
 /// What a body is set in: the message's words, code's typeface, the stamp, and what the stamp says; and how far a
@@ -143,6 +145,8 @@ export component BodyFlow inherits Rectangle {
     callback linked(at: int, x: length, top: length, bottom: length);
 
     property <BodyLaid> laid: BodyFlows.laid(root.key, root.revision, root.width, root.setting);
+    /// Where each of its lines ends, down from its top.
+    out property <[length]> line-feet: root.laid.line-feet;
     property <[BodyRect]> chosen: BodyFlows.selected(root.key, root.revision, root.width, root.setting, root.selection-start, root.selection-end);
 
     horizontal-stretch: 1;

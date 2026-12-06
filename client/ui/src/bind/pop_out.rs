@@ -6,9 +6,9 @@ use super::call::{moved, rested, said};
 use super::call_panels::volume;
 use super::{Held, update};
 use crate::picture::Painted;
-use crate::{Glyph, PopOut, PopOutView, PopOutWindow, Send, ToolView};
+use crate::{Glyph, Opens, PopOut, PopOutView, PopOutWindow, Send, ToolView};
 use proto::video::Video;
-use screens::{CallMessage, Lens, PersonFrom, PlaceId, PlaceMessage, Window, WindowMessage};
+use screens::{CallMessage, Lens, PlaceId, PlaceMessage, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 use terms::MemberId;
@@ -57,7 +57,12 @@ pub(crate) fn show(window: &Window, ui: &PopOutWindow, held: &Held) {
     let (place, shown) = (out.place, out.screen);
     let id = place.id();
     let at = |message: CallMessage| WindowMessage::At(id, PlaceMessage::Call(message));
-    let tool = |glyph: Glyph, name: Phrase| ToolView { glyph, label: said(words.phrase(name)), held: false };
+    let tool = |glyph: Glyph, name: Phrase| ToolView {
+        glyph,
+        label: said(words.phrase(name)),
+        held: false,
+        opens: Opens::None,
+    };
     let mut tools = Vec::new();
     let mut sends = Vec::new();
     // A screen's sound is its own; a camera has none, so its Volume is the person's.
@@ -70,7 +75,7 @@ pub(crate) fn show(window: &Window, ui: &PopOutWindow, held: &Held) {
         }
         Video::Camera => {
             tools.push(tool(Glyph::Volume, Phrase::Volume));
-            sends.push(WindowMessage::Person(id, shown.user_id.clone(), PersonFrom::Card));
+            sends.push(WindowMessage::PersonMenu(id, shown.user_id.clone()));
         }
     }
     tools.push(tool(Glyph::Close, Phrase::Close));

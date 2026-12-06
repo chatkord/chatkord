@@ -1748,6 +1748,10 @@ desktop-app = Desktop app
 advanced = Advanced
 # Profile.
 profile-customization = Profile customization
+# Text: under the Profile customization heading.
+profile-customization-note = Edit your profile appearance and see a live preview
+# Over the card that shows the profile as it would be saved.
+profile-preview = Profile preview
 display-name = Display name
 avatar = Avatar
 change-avatar = Change avatar
@@ -1865,3 +1869,67 @@ search-language = Language, Locale, Translation
 search-desktop-window = Startup, Login, Autostart, Tray, System tray, Minimized, Close
 # Text: search words.
 search-advanced-desktop = Updates, Automatic updates, Debug, Report
+# On one's own card as previewed: the tooltip of its Message button, which cannot be pressed.
+cant-message-yourself = You can't message yourself
+# On a member's card: the button that opens their whole profile.
+view-full-profile = View full profile
+# On a member's card and profile: above the day their account was made here.
+member-since = Member since
+# Text: under Roles on a card, for a member with none but the default.
+no-roles = This user has no roles in this server.
+# On a member's card and profile: the button that writes a private note on them, when there is none.
+add-note = Add note
+# On a member's card and profile: the button that changes the note, when there is one.
+edit-note = Edit note
+# In the empty note field of a member's profile.
+note-placeholder = Click to add a note
+# Beside the note's name on a member's card and profile.
+note-only-you = (only visible to you)
+# A member's profile dialog: the button that opens its menu of more actions.
+more-actions-profile = More actions
+# A member's menu and a profile's More menu: puts their id on the clipboard.
+copy-user-id = Copy user ID
+# The toast after Copy user ID.
+user-id-copied = User ID copied
+# A member's menu: the slider that sets how loud this device plays them.
+user-volume = User volume
+# The footer button of the account's own card and profile.
+edit-profile = Edit profile
+# A day said short, as a member's "Member since" gives it: the day of the month, the month from 1 and the year.
+since-day = { $day } { $month ->
+    [1] Jan
+    [2] Feb
+    [3] Mar
+    [4] Apr
+    [5] May
+    [6] Jun
+    [7] Jul
+    [8] Aug
+    [9] Sept
+    [10] Oct
+    [11] Nov
+   *[12] Dec
+} { $year }
+crop-avatar = Crop avatar
+crop-server-icon = Crop server icon
+crop-profile-banner = Crop profile banner
+crop-banner = Crop banner
+save-avatar = Save avatar
+save-icon = Save icon
+save-banner = Save banner
+skip-cropping = Skip cropping
+crop-zoom = Zoom
+crop-height = Height
+rotate-clockwise = Rotate clockwise
+# Under the crop dialog's title for an avatar; `side` is the least square's side in pixels.
+crop-avatar-description = Drag to reposition your avatar and use the scroll wheel or pinch to zoom. The recommended minimum size is { $side }×{ $side } pixels.
+# Under the crop dialog's title for a server icon; `side` is the least square's side in pixels.
+crop-icon-description = Drag to reposition your server icon and use the scroll wheel or pinch to zoom. The recommended minimum size is { $side }×{ $side } pixels.
+# Under the crop dialog's title for a banner: its least size in pixels and its aspect, `across`:`down`.
+crop-banner-description = Drag to reposition your banner and use the scroll wheel or pinch to zoom. The recommended minimum size is { $width }×{ $height } pixels ({ $across }:{ $down }).
+# A picture cropped and not sent: it was read and could not be cut to the crop, as Fluxer's crop dialog says it for
+# each kind, and for a kind it has no words of its own for.
+crop-avatar-failed = Failed to crop avatar. Try again.
+crop-icon-failed = Failed to crop icon. Try again.
+crop-banner-failed = Failed to crop banner. Try again.
+crop-failed = Couldn’t crop image.

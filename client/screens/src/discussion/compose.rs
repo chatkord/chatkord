@@ -618,7 +618,7 @@ mod tests {
         let bo = (
             member("bo"),
             place::Named { name: "Bo".into(), colour: None, roles: Vec::new(), picture: None },
-            proto::status::Shown::Online,
+            proto::status::Shown::Online.into(),
         );
         let page = place::PeoplePage { entries: vec![bo], next: None, presence: 0 };
         tell(&mut window, &clock, owls, place::Message::People(place::PeopleMessage::Page(Ok(page))));

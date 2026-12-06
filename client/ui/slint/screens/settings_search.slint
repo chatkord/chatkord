@@ -4,7 +4,8 @@ import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Divider } from "../components/divider.slint";
-import { FocusRing } from "../components/focus_ring.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Opens } from "../components/opens.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { RowAct, RowView, SettingsRow } from "../components/forms/settings_row.slint";
@@ -56,17 +57,9 @@ component CardHeader inherits Rectangle {
     callback clicked();
     min-height: column.min-height;
     preferred-height: column.preferred-height;
-    forward-focus: scope;
-    accessible-role: button;
-    accessible-label: card.name + ", " + card.count;
-    accessible-expandable: true;
-    accessible-expanded: card.open;
-    accessible-action-default => {
-        clicked();
-    }
 
     Rectangle {
-        background: touch.pressed ? Colors.surface-pressed : touch.has-hover ? Colors.surface-hover : Colors.surface-overlay;
+        background: Colors.surface-overlay;
         border-radius: Size.radius-l;
         border-width: Size.border-width;
         border-color: Colors.border-subtle;
@@ -98,7 +91,7 @@ component CardHeader inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    background: touch.has-hover ? Colors.surface-hover : transparent;
+                    background: press.hovered ? Colors.surface-hover : transparent;
                     border-radius: self.height / 2;
                     border-width: Size.border-width;
                     border-color: Colors.border-subtle;
@@ -161,25 +154,19 @@ component CardHeader inherits Rectangle {
             }
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
+    // The whole card is the target, drawn over what it holds: its hover and pressed fills are the row's.
+    press := ListRow {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        label: card.name + ", " + card.count;
+        opens: card.open ? Opens.open : Opens.shut;
+        radius: Size.radius-l;
+        accessible-role: button;
         clicked => {
             root.clicked();
         }
-    }
-    scope := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-    }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: Size.radius-l;
     }
 }
 

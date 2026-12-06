@@ -5,6 +5,7 @@ import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Avatar, AvatarView } from "avatar.slint";
 import { Button, ButtonHeight } from "button.slint";
+import { Opens } from "opens.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { ListRow, RowDensity } from "list_row.slint";
@@ -145,6 +146,8 @@ export component OverrideList inherits VerticalLayout {
     /// The list's heading, and the add button's words.
     in property <string> heading;
     in property <string> action;
+    /// What that button opens over the window, and whether it is open; none for one that opens nothing.
+    in property <Opens> adding: Opens.none;
     /// What a screen reader says of a locked row.
     in property <string> locked-note;
     /// The rows, in order.
@@ -201,6 +204,7 @@ export component OverrideList inherits VerticalLayout {
                 text: root.action;
                 size: ButtonHeight.compact;
                 icon: Icons.plus-bold;
+                opens: root.adding;
                 clicked => {
                     root.create();
                 }

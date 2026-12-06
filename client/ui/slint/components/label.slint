@@ -9,6 +9,7 @@ export component Label inherits Text {
     font-size: look.size;
     font-weight: look.weight;
     font-family: look.family;
+    font-italic: look.italic;
     // Slint scales the font's own line (ascent to descent), not its size, so the style's line is set against that.
     property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
     line-height-factor: natural > 0 ? look.line-height / natural : 1;

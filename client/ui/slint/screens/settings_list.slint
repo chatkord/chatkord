@@ -23,6 +23,7 @@ import { Settings, SettingsOwner, TitleMark } from "settings_state.slint";
 import { Menus } from "menus.slint";
 import { RolesSheet } from "settings_roles.slint";
 import { AccessSheet, AddOverridePopup } from "settings_channel_access.slint";
+import { Opens } from "../components/opens.slint";
 
 /// A page of the list, beside the page: an icon and its name, tinted while it is the one open.
 component NavPage {
@@ -350,6 +351,7 @@ component OverridePanel inherits Rectangle {
             locked-note: Settings.view.overrides.locked-note;
             rows: AccessSheet.rows;
             draggable: false;
+            adding: AccessSheet.view.add.open ? Opens.open : Opens.shut;
             choose(index) => {
                 AccessSheet.choose(index);
             }

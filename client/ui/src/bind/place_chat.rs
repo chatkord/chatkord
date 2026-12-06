@@ -356,6 +356,7 @@ fn message_row(
         &mut held.pictures.borrow_mut(),
     );
     let author_opens = !matches!(message.author, Author::Former(_));
+    let author_card = starts_run && super::place_rows::carded(window, place) == Some(&message.id);
     let deleted = message.deleted();
     let editing = open.editing.as_ref().filter(|editing| editing.id == message.id);
     // The quoted line.
@@ -523,6 +524,7 @@ fn message_row(
         },
         stamp: said(stamp),
         author_opens,
+        author_card,
         said: said(whole),
         quoted,
         quote_name,
@@ -1568,7 +1570,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             return;
         };
         match author {
-            Author::Member(user_id) => sent(WindowMessage::Person(id, user_id, PersonFrom::Author)),
+            Author::Member(user_id) => sent(WindowMessage::Person(id, user_id, PersonFrom::Author(message))),
             Author::App { .. } => sent(WindowMessage::AppAbout(id, message)),
             Author::Former(_) => {}
         }

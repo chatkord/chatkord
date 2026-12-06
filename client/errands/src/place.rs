@@ -320,13 +320,13 @@ impl<H: Host> Runner<H> {
                     mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::About(report)))).await;
                 });
             }
-            PlaceAsk::LookUpPicture { picture } => {
+            PlaceAsk::LookUpPicture { picture, kind } => {
                 let holding = Holding { host: Arc::clone(&self.host), place: id, mailbox: mailbox.clone() };
                 let platform = self.platform.clone();
                 crate::errand::spawn(&self.runtime, report::word!("look up picture"), async move {
-                    let told = match platform::cache::picture(&platform, picture).await {
-                        Some(square) => {
-                            holding.picture(picture, square).await;
+                    let told = match platform::cache::picture(&platform, picture, kind).await {
+                        Some(kept) => {
+                            holding.kept(picture, kept).await;
                             screens::ServerMessage::PictureReady(picture)
                         }
                         None => screens::ServerMessage::PictureMissing(picture),
@@ -340,8 +340,8 @@ impl<H: Host> Runner<H> {
                 let platform = self.platform.clone();
                 crate::errand::spawn(&self.runtime, report::word!("fetch picture"), async move {
                     let told = match fetch_picture(&platform, link, kind, picture).await {
-                        Ok(square) => {
-                            holding.picture(picture, square).await;
+                        Ok(kept) => {
+                            holding.kept(picture, kept).await;
                             screens::ServerMessage::PictureReady(picture)
                         }
                         Err(failed) => screens::ServerMessage::PictureUnfetched(picture, failed),
@@ -360,12 +360,28 @@ impl<H: Host> Runner<H> {
                     mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::Picture(message)))).await;
                 });
             }
-            PlaceAsk::UploadPicture { bytes, kind } => {
+            PlaceAsk::ReadPicture { bytes, kind } => {
+                let host = Arc::clone(&self.host);
+                crate::errand::spawn(&self.runtime, report::word!("read picture"), async move {
+                    let read = crate::errand::blocking(report::word!("read a picture to crop"), move || {
+                        portrait::for_crop(&bytes, kind)
+                    })
+                    .await
+                    .unwrap_or(Err(terms::FileError::Unreadable { kind }));
+                    let answer = read.map(|cropped| {
+                        host.hold_cropping(cropped.preview);
+                        (cropped.width, cropped.height)
+                    });
+                    let message = screens::picture_row::Message::Read(answer);
+                    mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::Picture(message)))).await;
+                });
+            }
+            PlaceAsk::UploadPicture { bytes, kind, crop } => {
                 let link = open_link(&kept);
                 let holding = Holding { host: Arc::clone(&self.host), place: id, mailbox: mailbox.clone() };
                 let platform = self.platform.clone();
                 crate::errand::spawn(&self.runtime, report::word!("upload picture"), async move {
-                    let answer = upload_picture(&platform, link, kind, bytes, holding).await;
+                    let answer = upload_picture(&platform, link, kind, bytes, crop, holding).await;
                     let message = screens::picture_row::Message::Uploaded(answer);
                     mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::Picture(message)))).await;
                 });

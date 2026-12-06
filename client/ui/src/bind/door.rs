@@ -144,7 +144,7 @@ fn username(door: &screens::Door, invalid: bool, words: &Words) -> FieldView {
 
 /// The step's main button: pressed only when it does something.
 fn main(door: &screens::Door, name: Phrase, words: &Words) -> ActionView {
-    ActionView { label: phrase(words, name), enabled: door.ready(), loading: false }
+    ActionView { shown: true, label: phrase(words, name), enabled: door.ready(), loading: false }
 }
 
 /// A problem under the field it is about, or one about the server in a box of its own.
@@ -184,6 +184,7 @@ fn steps(door: &screens::Door, in_dialog: bool, words: &Words, pictures: &mut Pi
             view.paste = phrase(words, Phrase::Paste);
             view.pasting = door.pasting();
             view.main = ActionView {
+                shown: true,
                 label: phrase(words, Phrase::Continue),
                 enabled: door.ready(),
                 loading: door.step() == Step::Finding,
@@ -225,8 +226,12 @@ fn steps(door: &screens::Door, in_dialog: bool, words: &Words, pictures: &mut Pi
                 Some(Invite::Refused) => {
                     let refused = Callout::new(Sentence::Text(Text::InviteRefused)).of(design::Status::Danger);
                     view.invite_box = callout(&refused, words);
-                    view.other =
-                        ActionView { label: phrase(words, Phrase::HaveAccount), enabled: true, loading: false };
+                    view.other = ActionView {
+                        shown: true,
+                        label: phrase(words, Phrase::HaveAccount),
+                        enabled: true,
+                        loading: false,
+                    };
                     view.other_shown = true;
                 }
                 None => view.line = phrase(words, Phrase::SignInThere),
@@ -339,6 +344,7 @@ fn new_password(door: &screens::Door, view: &mut DoorView, words: &Words) {
     view.match_note = note(door.match_note().map(|line| line.said()).as_ref(), words);
     problem(door, view, words);
     view.main = ActionView {
+        shown: true,
         label: phrase(words, Phrase::SaveAndContinue),
         enabled: door.ready(),
         loading: door.work() == Some(Work::SavingPassword),
@@ -389,7 +395,7 @@ fn panel(door: &screens::Door, panel: Panel, words: &Words, pictures: &mut Pictu
                 view.other_account = phrase(words, Phrase::NotYou);
             }
             view.main = if door.step() == Step::Working {
-                ActionView { label: phrase(words, Phrase::SigningInNow), enabled: false, loading: true }
+                ActionView { shown: true, label: phrase(words, Phrase::SigningInNow), enabled: false, loading: true }
             } else {
                 main(door, Phrase::SignInAction, words)
             };

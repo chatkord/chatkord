@@ -1,0 +1,316 @@
+// A person's profile in the mobile shape: one sheet from the window's foot, where the wide shapes have a popover and a
+// dialog.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Opening } from "../components/opening.slint";
+import { Face } from "../components/place/person_face.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { PersonCardView, PersonFacts, ProfileLines } from "person_card.slint";
+
+/// A card on the sheet: the well the sheet's parts stand in.
+component Well inherits Rectangle {
+    background: Colors.surface-well;
+    border-radius: Size.profile-sheet-card-radius;
+}
+
+/// The sheet: a scrim over the window, and from its foot the person's banner, picture, name, and cards of what can be
+/// done, what they wrote and the note on them. Escape and a press on the scrim close it.
+export component PersonSheet inherits Rectangle {
+    /// What it shows.
+    in property <PersonCardView> view;
+    /// The picture, the Note card's pencil or the name pressed: the profile opens.
+    callback profile();
+    /// The more button: their id is copied.
+    callback copy-id();
+    /// The Message card or the Edit profile bar.
+    callback act();
+    /// Closed by Escape or a press outside.
+    callback close();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+
+    property <bool> shown;
+    init => {
+        layer.show();
+        root.shown = true;
+    }
+
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                background: Colors.scrim;
+                TouchArea {
+                    clicked => {
+                        root.close();
+                    }
+                }
+            }
+
+            sheet := Rectangle {
+                background: Colors.surface-toast;
+                border-top-left-radius: Size.profile-sheet-radius;
+                border-top-right-radius: Size.profile-sheet-radius;
+                clip: true;
+                width: parent.width;
+                height: parent.height * Size.profile-sheet-height-share;
+                y: root.shown ? parent.height - self.height : parent.height;
+                animate y {
+                    duration: Motion.reduced ? 0ms : Time.dialog-open;
+                    easing: ease-out;
+                }
+                accessible-role: groupbox;
+                accessible-label: view.name;
+
+                // A press on the sheet is not a press outside it.
+                TouchArea { }
+
+                ScrollArea {
+                    fill-height: false;
+                    stack := VerticalLayout {
+                        banner := Rectangle {
+                            height: Size.profile-sheet-banner;
+                            background: view.accent;
+                            if view.has-banner: Image {
+                                width: 100%;
+                                height: 100%;
+                                source: Pictures.slots[view.banner];
+                                image-fit: cover;
+                                accessible-role: none;
+                            }
+                            Rectangle {
+                                x: (parent.width - self.width) / 2;
+                                y: Size.profile-sheet-notch-above;
+                                width: Size.profile-sheet-notch-width;
+                                height: Size.profile-sheet-notch-height;
+                                border-radius: self.height / 2;
+                                background: view.notch;
+                            }
+                            // The ring is the sheet's ground drawn round the picture, as the card's is.
+                            Rectangle {
+                                x: Size.profile-sheet-picture-x - Size.profile-sheet-ring;
+                                y: parent.height - Size.profile-sheet-picture-rise - Size.profile-sheet-ring;
+                                width: Size.profile-sheet-picture + 2 * Size.profile-sheet-ring;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: Colors.surface-toast;
+                            }
+                            Face {
+                                x: Size.profile-sheet-picture-x + (Size.profile-sheet-picture - Size.avatar-brand) / 2;
+                                y: parent.height - Size.profile-sheet-picture-rise + (Size.profile-sheet-picture - Size.avatar-brand) / 2;
+                                size: AvatarSize.brand;
+                                view: view.face;
+                                ground: Colors.surface-toast;
+                                transform-scale: Size.profile-sheet-picture / Size.avatar-brand;
+                                accessible-role: none;
+                            }
+                            TouchArea {
+                                x: Size.profile-sheet-picture-x;
+                                y: parent.height - Size.profile-sheet-picture-rise;
+                                width: Size.profile-sheet-picture;
+                                height: Size.profile-sheet-picture;
+                                mouse-cursor: pointer;
+                                accessible-role: button;
+                                accessible-label: view.name;
+                                clicked => {
+                                    root.profile();
+                                }
+                            }
+                            // Fluxer's one button stands under the banner, at the end of the names' row.
+                            Rectangle {
+                                x: parent.width - self.width - Size.profile-sheet-button-inset;
+                                y: parent.height + Size.profile-sheet-button-inset;
+                                width: Size.profile-sheet-button;
+                                height: self.width;
+                                border-radius: self.width / 2;
+                                background: Colors.surface-overlay;
+                                Icon {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    source: Icons.dots-three-bold;
+                                    size: Size.icon-m;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    accessible-role: button;
+                                    accessible-label: view.copy-id-label;
+                                    clicked => {
+                                        root.copy-id();
+                                    }
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            padding-top: Size.profile-sheet-top;
+                            padding-left: Size.profile-sheet-side;
+                            padding-right: Size.profile-sheet-side;
+                            padding-bottom: Size.profile-sheet-side;
+                            spacing: Size.profile-sheet-side;
+                            ProfileLines {
+                                view: root.view;
+                            }
+                            if view.foot-edits: Rectangle {
+                                background: Colors.accent-fill;
+                                border-radius: Size.profile-sheet-card-radius;
+                                height: own.preferred-height + 2 * Size.space-m;
+                                own := Label {
+                                    x: Size.space-l;
+                                    width: parent.width - 2 * Size.space-l;
+                                    text: view.foot;
+                                    look: Type.small-strong;
+                                    color: Colors.accent-on-fill;
+                                    horizontal-alignment: center;
+                                    wrap: no-wrap;
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    accessible-role: button;
+                                    accessible-label: view.foot;
+                                    clicked => {
+                                        root.act();
+                                    }
+                                }
+                            }
+                            if !view.foot-edits && view.foot != "": HorizontalLayout {
+                                Well {
+                                    height: action.preferred-height;
+                                    action := VerticalLayout {
+                                        padding: Size.space-m;
+                                        spacing: Size.space-xs;
+                                        alignment: center;
+                                        HorizontalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: Size.profile-sheet-action-icon;
+                                                height: self.width;
+                                                border-radius: self.width / 2;
+                                                background: Colors.accent-fill;
+                                                Icon {
+                                                    x: (parent.width - self.width) / 2;
+                                                    y: (parent.height - self.height) / 2;
+                                                    source: Icons.chat-teardrop-fill;
+                                                    size: Size.icon-l;
+                                                    tint: Colors.accent-on-fill;
+                                                }
+                                            }
+                                        }
+                                        Label {
+                                            text: view.foot;
+                                            look: Type.caption-strong;
+                                            color: Colors.content-secondary;
+                                            horizontal-alignment: center;
+                                            wrap: no-wrap;
+                                        }
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        accessible-role: button;
+                                        accessible-label: view.foot;
+                                        clicked => {
+                                            root.act();
+                                        }
+                                    }
+                                }
+                            }
+                            Well {
+                                height: about.preferred-height + 2 * Size.profile-sheet-side;
+                                about := PersonFacts {
+                                    x: Size.profile-sheet-side;
+                                    y: Size.profile-sheet-side;
+                                    width: parent.width - 2 * Size.profile-sheet-side;
+                                    height: self.preferred-height;
+                                    view: root.view;
+                                    gap: Size.space-m;
+                                    headed: true;
+                                    about-gap: Size.space-s;
+                                    bio-linked(at) => {
+                                        root.bio-linked(at);
+                                    }
+                                }
+                            }
+                            if !view.own: Well {
+                                height: note.preferred-height + 2 * Size.profile-sheet-side;
+                                note := HorizontalLayout {
+                                    x: Size.profile-sheet-side;
+                                    y: Size.profile-sheet-side;
+                                    width: parent.width - 2 * Size.profile-sheet-side;
+                                    height: self.preferred-height;
+                                    spacing: Size.space-s;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: Size.person-card-pronouns-above;
+                                        HorizontalLayout {
+                                            spacing: Size.space-xs;
+                                            alignment: start;
+                                            Label {
+                                                text: view.note-label;
+                                                look: Type.section;
+                                                wrap: no-wrap;
+                                            }
+                                            Label {
+                                                text: view.note-hint;
+                                                look: Type.caption;
+                                                color: Colors.content-tertiary;
+                                                wrap: no-wrap;
+                                            }
+                                        }
+                                        if view.note != "": Label {
+                                            text: view.note;
+                                            look: Type.row-note;
+                                            color: Colors.content-secondary;
+                                        }
+                                    }
+                                    Rectangle {
+                                        width: Size.profile-sheet-pencil;
+                                        height: self.width;
+                                        border-radius: self.width / 2;
+                                        background: Colors.surface-overlay;
+                                        Icon {
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            source: Icons.pencil-bold;
+                                            size: Size.icon-s;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            accessible-role: button;
+                                            accessible-label: view.note-tip;
+                                            clicked => {
+                                                root.profile();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

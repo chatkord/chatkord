@@ -149,7 +149,7 @@ mod tests {
         let (mut window, owls) = chatting(&clock);
         bo_arrives(&mut window, &clock, owls);
         window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
-        assert!(window.person().is_some_and(|card| !card.may_message));
+        assert!(window.person().is_some_and(|card| card.foot.is_none()));
         let todo = tell(&mut window, &clock, owls, talk(TalkMessage::Message(member("bo"))));
         assert!(asks(&todo).is_empty(), "{todo:?}");
         let asked = tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Retry));

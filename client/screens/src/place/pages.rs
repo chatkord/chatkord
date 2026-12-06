@@ -886,10 +886,10 @@ impl Place {
         &self.roles
     }
 
-    /// The roles `user_id` holds that this place knows, highest first, the default one only where they hold no other:
-    /// their popover's.
+    /// The roles `user_id` holds that this place knows, highest first, the default one left out: their card's, which
+    /// says they hold none where that leaves none.
     pub fn roles_of(&self, user_id: &MemberId) -> Vec<&crate::roles::ListedRole> {
-        self.directory.person(user_id).map_or_else(Vec::new, |person| self.roles.shown(&person.roles))
+        self.directory.person(user_id).map_or_else(Vec::new, |person| self.roles.held(&person.roles))
     }
 
     /// The roles a member holds changed: their row on the members page follows at once.

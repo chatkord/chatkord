@@ -141,7 +141,7 @@ impl Video {
             }
             Painted::OwnScreen(_) => own,
             Painted::OwnCamera(..) => own_camera,
-            Painted::Still(..) | Painted::Picture { .. } => return None,
+            Painted::Still(..) | Painted::Cropping | Painted::Picture { .. } => return None,
         };
         tile.placed = true;
         tile.at = Some(painted.clone());
@@ -282,7 +282,7 @@ fn seen(painted: &Painted, size: (u32, u32)) -> Option<Seen> {
             Lens::WHOLE.seen(whole, size)
         }
         Painted::OwnCamera(Mirror::On, _) => Lens::WHOLE.seen(whole, size).map(Seen::mirrored),
-        Painted::Still(..) | Painted::Picture { .. } => None,
+        Painted::Still(..) | Painted::Cropping | Painted::Picture { .. } => None,
     }
 }
 

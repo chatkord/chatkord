@@ -19,6 +19,7 @@ import { Loads, QuietLine } from "../components/forms/section.slint";
 import { SearchField } from "../components/forms/search_field.slint";
 import { WhomMark, WhomView } from "../components/forms/whom.slint";
 import { Menus } from "menus.slint";
+import { Opens } from "../components/opens.slint";
 
 /// A word of the chosen override.
 export struct AccessWordView {
@@ -259,6 +260,7 @@ export component ChannelPermissionsPage inherits VerticalLayout {
         locked-note: AccessSheet.view.locked-note;
         rows: AccessSheet.rows;
         draggable: false;
+        adding: AccessSheet.view.add.open ? Opens.open : Opens.shut;
         mobile: true;
         choose(index) => {
             AccessSheet.choose(index);

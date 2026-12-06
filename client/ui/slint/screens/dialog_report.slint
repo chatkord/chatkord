@@ -69,20 +69,13 @@ export component ReportDialog inherits Dialog {
         note: { tone: NoteTone.refusal, said: ReportForm.view.failed };
     }
     ActionRow {
-        Button {
-            text: ReportForm.view.cancel;
-            clicked => {
-                ReportForm.cancel();
-            }
+        dismiss-action: { shown: true, label: ReportForm.view.cancel, enabled: true, loading: false };
+        main-action: { shown: true, label: ReportForm.view.download, enabled: !ReportForm.view.saving, loading: ReportForm.view.saving };
+        dismiss => {
+            ReportForm.cancel();
         }
-        Button {
-            text: ReportForm.view.download;
-            variant: ButtonVariant.primary;
-            enabled: !ReportForm.view.saving;
-            loading: ReportForm.view.saving;
-            clicked => {
-                ReportForm.download();
-            }
+        act => {
+            ReportForm.download();
         }
     }
 }

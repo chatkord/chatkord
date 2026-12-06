@@ -115,7 +115,8 @@ impl Proof {
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => {}
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => {}
         }
         None
     }

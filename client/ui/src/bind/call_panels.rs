@@ -7,9 +7,9 @@ use super::{Held, rows};
 use crate::picture::{Painted, Pictures};
 use crate::{
     AppView, AudioView, Call as Calls, CallButtonView, CallControl, CallPanelView, ChoiceRowView, DeviceSectionView,
-    DevicesView, GraphView, InfoLineView, InfoView, LineKind, MenuChoice, MinuteMark, OptionsView, OwnStats, RateView,
-    ShareSwitchView, ShareView, SoundRowView, SoundView, SourceCardView, SourcesView, StatColumn, StatRow, StatTone,
-    StatsView, SwitchRowView, VolumeView,
+    DevicesView, GraphView, InfoLineView, InfoView, LineKind, MenuChoice, MinuteMark, Opens, OptionsView, OwnStats,
+    RateView, ShareSwitchView, ShareView, SoundRowView, SoundView, SourceCardView, SourcesView, StatColumn, StatRow,
+    StatTone, StatsView, SwitchRowView, VolumeView,
 };
 use choices::{Bounded, Ceiling, Codec, FrameRate, Kbits, PresetOrCustom, QualityPick, Resolution};
 use proto::video::Video;
@@ -629,7 +629,7 @@ fn panel(ctx: &Ctx<'_>) -> CallPanelView {
         enabled: call.joined(),
         arrow: SharedString::default(),
         arrow_open: false,
-        open,
+        opens: if open { Opens::Open } else { Opens::Shut },
     };
     let leave = CallButtonView {
         glyph: crate::Glyph::PhoneOff,
@@ -639,7 +639,7 @@ fn panel(ctx: &Ctx<'_>) -> CallPanelView {
         enabled: !call.leaving(),
         arrow: SharedString::default(),
         arrow_open: false,
-        open: false,
+        opens: Opens::None,
     };
     CallPanelView {
         shown: true,

@@ -1,0 +1,460 @@
+// The crop dialog: a picked picture under a frame of the target's shape, which a drag, the wheel, a pinch and the sliders
+// move, drawn over whichever dialog or page the picture was picked on.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, DialogWidth } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Button } from "../components/button.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Slider } from "../components/slider.slint";
+
+/// The crop dialog, as Rust says it.
+export struct CropFormView {
+    /// Whether a picture is being cropped: the dialog is over the window.
+    open: bool,
+    /// Its title, the close mark's name, and the line under the title.
+    title: string,
+    close: string,
+    description: string,
+    /// How tall the stage is, in unzoomed pixels' worth of length.
+    stage: length,
+    /// The picture's slot of `Pictures`, and whether the host has it ready.
+    picture: int,
+    pictured: bool,
+    /// The frame as fractions of the upright, turned picture: its left, top, width and height.
+    frame-x: float,
+    frame-y: float,
+    frame-w: float,
+    frame-h: float,
+    /// The frame's width over its height.
+    aspect: float,
+    /// Quarter turns clockwise.
+    turns: int,
+    /// The frame is round.
+    round: bool,
+    /// The dialog is drawn narrow: the controls stand in a column.
+    mobile: bool,
+    /// Reset is offered, Skip cropping shows, and the height slider shows.
+    edited: bool,
+    skips: bool,
+    heightens: bool,
+    /// Where the sliders are, and what they span.
+    zoom: float,
+    zoom-least: float,
+    zoom-most: float,
+    zoom-step: float,
+    tall: float,
+    tall-least: float,
+    tall-most: float,
+    tall-step: float,
+    /// The words: the sliders' names, Rotate's, and the buttons'.
+    zoom-label: string,
+    zoom-said: string,
+    height-label: string,
+    height-said: string,
+    rotate: string,
+    reset: string,
+    cancel: string,
+    skip: string,
+    save: string,
+}
+
+/// The frame's white edge, round for a picture.
+component FrameEdge inherits Rectangle {
+    in property <bool> round;
+    border-width: Size.crop-frame-edge;
+    border-color: Colors.accent-on-fill;
+    border-radius: root.round ? self.width / 2 : Size.crop-banner-radius;
+}
+
+/// The preview under its frame: the picture drawn as the model's frame sits over it, shaded outside the frame.
+component Stage inherits Rectangle {
+    /// What it shows.
+    in property <CropFormView> view;
+    /// The picture was dragged by this much of the frame.
+    callback panned(dx: float, dy: float);
+    /// A wheel or a pinch zoomed by this factor about this point of the frame.
+    callback zoomed-at(factor: float, x: float, y: float);
+
+    // The upright picture is fitted to the stage inside the edge it is drawn with, and the frame is the largest of the
+    // target's aspect the fitted picture holds; a zoom scales the picture under it.
+    property <length> room-w: root.width - 2 * Size.crop-frame-edge;
+    property <length> room-h: root.height - 2 * Size.crop-frame-edge;
+    property <float> picture-aspect: view.aspect * view.frame-h / max(0.001, view.frame-w);
+    property <length> fitted-w: min(room-w, room-h * picture-aspect);
+    property <length> fitted-h: fitted-w / max(0.001, picture-aspect);
+    property <length> frame-w: min(fitted-w, fitted-h * view.aspect);
+    property <length> frame-h: frame-w / max(0.01, view.aspect);
+    property <length> frame-x: (root.width - frame-w) / 2;
+    property <length> frame-y: (root.height - frame-h) / 2;
+    // The picture as turned: as wide as the frame is of it, its left and top where the frame's fractions put them.
+    property <length> turned-w: frame-w / max(0.001, view.frame-w);
+    property <length> turned-h: frame-h / max(0.001, view.frame-h);
+    property <length> turned-x: frame-x - view.frame-x * turned-w;
+    property <length> turned-y: frame-y - view.frame-y * turned-h;
+    property <bool> odd: Math.mod(view.turns, 2) == 1;
+    property <length> last-x;
+    property <length> last-y;
+    property <float> last-scale: 1;
+
+    height: view.stage;
+    background: Colors.surface-toast;
+    clip: true;
+    accessible-role: image;
+    accessible-label: view.title;
+
+    // A pinch zooms about the point between the fingers.
+    pinch := ScaleRotateGestureHandler {
+        started => {
+            root.last-scale = 1;
+        }
+        updated => {
+            root.zoomed-at(self.scale / root.last-scale, (self.center.x - root.frame-x) / root.frame-w,
+                (self.center.y - root.frame-y) / root.frame-h);
+            root.last-scale = self.scale;
+        }
+
+        touch := TouchArea {
+            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            pointer-event(event) => {
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                    root.last-x = self.mouse-x;
+                    root.last-y = self.mouse-y;
+                }
+            }
+            moved => {
+                if self.pressed {
+                    root.panned((self.mouse-x - root.last-x) / root.frame-w, (self.mouse-y - root.last-y) / root.frame-h);
+                    root.last-x = self.mouse-x;
+                    root.last-y = self.mouse-y;
+                }
+            }
+            scroll-event(event) => {
+                if event.delta-y != 0 {
+                    root.zoomed-at(event.delta-y > 0 ? 1.1 : 1 / 1.1, (self.mouse-x - root.frame-x) / root.frame-w,
+                        (self.mouse-y - root.frame-y) / root.frame-h);
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        if view.pictured: Image {
+            // A quarter turn swaps the picture's sides: it is laid out upright and turned about its centre.
+            property <length> across: root.odd ? root.turned-h : root.turned-w;
+            property <length> down: root.odd ? root.turned-w : root.turned-h;
+            width: self.across;
+            height: self.down;
+            x: root.turned-x + root.turned-w / 2 - self.width / 2;
+            y: root.turned-y + root.turned-h / 2 - self.height / 2;
+            source: Pictures.slots[view.picture];
+            image-fit: fill;
+            transform-rotation: view.turns * 90deg;
+            accessible-role: none;
+        }
+
+        // The shade outside the frame, in four pieces so the frame itself is clear.
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: root.frame-y;
+            background: Colors.crop-shade;
+        }
+        Rectangle {
+            x: 0;
+            y: root.frame-y + root.frame-h;
+            width: parent.width;
+            height: parent.height - self.y;
+            background: Colors.crop-shade;
+        }
+        Rectangle {
+            x: 0;
+            y: root.frame-y;
+            width: root.frame-x;
+            height: root.frame-h;
+            background: Colors.crop-shade;
+        }
+        Rectangle {
+            x: root.frame-x + root.frame-w;
+            y: root.frame-y;
+            width: parent.width - self.x;
+            height: root.frame-h;
+            background: Colors.crop-shade;
+        }
+        // The frame's edge lies outside the frame, which the shade stops at.
+        FrameEdge {
+            x: root.frame-x - Size.crop-frame-edge;
+            y: root.frame-y - Size.crop-frame-edge;
+            width: root.frame-w + 2 * Size.crop-frame-edge;
+            height: root.frame-h + 2 * Size.crop-frame-edge;
+            round: view.round;
+        }
+    }
+}
+
+/// The two bars either side of the height slider: a short dim one and a tall bright one.
+component HeightBar inherits Rectangle {
+    in property <length> bar-height;
+    in property <float> shade;
+    width: Size.crop-bar-width;
+    height: Size.crop-bar-tall;
+    Rectangle {
+        y: parent.height - self.height;
+        width: parent.width;
+        height: root.bar-height;
+        border-radius: Size.radius-s;
+        background: Colors.content-tertiary;
+        opacity: root.shade;
+    }
+}
+
+/// `@children` centred down a column as tall as the row it stands in.
+component Centred inherits Rectangle {
+    /// The room before what it holds.
+    in property <length> before;
+    width: inner.preferred-width;
+    inner := HorizontalLayout {
+        padding-left: root.before;
+        y: (parent.height - self.preferred-height) / 2;
+        height: self.preferred-height;
+        @children
+    }
+}
+
+/// The zoom slider under its name, with the two picture icons either side.
+component ZoomRow inherits VerticalLayout {
+    in property <CropFormView> view;
+    callback moved(value: float);
+    spacing: Size.crop-slider-label-gap;
+    horizontal-stretch: 1;
+    Label {
+        text: view.zoom-label;
+        look: Type.caption-strong;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+    }
+    HorizontalLayout {
+        spacing: Size.crop-slider-icons-gap;
+        Centred {
+            Icon {
+                source: Icons.image-square-fill;
+                size: Size.crop-icon-small;
+                tint: Colors.content-tertiary;
+            }
+        }
+        Slider {
+            min-width: Size.crop-slider-least;
+            horizontal-stretch: 1;
+            label: view.zoom-label;
+            said: view.zoom-said;
+            value: view.zoom;
+            minimum: view.zoom-least;
+            maximum: view.zoom-most;
+            step: view.zoom-step;
+            moved(value) => {
+                root.moved(value);
+            }
+        }
+        Centred {
+            Icon {
+                source: Icons.image-square-fill;
+                size: Size.crop-icon-large;
+                tint: Colors.content-tertiary;
+            }
+        }
+    }
+}
+
+/// The height slider of a server's banner under its name, with the short bar and the tall bar either side.
+component HeightRow inherits VerticalLayout {
+    in property <CropFormView> view;
+    callback moved(value: float);
+    spacing: Size.crop-slider-label-gap;
+    horizontal-stretch: 1;
+    Label {
+        text: view.height-label;
+        look: Type.caption-strong;
+        color: Colors.content-secondary;
+        wrap: no-wrap;
+    }
+    HorizontalLayout {
+        spacing: Size.crop-slider-icons-gap;
+        Centred {
+            HeightBar {
+                bar-height: Size.crop-bar-short;
+                shade: Size.crop-bar-short-dim;
+            }
+        }
+        Slider {
+            min-width: Size.crop-slider-least;
+            horizontal-stretch: 1;
+            label: view.height-label;
+            said: view.height-said;
+            value: view.tall;
+            minimum: view.tall-least;
+            maximum: view.tall-most;
+            step: view.tall-step;
+            moved(value) => {
+                root.moved(value);
+            }
+        }
+        Centred {
+            HeightBar {
+                bar-height: Size.crop-bar-tall;
+                shade: Size.crop-bar-tall-dim;
+            }
+        }
+    }
+}
+
+/// Rotate clockwise.
+component RotateButton inherits Rectangle {
+    in property <CropFormView> view;
+    callback clicked();
+    width: Size.crop-rotate + 2 * Size.crop-rotate-pad;
+    height: self.width;
+    button := IconButton {
+        x: Size.crop-rotate-pad;
+        y: Size.crop-rotate-pad;
+        width: Size.crop-rotate;
+        height: Size.crop-rotate;
+        text: view.rotate;
+        icon: Icons.arrow-clockwise;
+        glyph-size: Size.icon-l;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// The dialog over the one it crops for.
+export component CropDialog inherits Dialog {
+    /// What it shows.
+    in property <CropFormView> view;
+    /// Something moved or pressed, as the model's `CropMessage` says it.
+    callback panned(dx: float, dy: float);
+    callback zoomed(zoom: float);
+    callback zoomed-at(factor: float, x: float, y: float);
+    callback heightened(tall: float);
+    callback rotated();
+    callback reset();
+    callback cancel();
+    callback skip();
+    callback save();
+
+    size: DialogWidth.medium;
+    title: view.title;
+    close-label: view.close;
+    footed: true;
+    close => {
+        root.cancel();
+    }
+    outside => {
+        root.cancel();
+    }
+    accepted => {
+        root.save();
+    }
+    VerticalLayout {
+        spacing: Size.crop-body-gap;
+        VerticalLayout {
+            padding-bottom: Size.crop-description-below;
+            Label {
+                text: view.description;
+                look: Type.row-note;
+                color: Colors.content-muted;
+            }
+        }
+        Stage {
+            view: root.view;
+            panned(dx, dy) => {
+                root.panned(dx, dy);
+            }
+            zoomed-at(factor, x, y) => {
+                root.zoomed-at(factor, x, y);
+            }
+        }
+        if !view.mobile: HorizontalLayout {
+            padding-top: Size.crop-row-pad-y;
+            padding-bottom: Size.crop-row-pad-y;
+            padding-left: Size.crop-row-pad-x;
+            padding-right: Size.crop-row-pad-x;
+            spacing: Size.crop-row-gap;
+            HorizontalLayout {
+                spacing: Size.crop-sliders-gap;
+                ZoomRow {
+                    view: root.view;
+                    moved(value) => {
+                        root.zoomed(value);
+                    }
+                }
+                if view.heightens: HeightRow {
+                    view: root.view;
+                    moved(value) => {
+                        root.heightened(value);
+                    }
+                }
+            }
+            Centred {
+                before: Size.crop-rotate-before;
+                RotateButton {
+                    view: root.view;
+                    clicked => {
+                        root.rotated();
+                    }
+                }
+            }
+        }
+        if view.mobile: VerticalLayout {
+            padding-top: Size.crop-row-pad-y;
+            padding-bottom: Size.crop-row-pad-y;
+            padding-left: Size.crop-row-pad-x;
+            padding-right: Size.crop-row-pad-x;
+            spacing: Size.crop-sliders-gap;
+            ZoomRow {
+                view: root.view;
+                moved(value) => {
+                    root.zoomed(value);
+                }
+            }
+            if view.heightens: HeightRow {
+                view: root.view;
+                moved(value) => {
+                    root.heightened(value);
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                RotateButton {
+                    view: root.view;
+                    clicked => {
+                        root.rotated();
+                    }
+                }
+            }
+        }
+    }
+    ActionRow {
+        reset-action: { shown: true, label: view.reset, enabled: view.edited, loading: false };
+        dismiss-action: { shown: true, label: view.cancel, enabled: true, loading: false };
+        aside-action: { shown: view.skips, label: view.skip, enabled: true, loading: false };
+        main-action: { shown: true, label: view.save, enabled: true, loading: false };
+        reset => {
+            root.reset();
+        }
+        dismiss => {
+            root.cancel();
+        }
+        aside => {
+            root.skip();
+        }
+        act => {
+            root.save();
+        }
+    }
+}

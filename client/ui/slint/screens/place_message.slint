@@ -2,7 +2,7 @@
 // link card, its reactions and the thread it started.
 
 import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
-import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Pictures } from "../components/avatar.slint";
 import { BodyFlow } from "../components/body_flow.slint";
@@ -10,7 +10,9 @@ import { Button, ButtonHeight } from "../components/button.slint";
 import { Divider } from "../components/divider.slint";
 import { Icon } from "../components/icon.slint";
 import { IconButton } from "../components/icon_button.slint";
+import { Opens } from "../components/opens.slint";
 import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
 import { Chip } from "../components/place/chip.slint";
 import { UnreadDot } from "../components/place/count_badge.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
@@ -115,6 +117,8 @@ export struct MessageRowView {
     stamp: string,
     /// Whether the author's name and picture open something.
     author-opens: bool,
+    /// Whether what they open, their card, is open on this author now.
+    author-card: bool,
     /// The row as a screen reader says it whole: the author, the time, the words and what state it is in.
     said: string,
     /// Whether it answers another message.
@@ -445,13 +449,16 @@ export component MessageRow inherits Rectangle {
                             view: message.face;
                             size: AvatarSize.author;
                         }
-                        if message.author-opens: TouchArea {
-                            mouse-cursor: pointer;
-                            accessible-role: button;
-                            accessible-label: message.author;
-                            accessible-action-default => {
-                                root.author-pressed();
-                            }
+                        if message.author-opens: ListRow {
+                            width: parent.width;
+                            height: parent.height;
+                            kind: RowKind.bare;
+                            label: message.author;
+                            row-height: 0;
+                            inset: 0;
+                            radius: Size.avatar-author / 2;
+                            accessible-role: AccessibleRole.button;
+                            opens: message.author-card ? Opens.open : Opens.shut;
                             clicked => {
                                 root.author-pressed();
                             }
@@ -482,13 +489,16 @@ export component MessageRow inherits Rectangle {
                                 wrap: no-wrap;
                                 accessible-role: none;
                             }
-                            if message.author-opens: TouchArea {
-                                mouse-cursor: pointer;
-                                accessible-role: button;
-                                accessible-label: message.author;
-                                accessible-action-default => {
-                                    root.author-pressed();
-                                }
+                            if message.author-opens: ListRow {
+                                width: parent.width;
+                                height: parent.height;
+                                kind: RowKind.bare;
+                                label: message.author;
+                                row-height: 0;
+                                inset: 0;
+                                radius: 0;
+                                accessible-role: AccessibleRole.button;
+                                opens: message.author-card ? Opens.open : Opens.shut;
                                 clicked => {
                                     root.author-pressed();
                                 }
@@ -856,6 +866,8 @@ export component MessageRow inherits Rectangle {
                     text: message.more;
                     glyph-size: Size.icon-m;
                     icon: Icons.dots-three-bold;
+                    // `held` is also true while the reaction picker is open, which is not this menu.
+                    opens: message.held && Menus.sheet.open ? Opens.open : Opens.shut;
                     clicked => {
                         Menus.anchor-at(self.absolute-position.x, self.absolute-position.y + self.height);
                         root.menu-asked();

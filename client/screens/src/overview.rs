@@ -12,6 +12,7 @@ use crate::place::ops;
 use proto::chatkord_v1 as wire;
 use proto::files::{FileId, FileKind};
 use proto::rules::{Colour, MAX_NAME_CHARS, Place, Switch, TextRefused, text_shape};
+use std::sync::Arc;
 use terms::MemberId;
 
 /// How many members the transfer offers at most.
@@ -172,17 +173,19 @@ pub enum Message {
 }
 
 /// What the page asks of the host: the system's picker, a picture checked and sent.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Ask {
     Pick,
-    Upload(Vec<u8>, FileKind),
+    Read(Arc<[u8]>, FileKind),
+    Upload(Arc<[u8]>, FileKind, Option<portrait::Crop>),
 }
 
 impl From<Ask> for place::Ask {
     fn from(ask: Ask) -> place::Ask {
         match ask {
             Ask::Pick => place::Ask::PickPicture,
-            Ask::Upload(bytes, kind) => place::Ask::UploadPicture { bytes, kind },
+            Ask::Read(bytes, kind) => place::Ask::ReadPicture { bytes, kind },
+            Ask::Upload(bytes, kind, crop) => place::Ask::UploadPicture { bytes, kind, crop },
         }
     }
 }
@@ -248,12 +251,11 @@ impl Overview {
     }
 
     fn hold(&mut self, ask: picture_row::Ask, banner: bool) -> Option<Ask> {
+        let kind = if banner { FileKind::ServerBanner } else { FileKind::ServerPicture };
         match ask {
             picture_row::Ask::Pick => Some(Ask::Pick),
-            picture_row::Ask::Upload(bytes) => {
-                let kind = if banner { FileKind::ServerBanner } else { FileKind::ServerPicture };
-                Some(Ask::Upload(bytes, kind))
-            }
+            picture_row::Ask::Read(bytes) => Some(Ask::Read(bytes, kind)),
+            picture_row::Ask::Upload(bytes, crop) => Some(Ask::Upload(bytes, kind, crop)),
             picture_row::Ask::Hold(held) => {
                 if let Some(values) = self.draft.edit() {
                     if banner { values.banner = held } else { values.picture = held }
@@ -266,8 +268,13 @@ impl Overview {
     pub(crate) fn update(&mut self, message: Message) -> Option<Ask> {
         match message {
             Message::Picture(message) => {
-                let banner = matches!(message, picture_row::Message::Picked(_) | picture_row::Message::Uploaded(_))
-                    && self.banner.doing() != picture_row::Doing::Nothing;
+                let banner = matches!(
+                    message,
+                    picture_row::Message::Picked(_)
+                        | picture_row::Message::Uploaded(_)
+                        | picture_row::Message::Read(_)
+                        | picture_row::Message::Crop(_)
+                ) && self.banner.doing() != picture_row::Doing::Nothing;
                 if self.draft.saving() {
                     return None;
                 }
@@ -434,11 +441,15 @@ mod tests {
     fn pick(page: &mut Overview, banner: bool, held: FileId) {
         let message = |m| if banner { Message::Banner(m) } else { Message::Picture(m) };
         assert_eq!(page.update(message(picture_row::Message::Choose)), Some(Ask::Pick));
-        let bytes = vec![1, 2, 3];
+        let bytes: Arc<[u8]> = Arc::from(&[1u8, 2, 3][..]);
+        let kind = if banner { FileKind::ServerBanner } else { FileKind::ServerPicture };
         assert_eq!(
-            page.update(Message::Picture(picture_row::Message::Picked(picture_row::Picked::File(bytes.clone())))),
-            Some(Ask::Upload(bytes, if banner { FileKind::ServerBanner } else { FileKind::ServerPicture }))
+            page.update(Message::Picture(picture_row::Message::Picked(picture_row::Picked::File(bytes.to_vec())))),
+            Some(Ask::Read(bytes.clone(), kind))
         );
+        page.update(Message::Picture(picture_row::Message::Read(Ok((4096, 4096)))));
+        let saved = page.update(Message::Picture(picture_row::Message::Crop(picture_row::CropMessage::Save)));
+        assert!(matches!(saved, Some(Ask::Upload(_, sent, Some(_))) if sent == kind));
         page.update(Message::Picture(picture_row::Message::Uploaded(Ok(held))));
     }
 

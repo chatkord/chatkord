@@ -11,7 +11,7 @@ use crate::picture::Painted;
 use crate::{AttachmentView, MessageRowView, ReactionView, TimelineRow};
 use proto::files::{AttachmentName, FileId};
 use screens::chat::{Author, MessageId, ReactionEmoji, Row, RowKey};
-use screens::{Discussion, Pane, PickFor, Place, Quoted, Revision, TimelineStanding, Window};
+use screens::{Discussion, Pane, PersonFrom, PickFor, Place, Quoted, Revision, TimelineStanding, Window};
 use slint::VecModel;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -152,6 +152,8 @@ struct MessageFacts {
     editing: Option<String>,
     selected: Option<Range<usize>>,
     held: bool,
+    /// Its author's card is open, opened from it.
+    carded: bool,
     thread: Option<TimelineStanding>,
     reacted: Vec<bool>,
     revealed: usize,
@@ -160,8 +162,24 @@ struct MessageFacts {
     pictured: Vec<bool>,
 }
 
-/// The facts of `row`, a message near the view or not.
-fn facts(place: &Place, open: &Discussion, row: &Row<'_>, opened: Opened, near: bool) -> Facts {
+/// The message of `place` whose author's card is open, opened from that message's author.
+pub(super) fn carded<'a>(window: &'a Window, place: &Place) -> Option<&'a MessageId> {
+    let open = window.person_open().filter(|open| open.place == place.id())?;
+    match &open.from {
+        PersonFrom::Author(at) => Some(at),
+        _ => None,
+    }
+}
+
+/// The facts of `row`, a message near the view or not, `carded` naming the message whose author's card is open.
+fn facts(
+    place: &Place,
+    open: &Discussion,
+    row: &Row<'_>,
+    opened: Opened,
+    near: bool,
+    carded: Option<&MessageId>,
+) -> Facts {
     let Row::Message { message, starts_run } = row else { return Facts::Day };
     let quote = message.reply.as_ref().map(|reply| match open.quote(reply) {
         Some(Quoted::Message(quoted)) => Some((quoted.revision, Who::of(place, open, &quoted.author))),
@@ -182,6 +200,7 @@ fn facts(place: &Place, open: &Discussion, row: &Row<'_>, opened: Opened, near: 
         selected: open.selection_in(&row.key(), &|emoji| place.emoji_picture(emoji).is_some()),
         held: open.menu.as_ref() == Some(&message.id)
             || open.picking.as_ref().is_some_and(|picking| picking.target == PickFor::Message(message.id.clone())),
+        carded: *starts_run && carded == Some(&message.id),
         thread: message.thread.as_ref().map(|thread| place.thread_standing(&thread.timeline)),
         reacted: message.reactions.iter().map(|reaction| open.reacted(message, &reaction.emoji)).collect(),
         revealed: open.revealed_in(&message.id),
@@ -257,6 +276,8 @@ pub(super) struct Rows {
     window: screens::chat::Window,
     /// The discussion's rows whose pictures show, by their place among them.
     near: Range<usize>,
+    /// The message whose author's card is open, as last shown.
+    carded: Option<MessageId>,
     /// How many row views were built: what a list only saying where it is must not add to.
     pub(super) made: u64,
 }
@@ -283,6 +304,7 @@ impl Rows {
             head_keys: Vec::new(),
             window: screens::chat::Window::default(),
             near: 0..0,
+            carded: None,
             made: 0,
         }
     }
@@ -325,6 +347,7 @@ impl Rows {
             self.context = Some(context);
             self.seen = None;
         }
+        self.carded = carded(window, place).cloned();
         let head_keys: Vec<ListKey> = heads.iter().map(|(key, _)| key.clone()).collect();
         let revision = window.rows_revision();
         let rows = (self.seen != Some(revision)).then(|| open.rows());
@@ -365,7 +388,7 @@ impl Rows {
         let mut old = std::mem::take(&mut self.built);
         for (at, row) in (self.window.first..).zip(shown) {
             let opened = Opened::of(&self.keys, at, first_unread);
-            let facts = facts(place, open, row, opened, self.near.contains(&at));
+            let facts = facts(place, open, row, opened, self.near.contains(&at), self.carded.as_ref());
             let key = ListKey::Row(row.key());
             let built = match old.remove(&key) {
                 Some(built) if built.facts == facts => {
@@ -423,7 +446,7 @@ impl Rows {
             };
             let row = Row::Message { message, starts_run };
             let opened = Opened::of(&self.keys, at, first_unread);
-            let facts = facts(place, open, &row, opened, is);
+            let facts = facts(place, open, &row, opened, is, self.carded.as_ref());
             let made = self.make(&row, opened, facts, held, build);
             let listed = at - standing.start;
             self.list.set_row(listed, made.view.clone());

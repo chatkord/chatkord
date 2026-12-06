@@ -52,6 +52,7 @@ mod awake;
 mod client_info;
 mod clipboard;
 mod clock;
+mod crop;
 mod debug_report;
 mod device_page;
 mod devices;
@@ -85,9 +86,13 @@ pub use client_info::{Os, SystemSaid};
 pub(crate) use clipboard::Copied;
 use clipboard::Copying;
 pub use clock::Revision;
+pub use crop::{CropFor, CropView};
 pub use debug_report::ReportDialog;
 pub use device_page::DevicePage;
-pub use dialog::{Asking, DeletingEmoji, DeletingMessage, Dialog, DialogMessage};
+pub use dialog::{
+    Asking, DeletingEmoji, DeletingMessage, Dialog, DialogMessage, ProfileMessage, ProfileView, Profiling,
+    profile_width,
+};
 pub(crate) use dialog::{Confirming, Next};
 pub use drop::DropTarget;
 use frame::Folded;
@@ -98,7 +103,11 @@ pub use menu::{
 };
 pub use message::{Ask, Message, NotCopied};
 pub use notices::Origin;
-pub use person::{AdminPart, PersonCard, PersonFrom, PersonOpen, RoleBadge};
+pub(crate) use person::Edited;
+pub use person::{
+    AdminPart, CardFoot, CardForm, CardProfile, CustomLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
+    PersonMenuPick, PersonOpen, RoleBadge,
+};
 pub use places::{Adding, ArrivalNote};
 pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
 pub use seen::{FullView, PoppedOut};
@@ -355,6 +364,16 @@ impl Window {
             Message::RowMenu(id, row) => self.open_row_menu(id, row, at),
             Message::RowPick(id, row, pick) => self.row_pick(id, row, pick, at),
             Message::Person(id, user_id, from) => self.open_person(id, user_id, from),
+            Message::PersonCardPick(pick) => self.person_card_pick(pick, at),
+            Message::PersonMenu(id, user_id) => self.open_person_menu(id, user_id),
+            Message::PersonMenuPick(pick) => self.person_menu_pick(pick, at),
+            Message::Profile(id, user_id) => self.open_profile(id, user_id),
+            Message::At(id, place::Message::People(message @ place::PeopleMessage::NoteSet { .. })) => {
+                self.profile_note_set(id, message, at)
+            }
+            Message::At(id, place::Message::People(message @ place::PeopleMessage::Note { .. })) => {
+                self.profile_note_told(id, message, at)
+            }
             Message::AppAbout(id, message) => self.open_app_about(id, message),
             Message::Moderate(act) => self.moderate(act),
             Message::Status(message) => self.on_status(message),

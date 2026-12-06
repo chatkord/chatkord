@@ -190,20 +190,13 @@ export component MakeChannelDialog inherits Dialog {
         }
     }
     ActionRow {
-        Button {
-            text: MakeChannelForm.view.cancel;
-            clicked => {
-                MakeChannelForm.did(MakeChannelDid.cancel);
-            }
+        dismiss-action: { shown: true, label: MakeChannelForm.view.cancel, enabled: true, loading: false };
+        main-action: { shown: true, label: MakeChannelForm.view.create, enabled: MakeChannelForm.view.create-enabled, loading: MakeChannelForm.view.asking };
+        dismiss => {
+            MakeChannelForm.did(MakeChannelDid.cancel);
         }
-        Button {
-            text: MakeChannelForm.view.create;
-            variant: ButtonVariant.primary;
-            enabled: MakeChannelForm.view.create-enabled;
-            loading: MakeChannelForm.view.asking;
-            clicked => {
-                MakeChannelForm.did(MakeChannelDid.confirm);
-            }
+        act => {
+            MakeChannelForm.did(MakeChannelDid.confirm);
         }
     }
 }

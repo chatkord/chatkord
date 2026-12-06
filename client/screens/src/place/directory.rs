@@ -24,11 +24,42 @@ pub(crate) fn shown_of(status: i32) -> Shown {
     proto::chatkord_v1::Status::try_from(status).ok().and_then(Shown::from_wire).unwrap_or(Shown::Offline)
 }
 
+/// How a member is shown, and the custom status they set, as last told.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    /// Their status.
+    pub shown: Shown,
+    /// Their words and emoji; none for none, or one the server sent out of shape.
+    pub custom: Option<proto::status::Worded>,
+}
+
+impl From<Shown> for Seen {
+    fn from(shown: Shown) -> Seen {
+        Seen { shown, custom: None }
+    }
+}
+
+/// A custom status as the wire states it: words and an emoji each in shape, else none, which is a server not keeping
+/// the protocol. Whether it has lapsed is read at the time it is shown, not here.
+pub(crate) fn custom_of(status: Option<&proto::chatkord_v1::CustomStatus>) -> Option<proto::status::Worded> {
+    use proto::rules::{MAX_STATUS_WORDS_CHARS, reaction_shape, text_shape};
+    let status = status?;
+    let words = match status.words.as_deref() {
+        Some(words) => Some(text_shape(words, MAX_STATUS_WORDS_CHARS).ok()?.to_owned()),
+        None => None,
+    };
+    let emoji = match status.emoji.as_ref() {
+        Some(key) => Some(reaction_shape(Some(key)).ok()?),
+        None => None,
+    };
+    proto::status::Worded::kept(words, emoji, status.until)
+}
+
 /// One page of the members, read at the edge.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PeoplePage {
     /// Each member by their id, and how they were shown at the page's snapshot; one out of shape is passed over.
-    pub entries: Vec<(MemberId, Named, Shown)>,
+    pub entries: Vec<(MemberId, Named, Seen)>,
     /// Where the next page starts; none on the last.
     pub next: Option<crate::Cursor>,
     /// The generation of the presence snapshot the page was read at.
@@ -47,21 +78,22 @@ impl From<&proto::chatkord_v1::People> for PeoplePage {
 
 /// A person as the wire states them: an empty id is a server not keeping the protocol, and is passed over, as is a
 /// role named by an empty id.
-pub fn person_of(person: &proto::chatkord_v1::Person) -> Option<(MemberId, Named, Shown)> {
+pub fn person_of(person: &proto::chatkord_v1::Person) -> Option<(MemberId, Named, Seen)> {
     let user_id = MemberId::parse(&person.user_id)?;
     let colour = wire_colour(person.colour.as_deref());
     let roles = person.role_ids.iter().filter_map(|id| RoleId::parse(id)).collect();
-    let shown = shown_of(person.status);
+    let seen = Seen { shown: shown_of(person.status), custom: custom_of(person.custom_status.as_ref()) };
     // A picture out of shape is a server not keeping the protocol: the person keeps their initials.
     let picture = person.picture.as_deref().and_then(|id| proto::files::FileId::parse(id).ok());
-    Some((user_id, Named { name: person.display_name.clone(), colour, roles, picture }, shown))
+    Some((user_id, Named { name: person.display_name.clone(), colour, roles, picture }, seen))
 }
 
 /// How a member is shown, and the presence generation that was told at: a later telling of an earlier generation is
 /// older news, and is passed over.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Told {
     state: Shown,
+    custom: Option<proto::status::Worded>,
     at: u64,
 }
 
@@ -104,6 +136,11 @@ impl Directory {
         self.presence.get(user_id).map_or(Shown::Offline, |told| told.state)
     }
 
+    /// The custom status `user_id` set, as last told, unless it has lapsed by `now` (seconds since the Unix epoch).
+    pub fn custom(&self, user_id: &MemberId, now: i64) -> Option<&proto::status::Worded> {
+        self.presence.get(user_id)?.custom.as_ref().filter(|worded| !worded.lapsed(now))
+    }
+
     /// Every member known, in no order.
     pub fn people(&self) -> impl Iterator<Item = (&MemberId, &Named)> {
         self.known.iter()
@@ -138,9 +175,9 @@ impl Directory {
     fn page(&mut self, page: PeoplePage) -> Option<Ask> {
         let reading = self.reading.as_mut()?;
         let mut named = Vec::with_capacity(page.entries.len());
-        for (user_id, person, state) in page.entries {
+        for (user_id, person, seen) in page.entries {
             named.push((user_id.clone(), person));
-            tell(&mut self.presence, user_id, state, page.presence, Newer::OrSame);
+            tell(&mut self.presence, user_id, seen, page.presence, Newer::OrSame);
         }
         reading.extend(named, page.next);
         let next = match reading.next().cloned() {
@@ -158,8 +195,8 @@ impl Directory {
 
     /// How each member whose status changed is shown, told of `generation`: each applied only where it is newer than
     /// what is known; a member named twice is shown as last named.
-    fn told(&mut self, generation: u64, shown: Vec<(MemberId, Shown)>) {
-        let states: HashMap<MemberId, Shown> = shown.into_iter().collect();
+    fn told(&mut self, generation: u64, shown: Vec<(MemberId, Seen)>) {
+        let states: HashMap<MemberId, Seen> = shown.into_iter().collect();
         for (user_id, state) in states {
             tell(&mut self.presence, user_id, state, generation, Newer::Strictly);
         }
@@ -194,9 +231,9 @@ impl Directory {
     }
 }
 
-/// `user_id`'s presence told as `state` at the generation `at`, kept where it is news by `newer`.
-fn tell(presence: &mut HashMap<MemberId, Told>, user_id: MemberId, state: Shown, at: u64, newer: Newer) {
-    let told = Told { state, at };
+/// `user_id`'s presence told as `seen` at the generation `at`, kept where it is news by `newer`.
+fn tell(presence: &mut HashMap<MemberId, Told>, user_id: MemberId, seen: Seen, at: u64, newer: Newer) {
+    let told = Told { state: seen.shown, custom: seen.custom, at };
     match presence.entry(user_id) {
         std::collections::hash_map::Entry::Vacant(vacant) => {
             vacant.insert(told);
@@ -258,7 +295,7 @@ impl Place {
                     known.insert(user_id.clone(), person.clone());
                 });
                 // Told arriving, never signed in yet: whatever presence was told stands.
-                tell(&mut self.directory.presence, user_id, Shown::Offline, 0, Newer::Strictly);
+                tell(&mut self.directory.presence, user_id, Shown::Offline.into(), 0, Newer::Strictly);
                 self.directory.group();
                 Vec::new()
             }
@@ -279,6 +316,18 @@ impl Place {
                 self.held_roles(&user_id, &roles);
                 Vec::new()
             }
+            PeopleMessage::Profile { user_id, answer } => {
+                if let Some(banner) = self.profiles.answered(user_id, answer) {
+                    self.kinds.insert(banner.file, proto::files::FileKind::ProfileBanner);
+                }
+                Vec::new()
+            }
+            PeopleMessage::Note { user_id, note } => {
+                self.profiles.noted(user_id, note.as_deref());
+                Vec::new()
+            }
+            // The window's profile dialog takes the answer; the note itself arrives as `NoteChanged`.
+            PeopleMessage::NoteSet { .. } => Vec::new(),
         }
     }
 
@@ -311,7 +360,7 @@ pub enum PeopleMessage {
         /// The snapshot's generation.
         generation: u64,
         /// Each member whose status changed, and to what.
-        shown: Vec<(MemberId, Shown)>,
+        shown: Vec<(MemberId, Seen)>,
     },
     /// The roles a member holds changed.
     Roles {
@@ -319,6 +368,27 @@ pub enum PeopleMessage {
         user_id: MemberId,
         /// Every role they hold now, the default one included.
         roles: Vec<RoleId>,
+    },
+    /// A member's profile, or why it could not be had.
+    Profile {
+        /// Whose it is.
+        user_id: MemberId,
+        /// What the server answered.
+        answer: Result<proto::chatkord_v1::Profile, LinkError>,
+    },
+    /// This account's note on a member changed, on this device or another.
+    Note {
+        /// The member the note is on.
+        user_id: MemberId,
+        /// The note as kept; none for cleared.
+        note: Option<String>,
+    },
+    /// The answer to setting this account's note on a member.
+    NoteSet {
+        /// The member the note is on.
+        user_id: MemberId,
+        /// Whether the server kept it.
+        answer: Result<(), LinkError>,
     },
 }
 
@@ -341,7 +411,7 @@ mod tests {
     }
 
     fn page(entries: Vec<(&str, Shown)>, presence: u64) -> PeoplePage {
-        let entries = entries.into_iter().map(|(id, state)| (member(id), person(id), state)).collect();
+        let entries = entries.into_iter().map(|(id, state)| (member(id), person(id), state.into())).collect();
         PeoplePage { entries, next: None, presence }
     }
 
@@ -349,13 +419,13 @@ mod tests {
     fn presence_told_before_an_older_page_is_kept_and_a_page_as_new_as_a_change_stands() {
         let mut directory = Directory::default();
         directory.begin();
-        directory.told(5, vec![(member(BO), Shown::Online)]);
+        directory.told(5, vec![(member(BO), Shown::Online.into())]);
         assert!(directory.page(page(vec![(BO, Shown::Offline), (ADA, Shown::Online)], 4)).is_none());
         assert_eq!(directory.presence(&member(BO)), Shown::Online, "told at 5, the page read at 4 is older");
         assert_eq!(directory.presence(&member(ADA)), Shown::Online);
-        directory.told(4, vec![(member(ADA), Shown::Offline)]);
+        directory.told(4, vec![(member(ADA), Shown::Offline.into())]);
         assert_eq!(directory.presence(&member(ADA)), Shown::Online, "a change of the page's own age is not news");
-        directory.told(6, vec![(member(ADA), Shown::Offline)]);
+        directory.told(6, vec![(member(ADA), Shown::Offline.into())]);
         assert_eq!(directory.presence(&member(ADA)), Shown::Offline);
         directory.begin();
         assert!(directory.page(page(vec![(BO, Shown::Offline)], 1)).is_none());
@@ -373,7 +443,7 @@ mod tests {
         directory.known.insert(member(BO), person("Bo, gone since"));
         directory.begin();
         let first = PeoplePage {
-            entries: vec![(member(ADA), person("Ada"), Shown::Online)],
+            entries: vec![(member(ADA), person("Ada"), Shown::Online.into())],
             next: Some(ADA.into()),
             presence: 1,
         };
@@ -403,10 +473,10 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
         let entries = vec![
-            (member("mira"), person("mira"), Shown::Offline),
-            (member(BO), person("Bo"), Shown::Offline),
-            (member("grace"), person("grace"), Shown::Online),
-            (member(ADA), person("Ada"), Shown::Online),
+            (member("mira"), person("mira"), Shown::Offline.into()),
+            (member(BO), person("Bo"), Shown::Offline.into()),
+            (member("grace"), person("grace"), Shown::Online.into()),
+            (member(ADA), person("Ada"), Shown::Online.into()),
         ];
         let page = PeoplePage { entries, next: None, presence: 2 };
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
@@ -446,13 +516,13 @@ mod tests {
         let mut directory = Directory::default();
         directory.begin();
         assert!(directory.page(page(vec![(BO, Shown::Offline), (ADA, Shown::Online)], 1)).is_none());
-        directory.told(2, vec![(member(ADA), Shown::Away)]);
+        directory.told(2, vec![(member(ADA), Shown::Away.into())]);
         assert_eq!(directory.presence(&member(ADA)), Shown::Away);
-        directory.told(3, vec![(member(BO), Shown::DoNotDisturb)]);
+        directory.told(3, vec![(member(BO), Shown::DoNotDisturb.into())]);
         assert_eq!(directory.presence(&member(BO)), Shown::DoNotDisturb, "signed in, as the status says");
-        directory.told(4, vec![(member(ADA), Shown::Offline)]);
+        directory.told(4, vec![(member(ADA), Shown::Offline.into())]);
         assert_eq!(directory.presence(&member(ADA)), Shown::Offline, "signed out of a last device");
-        directory.told(3, vec![(member(ADA), Shown::Online)]);
+        directory.told(3, vec![(member(ADA), Shown::Online.into())]);
         assert_eq!(directory.presence(&member(ADA)), Shown::Offline, "an older generation is not newer");
     }
 
@@ -465,7 +535,7 @@ mod tests {
             status: status as i32,
             ..Default::default()
         };
-        let shown = |person| person_of(&person).map(|(_, _, shown)| shown);
+        let shown = |person| person_of(&person).map(|(_, _, seen)| seen.shown);
         assert_eq!(shown(wire(Status::Away)), Some(Shown::Away));
         assert_eq!(shown(wire(Status::Online)), Some(Shown::Online));
         assert_eq!(shown(wire(Status::Offline)), Some(Shown::Offline), "invisible");
@@ -477,8 +547,10 @@ mod tests {
     fn the_roster_keeps_its_order_as_members_arrive_are_renamed_and_leave() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
-        let entries =
-            vec![(member("mira"), person("mira"), Shown::Offline), (member(BO), person("Bo"), Shown::Offline)];
+        let entries = vec![
+            (member("mira"), person("mira"), Shown::Offline.into()),
+            (member(BO), person("Bo"), Shown::Offline.into()),
+        ];
         let page = PeoplePage { entries, next: None, presence: 2 };
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
         let arrived = PeopleMessage::Arrived { user_id: member("cy"), person: person("Cy") };
@@ -516,7 +588,7 @@ mod tests {
         let drawn = || place::Message::Server(place::ServerMessage::Missing(vec![OWL]));
         let todo = tell(&mut window, &clock, owls, drawn());
         assert!(
-            matches!(&todo[..], [crate::Ask::At(_, place::Ask::LookUpPicture { picture })] if *picture == OWL),
+            matches!(&todo[..], [crate::Ask::At(_, place::Ask::LookUpPicture { picture, .. })] if *picture == OWL),
             "the cache first: {todo:?}"
         );
         assert!(tell(&mut window, &clock, owls, drawn()).is_empty(), "asked once a run");
@@ -539,9 +611,36 @@ mod tests {
     }
 
     #[test]
+    fn a_custom_status_is_read_at_the_edge_and_a_lapsed_one_hidden() {
+        use crate::harness::WALL;
+        let said = |words: &str, until: Option<i64>| proto::chatkord_v1::Person {
+            user_id: ADA.into(),
+            display_name: "Ada".into(),
+            status: proto::chatkord_v1::Status::Online as i32,
+            custom_status: Some(proto::chatkord_v1::CustomStatus { words: Some(words.into()), emoji: None, until }),
+            ..Default::default()
+        };
+        let mut directory = Directory::default();
+        directory.begin();
+        let read = person_of(&said("brb", Some(WALL + 60))).expect("a person");
+        let page = PeoplePage { entries: vec![read], next: None, presence: 1 };
+        assert!(directory.page(page).is_none());
+        assert_eq!(directory.custom(&member(ADA), WALL).and_then(|custom| custom.words()), Some("brb"));
+        assert!(directory.custom(&member(ADA), WALL + 59).is_some());
+        assert_eq!(directory.custom(&member(ADA), WALL + 60), None, "ended at its time");
+        assert_eq!(directory.custom(&member(ADA), WALL + 61), None);
+        let long = "x".repeat(proto::rules::MAX_STATUS_WORDS_CHARS + 1);
+        let (_, _, seen) = person_of(&said(&long, None)).expect("a person");
+        assert_eq!(seen.custom, None, "out of shape is left out, never cut");
+        let (_, _, seen) = person_of(&said("a\nb", None)).expect("a person");
+        assert_eq!(seen.custom, None);
+    }
+
+    #[test]
     fn a_page_with_no_listing_under_way_is_passed_over() {
         let mut directory = Directory::default();
-        let late = PeoplePage { entries: vec![(member(ADA), person("Ada"), Shown::Online)], next: None, presence: 1 };
+        let late =
+            PeoplePage { entries: vec![(member(ADA), person("Ada"), Shown::Online.into())], next: None, presence: 1 };
         assert!(directory.page(late).is_none());
         assert!(directory.is_empty());
     }
@@ -552,7 +651,8 @@ mod tests {
         let (mut window, owls) = chatting(&clock);
         let named = |name: &str| place::Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
         let page = |entries: Vec<(&str, &str)>, next: Option<&str>| {
-            let entries = entries.into_iter().map(|(id, name)| (member(id), named(name), Shown::Offline)).collect();
+            let entries =
+                entries.into_iter().map(|(id, name)| (member(id), named(name), Shown::Offline.into())).collect();
             place::Message::People(place::PeopleMessage::Page(Ok(place::PeoplePage {
                 entries,
                 next: next.map(Into::into),

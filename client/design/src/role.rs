@@ -19,6 +19,8 @@ listed! {
         Overlay,
         /// The composer and a code block.
         Inset,
+        /// A card set into a page or a sheet: a list's card in server settings, the cards of a person's mobile sheet.
+        Well,
         /// A toast.
         Toast,
         /// Laid over whatever is under the pointer: translucent, so it answers on every ground.
@@ -253,6 +255,16 @@ pub enum Role {
     PictureGround,
     /// The edge of a control on a picture.
     PictureEdge,
+    /// The chosen radio's edge: Fluxer's.
+    RadioEdge,
+    /// The picture outside the crop's frame: Fluxer's.
+    CropShade,
+    /// The grab mark atop a profile's sheet, on a banner of no colour of its own: Fluxer's.
+    Notch,
+    /// That mark on a light banner: Fluxer's.
+    NotchOnLight,
+    /// That mark on a dark banner: Fluxer's.
+    NotchOnDark,
 }
 
 impl Role {
@@ -291,6 +303,11 @@ impl Role {
                 Role::ScrimPressed,
                 Role::PictureGround,
                 Role::PictureEdge,
+                Role::RadioEdge,
+                Role::CropShade,
+                Role::Notch,
+                Role::NotchOnLight,
+                Role::NotchOnDark,
             ])
     }
 }

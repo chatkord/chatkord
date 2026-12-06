@@ -3,10 +3,12 @@
 use super::Held;
 use super::said::phrase;
 use crate::{
-    AppWindow, Column, ContentShows, Frame, FrameShape, FrameView, Send, Showing, Split, SplitterPick, ZoomKey,
+    AppWindow, Column, ContentShows, DialogShape, Frame, FrameShape, FrameView, Send, Showing, Split, SplitterPick,
+    ZoomKey,
 };
 use choices::{LookPick, ZoomPick};
 use screens::frame::{Fold, MembersColumn, PanePick, Room};
+use screens::viewport::{Overlay, OverlayForm};
 use screens::{Panel, Window, WindowMessage};
 use slint::ComponentHandle;
 use std::rc::Rc;
@@ -92,6 +94,11 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
 pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     let global = ui.global::<Frame<'_>>();
     super::update(&global.get_view(), view(window, room, held.zoom.get()), |now| global.set_view(now));
+    let dialogs = ui.global::<DialogShape<'_>>();
+    let narrow = window.viewport(room).overlay(Overlay::Dialog) == OverlayForm::Narrow;
+    if dialogs.get_narrow() != narrow {
+        dialogs.set_narrow(narrow);
+    }
 }
 
 /// The message a splitter of `column` sends.

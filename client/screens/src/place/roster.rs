@@ -248,7 +248,7 @@ mod tests {
             .map(|at| {
                 let id = format!("m{at:04}");
                 let named = Named { name: id.clone(), colour: None, roles: Vec::new(), picture: Some(picture(at)) };
-                (member(&id), named, if at < ONLINE { Shown::Online } else { Shown::Offline })
+                (member(&id), named, (if at < ONLINE { Shown::Online } else { Shown::Offline }).into())
             })
             .collect();
         PeoplePage { entries, next: None, presence: 1 }

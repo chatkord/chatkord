@@ -19,6 +19,8 @@ words = { path = "../words" }
 choices = { path = "../choices" }
 chat = { path = "../chat" }
 proto.workspace = true
+# The crop a person makes of a picture before it is sent: its frame, as `portrait` renders it.
+portrait = { path = "../portrait" }
 design = { path = "../design" }
 # About Chatkord's notices, as the package carries them.
 notices = { path = "../notices" }

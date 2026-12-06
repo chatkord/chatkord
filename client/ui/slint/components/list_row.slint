@@ -4,6 +4,7 @@ import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Interaction, RowKind, RowLook, RowLooks } from "@tokens/looks.slint";
 import { Interact } from "interaction.slint";
 import { FocusRing } from "focus_ring.slint";
+import { Opens } from "opens.slint";
 
 /// How tall a row of a list is, by what it lists: the heights are `design`'s.
 export enum RowDensity {
@@ -46,6 +47,8 @@ export component ListRow {
     in property <length> radius: Size.row-radius;
     /// How opaque the whole row draws.
     in property <float> dim: 1;
+    /// What it opens over the window, and whether that is open now.
+    in property <Opens> opens: Opens.none;
     /// Pressed, by a click, Space or Enter.
     callback clicked();
     /// A right press, or the menu key or Shift+F10: its menu, where it has one, hung at `x` and `y` in the window: where the pointer
@@ -67,8 +70,15 @@ export component ListRow {
     accessible-item-selected: selected;
     accessible-item-index: place;
     accessible-enabled: enabled;
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
     accessible-action-default => {
         if enabled {
+            clicked();
+        }
+    }
+    accessible-action-expand => {
+        if enabled && opens != Opens.none {
             clicked();
         }
     }

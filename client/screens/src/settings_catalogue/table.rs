@@ -35,7 +35,9 @@ pub static CATALOGUE: [PageEntry; 12] = [
                 RowEntry::new(RowId::AccentColor, Phrase::AccentColor, Kind::Part),
                 RowEntry::new(RowId::AboutMe, Phrase::AboutMe, Kind::Part),
             ])],
-        )],
+        )
+        .described(Note::Text(Text::ProfileCustomizationNote))
+        .previewed()],
     },
     PageEntry {
         target: SettingsTarget::Account,

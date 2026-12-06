@@ -7,6 +7,8 @@ import { Icons } from "@tokens/icons.slint";
 import { Icon } from "icon.slint";
 import { FieldNote, NoteTone } from "field_note.slint";
 import { Label } from "label.slint";
+import { ListRow } from "list_row.slint";
+import { Opens } from "opens.slint";
 import { Popover } from "popover.slint";
 import { TextField } from "text_field.slint";
 import { ColourAct, ColourPickerView, PointField } from "forms/colour_picker.slint";
@@ -50,12 +52,6 @@ export component ColourField inherits VerticalLayout {
             Rectangle {
                 width: Size.role-colour-swatch;
                 background: view.swatch;
-                accessible-role: button;
-                accessible-label: view.name;
-                accessible-enabled: !root.locked;
-                accessible-action-default => {
-                    root.acted(ColourAct.toggle, 0, 0, "");
-                }
                 Icon {
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
@@ -63,9 +59,15 @@ export component ColourField inherits VerticalLayout {
                     size: Size.icon-m;
                     tint: Colors.on-scrim;
                 }
-                TouchArea {
+                // The swatch is the row that opens the picker, drawn over the colour.
+                ListRow {
+                    width: parent.width;
+                    height: parent.height;
+                    label: view.name;
                     enabled: !root.locked;
-                    mouse-cursor: pointer;
+                    opens: view.open ? Opens.open : Opens.shut;
+                    radius: 0;
+                    accessible-role: button;
                     clicked => {
                         root.acted(ColourAct.toggle, 0, 0, "");
                     }

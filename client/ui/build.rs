@@ -87,6 +87,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
         writeln!(out, "    out property <length> {}: {px:?}px * Zoom.factor;", kebab(name))?;
     }
     writeln!(out, "    out property <int> composer-rows: {};", design::COMPOSER_ROWS)?;
+    writeln!(out, "    out property <int> person-card-bio-lines: {};", design::PERSON_CARD_BIO_LINES)?;
     writeln!(out, "    out property <int> preview-title-lines: {};", design::PREVIEW_TITLE_LINES)?;
     writeln!(out, "    out property <int> preview-description-lines: {};", design::PREVIEW_DESCRIPTION_LINES)?;
     let (bar_width, bar_height) = design::DO_NOT_DISTURB_BAR_SHARE;
@@ -168,19 +169,20 @@ fn tokens() -> Result<String, std::fmt::Error> {
     writeln!(out, "/// One text style of `design`'s type scale.")?;
     writeln!(
         out,
-        "export struct TypeLook {{\n    size: length,\n    line-height: length,\n    weight: int,\n    family: string,\n}}\n"
+        "export struct TypeLook {{\n    size: length,\n    line-height: length,\n    weight: int,\n    family: string,\n    italic: bool,\n}}\n"
     )?;
     writeln!(out, "/// The type scale, zoomed.")?;
     writeln!(out, "export global Type {{")?;
     for style in design::TypeStyle::ALL {
         writeln!(
             out,
-            "    out property <TypeLook> {}: {{ size: {:?}px * Zoom.factor, line-height: {:?}px * Zoom.factor, weight: {}, family: \"{}\" }};",
+            "    out property <TypeLook> {}: {{ size: {:?}px * Zoom.factor, line-height: {:?}px * Zoom.factor, weight: {}, family: \"{}\", italic: {} }};",
             kebab(&format!("{style:?}")),
             style.size(),
             style.line_height(),
             style.weight().number(),
             style.face().family(),
+            style.italic(),
         )?;
     }
     writeln!(out, "    out property <string> emoji-family: \"{}\";", design::Face::Emoji.family())?;
@@ -315,6 +317,24 @@ fn looks() -> Result<String, std::fmt::Error> {
         structure: "ButtonLook",
         fields: &[("fill", "color"), ("text", "color"), ("border", "color")],
         params: &[("variant", "ButtonVariant"), ("interaction", "Interaction")],
+    }
+    .write(&mut out, cases)?;
+
+    enumeration(&mut out, "DialogWidth", &design::DialogWidth::ALL)?;
+    let cases = design::DialogWidth::ALL
+        .into_iter()
+        .map(|width| {
+            (
+                vec![named(width)],
+                vec![length(width.px()), length(width.least_height(false)), length(width.least_height(true))],
+            )
+        })
+        .collect();
+    Look {
+        function: "dialog",
+        structure: "DialogLook",
+        fields: &[("width", "length"), ("least", "length"), ("least-footed", "length")],
+        params: &[("width", "DialogWidth")],
     }
     .write(&mut out, cases)?;
 
@@ -564,6 +584,7 @@ design::listed! {
         Chosen,
         Inline,
         Filled,
+        Bare,
     }
 }
 
@@ -575,6 +596,7 @@ impl RowKind {
             RowKind::Danger => design::danger_row(interaction),
             RowKind::Chosen => design::chosen_row(interaction),
             RowKind::Filled => design::filled_row(selected, interaction),
+            RowKind::Bare => design::bare_row(interaction),
         }
     }
 }

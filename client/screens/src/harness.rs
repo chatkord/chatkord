@@ -623,8 +623,8 @@ pub fn people_listed_as(
     };
     let online = proto::status::Shown::Online;
     let others = [("grace", "grace", online), ("bo", "Bo", online), ("mira", "mira", mira)]
-        .map(|(user_id, name, state)| (member(user_id), named(user_id, name), state));
-    let entries = std::iter::once((me.clone(), named(me.as_str(), ADA), online)).chain(others).collect();
+        .map(|(user_id, name, state)| (member(user_id), named(user_id, name), state.into()));
+    let entries = std::iter::once((me.clone(), named(me.as_str(), ADA), online.into())).chain(others).collect();
     let page = place::PeoplePage { entries, next: None, presence: 1 };
     tell(window, clock, id, place::Message::People(place::PeopleMessage::Page(Ok(page))));
 }

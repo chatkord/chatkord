@@ -1428,3 +1428,50 @@ search-advanced-desktop = Actualizaciones, Actualizaciones automáticas, Depurac
 role-none = Ninguno
 kind-text-channels = Canales de texto
 kind-voice-channels = Canales de voz
+profile-customization-note = Edita el aspecto de tu perfil y mira una vista previa en directo
+profile-preview = Vista previa del perfil
+cant-message-yourself = No puedes enviarte mensajes a ti mismo
+view-full-profile = Ver perfil completo
+member-since = Miembro desde
+no-roles = Este usuario no tiene ningún rol en este servidor.
+add-note = Añadir nota
+edit-note = Editar nota
+note-placeholder = Haz clic para añadir una nota
+note-only-you = (solo visible para ti)
+more-actions-profile = Más acciones
+copy-user-id = Copiar ID de usuario
+user-id-copied = ID de usuario copiado
+user-volume = Volumen del usuario
+edit-profile = Editar perfil
+since-day = { $day } { $month ->
+    [1] ene
+    [2] feb
+    [3] mar
+    [4] abr
+    [5] may
+    [6] jun
+    [7] jul
+    [8] ago
+    [9] sept
+    [10] oct
+    [11] nov
+   *[12] dic
+} { $year }
+crop-avatar = Recortar avatar
+crop-server-icon = Recortar icono del servidor
+crop-profile-banner = Recortar el banner del perfil
+crop-banner = Recortar banner
+save-avatar = Guardar avatar
+save-icon = Guardar icono
+save-banner = Guardar banner
+skip-cropping = Omitir recorte
+crop-zoom = Zoom
+crop-height = Altura
+rotate-clockwise = Girar a la derecha
+crop-avatar-description = Arrastra para cambiar la posición de tu avatar y usa la rueda de desplazamiento o pellizca para hacer zoom. El tamaño mínimo recomendado es de { $side }×{ $side } píxeles.
+crop-icon-description = Arrastra para cambiar la posición del icono de tu servidor y usa la rueda de desplazamiento o pellizca para hacer zoom. El tamaño mínimo recomendado es de { $side }×{ $side } píxeles.
+crop-banner-description = Arrastra para cambiar la posición de tu banner y usa la rueda de desplazamiento o pellizca para hacer zoom. El tamaño mínimo recomendado es de { $width }×{ $height } píxeles ({ $across }:{ $down }).
+crop-avatar-failed = No se pudo recortar el avatar. Inténtalo de nuevo.
+crop-icon-failed = No se pudo recortar el icono. Inténtalo de nuevo.
+crop-banner-failed = No se pudo recortar el banner. Inténtalo de nuevo.
+crop-failed = No se pudo recortar la imagen.

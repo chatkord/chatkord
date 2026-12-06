@@ -21,6 +21,11 @@ pub enum FileError {
         /// The kind it said it was.
         kind: FileKind,
     },
+    /// A picture was read, then could not be cut to the crop made of it or written again.
+    Uncropped {
+        /// The kind it was cropped as.
+        kind: FileKind,
+    },
     /// This device's file, sent from or saved to a path, could not be read, written or put in place.
     Disk(std::io::ErrorKind),
 }
@@ -68,6 +73,7 @@ impl fmt::Display for FileError {
             Self::Reach(failed) => write!(f, "file request: {failed}"),
             Self::Refused { kind, refusal } => write!(f, "{} refused: {}", kind.word(), refusal.status()),
             Self::Unreadable { kind } => write!(f, "{} unreadable", kind.word()),
+            Self::Uncropped { kind } => write!(f, "{} not cropped", kind.word()),
             Self::Disk(failed) => write!(f, "file on this device: {failed}"),
         }
     }

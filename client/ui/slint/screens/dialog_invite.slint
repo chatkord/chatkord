@@ -267,20 +267,13 @@ export component InviteDialog inherits Dialog {
             }
         }
         ActionRow {
-            Button {
-                text: InviteForm.view.cancel;
-                clicked => {
-                    InviteForm.did(InviteDid.back);
-                }
+            dismiss-action: { shown: true, label: InviteForm.view.cancel, enabled: true, loading: false };
+            main-action: { shown: true, label: InviteForm.view.create, enabled: InviteForm.view.create-enabled, loading: InviteForm.view.asking };
+            dismiss => {
+                InviteForm.did(InviteDid.back);
             }
-            Button {
-                text: InviteForm.view.create;
-                variant: ButtonVariant.primary;
-                enabled: InviteForm.view.create-enabled;
-                loading: InviteForm.view.asking;
-                clicked => {
-                    InviteForm.did(InviteDid.confirm);
-                }
+            act => {
+                InviteForm.did(InviteDid.confirm);
             }
         }
     }

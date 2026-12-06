@@ -75,7 +75,7 @@ impl Said<'_> {
 fn plain(keep: Option<String>, label: String, enabled: bool, loading: bool, danger: bool) -> ConfirmView {
     ConfirmView {
         keep: keep.unwrap_or_default().into(),
-        main: ActionView { label: label.into(), enabled, loading },
+        main: ActionView { shown: true, label: label.into(), enabled, loading },
         danger,
         ..ConfirmView::default()
     }
@@ -320,7 +320,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
             }
         }
         // The forms have their own dialogs (`forms`).
-        Asking::Invite(_) | Asking::MakeChannel(_) | Asking::SetUp(_) => return None,
+        Asking::Invite(_) | Asking::MakeChannel(_) | Asking::SetUp(_) | Asking::Profile(_) => return None,
     };
     Some((said.say(&title).into(), view))
 }

@@ -1,10 +1,7 @@
 // The rows a form or a page of settings is laid out in.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { Icons } from "@tokens/icons.slint";
-import { Icon } from "../icon.slint";
 import { Label } from "../label.slint";
-import { ListRow } from "../list_row.slint";
 import { NamedField } from "named_field.slint";
 
 /// A field's name above it, and what `@children` lays out under the name.
@@ -21,6 +18,44 @@ export component FormRow inherits VerticalLayout {
 }
 
 export { SectionHeading } from "../section_heading.slint";
+
+/// A setting's name over its note, read as the setting asks.
+component SettingWords inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <bool> danger;
+    in property <bool> news;
+    in property <bool> read;
+    in property <bool> refused;
+    in property <bool> carded;
+    horizontal-stretch: 1;
+    alignment: center;
+    spacing: Size.space-xxs;
+    if !root.news && !root.read: Label {
+        text: root.title;
+        look: Type.row-title;
+        color: root.danger ? Colors.status-danger-text : Colors.content-primary;
+        accessible-role: none;
+    }
+    if !root.news && root.read: Label {
+        text: root.title;
+        look: Type.row-title;
+        color: root.danger ? Colors.status-danger-text : Colors.content-primary;
+    }
+    if root.news: Label {
+        text: root.title;
+        look: Type.row-title;
+        color: root.danger ? Colors.status-danger-text : Colors.content-primary;
+        accessible-live-region: AccessibleLiveness.polite;
+    }
+    // Read as text: the note says what the control's own name does not.
+    if root.note != "": Label {
+        text: root.note;
+        look: root.carded ? Type.small : Type.row-note;
+        color: root.refused ? Colors.status-danger-text : Colors.content-muted;
+        accessible-live-region: root.refused ? AccessibleLiveness.assertive : AccessibleLiveness.off;
+    }
+}
 
 /// A setting: its name and what it adds under it on the left, its control (`@children`) at the right.
 export component SettingRow inherits HorizontalLayout {
@@ -42,34 +77,16 @@ export component SettingRow inherits HorizontalLayout {
     padding-bottom: root.carded ? 0 : Size.space-xs;
     min-height: root.carded ? 0 : Size.settings-row-height;
     spacing: Size.space-l;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: Size.space-xxs;
-        if !root.news && !root.read: Label {
-            text: root.title;
-            look: Type.row-title;
-            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
-            accessible-role: none;
-        }
-        if !root.news && root.read: Label {
-            text: root.title;
-            look: Type.row-title;
-            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
-        }
-        if root.news: Label {
-            text: root.title;
-            look: Type.row-title;
-            color: root.danger ? Colors.status-danger-text : Colors.content-primary;
-            accessible-live-region: AccessibleLiveness.polite;
-        }
-        // Read as text: the note says what the control's own name does not.
-        if root.note != "": Label {
-            text: root.note;
-            look: root.carded ? Type.small : Type.row-note;
-            color: root.refused ? Colors.status-danger-text : Colors.content-muted;
-            accessible-live-region: root.refused ? AccessibleLiveness.assertive : AccessibleLiveness.off;
-        }
+    // Its words are a component of their own: this one is copied into each use for its children, and each condition
+    // in it with them.
+    SettingWords {
+        title: root.title;
+        note: root.note;
+        danger: root.danger;
+        news: root.news;
+        read: root.read;
+        refused: root.refused;
+        carded: root.carded;
     }
     VerticalLayout {
         alignment: center;
@@ -87,28 +104,4 @@ export component RowInset inherits VerticalLayout {
 export component FieldRow inherits NamedField {
     padding-top: Size.space-xs;
     padding-bottom: Size.space-xs;
-}
-
-/// A row of a box that folds more open: its name, and a chevron at the end that points down while it is open.
-export component DisclosureRow inherits ListRow {
-    /// The row's name.
-    in property <string> title;
-    /// Whether what it folds is open.
-    in property <bool> open;
-    label: title;
-    row-height: Size.settings-row-height;
-    accessible-role: button;
-    accessible-expandable: true;
-    accessible-expanded: open;
-    Label {
-        text: root.title;
-        look: Type.body-strong;
-        wrap: no-wrap;
-        accessible-role: none;
-        horizontal-stretch: 1;
-    }
-    Icon {
-        source: root.open ? Icons.caret-down-bold : Icons.caret-right-bold;
-        tint: Colors.content-muted;
-    }
 }

@@ -9,6 +9,8 @@ import { SetUpDialog } from "dialog_set_up.slint";
 import { NotifyDialog } from "dialog_notify.slint";
 import { ReportDialog } from "dialog_report.slint";
 import { PasswordDialog } from "dialog_password.slint";
+import { ProfileDialog, ProfileFormView } from "dialog_profile.slint";
+import { CropDialog, CropFormView } from "dialog_crop.slint";
 import { WebhookDialog, WebhookDialogShows, WebhooksSheet } from "settings_webhooks.slint";
 
 export { ConfirmView } from "../components/confirmation.slint";
@@ -39,6 +41,8 @@ export enum DialogOpen {
     report,
     /// Changing the password, over the account page.
     password,
+    /// A member's profile, with this account's note on them.
+    profile,
 }
 
 /// The dialog layer, as Rust says it.
@@ -57,6 +61,10 @@ export struct DialogsView {
 export global Dialogs {
     /// What is open now.
     in property <DialogsView> view;
+    /// The open profile, while `view.open` is profile.
+    in property <ProfileFormView> profile;
+    /// The crop dialog, over whichever dialog or page holds the picture being cropped.
+    in property <CropFormView> crop;
     /// The add dialog's ✕, or Escape on its first step.
     callback close-add();
     /// A press outside the add dialog.
@@ -79,6 +87,25 @@ export global Dialogs {
     callback copy();
     /// The name field's text changed.
     callback named(text: string);
+    /// The profile's note field was edited, or lost the focus.
+    callback note-typed(text: string);
+    callback note-blurred();
+    /// The profile's More button, its Copy user ID, its header button, and a link in its bio.
+    callback profile-more();
+    callback profile-copy-id();
+    callback profile-act();
+    callback profile-bio-linked(at: int);
+    /// The crop dialog's frame was dragged by a share of itself, zoomed to a level or by a factor about a point of the
+    /// frame, its height moved, the picture turned, or one of its buttons pressed.
+    callback crop-panned(dx: float, dy: float);
+    callback crop-zoomed(zoom: float);
+    callback crop-zoomed-at(factor: float, x: float, y: float);
+    callback crop-heightened(tall: float);
+    callback crop-rotated();
+    callback crop-reset();
+    callback crop-cancel();
+    callback crop-skip();
+    callback crop-save();
 }
 
 /// The layer of dialogs over the window: the scrim and the open dialog, or nothing.
@@ -169,6 +196,64 @@ export component DialogLayer inherits Rectangle {
         title: Dialogs.view.title;
         close-label: Dialogs.view.close;
     }
+    if Dialogs.view.open == DialogOpen.profile: ProfileDialog {
+        view: Dialogs.profile;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        typed(text) => {
+            Dialogs.note-typed(text);
+        }
+        blurred => {
+            Dialogs.note-blurred();
+        }
+        more => {
+            Dialogs.profile-more();
+        }
+        copy-id => {
+            Dialogs.profile-copy-id();
+        }
+        act => {
+            Dialogs.profile-act();
+        }
+        bio-linked(at) => {
+            Dialogs.profile-bio-linked(at);
+        }
+    }
     if WebhooksSheet.view.dialog.shows != WebhookDialogShows.none: WebhookDialog {
+    }
+    // The crop dialog is the last layer: it opens over the set-up dialog or the page whose picture it crops.
+    if Dialogs.crop.open: CropDialog {
+        view: Dialogs.crop;
+        panned(dx, dy) => {
+            Dialogs.crop-panned(dx, dy);
+        }
+        zoomed(zoom) => {
+            Dialogs.crop-zoomed(zoom);
+        }
+        zoomed-at(factor, x, y) => {
+            Dialogs.crop-zoomed-at(factor, x, y);
+        }
+        heightened(tall) => {
+            Dialogs.crop-heightened(tall);
+        }
+        rotated => {
+            Dialogs.crop-rotated();
+        }
+        reset => {
+            Dialogs.crop-reset();
+        }
+        cancel => {
+            Dialogs.crop-cancel();
+        }
+        skip => {
+            Dialogs.crop-skip();
+        }
+        save => {
+            Dialogs.crop-save();
+        }
     }
 }

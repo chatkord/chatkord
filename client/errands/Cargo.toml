@@ -40,6 +40,8 @@ tier = { path = "../tier" }
 # Undoes a helper a test started even when the test crashes.
 testserver = { path = "../testserver" }
 keyring-core.workspace = true
+# A picture the runner's test holds.
+image = { workspace = true, features = ["png"] }
 # A kept look the runner's test writes.
 design = { path = "../design" }
 # The window a test's place is made in.

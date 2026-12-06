@@ -135,7 +135,7 @@ impl Voice {
         self.volumes.hear(if deafened { Mix::Deafened } else { Mix::Heard });
     }
 
-    /// Mixes `user_id`'s microphone or share audio at `gain`, from 0.0 (silent) to 1.0 (as sent), at once and
+    /// Mixes `user_id`'s microphone or share audio at `gain`, from 0.0 (silent) to 2.0 (twice as sent), at once and
     /// whenever it is taken again, without waiting on a take. [`Voice::levels`] still reads it as sent.
     pub fn set_volume(&self, user_id: &str, kind: TrackKind, gain: f64) {
         self.volumes.set(user_id, kind, gain);

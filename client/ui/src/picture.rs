@@ -29,6 +29,8 @@ pub enum Painted {
     OwnCamera(choices::Mirror, design::Radius),
     /// A still or an icon in our own picker, which the host made, with the corners it is drawn with.
     Still(screens::Painting, design::Radius),
+    /// The picture being cropped, as the crop dialog previews it.
+    Cropping,
     /// A picture the host holds by its file and has ready: a server's or a person's.
     Picture {
         /// The file the picture is.

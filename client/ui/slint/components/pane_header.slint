@@ -9,6 +9,89 @@ import { IconButton } from "icon_button.slint";
 import { Label } from "label.slint";
 import { Face, FaceView } from "place/person_face.slint";
 
+/// The buttons that lead a pane's header: the one that opens the folded pane and the way back, where they are named.
+component PaneLead inherits HorizontalLayout {
+    in property <string> channels-name;
+    in property <string> back-name;
+    callback channels();
+    callback back();
+    spacing: Size.space-m - Size.space-xxs;
+    if channels-name != "": IconButton {
+        text: channels-name;
+        icon: Icons.list;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            root.channels();
+        }
+    }
+    if back-name != "": IconButton {
+        text: back-name;
+        icon: Icons.arrow-left-bold;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            root.back();
+        }
+    }
+}
+
+/// A pane header's glyph or picture, and its title over its subtitle.
+component PaneTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <bool> title-read;
+    in property <string> subtitle;
+    in property <image> glyph;
+    in property <string> glyph-label;
+    in property <FaceView> face;
+    in property <bool> pictured;
+    in property <length> gap;
+
+    horizontal-stretch: 1;
+    spacing: root.gap;
+    cross-axis-alignment: center;
+    if pictured: Face {
+        view: face;
+        size: AvatarSize.s;
+        ground: Colors.surface-chrome;
+    }
+    if glyph.width > 0 && glyph-label != "": Icon {
+        source: glyph;
+        size: Size.icon-s;
+        tint: Colors.content-muted;
+        accessible-role: image;
+        accessible-label: glyph-label;
+    }
+    if glyph.width > 0 && glyph-label == "": Icon {
+        source: glyph;
+        size: Size.icon-s;
+        tint: Colors.content-muted;
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        if title-read: Label {
+            text: title;
+            look: Type.header-title;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+        // Slint takes a role only as a constant, so the unread title is its own element.
+        if !title-read: Label {
+            text: title;
+            look: Type.header-title;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if subtitle != "": Label {
+            text: subtitle;
+            look: Type.caption;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+}
+
 /// A pane's header, `Size.pane-header-height` tall with its rule drawn inside that height. It holds, in order: the
 /// button that opens a folded pane and the way back, where they are named; a glyph or a person's picture; the title and
 /// its subtitle; and what `@children` adds at the end (`IconButton`s with `glyph-size: Size.icon-bar`, set 4 apart, the
@@ -53,68 +136,27 @@ export component PaneHeader inherits Rectangle {
         padding-bottom: Size.border-width;
         spacing: Size.space-m - Size.space-xxs;
         cross-axis-alignment: center;
-        if channels-name != "": IconButton {
-            text: channels-name;
-            icon: Icons.list;
-            glyph-size: Size.icon-bar;
-            clicked => {
+        // Its conditional parts live in components of their own: this one is copied into each use for its children,
+        // and each condition in it with them.
+        if leads: PaneLead {
+            channels-name: root.channels-name;
+            back-name: root.back-name;
+            channels => {
                 root.channels();
             }
-        }
-        if back-name != "": IconButton {
-            text: back-name;
-            icon: Icons.arrow-left-bold;
-            glyph-size: Size.icon-bar;
-            clicked => {
+            back => {
                 root.back();
             }
         }
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: glyph-gap;
-            cross-axis-alignment: center;
-            if pictured: Face {
-                view: face;
-                size: AvatarSize.s;
-                ground: Colors.surface-chrome;
-            }
-            if glyph.width > 0 && glyph-label != "": Icon {
-                source: glyph;
-                size: Size.icon-s;
-                tint: Colors.content-muted;
-                accessible-role: image;
-                accessible-label: glyph-label;
-            }
-            if glyph.width > 0 && glyph-label == "": Icon {
-                source: glyph;
-                size: Size.icon-s;
-                tint: Colors.content-muted;
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                if title-read: Label {
-                    text: title;
-                    look: Type.header-title;
-                    wrap: no-wrap;
-                    overflow: elide;
-                }
-                // Slint takes a role only as a constant, so the unread title is its own element.
-                if !title-read: Label {
-                    text: title;
-                    look: Type.header-title;
-                    wrap: no-wrap;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-                if subtitle != "": Label {
-                    text: subtitle;
-                    look: Type.caption;
-                    color: Colors.content-muted;
-                    wrap: no-wrap;
-                    overflow: elide;
-                }
-            }
+        PaneTitle {
+            title: root.title;
+            title-read: root.title-read;
+            subtitle: root.subtitle;
+            glyph: root.glyph;
+            glyph-label: root.glyph-label;
+            face: root.face;
+            pictured: root.pictured;
+            gap: root.glyph-gap;
         }
         HorizontalLayout {
             spacing: Size.space-xs;

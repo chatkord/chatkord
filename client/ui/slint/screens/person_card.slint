@@ -1,0 +1,513 @@
+// A person's card: the banner and picture, their name and what they wrote of themselves, the roles they hold and the
+// button under them. One component for the popover a press opens and for the preview Settings shows of one's own.
+
+import { Colors, Motion, Size, Time, Type, Zoom } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { BodyFlow } from "../components/body_flow.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { ColourDot } from "../components/colour_dot.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { Lift, Surface, Elevation } from "../components/panel.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { Tabbing } from "../components/tabbing.slint";
+
+/// A role a person holds, as Rust says it.
+export struct HeldRoleView {
+    /// Its name.
+    name: string,
+    /// Its colour, where it has one.
+    colour: color,
+    /// Whether `colour` is to be used.
+    coloured: bool,
+}
+
+/// A person's card as Rust says it: what the popover, the profile dialog's overview, the mobile sheet and Settings'
+/// preview all draw from.
+export struct PersonCardView {
+    /// Their name.
+    name: string,
+    /// Their picture, and in `dot` and `mark` the status they show.
+    face: FaceView,
+    /// Their profile is asked and not answered: its parts are left out.
+    loading: bool,
+    /// The sentence saying why it could not be had; empty for none.
+    failed: string,
+    /// Whether a banner is drawn, and which: a slot of `Pictures`.
+    has-banner: bool,
+    banner: int,
+    /// The grab mark atop the mobile sheet, which stands out from the banner under it.
+    notch: color,
+    /// The colour of the edge, and of the header without a banner.
+    accent: color,
+    /// How tall their name is drawn, in unzoomed pixels.
+    name-size: float,
+    /// Their pronouns; empty for none.
+    pronouns: string,
+    /// What they wrote of themselves, laid out by the body flow under this key; none while `bio-key` is empty.
+    bio-key: string,
+    bio-revision: int,
+    bio-said: string,
+    /// Their custom status in words, and its emoji: a glyph or a slot of `Pictures`.
+    custom: string,
+    custom-glyph: string,
+    custom-picture: int,
+    custom-pictured: bool,
+    /// "Member since" and the day; empty for none.
+    member-since-label: string,
+    member-since: string,
+    /// The roles they hold, but the default one, and the heading over them.
+    roles: [HeldRoleView],
+    roles-label: string,
+    /// The line saying they hold none; empty while they hold some.
+    no-roles: string,
+    /// The Note action's tooltip: the note, else "Add note".
+    note-tip: string,
+    /// The Copy user ID action's name.
+    copy-id-label: string,
+    /// "View full profile".
+    view-full: string,
+    /// The words of the button at its foot; empty for none.
+    foot: string,
+    /// That button edits the account's own profile: a pencil, not a bubble.
+    foot-edits: bool,
+    /// Why that button is shown and not to be pressed, its tooltip; empty while it can be.
+    foot-why: string,
+    /// It is the account's own.
+    own: bool,
+    /// It is drawn as Settings previews it: no shadow, nothing in it to press.
+    preview: bool,
+    /// "About me", "Note", "(only visible to you)" and the note itself, which the mobile sheet shows.
+    about-label: string,
+    note-label: string,
+    note-hint: string,
+    note: string,
+    /// The sheet's close button's name.
+    close-label: string,
+}
+
+/// A bio laid out by the body flow, as a message's body is; on a card, cut after `Size.person-card-bio-lines` lines.
+export component Bio inherits Rectangle {
+    /// The layout's key and revision, and what a screen reader says.
+    in property <string> key;
+    in property <int> revision;
+    in property <string> said;
+    /// It stands on a card, which shows only its first lines.
+    in property <bool> clamped;
+    /// Lines of it were left out.
+    out property <bool> cut: root.clamped && flow.line-feet.length > Size.person-card-bio-lines;
+    /// A link in it pressed.
+    callback linked(at: int);
+    height: root.cut ? flow.line-feet[Size.person-card-bio-lines - 1] : flow.preferred-height;
+    clip: true;
+    flow := BodyFlow {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: self.preferred-height;
+        key: root.key;
+        revision: root.revision;
+        said: root.said;
+        setting: {
+            words: Type.row-note,
+            code: Type.mono,
+            stamp: Type.stamp,
+            edited: "",
+            quote-indent: Size.quote-bar + Size.space-m,
+            code-inset: Size.space-m,
+            code-pad: Size.space-s,
+            block-gap: Size.block-gap,
+        };
+        linked(at, x, top, bottom) => {
+            root.linked(at);
+        }
+    }
+}
+
+/// The roles a person holds, as pills that wrap onto more lines where one line holds them not.
+export component RoleBadges {
+    in property <[HeldRoleView]> roles;
+    /// What a screen reader names the list.
+    in property <string> label;
+    FlexboxLayout {
+        spacing: Size.space-xs + Size.space-xxs;
+        accessible-role: list;
+        accessible-label: root.label;
+        for role in root.roles: Rectangle {
+            background: Colors.surface-overlay;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            border-radius: self.height / 2;
+            accessible-role: list-item;
+            accessible-label: role.name;
+            HorizontalLayout {
+                padding-top: Size.space-xxs + Size.border-width;
+                padding-bottom: Size.space-xxs + Size.border-width;
+                padding-left: Size.space-s + Size.space-xxs + Size.border-width;
+                padding-right: Size.space-s + Size.space-xxs + Size.border-width;
+                spacing: Size.space-xs + Size.space-xxs;
+                cross-axis-alignment: center;
+                if role.coloured: ColourDot {
+                    colour: role.colour;
+                }
+                Label {
+                    text: role.name;
+                    look: Type.caption;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}
+
+/// A person's custom status: its emoji and its words, quiet.
+export component CustomLine inherits HorizontalLayout {
+    in property <PersonCardView> view;
+    spacing: Size.space-xs + Size.space-xxs;
+    alignment: start;
+    if view.custom-pictured: Image {
+        source: Pictures.slots[view.custom-picture];
+        width: Type.caption.line-height;
+        height: Type.caption.line-height;
+        image-fit: contain;
+        accessible-role: none;
+    }
+    if !view.custom-pictured && view.custom-glyph != "": Text {
+        text: view.custom-glyph;
+        font-family: Type.emoji-family;
+        font-size: Type.caption.size;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if view.custom != "": Label {
+        text: view.custom;
+        look: Type.caption;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+}
+
+/// A profile's name over its pronouns, custom status and why it could not be had, as its dialog and sheet show them.
+export component ProfileLines inherits VerticalLayout {
+    /// What it shows.
+    in property <PersonCardView> view;
+    spacing: Size.person-card-pronouns-above;
+    Label {
+        text: view.name;
+        look: Type.profile-name;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+    if !view.loading && view.pronouns != "": Label {
+        text: view.pronouns;
+        look: Type.small;
+        color: Colors.content-tertiary;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+    if view.custom != "" || view.custom-glyph != "" || view.custom-pictured: CustomLine {
+        view: root.view;
+    }
+    if view.failed != "": Label {
+        text: view.failed;
+        look: Type.caption;
+        color: Colors.status-danger-text;
+    }
+}
+
+/// What a person wrote of themselves, since when they are a member and the roles they hold, `gap` apart: on a card
+/// the bio is cut after its first lines, elsewhere whole; under "About me" where `headed`.
+export component PersonFacts inherits VerticalLayout {
+    /// What it shows.
+    in property <PersonCardView> view;
+    /// It stands on a card.
+    in property <bool> on-card;
+    /// The bio stands under "About me".
+    in property <bool> headed;
+    /// "View full profile" can be pressed where the bio is cut.
+    in property <bool> pressable;
+    /// The room between the bio's heading or the bio and what is under it, and between "Member since" and its day.
+    in property <length> about-gap;
+    in property <length> since-gap;
+    /// The room between its parts; its own, since a use that set the layout's spacing would copy the component in.
+    in property <length> gap;
+    /// "View full profile" pressed.
+    callback profile();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+    spacing: root.gap;
+
+    if !view.loading && view.bio-key != "": VerticalLayout {
+        spacing: root.about-gap;
+        if root.headed: Label {
+            text: view.about-label;
+            look: Type.section;
+        }
+        bio := Bio {
+            key: view.bio-key;
+            revision: view.bio-revision;
+            said: view.bio-said;
+            clamped: root.on-card;
+            linked(at) => {
+                root.bio-linked(at);
+            }
+        }
+        if root.pressable && bio.cut: HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: more.preferred-width;
+                height: more.preferred-height;
+                more := Label {
+                    text: view.view-full;
+                    look: Type.caption;
+                    color: Colors.accent-text;
+                    wrap: no-wrap;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: view.view-full;
+                    clicked => {
+                        root.profile();
+                    }
+                }
+            }
+        }
+    }
+    if !view.loading && view.member-since != "": VerticalLayout {
+        spacing: root.since-gap;
+        Label {
+            text: view.member-since-label;
+            look: Type.section;
+        }
+        Label {
+            text: view.member-since;
+            look: Type.row-note;
+        }
+    }
+    VerticalLayout {
+        spacing: Size.space-xs;
+        Label {
+            text: view.roles-label;
+            look: Type.section;
+        }
+        if view.no-roles != "": Label {
+            text: view.no-roles;
+            look: Type.muted;
+            color: Colors.content-tertiary;
+        }
+        if view.no-roles == "": RoleBadges {
+            roles: view.roles;
+            label: view.roles-label;
+        }
+    }
+}
+
+/// The card: `view` laid out down a column `Size.person-card-width` wide inside its edge in the person's accent.
+export component PersonCard inherits Surface {
+    /// What it shows.
+    in property <PersonCardView> view;
+    property <bool> preview: view.preview;
+    /// The name, the picture, the Note action or "View full profile" pressed: the profile opens.
+    callback profile();
+    /// Copy user ID pressed.
+    callback copy-id();
+    /// The footer's button pressed.
+    callback act();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+
+    property <bool> actions: hover.has-hover || Tabbing.on;
+    property <length> ring: Size.person-card-ring;
+    property <length> picture: Size.person-card-picture;
+
+    elevation: Elevation.overlay;
+    lift: preview ? Lift.none : Lift.menu;
+    fill: Colors.surface-toast;
+    radius: Size.radius-m;
+    width: Size.person-card-width + 2 * Size.person-card-edge;
+    height: column.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: view.name;
+
+    clipped := Rectangle {
+        border-radius: Size.radius-m;
+        clip: true;
+
+        // A parent TouchArea reads the pointer before the controls over it do, so the actions show wherever it is.
+        hover := TouchArea {
+          enabled: !root.preview;
+          column := VerticalLayout {
+            padding: Size.person-card-edge;
+            header := Rectangle {
+                height: Size.person-card-header;
+                Rectangle {
+                    y: 0;
+                    height: Size.person-card-banner;
+                    background: view.accent;
+                    if view.has-banner: Image {
+                        width: 100%;
+                        height: 100%;
+                        source: Pictures.slots[view.banner];
+                        image-fit: cover;
+                        accessible-role: none;
+                    }
+                }
+                // The ring is the card's ground drawn round the picture, which cuts the banner as Fluxer's mask does.
+                Rectangle {
+                    x: Size.person-card-picture-x - root.ring;
+                    y: Size.person-card-picture-y - root.ring;
+                    width: root.picture + 2 * root.ring;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Colors.surface-toast;
+                }
+                Face {
+                    // The picture is the card's own size by scaling the shared face, centred where the ring is.
+                    property <float> scale: root.picture / Size.avatar-brand;
+                    x: Size.person-card-picture-x + (root.picture - Size.avatar-brand) / 2;
+                    y: Size.person-card-picture-y + (root.picture - Size.avatar-brand) / 2;
+                    size: AvatarSize.brand;
+                    view: view.face;
+                    ground: Colors.surface-toast;
+                    transform-scale: self.scale;
+                    accessible-role: none;
+                }
+                if !root.preview: TouchArea {
+                    x: Size.person-card-picture-x;
+                    y: Size.person-card-picture-y;
+                    width: root.picture;
+                    height: root.picture;
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: view.name;
+                    clicked => {
+                        root.profile();
+                    }
+                }
+            }
+            VerticalLayout {
+                padding-top: Size.person-card-top;
+                padding-left: Size.person-card-side;
+                padding-right: Size.person-card-side;
+                padding-bottom: Size.person-card-top;
+                spacing: Size.person-card-gap;
+                HorizontalLayout {
+                    spacing: Size.space-xs;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Size.person-card-pronouns-above;
+                        alignment: start;
+                        Rectangle {
+                            height: heading.preferred-height;
+                            heading := Label {
+                                width: parent.width;
+                                text: view.name;
+                                look: {
+                                    size: view.name-size * 1px * Zoom.factor,
+                                    line-height: Type.card-name.line-height * view.name-size / 20,
+                                    weight: Type.card-name.weight,
+                                    family: Type.card-name.family,
+                                };
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                            if !root.preview: TouchArea {
+                                mouse-cursor: pointer;
+                                accessible-role: button;
+                                accessible-label: view.name;
+                                clicked => {
+                                    root.profile();
+                                }
+                            }
+                        }
+                        if !view.loading && view.pronouns != "": Label {
+                            text: view.pronouns;
+                            look: Type.small;
+                            color: Colors.content-tertiary;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                    if !root.preview && !view.own: HorizontalLayout {
+                        alignment: end;
+                        opacity: root.actions ? 1 : 0;
+                        animate opacity {
+                            duration: Motion.reduced ? 0ms : Time.card-actions-fade;
+                        }
+                        IconButton {
+                            text: view.note-tip;
+                            icon: Icons.list-plus;
+                            glyph-size: Size.person-card-action-icon;
+                            size: ButtonHeight.compact;
+                            clicked => {
+                                root.profile();
+                            }
+                        }
+                        IconButton {
+                            text: view.copy-id-label;
+                            icon: Icons.snowflake-bold;
+                            glyph-size: Size.person-card-action-icon;
+                            size: ButtonHeight.compact;
+                            clicked => {
+                                root.copy-id();
+                            }
+                        }
+                    }
+                }
+                if view.failed != "": Label {
+                    text: view.failed;
+                    look: Type.caption;
+                    color: Colors.status-danger-text;
+                }
+                if view.custom != "" || view.custom-glyph != "" || view.custom-pictured: CustomLine {
+                    view: root.view;
+                }
+                PersonFacts {
+                    view: root.view;
+                    gap: Size.person-card-gap;
+                    on-card: true;
+                    pressable: !root.preview;
+                    about-gap: Size.space-xs;
+                    profile => {
+                        root.profile();
+                    }
+                    bio-linked(at) => {
+                        root.bio-linked(at);
+                    }
+                }
+            }
+            if view.foot != "": VerticalLayout {
+                padding-top: Size.person-card-foot-above - Size.person-card-top;
+                padding-left: Size.person-card-foot-side;
+                padding-right: Size.person-card-foot-side;
+                padding-bottom: Size.person-card-foot-side;
+                Button {
+                    size: ButtonHeight.small;
+                    variant: ButtonVariant.primary;
+                    text: view.foot;
+                    icon: view.foot-edits ? Icons.pencil-bold : Icons.chat-teardrop-fill;
+                    enabled: view.foot-why == "";
+                    why: view.foot-why;
+                    clicked => {
+                        root.act();
+                    }
+                }
+            }
+          }
+        }
+    }
+
+    // The edge in the person's accent is drawn over what the card holds, so the banner's corners sit under it.
+    Rectangle {
+        border-radius: Size.radius-m;
+        border-width: Size.person-card-edge;
+        border-color: view.accent;
+    }
+}

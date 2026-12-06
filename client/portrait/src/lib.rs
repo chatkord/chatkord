@@ -12,6 +12,9 @@ use proto::files::{PICTURE_UPLOAD_SIDE, PictureType, THUMBNAIL_BOX};
 use std::io::Cursor;
 use terms::FileError;
 
+mod crop;
+pub use crop::{Crop, Cropped, Frame, Target, for_crop, render};
+
 /// A kept picture's pixels: [`PICTURE_SIDE`] on a side, RGBA, row by row.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Square {
@@ -44,7 +47,7 @@ impl std::fmt::Debug for Square {
 pub struct NotKept;
 
 /// The decoder's allocation ceiling, as the server's: the largest picture taken, as RGBA, twice over.
-const SENT_ALLOC: u64 = 2 * 4 * PICTURE_UPLOAD_SIDE as u64 * PICTURE_UPLOAD_SIDE as u64;
+pub(crate) const SENT_ALLOC: u64 = 2 * 4 * PICTURE_UPLOAD_SIDE as u64 * PICTURE_UPLOAD_SIDE as u64;
 
 /// Whether `bytes` would be taken as a picture of `kind` (a server's or a member's, which share one intake): within
 /// its size, PNG, JPEG or WebP by its first bytes, at most [`PICTURE_UPLOAD_SIDE`] on a side, and readable whole;
@@ -84,6 +87,25 @@ pub fn after_fetch(bytes: &[u8]) -> Result<Square, NotKept> {
     }
     let picture = image::DynamicImage::from_decoder(decoder).map_err(|_| NotKept)?;
     Ok(Square { rgba: picture.into_rgba8().into_raw() })
+}
+
+/// A kept picture read back, by its kind: a server's or a person's picture as its square, a banner decoded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// A server's or a member's picture.
+    Square(Square),
+    /// A profile's or a server's banner, held at most [`SHOWN_SIDE`] wide.
+    Banner(Decoded),
+}
+
+/// What was fetched or cached for a picture of `kind`, read as the server kept it: a picture through
+/// [`after_fetch`], a banner through [`shown`]; any other kind is not a picture the cache keeps.
+pub fn kept(bytes: &[u8], kind: FileKind) -> Result<Kept, NotKept> {
+    match kind {
+        FileKind::ServerPicture | FileKind::ProfilePicture => after_fetch(bytes).map(Kept::Square),
+        FileKind::ProfileBanner | FileKind::ServerBanner => shown(bytes, kind).map(Kept::Banner),
+        FileKind::Emoji | FileKind::Thumbnail | FileKind::Attachment => Err(NotKept),
+    }
 }
 
 /// The longest side a fetched picture is held at: larger, it is scaled down on its read, in its own proportions.
@@ -152,7 +174,7 @@ fn within(bytes: &[u8], kind: FileKind, budget: u64) -> Result<Decoded, NotKept>
     Ok(Decoded { width, height, rgba: picture.into_rgba8().into_raw() })
 }
 
-fn reader(bytes: &[u8], format: ImageFormat, side: u32, alloc: u64) -> ImageReader<Cursor<&[u8]>> {
+pub(crate) fn reader(bytes: &[u8], format: ImageFormat, side: u32, alloc: u64) -> ImageReader<Cursor<&[u8]>> {
     let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
     let mut limits = Limits::default();
     limits.max_image_width = Some(side);
@@ -252,6 +274,22 @@ mod tests {
         let mut cut = encoded(PICTURE_SIDE, PICTURE_SIDE, ImageFormat::Png);
         cut.truncate(cut.len() / 2);
         assert_eq!(after_fetch(&cut), Err(NotKept));
+    }
+
+    #[test]
+    fn a_picture_is_kept_as_a_square_and_a_banner_as_decoded() {
+        let square = encoded(PICTURE_SIDE, PICTURE_SIDE, ImageFormat::Png);
+        for kind in PICTURES {
+            assert!(matches!(kept(&square, kind), Ok(Kept::Square(_))), "{kind:?}");
+        }
+        let profile = kept(&encoded(680, 240, ImageFormat::Png), FileKind::ProfileBanner);
+        assert!(matches!(profile, Ok(Kept::Banner(ref read)) if read.width == 680 && read.height == 240));
+        let server = kept(&encoded(960, 540, ImageFormat::Png), FileKind::ServerBanner);
+        assert!(matches!(server, Ok(Kept::Banner(ref read)) if read.width == 960 && read.height == 540));
+        for kind in [FileKind::ProfileBanner, FileKind::ServerBanner] {
+            assert!(matches!(kept(&square, kind), Ok(Kept::Banner(_))), "{kind:?}: a square still decodes");
+        }
+        assert_eq!(kept(&square, FileKind::Emoji), Err(NotKept));
     }
 
     #[test]

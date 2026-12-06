@@ -9,6 +9,7 @@ import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { ColourDot } from "colour_dot.slint";
 import { Later } from "later.slint";
+import { Opens } from "opens.slint";
 import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "menu.slint";
 
 /// A field showing the choice taken, drawn as a text field, whose menu of `choices` opens under it, over what
@@ -71,12 +72,14 @@ export component Select {
     min-height: Size.field-height;
     // Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
     preferred-width: row.preferred-width;
+    property <Opens> opens: open ? Opens.open : Opens.shut;
     forward-focus: scope;
     accessible-role: combobox;
     accessible-label: label;
     accessible-value: shown;
-    accessible-expandable: true;
-    accessible-expanded: open;
+    // A combobox is no button, so it is the one opener outside `Button`, `ListRow` and `RoundControl`.
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
     accessible-enabled: enabled;
     accessible-action-expand => {
         root.toggle();

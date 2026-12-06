@@ -1428,3 +1428,50 @@ search-advanced-desktop = Updates, Automatische Updates, Debug, Bericht
 role-none = Keine
 kind-text-channels = Textkanäle
 kind-voice-channels = Sprachkanäle
+profile-customization-note = Bearbeite dein Profil und sieh dir eine Live-Vorschau an
+profile-preview = Profilvorschau
+cant-message-yourself = Du kannst dir selbst keine Nachricht senden
+view-full-profile = Vollständiges Profil ansehen
+member-since = Mitglied seit
+no-roles = Dieser Nutzer hat keine Rollen auf diesem Server.
+add-note = Notiz hinzufügen
+edit-note = Notiz bearbeiten
+note-placeholder = Klicken, um eine Notiz hinzuzufügen
+note-only-you = (nur für dich sichtbar)
+more-actions-profile = Weitere Aktionen
+copy-user-id = Nutzer-ID kopieren
+user-id-copied = Nutzer-ID kopiert
+user-volume = Nutzerlautstärke
+edit-profile = Profil bearbeiten
+since-day = { $day }. { $month ->
+    [1] Jan.
+    [2] Feb.
+    [3] März
+    [4] Apr.
+    [5] Mai
+    [6] Juni
+    [7] Juli
+    [8] Aug.
+    [9] Sept.
+    [10] Okt.
+    [11] Nov.
+   *[12] Dez.
+} { $year }
+crop-avatar = Avatar zuschneiden
+crop-server-icon = Server-Symbol zuschneiden
+crop-profile-banner = Profilbanner zuschneiden
+crop-banner = Banner zuschneiden
+save-avatar = Avatar speichern
+save-icon = Symbol speichern
+save-banner = Banner speichern
+skip-cropping = Zuschneiden überspringen
+crop-zoom = Zoomen
+crop-height = Höhe
+rotate-clockwise = Im Uhrzeigersinn drehen
+crop-avatar-description = Ziehe, um deinen Avatar neu zu positionieren, und verwende das Mausrad oder die Pinch-Geste zum Zoomen. Die empfohlene Mindestgröße beträgt { $side }×{ $side } Pixel.
+crop-icon-description = Ziehe, um das Server-Symbol neu zu positionieren, und verwende das Mausrad oder die Pinch-Geste zum Zoomen. Die empfohlene Mindestgröße beträgt { $side }×{ $side } Pixel.
+crop-banner-description = Ziehe, um dein Banner neu zu positionieren, und verwende das Mausrad oder die Pinch-Geste zum Zoomen. Die empfohlene Mindestgröße beträgt { $width }×{ $height } Pixel ({ $across }:{ $down }).
+crop-avatar-failed = Avatar konnte nicht zugeschnitten werden. Versuche es erneut.
+crop-icon-failed = Symbol konnte nicht zugeschnitten werden. Versuche es erneut.
+crop-banner-failed = Banner konnte nicht zugeschnitten werden. Versuche es erneut.
+crop-failed = Bild konnte nicht zugeschnitten werden.

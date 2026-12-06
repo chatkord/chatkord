@@ -148,20 +148,14 @@ export component Confirmation inherits DialogBody {
         note: { tone: NoteTone.refusal, said: view.problem };
     }
     ActionRow {
-        if view.keep != "": Button {
-            text: view.keep;
-            clicked => {
-                root.cancel();
-            }
+        main-variant: view.danger ? ButtonVariant.danger : ButtonVariant.primary;
+        dismiss-action: { shown: view.keep != "", label: view.keep, enabled: true, loading: false };
+        main-action: { shown: true, label: view.main.label, enabled: view.main.enabled, loading: view.main.loading };
+        dismiss => {
+            root.cancel();
         }
-        Button {
-            text: view.main.label;
-            variant: view.danger ? ButtonVariant.danger : ButtonVariant.primary;
-            enabled: view.main.enabled;
-            loading: view.main.loading;
-            clicked => {
-                root.confirm();
-            }
+        act => {
+            root.confirm();
         }
     }
 }

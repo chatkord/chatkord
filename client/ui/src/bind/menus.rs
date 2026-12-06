@@ -2,16 +2,18 @@
 //! person's popover and an app's About. The model holds which is open; where it hangs is the opener's.
 
 use super::Held;
+use super::person_card;
 use super::place_held::{Colouring, author_name, face, palette, person_avatar, phrase, said};
 use crate::{
-    AppAboutView, AppWindow, HeldRoleView, MenuOrigin, MenuSpot, Menus, PersonView, RoleMemberView, RoleView, Send,
+    AppAboutView, AppWindow, MenuOrigin, MenuSpot, Menus, PersonMenuView, PersonView, RoleMemberView, RoleView, Send,
     SheetItemView, SheetSubView, SheetView, StatusMark, StatusRowView,
 };
 use proto::status::Choice;
+use screens::chat::Press;
 use screens::{
-    CallMessage, DiscussionMessage, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane, PersonFrom, Pick, PickFor,
-    PickerMessage, PlaceId, PlaceMessage, RowPick, SettingsRow, StatusFor, StatusMessage, TalkMessage, Window,
-    WindowMessage,
+    CardForm, Clicked, DiscussionMessage, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane, PersonCardPick,
+    PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick, SettingsRow, StatusFor,
+    StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -55,8 +57,13 @@ pub(super) struct Kept {
     sheet: Rc<VecModel<SheetItemView>>,
     /// The items of the sheet's open submenu.
     sub: Rc<VecModel<SheetSubView>>,
-    /// The popover's person and what the administrator may do with them.
-    person: Option<(PlaceId, terms::MemberId)>,
+    /// The server the popover's person is at, where a link in their bio opens.
+    person: Option<PlaceId>,
+    /// The member menu's person, and what each of its items does, in the order its arrows walk them.
+    menu: Option<(PlaceId, terms::MemberId)>,
+    picks: Vec<PersonMenuPick>,
+    /// What the card's lists are kept in.
+    card: person_card::Models,
     /// The role card's server and who it lists, in its order.
     role: Option<(PlaceId, Vec<terms::MemberId>)>,
     /// The people the role card lists.
@@ -67,8 +74,6 @@ pub(super) struct Kept {
     choices: Vec<Choice>,
     /// The durations of the status being chosen.
     durations: Vec<StatusFor>,
-    /// The roles the popover lists.
-    roles: Rc<VecModel<HeldRoleView>>,
     /// The status rows the popover lists.
     status: Rc<VecModel<StatusRowView>>,
     /// The durations the popover lists.
@@ -84,12 +89,14 @@ impl Kept {
             sheet: Rc::new(VecModel::default()),
             sub: Rc::new(VecModel::default()),
             person: None,
+            menu: None,
+            picks: Vec::new(),
+            card: person_card::Models::new(),
             role: None,
             role_members: Rc::new(VecModel::default()),
             admin: None,
             choices: Vec::new(),
             durations: Vec::new(),
-            roles: Rc::new(VecModel::default()),
             status: Rc::new(VecModel::default()),
             duration_rows: Rc::new(VecModel::default()),
         }
@@ -295,53 +302,14 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
         kept.admin = None;
         kept.choices.clear();
         kept.durations.clear();
-        super::rows(&kept.roles, std::iter::empty());
         super::rows(&kept.status, std::iter::empty());
         super::rows(&kept.duration_rows, std::iter::empty());
         return PersonView::default();
     };
-    let place = window.places().iter().find(|place| place.id() == card.open.place);
-    let user_id = card.open.user_id.clone();
-    if let (Some(_), Some(place)) = (card.volume, place) {
-        kept.person = Some((card.open.place, user_id.clone()));
-        kept.admin = None;
-        kept.choices.clear();
-        kept.durations.clear();
-        super::rows(&kept.roles, std::iter::empty());
-        super::rows(&kept.status, std::iter::empty());
-        super::rows(&kept.duration_rows, std::iter::empty());
-        let volume = super::call_panels::volume(
-            place,
-            words,
-            &user_id,
-            choices::Audio::Voice,
-            words.phrase(Phrase::Volume).into_owned(),
-        );
-        return PersonView {
-            open: true,
-            name: said(&card.name),
-            heard: true,
-            volume_label: phrase(words, Phrase::Volume),
-            volume,
-            ..PersonView::default()
-        };
-    }
-    let avatar = person_avatar(
-        &card.name,
-        Colouring::Called(card.colour),
-        place.and_then(|place| place.picture_of(&user_id)),
-        false,
-        &palette(held),
-        &mut held.pictures.borrow_mut(),
-    );
-    super::rows(
-        &kept.roles,
-        card.roles.iter().map(|role| HeldRoleView {
-            name: said(&role.name),
-            colour: role.colour.map(|colour| super::place_held::rgb(screens::colour::rgb(colour))).unwrap_or_default(),
-            coloured: role.colour.is_some(),
-        }),
-    );
+    let Some(place) = window.places().iter().find(|place| place.id() == card.open.place) else {
+        return PersonView::default();
+    };
+    let shown = person_card::view(window, place, held, &card, "card", &kept.card);
     let (mut choices, mut durations) = (Vec::new(), Vec::new());
     let mut has_status = false;
     let mut rows = Vec::new();
@@ -370,23 +338,18 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
     }
     super::rows(&kept.status, rows);
     super::rows(&kept.duration_rows, length);
-    kept.person = Some((card.open.place, user_id));
+    kept.person = Some(card.open.place);
     kept.admin = card.admin;
     kept.choices = choices;
     kept.durations = durations;
     PersonView {
         open: true,
-        name: said(&card.name),
-        has_face: true,
-        face: face(avatar, Some(card.presence)),
-        presence: phrase(words, card.presence.phrase()),
-        roles: ModelRc::from(kept.roles.clone()),
-        roles_label: phrase(words, Phrase::Roles),
+        sheet: card.form == CardForm::Sheet,
+        card: shown,
         has_status,
         status: ModelRc::from(kept.status.clone()),
         durations: ModelRc::from(kept.duration_rows.clone()),
         picking,
-        message: if card.may_message { phrase(words, Phrase::Message) } else { SharedString::default() },
         admin_mute: card
             .admin
             .map(|admin| match admin.mute {
@@ -396,7 +359,35 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
             .unwrap_or_default(),
         admin_take: card.admin.map(|_| phrase(words, Phrase::TakeOutOfVoice)).unwrap_or_default(),
         as_admin: card.admin.map(|_| phrase(words, Phrase::AsAnAdmin)).unwrap_or_default(),
-        ..PersonView::default()
+    }
+}
+
+/// The menu of the member open now: their profile, how loud this device plays them while heard, and their id.
+fn person_menu(window: &Window, kept: &mut Kept) -> PersonMenuView {
+    let words = window.words();
+    let Some(menu) = window.person_menu() else {
+        kept.menu = None;
+        kept.picks.clear();
+        return PersonMenuView::default();
+    };
+    kept.menu = Some((menu.open.place, menu.open.user_id.clone()));
+    kept.picks = match menu.volume {
+        Some(_) => vec![PersonMenuPick::Profile, PersonMenuPick::MuteForMe, PersonMenuPick::CopyUserId],
+        None => vec![PersonMenuPick::Profile, PersonMenuPick::CopyUserId],
+    };
+    let percent = menu.volume.map_or(0, |volume| u16::from(volume.percent()));
+    PersonMenuView {
+        open: true,
+        name: said(&menu.name),
+        profile: phrase(words, Phrase::Profile),
+        heard: menu.volume.is_some(),
+        volume_label: phrase(words, Phrase::UserVolume),
+        volume: f32::from(percent),
+        most: f32::from(choices::Volume::MOST.percent()),
+        figure: said(words.percent(percent)),
+        mute_label: phrase(words, if menu.muted { Phrase::UnmuteForMe } else { Phrase::MuteForMe }),
+        muted: menu.muted,
+        copy_id: phrase(words, Phrase::CopyUserId),
     }
 }
 
@@ -469,14 +460,17 @@ fn spot(window: &Window) -> MenuSpot {
     if window.list_menu().is_some() || window.row_menu().is_some() {
         return at(MenuOrigin::Pointer);
     }
+    if window.person_menu().is_some() {
+        return at(MenuOrigin::Card);
+    }
     let Some(card) = window.person() else { return at(MenuOrigin::Pointer) };
     let who = said(card.open.user_id.as_str());
-    match card.open.from {
+    match &card.open.from {
         PersonFrom::Members => MenuSpot { who, ..at(MenuOrigin::Members) },
         PersonFrom::Seat => MenuSpot { who, ..at(MenuOrigin::Seat) },
         PersonFrom::Card => at(MenuOrigin::Card),
         PersonFrom::AccountBar => at(MenuOrigin::AccountBar),
-        PersonFrom::Author => at(MenuOrigin::Pointer),
+        PersonFrom::Author(_) | PersonFrom::Press => at(MenuOrigin::Pointer),
     }
 }
 
@@ -485,9 +479,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let mut kept = held.placed.menus.borrow_mut();
     let shown = sheet(window);
     let person = person(window, held, &mut kept);
+    let menu = person_menu(window, &mut kept);
     let app = app(window);
     let role = role(window, held, &mut kept);
-    kept.closes = if person.open || app.open {
+    kept.closes = if person.open || menu.open || app.open {
         Closes::Window
     } else if role.open {
         Closes::Role
@@ -511,6 +506,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let global = ui.global::<Menus<'_>>();
     super::update(&global.get_sheet(), view, |now| global.set_sheet(now));
     super::update(&global.get_person(), person, |now| global.set_person(now));
+    super::update(&global.get_person_menu(), menu, |now| global.set_person_menu(now));
     super::update(&global.get_role(), role, |now| global.set_role(now));
     super::update(&global.get_app(), app, |now| global.set_app(now));
     super::update(&global.get_spot(), spot(window), |now| global.set_spot(now));
@@ -542,10 +538,30 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Closes::Nothing => {}
         }
     });
+    let sent = send.clone();
+    global.on_person_act(move || sent(WindowMessage::PersonCardPick(PersonCardPick::Foot)));
+    let sent = send.clone();
+    global.on_person_profile(move || sent(WindowMessage::PersonCardPick(PersonCardPick::Profile)));
+    let sent = send.clone();
+    global.on_person_copy_id(move || sent(WindowMessage::PersonCardPick(PersonCardPick::CopyUserId)));
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_person_message(move || {
-        if let Some((place, user_id)) = kept.placed.menus.borrow().person.clone() {
-            sent(WindowMessage::At(place, PlaceMessage::Talk(TalkMessage::Message(user_id))));
+    global.on_bio_linked(move |key, at| {
+        let Some(place) = kept.placed.menus.borrow().person else { return };
+        let Some(press) = usize::try_from(at).ok().and_then(|at| crate::flow::press(&key, at)) else { return };
+        let clicked = match press {
+            Press::Person(user_id) => Clicked::Mention(user_id),
+            Press::Role(role) => Clicked::Role(role),
+            Press::Channel(channel) => Clicked::Channel(channel),
+            Press::Link(link) => Clicked::Link(link),
+            Press::Spoiler(_) => return,
+        };
+        sent(WindowMessage::Clicked(place, clicked));
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_person_menu_pick(move |index| {
+        let pick = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().picks.get(at).copied());
+        if let Some(pick) = pick {
+            sent(WindowMessage::PersonMenuPick(pick));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -554,7 +570,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let member =
             role.and_then(|(place, members)| Some((place, members.get(usize::try_from(index).ok()?)?.clone())));
         if let Some((place, user_id)) = member {
-            sent(WindowMessage::Person(place, user_id, PersonFrom::Author));
+            sent(WindowMessage::Person(place, user_id, PersonFrom::Press));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -571,9 +587,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_volume_moved(move |percent| {
-        let person = kept.placed.menus.borrow().person.clone();
+        let person = kept.placed.menus.borrow().menu.clone();
         if let Some((id, user)) = person {
-            let percent = u16::try_from(percent.max(0)).unwrap_or(100);
+            let percent = u16::try_from(percent.max(0)).unwrap_or(u16::from(choices::Volume::FULL.percent()));
             super::call::moved(&kept, &sent, id, user, choices::Audio::Voice, percent);
         }
     });
@@ -581,12 +597,6 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_volume_released(move || {
         if let Some(message) = super::call::rested(&kept) {
             sent(message);
-        }
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_volume_mute(move || {
-        if let Some((id, user)) = kept.placed.menus.borrow().person.clone() {
-            sent(WindowMessage::At(id, PlaceMessage::Call(CallMessage::MuteForMe(user, choices::Audio::Voice))));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());

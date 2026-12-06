@@ -24,6 +24,8 @@ pub(crate) enum Copied {
     Message,
     /// The client's version lines, from the settings' footer.
     ClientInfo,
+    /// A member's id: a toast says it went.
+    UserId,
 }
 
 impl Window {
@@ -41,6 +43,9 @@ impl Window {
                 Some(place) => self.done(place.id(), Sentence::Copied(place.server().shown().to_string())),
                 None => Vec::new(),
             },
+            Some(Copying { place: Some(place), what: Copied::UserId, .. }) if done => {
+                self.done(place, Sentence::Phrase(Phrase::UserIdCopied))
+            }
             Some(Copying { place: Some(place), what: Copied::Invite, .. }) => {
                 if let Some(Dialog { asking: Asking::Invite(inviting), .. }) =
                     self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
@@ -65,7 +70,7 @@ impl Window {
             }
             Some(
                 Copying { place: None, .. }
-                | Copying { what: Copied::Address | Copied::Message | Copied::ClientInfo, .. },
+                | Copying { what: Copied::Address | Copied::Message | Copied::ClientInfo | Copied::UserId, .. },
             )
             | None => Vec::new(),
         }

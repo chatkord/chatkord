@@ -79,8 +79,11 @@ pub enum OverlayForm {
     Anchored,
     /// Up from the window's bottom edge, the window's width.
     Sheet,
-    /// In the window's middle over a scrim.
+    /// In the window's middle over a scrim, at its own width.
     Centred,
+    /// In the window's middle over a scrim, at most `design::DIALOG_MOBILE_MOST` wide and kept
+    /// `design::DIALOG_MOBILE_SIDE` from each side, its corners `design::DIALOG_MOBILE_RADIUS`: Fluxer's dialog on mobile.
+    Narrow,
 }
 
 /// A long press as the front end measures it, Fluxer's.
@@ -146,11 +149,12 @@ impl Viewport {
     }
 
     /// How `overlay` is drawn at this shape: at the mobile shape a menu, popover or picker is a sheet; a dialog
-    /// stays in the middle at both, as Fluxer's.
+    /// stays in the middle at both, narrowed at the mobile shape, as Fluxer's.
     #[must_use]
     pub fn overlay(&self, overlay: Overlay) -> OverlayForm {
         match (self.shape, overlay) {
-            (_, Overlay::Dialog) => OverlayForm::Centred,
+            (Shape::Desktop, Overlay::Dialog) => OverlayForm::Centred,
+            (Shape::Mobile, Overlay::Dialog) => OverlayForm::Narrow,
             (Shape::Desktop, Overlay::Menu | Overlay::Popover | Overlay::Picker) => OverlayForm::Anchored,
             (Shape::Mobile, Overlay::Menu | Overlay::Popover | Overlay::Picker) => OverlayForm::Sheet,
         }
@@ -232,7 +236,7 @@ mod tests {
             assert_eq!(mobile.overlay(overlay), OverlayForm::Sheet);
         }
         assert_eq!(desktop.overlay(Overlay::Dialog), OverlayForm::Centred);
-        assert_eq!(mobile.overlay(Overlay::Dialog), OverlayForm::Centred);
+        assert_eq!(mobile.overlay(Overlay::Dialog), OverlayForm::Narrow);
     }
 
     #[test]

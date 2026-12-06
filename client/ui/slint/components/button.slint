@@ -6,10 +6,13 @@ import { Interact } from "interaction.slint";
 import { FocusRing } from "focus_ring.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
+import { Opens } from "opens.slint";
 import { TooltipBubble } from "tooltip.slint";
 
 /// A button as Rust says it.
 export struct ActionView {
+    /// Whether it is offered at all; a button not set is not.
+    shown: bool,
     /// Its words.
     label: string,
     /// Whether it does something now.
@@ -46,7 +49,8 @@ export component Button {
     in property <bool> icon-only;
     /// Whether it does something now.
     in property <bool> enabled: true;
-    /// Why it does nothing now, where that is worth saying: read after its name, and an icon-only one's tooltip.
+    /// Why it does nothing now, where that is worth saying: read after its name, and its tooltip while it cannot be
+    /// pressed.
     in property <string> why;
     /// Its work is under way.
     in property <bool> loading;
@@ -56,6 +60,8 @@ export component Button {
     in property <length> glyph-size: Size.icon-s;
     /// Whether its edge is a full round, as a glyph button's.
     in property <bool> round;
+    /// What it opens over the window, and whether that is open now.
+    in property <Opens> opens: Opens.none;
     /// Pressed.
     callback clicked();
 
@@ -93,8 +99,15 @@ export component Button {
     accessible-label: name == "" ? text : name;
     accessible-enabled: active;
     accessible-description: why;
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
     accessible-action-default => {
         if active {
+            clicked();
+        }
+    }
+    accessible-action-expand => {
+        if active && opens != Opens.none {
             clicked();
         }
     }
@@ -165,7 +178,7 @@ export component Button {
             }
         }
 
-        if icon-only: Tooltip {
+        if icon-only || (!active && root.why != ""): Tooltip {
             TooltipBubble {
                 text: root.why == "" ? root.text : root.why;
             }

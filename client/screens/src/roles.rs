@@ -358,8 +358,8 @@ impl RoleList {
         self.roles().iter().filter(|role| role.kind != RoleKind::Default && held.contains(&role.id)).collect()
     }
 
-    /// What a person's popover and their row in Members name: [`RoleList::held`], or the default role where it is
-    /// empty, so nobody reads as having no role.
+    /// What a person's row in Members names: [`RoleList::held`], or the default role where it is empty, so nobody
+    /// reads as having no role.
     pub fn shown<'a>(&'a self, held: &[RoleId]) -> Vec<&'a ListedRole> {
         let named = self.held(held);
         if named.is_empty() { self.default_role().into_iter().collect() } else { named }
@@ -1011,7 +1011,8 @@ impl Confirming for DeletingRole {
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }

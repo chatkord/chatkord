@@ -2,8 +2,9 @@
 //! one sent back by the row's place.
 
 use super::{phrase, said};
-use crate::bind::Held;
+use crate::bind::{Held, person_card};
 use crate::{FiguredView, MenuChoice, RowAct, RowPart, RowView, SectionView, Send, SettingKind, StepView, SubView};
+use screens::frame::{Frame, PreviewStand};
 use screens::settings_catalogue::{
     Choice, Control, Kind, Note, RowDid, RowEntry, RowId, Said, SectionId, SectionLook, SelectWidth, Step,
 };
@@ -11,7 +12,7 @@ use screens::{SettingsTarget, Window, WindowMessage};
 use slint::{ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
-use words::Words;
+use words::{Phrase, Words};
 
 /// Models of one kind, one for each place a row or list has, made as they are first wanted and kept, so what a model
 /// holds keeps its place in Slint however often it is set again.
@@ -42,6 +43,8 @@ pub(super) struct Models {
     lists: Pool<RowView>,
     choices: Pool<MenuChoice>,
     steps: Pool<StepView>,
+    /// The roles the preview card lists.
+    card: person_card::Models,
 }
 
 impl Models {
@@ -54,6 +57,7 @@ impl Models {
             lists: Pool::new(),
             choices: Pool::new(),
             steps: Pool::new(),
+            card: person_card::Models::new(),
         }
     }
 
@@ -222,7 +226,13 @@ pub(super) fn row_view(window: &Window, row: &RowEntry, control: &Control, model
 
 /// The sections of the page `target` as the person's settings say them, each with its sub-headings and the rows the
 /// window offers now.
-pub(super) fn body(window: &Window, target: SettingsTarget, models: &Models) -> ModelRc<SectionView> {
+pub(super) fn body(
+    window: &Window,
+    target: SettingsTarget,
+    models: &Models,
+    held: &Held,
+    frame: &Frame,
+) -> ModelRc<SectionView> {
     let words = window.words();
     let mut sections = Vec::new();
     let mut lists = 0;
@@ -257,11 +267,35 @@ pub(super) fn body(window: &Window, target: SettingsTarget, models: &Models) -> 
             description: noted(section.description, window.section_note(section.id).as_ref(), words),
             subs: ModelRc::from(model),
             carded: section.look == SectionLook::Card,
+            ..previewed(window, section.look, models, held, frame)
         });
     }
     *models.order.borrow_mut() = order;
     crate::bind::rows(&models.sections, sections);
     ModelRc::from(models.sections.clone())
+}
+
+/// The person's own card beside or under a section whose look is `Previewed`, as the form would save it; nothing for
+/// another look.
+fn previewed(window: &Window, look: SectionLook, models: &Models, held: &Held, frame: &Frame) -> SectionView {
+    let nothing = SectionView::default();
+    if look != SectionLook::Previewed {
+        return nothing;
+    }
+    let (Some(place), Some(card)) = (window.open(), window.profile_preview()) else { return nothing };
+    let shown = person_card::view(window, place, held, &card, "preview", &models.card);
+    let stand = frame.profile_stand();
+    let (gap, zoom) = (stand.gap(frame.view.room.width), held.zoom.get());
+    let laid = window.settings_shown(frame);
+    SectionView {
+        previewed: true,
+        preview_beside: stand == PreviewStand::Beside,
+        preview_gap: gap * zoom,
+        preview_width: frame.profile_preview_width(frame.settings_column(laid)) * zoom,
+        preview_label: phrase(window.words(), Phrase::ProfilePreview),
+        card: shown,
+        ..nothing
+    }
 }
 
 /// The section the body's `index`th is, when it is a headed one.

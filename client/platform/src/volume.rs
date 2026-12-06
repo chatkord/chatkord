@@ -1,5 +1,5 @@
 //! How loud this device plays each member's sounds, kept for the next run under the server's address, since a
-//! member's id is that server's own. Only a volume below full is written: a member heard as sent is not in the file.
+//! member's id is that server's own. Only a volume other than full is written: a member heard as sent is not in the file.
 
 use crate::state::{change_kept, read_kept};
 use crate::{Platform, Unavailable};
@@ -31,7 +31,7 @@ struct Member {
 }
 
 impl Member {
-    /// A percent over full, or of another shape, is full.
+    /// A percent past the most, or of another shape, is full.
     fn loudness(&self) -> Loudness {
         let volume = |percent: Option<u8>| percent.and_then(|percent| Volume::new(percent.into())).unwrap_or_default();
         Loudness { voice: volume(self.voice), share: volume(self.share) }
@@ -132,14 +132,14 @@ mod tests {
     }
 
     #[test]
-    fn a_percent_over_full_or_of_another_shape_is_full_and_leaves_the_rest() {
+    fn a_percent_past_the_most_or_of_another_shape_is_full_and_leaves_the_rest() {
         let folder = Scratch::new("volume-odd");
         let odd =
-            r#"{"wss://chat.example.invalid/v1":{"bo":{"voice":101,"share":30},"cy":{"voice":"loud","share":-1}}}"#;
+            r#"{"wss://chat.example.invalid/v1":{"bo":{"voice":201,"share":30},"cy":{"voice":"loud","share":-1}}}"#;
         raw_kept_in::<Held>(&folder, odd).unwrap();
         let read = volumes(read_kept_in(&folder));
         assert_eq!(read[OWLS].of(&bo(), Audio::Voice), Volume::FULL);
         assert_eq!(read[OWLS].of(&bo(), Audio::Share), percent(30));
-        assert_eq!(read[OWLS].iter().count(), 1, "a member with nothing below full is no one kept");
+        assert_eq!(read[OWLS].iter().count(), 1, "a member with nothing but full is no one kept");
     }
 }

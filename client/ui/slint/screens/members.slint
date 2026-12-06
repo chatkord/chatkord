@@ -9,6 +9,7 @@ import { PaneHeader } from "../components/pane_header.slint";
 import { PersonRow } from "../components/person_row.slint";
 import { GroupHeading } from "../components/section_heading.slint";
 import { RowDensity } from "../components/list_row.slint";
+import { Opens } from "../components/opens.slint";
 import { ListView } from "../components/list_view.slint";
 import { FaceView } from "../components/place/person_face.slint";
 import { MenuHost, MenuOrigin, Menus } from "menus.slint";
@@ -126,6 +127,9 @@ export component MembersColumn inherits Rectangle {
                     if !line.heading: PersonRow {
                         kind: line.offline ? RowKind.quiet : RowKind.plain;
                         label: line.label;
+                        // Their popover or menu is open from this row.
+                        opens: Menus.spot.origin == MenuOrigin.members && Menus.spot.who == line.who
+                            && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
                         density: RowDensity.roomy;
                         person: line.face;
                         picture: AvatarSize.m;

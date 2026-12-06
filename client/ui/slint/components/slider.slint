@@ -23,6 +23,12 @@ export component Slider {
     in property <string> said;
     /// Whether it can be moved now.
     in property <bool> enabled: true;
+    /// How far Page Up and Page Down move it.
+    in property <float> page: step * 4;
+    /// The rail's thickness.
+    in property <length> rail: Size.slider-rail;
+    /// The handle's side.
+    in property <length> handle-size: Size.slider-handle;
     /// A new value asked for.
     callback moved(value: float);
     /// The pointer or the key that moved it let go.
@@ -31,11 +37,11 @@ export component Slider {
     property <Interaction> interaction: Interact.of(enabled, false, touch.pressed, touch.has-hover);
     property <SliderLook> look: SliderLooks.slider(interaction);
     property <float> share: maximum > minimum ? clamp((value - minimum) / (maximum - minimum), 0, 1) : 0;
-    property <length> room: self.width - Size.slider-handle;
+    property <length> room: self.width - handle-size;
 
     function at(x: length) {
         if room > 0 {
-            root.moved(minimum + clamp((x - Size.slider-handle / 2) / room, 0, 1) * (maximum - minimum));
+            root.moved(minimum + clamp((x - handle-size / 2) / room, 0, 1) * (maximum - minimum));
         }
     }
 
@@ -62,23 +68,23 @@ export component Slider {
     dim := Rectangle {
         opacity: enabled ? 1 : Size.slider-dim;
         Rectangle {
-            x: Size.slider-handle / 2;
+            x: handle-size / 2;
             width: room;
-            height: Size.slider-rail;
+            height: rail;
             border-radius: self.height / 2;
             background: look.rest;
         }
         Rectangle {
-            x: Size.slider-handle / 2;
+            x: handle-size / 2;
             width: room * share;
-            height: Size.slider-rail;
+            height: rail;
             border-radius: self.height / 2;
             background: @linear-gradient(90deg, look.filled 0%, look.filled-end 100%);
         }
         handle := Rectangle {
             x: room * share;
-            width: Size.slider-handle;
-            height: Size.slider-handle;
+            width: handle-size;
+            height: handle-size;
             border-radius: self.width / 2;
             background: look.handle;
             border-width: Size.slider-handle-edge;
@@ -120,6 +126,14 @@ export component Slider {
                     root.moved(max(minimum, value - step));
                     return accept;
                 }
+                if event.text == Key.PageUp {
+                    root.moved(min(maximum, value + page));
+                    return accept;
+                }
+                if event.text == Key.PageDown {
+                    root.moved(max(minimum, value - page));
+                    return accept;
+                }
                 if event.text == Key.Home {
                     root.moved(minimum);
                     return accept;
@@ -132,7 +146,7 @@ export component Slider {
             }
             key-released(event) => {
                 if event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.LeftArrow
-                    || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End {
+                    || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown || event.text == Key.Home || event.text == Key.End {
                     root.released();
                     return accept;
                 }

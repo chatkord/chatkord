@@ -3,7 +3,7 @@
 
 use super::call::{Ctx, Kept, said};
 use crate::picture::{Painted, Pictures};
-use crate::{AvatarView, CardFace, CardView, Glyph, MarksView, ToolView};
+use crate::{AvatarView, CardFace, CardView, Glyph, MarksView, Opens, ToolView};
 use proto::video::Video;
 use screens::{
     Card, CardTool, Connection, Lens, Over, Pinned, PlaceMessage, Preview, Received, ShareState, Tile, WindowMessage,
@@ -97,6 +97,7 @@ pub(super) fn bare(face: CardFace, name: String, middle: String) -> CardView {
         menu: false,
         full: false,
         about_open: false,
+        tool_open: false,
         stop: SharedString::default(),
         tools: ModelRc::default(),
     }
@@ -135,7 +136,7 @@ fn person(ctx: &Ctx<'_>, tile: &Tile, pictures: &mut Pictures) -> (CardView, Act
         view.cover = true;
     }
     if let Some(user_id) = other {
-        acts.menu = Some(WindowMessage::Person(ctx.place.id(), user_id.clone(), screens::PersonFrom::Card));
+        acts.menu = Some(WindowMessage::PersonMenu(ctx.place.id(), user_id.clone()));
         view.menu = true;
         if tile.camera == screens::CameraSeen::Paused {
             pause(ctx, &mut view, &mut acts, Pinned::Person(user_id.clone()));
@@ -270,12 +271,7 @@ fn tool(
             (Glyph::PictureInPicture, Phrase::ClosePictureInPicture, at(screens::CallMessage::PopIn), false)
         }
         CardTool::Volume => match card {
-            Card::Person(_) => (
-                Glyph::Volume,
-                Phrase::Volume,
-                WindowMessage::Person(id, member?.clone(), screens::PersonFrom::Card),
-                false,
-            ),
+            Card::Person(_) => (Glyph::Volume, Phrase::Volume, WindowMessage::PersonMenu(id, member?.clone()), false),
             // A paused screen's sound is paused with it, so its Volume waits for Resume.
             Card::Screen { received, .. } => (
                 Glyph::Volume,
@@ -313,6 +309,13 @@ fn tool(
     })
 }
 
+/// What a tool that sends `message` opens: the member's menu is shut or open by whether it is open on that member.
+fn opens_of(ctx: &Ctx<'_>, message: &WindowMessage) -> Opens {
+    let WindowMessage::PersonMenu(place, user_id) = message else { return Opens::None };
+    let open = ctx.window.person_menu().is_some_and(|menu| menu.open.place == *place && menu.open.user_id == *user_id);
+    if open { Opens::Open } else { Opens::Shut }
+}
+
 /// Every card of `ctx`'s call in the order the model gives them, and what a person may do to each, kept in `kept`.
 pub(super) fn cards(ctx: &Ctx<'_>, kept: &mut Kept, pictures: &mut Pictures) -> Vec<CardView> {
     let mut views = Vec::new();
@@ -336,11 +339,13 @@ pub(super) fn cards(ctx: &Ctx<'_>, kept: &mut Kept, pictures: &mut Pictures) -> 
                 .into_iter()
                 .filter_map(|each| tool(ctx, &card, &pin, member, each))
                 .map(|(glyph, said_by, message, held)| {
-                    (ToolView { glyph, label: said(ctx.words.phrase(said_by)), held }, message)
+                    let opens = opens_of(ctx, &message);
+                    (ToolView { glyph, label: said(ctx.words.phrase(said_by)), held, opens }, message)
                 })
                 .collect(),
         };
         let (shown, sends): (Vec<ToolView>, Vec<WindowMessage>) = tools.into_iter().unzip();
+        view.tool_open = shown.iter().any(|tool| tool.opens == Opens::Open);
         acts.tools = sends;
         view.tools = ModelRc::from(kept.tools_at(at));
         super::rows(&kept.tools_at(at), shown);

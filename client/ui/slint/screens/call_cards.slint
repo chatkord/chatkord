@@ -107,7 +107,7 @@ export component CardTile inherits Rectangle {
         : room >= AvatarLooks.size(AvatarSize.m).side ? AvatarSize.m : AvatarSize.s;
     // The bar shows under the pointer, while its popover is open, and while Tab walks the window: hidden, it is neither
     // drawn nor read out.
-    property <bool> bar-shown: hover.has-hover || view.about-open || Tabbing.on;
+    property <bool> bar-shown: hover.has-hover || view.about-open || view.tool-open || Tabbing.on;
     // A camera covers its card while that keeps enough of the picture; past that, the whole picture shows, no face cut.
     property <float> picture-shape: picture.source.width / max(1, picture.source.height);
     property <float> card-shape: root.width / max(1px, root.height);

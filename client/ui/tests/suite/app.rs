@@ -4402,3 +4402,141 @@ fn the_settings_list_shows_the_open_pages_sections_and_marks_the_one_in_view() {
         assert!(shows(&drawn, BUTTON, &word(section.heading)), "{:?}: {:?}", section.heading, labels(&drawn));
     }
 }
+
+/// The top bar's search field is a button that opens the search layer, and says whether it is open.
+#[test]
+fn the_search_pill_says_it_opened() {
+    let (window, _) = in_lounge_with_search();
+    let mut drawn = shown(window);
+    let name = named_along_the_top(&drawn, SIZE).into_iter().next().expect("the search field");
+    assert_eq!(control(&drawn, BUTTON, &name).element.accessible_expanded(), Some(false), "the search, shut");
+    for message in pressed(&drawn, BUTTON, &name) {
+        go(&mut drawn, message);
+    }
+    assert_eq!(control(&drawn, BUTTON, &name).element.accessible_expanded(), Some(true), "the search, open");
+}
+
+/// The share control of the call's bar opens the panel that picks a screen, and says whether it is open.
+#[test]
+fn the_share_control_says_whether_its_panel_is_open() {
+    let (window, id) = harness::sharer_in_call(&Clock(Instant::now()));
+    let mut drawn = shown(window);
+    let share = word(Phrase::ShareScreen);
+    let state = |drawn: &Drawn| {
+        let bar = crate::common::part(drawn, "CallBar");
+        crate::common::control_in(drawn, &bar, BUTTON, &share).element.accessible_expanded()
+    };
+    assert_eq!(state(&drawn), Some(false), "the share control, shut");
+    say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::ToggleShare));
+    assert_eq!(state(&drawn), Some(true), "the share control, open");
+}
+
+/// A call card's Volume tool opens the member's menu, says whether it is open, and its bar stays while it is.
+#[test]
+fn a_cards_volume_tool_says_whether_the_members_menu_is_open() {
+    let mut drawn = shown(call(&["Ada", "Bo"]));
+    let id = first(&drawn.window);
+    let volume = word(Phrase::Volume);
+    let card = card_of(&drawn, "Bo").expect("Bo's card");
+    over(&mut drawn, &card);
+    assert_eq!(control(&drawn, BUTTON, &volume).element.accessible_expanded(), Some(false), "the tool, shut");
+    go(&mut drawn, WindowMessage::PersonMenu(id, harness::member("bo")));
+    assert_eq!(
+        control(&drawn, BUTTON, &volume).element.accessible_expanded(),
+        Some(true),
+        "the tool, open, its bar kept"
+    );
+}
+
+/// An author's name and picture in a message open their card, and say whether it is open.
+#[test]
+fn an_authors_name_and_picture_say_whether_their_card_is_open() {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::people_listed(&mut window, &clock, id);
+    tell(&mut window, id, harness::told(harness::said(2, 6, "bo", "anyone up for a game later?")));
+    tell(&mut window, id, harness::told(harness::said(3, 7, "cy", "after lunch")));
+    tell(&mut window, id, harness::told(harness::said(4, 8, "bo", "deal")));
+    let mut drawn = shown(window);
+    let marks = |drawn: &Drawn| -> Vec<Option<bool>> {
+        let list = crate::common::part(drawn, "MessageList");
+        let inside = |found: &Found| {
+            found.centre.x > list.at.x
+                && found.centre.x < list.at.x + list.size.width
+                && found.centre.y > list.at.y
+                && found.centre.y < list.at.y + list.size.height
+        };
+        all(drawn, BUTTON, "Bo").into_iter().filter(inside).map(|found| found.element.accessible_expanded()).collect()
+    };
+    assert_eq!(marks(&drawn), [Some(false); 4], "both runs' pictures and names, shut");
+    let from = screens::PersonFrom::Author(harness::message_id(4));
+    go(&mut drawn, WindowMessage::Person(id, harness::member("bo"), from));
+    assert_eq!(
+        marks(&drawn),
+        [Some(false), Some(false), Some(true), Some(true)],
+        "only the run whose name was pressed says its card is open"
+    );
+}
+
+/// A seat under a voice channel opens the person's popover, and says whether it is open.
+#[test]
+fn a_seat_says_it_opened() {
+    let mut drawn = shown(call(&["Ada", "Grace"]));
+    let place = drawn.window.open().expect("a server open");
+    let grace = place.seats(&channel("a", "Booth")).into_iter().find(|seat| seat.name == "Grace");
+    let label = grace.expect("Grace's seat").said(drawn.window.words());
+    let seat = |drawn: &Drawn| crate::common::control_in(drawn, &crate::common::pane(drawn), ITEM, &label);
+    assert_eq!(seat(&drawn).element.accessible_expanded(), Some(false), "the seat, shut");
+    click(&drawn, seat(&drawn).centre);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
+    assert_eq!(seat(&drawn).element.accessible_expanded(), Some(true), "the seat, open");
+}
+
+/// A row of the members column opens its person's popover, and says whether it is open.
+#[test]
+fn a_member_row_says_it_opened() {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::people_listed(&mut window, &clock, id);
+    let mut drawn = shown(window);
+    let row = |drawn: &Drawn| {
+        all(drawn, ITEM, "Bo").into_iter().max_by(|a, b| a.at.x.total_cmp(&b.at.x)).expect("Bo's row in the column")
+    };
+    assert_eq!(row(&drawn).element.accessible_expanded(), Some(false), "the row, shut");
+    click(&drawn, row(&drawn).centre);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
+    assert_eq!(row(&drawn).element.accessible_expanded(), Some(true), "the row, open");
+}
+
+/// The channel header's Pins opens the pinned messages, and says whether they are open.
+#[test]
+fn pins_say_they_opened() {
+    let clock = Clock(Instant::now());
+    let mut drawn = shown(harness::chatting(&clock).0);
+    let pins = |drawn: &Drawn| control(drawn, BUTTON, "Pinned messages").element.accessible_expanded();
+    assert_eq!(pins(&drawn), Some(false), "the pins, shut");
+    for message in pressed(&drawn, BUTTON, "Pinned messages") {
+        go(&mut drawn, message);
+    }
+    assert_eq!(pins(&drawn), Some(true), "the pins, open");
+}
+
+/// The profile's More actions opens its menu, and says whether it is open.
+#[test]
+fn a_profiles_more_actions_says_it_opened() {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::people_listed(&mut window, &clock, id);
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Profile(id, harness::member("bo")));
+    let more = |drawn: &Drawn| control(drawn, BUTTON, "More actions").element.accessible_expanded();
+    assert_eq!(more(&drawn), Some(false), "the menu, shut");
+    for message in pressed(&drawn, BUTTON, "More actions") {
+        go(&mut drawn, message);
+    }
+    assert_eq!(more(&drawn), Some(true), "the menu, open");
+}

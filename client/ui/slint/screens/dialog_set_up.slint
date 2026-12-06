@@ -89,19 +89,13 @@ export component SetUpDialog inherits Dialog {
         }
     }
     ActionRow {
-        Button {
-            text: SetUpForm.view.skip;
-            clicked => {
-                SetUpForm.did(SetUpDid.skip);
-            }
+        dismiss-action: { shown: true, label: SetUpForm.view.skip, enabled: true, loading: false };
+        main-action: { shown: true, label: SetUpForm.view.save, enabled: SetUpForm.view.save-enabled, loading: false };
+        dismiss => {
+            SetUpForm.did(SetUpDid.skip);
         }
-        Button {
-            text: SetUpForm.view.save;
-            variant: ButtonVariant.primary;
-            enabled: SetUpForm.view.save-enabled;
-            clicked => {
-                SetUpForm.did(SetUpDid.confirm);
-            }
+        act => {
+            SetUpForm.did(SetUpDid.confirm);
         }
     }
 }

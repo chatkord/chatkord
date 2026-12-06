@@ -119,22 +119,6 @@ pub enum SemanticRole {
         /// The most it can be.
         most: u16,
     },
-    /// A button that opens a layer over the screen, and says whether it is open.
-    Opens {
-        /// What it opens.
-        layer: Popup,
-        /// Whether what it opens is showing.
-        open: bool,
-    },
-}
-
-/// What a control opens over the screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Popup {
-    /// A list of actions or choices.
-    Menu,
-    /// A panel of its own: a popover or a dialog.
-    Dialog,
 }
 
 /// How a line that tells something is read out when it changes.
@@ -179,8 +163,7 @@ impl SemanticRole {
             | SemanticRole::Radio { .. }
             | SemanticRole::Switch { .. }
             | SemanticRole::Table
-            | SemanticRole::Slider { .. }
-            | SemanticRole::Opens { .. } => None,
+            | SemanticRole::Slider { .. } => None,
         }
     }
 
@@ -197,8 +180,7 @@ impl SemanticRole {
             | SemanticRole::MenuItemCheckbox { .. }
             | SemanticRole::Radio { .. }
             | SemanticRole::Switch { .. }
-            | SemanticRole::Slider { .. }
-            | SemanticRole::Opens { .. } => true,
+            | SemanticRole::Slider { .. } => true,
             SemanticRole::Image
             | SemanticRole::Status
             | SemanticRole::Alert

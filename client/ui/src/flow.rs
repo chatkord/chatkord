@@ -227,6 +227,8 @@ pub(crate) struct Pieces {
     pub(crate) presses: Vec<PressAt>,
     /// The underlines and strikes through its text.
     pub(crate) strokes: Vec<StrokeAt>,
+    /// Where each of its lines ends, down from its top, in order.
+    pub(crate) line_feet: Vec<f32>,
 }
 
 /// A body held: its flow, what its emoji and spoiler need, and its shaped layout as last broken.
@@ -705,6 +707,7 @@ fn pieces_of(
         let metrics = *line.metrics();
         let lines = line.text_range();
         let (top, height) = (metrics.block_min_coord, metrics.block_max_coord - metrics.block_min_coord);
+        out.line_feet.push(metrics.block_max_coord);
         let paragraph = full.get(..lines.start).map_or(0, |before| before.matches('\n').count());
         match (blocks.get(paragraph), code) {
             (Some(Block::Code), Some((first, _))) => code = Some((first, top + height)),
@@ -969,6 +972,7 @@ impl From<Pieces> for BodyLaid {
                     })
                     .collect(),
             ),
+            line_feet: model(pieces.line_feet),
         }
     }
 }

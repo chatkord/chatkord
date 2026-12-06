@@ -236,8 +236,8 @@ impl Message {
             | event::Kind::RoomSnapshot(_)
             | event::Kind::MemberState(_)
             | event::Kind::StreamWatchers(_) => None,
-            // Not shown yet: no part of the window keeps a note.
-            event::Kind::NoteChanged(_) => None,
+            event::Kind::NoteChanged(changed) => MemberId::parse(&changed.user_id)
+                .map(|user_id| Message::People(PeopleMessage::Note { user_id, note: changed.note.clone() })),
             // Read at the edge: a banner out of shape is a server not keeping the protocol, and is passed over.
             event::Kind::ProfileChanged(told) => {
                 let banner = told.banner.as_deref().map(proto::files::FileId::parse).transpose().ok()?;
@@ -290,7 +290,11 @@ impl Message {
                     .iter()
                     .filter_map(|shown| {
                         let status = proto::chatkord_v1::Status::try_from(shown.status).ok()?;
-                        Some((MemberId::parse(&shown.user_id)?, proto::status::Shown::from_wire(status)?))
+                        let seen = Seen {
+                            shown: proto::status::Shown::from_wire(status)?,
+                            custom: custom_of(shown.custom_status.as_ref()),
+                        };
+                        Some((MemberId::parse(&shown.user_id)?, seen))
                     })
                     .collect(),
             })),

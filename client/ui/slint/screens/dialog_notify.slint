@@ -119,12 +119,9 @@ export component NotifyDialog inherits Dialog {
         }
     }
     ActionRow {
-        Button {
-            text: NotifyForm.view.done;
-            variant: ButtonVariant.primary;
-            clicked => {
-                NotifyForm.did(NotifyDid.done);
-            }
+        main-action: { shown: true, label: NotifyForm.view.done, enabled: true, loading: false };
+        act => {
+            NotifyForm.did(NotifyDid.done);
         }
     }
 }

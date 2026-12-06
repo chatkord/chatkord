@@ -360,8 +360,11 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = talkative(&clock);
         window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
-        assert!(window.person().is_some_and(|card| card.may_message), "offered on someone else's popover");
-        let todo = tell(&mut window, &clock, owls, talk(TalkMessage::Message(member("bo"))));
+        assert!(
+            window.person().is_some_and(|card| card.foot == Some(crate::CardFoot::Message)),
+            "offered on someone else's popover"
+        );
+        let todo = window.update(Message::PersonCardPick(crate::PersonCardPick::Foot), clock.at());
         assert!(
             matches!(&asks(&todo)[..], [ask] if sends(ask, wire::OpenConversation { user_id: "bo".into() })),
             "{todo:?}"

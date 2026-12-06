@@ -17,6 +17,8 @@ pub(crate) struct Tiles {
     images: HashMap<FileId, Image>,
     /// An image of each still given, and the replace of the stills they were made from.
     stills: (u64, HashMap<Painting, Image>),
+    /// The image of the picture being cropped, with the count of the hold it was made from.
+    cropping: Option<(u64, Image)>,
     /// Each picture the window placed, as it last said.
     placed: Vec<Painted>,
     video: Video,
@@ -27,6 +29,7 @@ impl Tiles {
         Tiles {
             images: HashMap::new(),
             stills: (0, HashMap::new()),
+            cropping: None,
             placed: Vec::new(),
             video: Video::new(device, queue),
         }
@@ -47,6 +50,7 @@ impl Tiles {
             let image = match painted {
                 Painted::Picture { picture, .. } => self.picture(held, *picture),
                 Painted::Still(painting, _) => self.still(held, *painting),
+                Painted::Cropping => self.cropping(held),
                 Painted::Screen { .. } | Painted::OwnScreen(_) | Painted::Camera { .. } | Painted::OwnCamera(..) => {
                     let slot = held.feed(painted);
                     self.video.place(painted, within, slot.as_ref(), true)
@@ -56,6 +60,11 @@ impl Tiles {
                 shown.picture(painted, image);
                 gave = true;
             }
+        }
+        // Let go once it was placed and no longer is: the host holds it a moment before the dialog places it.
+        if self.placed.contains(&Painted::Cropping) && !placed.contains(&Painted::Cropping) {
+            held.drop_cropping();
+            self.cropping = None;
         }
         self.video.trim(|painted| held.feed(painted));
         self.images.retain(|file, _| held.pictures.holds(file));
@@ -76,6 +85,18 @@ impl Tiles {
     fn picture(&mut self, held: &Held, picture: FileId) -> Option<Image> {
         let pixels = held.pictures.get(picture)?;
         Some(self.images.entry(picture).or_insert_with(|| Image::from_rgba8(pixels)).clone())
+    }
+
+    fn cropping(&mut self, held: &Held) -> Option<Image> {
+        let (made, pixels) = held.cropping()?;
+        match &self.cropping {
+            Some((had, image)) if *had == made => Some(image.clone()),
+            _ => {
+                let image = Image::from_rgba8(pixels);
+                self.cropping = Some((made, image.clone()));
+                Some(image)
+            }
+        }
     }
 
     fn still(&mut self, held: &Held, painting: Painting) -> Option<Image> {

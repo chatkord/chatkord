@@ -13,6 +13,7 @@ import { Label } from "../components/label.slint";
 import { RowGlyph } from "../components/row_glyph.slint";
 import { GroupHeading } from "../components/section_heading.slint";
 import { ListRow, RowDensity } from "../components/list_row.slint";
+import { Opens } from "../components/opens.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 import { PersonRow } from "../components/person_row.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
@@ -435,6 +436,9 @@ component SeatRow inherits PersonRow {
     in property <SeatView> item;
     kind: RowKind.quiet;
     label: item.label;
+    // Their popover or menu is open from this seat.
+    opens: Menus.spot.origin == MenuOrigin.seat && Menus.spot.who == item.who
+        && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
     density: RowDensity.compact;
     person: item.face;
     picture: AvatarSize.xs;
@@ -607,8 +611,7 @@ component Header inherits Rectangle {
         selected: open;
         label: name;
         accessible-role: button;
-        accessible-expandable: true;
-        accessible-expanded: open;
+        opens: open ? Opens.open : Opens.shut;
         clicked => {
             root.clicked();
         }

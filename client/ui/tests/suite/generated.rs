@@ -11,6 +11,7 @@ fn the_generated_window_stays_within_its_budget() {
     assert!(
         size <= GENERATED_MOST,
         "Slint generated {size} B, past {GENERATED_MOST} B: a component whose root binds opacity, visible or a \
-         drop shadow is copied into every use; move that binding inside it"
+         drop shadow, or that a use gives children, is copied into every use with each `if` and `for` in it; move \
+         such a binding inside it, and its conditional parts into components of their own"
     );
 }

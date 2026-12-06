@@ -57,7 +57,7 @@ impl Volumes {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Mixes `user_id`'s sound of `kind` at `gain`, from 0.0 (silent) to 1.0 (as sent), now and whenever it is taken.
+    /// Mixes `user_id`'s sound of `kind` at `gain`, from 0.0 (silent) to 2.0 (twice as sent), now and whenever it is taken.
     pub(crate) fn set(&self, user_id: &str, kind: TrackKind, gain: f64) {
         let mut mixing = self.mixing();
         let sound = (user_id.to_string(), kind);

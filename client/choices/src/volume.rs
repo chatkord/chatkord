@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use terms::MemberId;
 
-/// A volume from silent to as sent, a whole percent.
+/// A volume from silent to twice as loud as sent, a whole percent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Volume(u8);
 
@@ -14,9 +14,12 @@ impl Volume {
     /// Not heard: a sound muted for this device alone.
     pub const SILENT: Volume = Volume(0);
 
-    /// The volume of `percent`; none above [`Volume::FULL`].
+    /// The loudest a sound is played: twice as sent, Fluxer's user volume at its end.
+    pub const MOST: Volume = Volume(200);
+
+    /// The volume of `percent`; none above [`Volume::MOST`].
     pub fn new(percent: u16) -> Option<Volume> {
-        u8::try_from(percent).ok().filter(|percent| *percent <= Volume::FULL.0).map(Volume)
+        u8::try_from(percent).ok().filter(|percent| *percent <= Volume::MOST.0).map(Volume)
     }
 
     /// Whether it is not heard: Mute for me's undo is offered.
@@ -29,7 +32,7 @@ impl Volume {
         self.0
     }
 
-    /// The share of the sound as sent, from 0.0 to 1.0, which the engine mixes it at.
+    /// The share of the sound as sent, from 0.0 to 2.0, which the engine mixes it at.
     pub fn fraction(self) -> f64 {
         f64::from(self.0) / 100.0
     }
@@ -141,12 +144,14 @@ mod tests {
     }
 
     #[test]
-    fn a_volume_is_a_whole_percent_up_to_full() {
+    fn a_volume_is_a_whole_percent_up_to_twice_as_sent() {
         assert_eq!(Volume::new(100), Some(Volume::FULL));
-        assert_eq!(Volume::new(101), None);
-        assert_eq!(Volume::new(356), None, "nor one that wraps to a small one");
+        assert_eq!(Volume::new(200), Some(Volume::MOST));
+        assert_eq!(Volume::new(201), None);
+        assert_eq!(Volume::new(456), None, "nor one that wraps to a small one");
         assert_eq!(Volume::new(0).map(Volume::fraction), Some(0.0));
         assert_eq!(Volume::new(40).map(Volume::fraction), Some(0.4));
+        assert_eq!(Volume::MOST.fraction(), 2.0);
     }
 
     #[test]

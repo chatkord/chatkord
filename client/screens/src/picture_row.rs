@@ -3,16 +3,63 @@
 //! row. What it holds is the server's or the account's picture, or one sent and waiting for the dialog's Save.
 
 use proto::files::{FileId, FileKind};
+use std::sync::Arc;
 use terms::FileError;
 use terms::LinkError;
 
 /// The row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PictureRow {
     held: Option<FileId>,
     kind: FileKind,
-    doing: Doing,
+    stage: Stage,
     refused: Option<Refused>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Stage {
+    Nothing,
+    Picking,
+    Reading(Arc<[u8]>),
+    Cropping(Box<Cropping>),
+    Uploading,
+}
+
+/// A picture picked and read, in the crop dialog.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cropping {
+    bytes: Arc<[u8]>,
+    crop: portrait::Crop,
+}
+
+impl Cropping {
+    /// The crop now.
+    pub fn crop(&self) -> &portrait::Crop {
+        &self.crop
+    }
+}
+
+/// What a person does in the crop dialog.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CropMessage {
+    /// Dragged by this much, in fractions of the frame.
+    Pan(f32, f32),
+    /// The zoom slider moved to this.
+    Zoom(f32),
+    /// A wheel or a pinch: zoom by this factor about this point of the frame (fractions).
+    ZoomAt(f32, f32, f32),
+    /// The height slider moved to this (a server's banner).
+    Height(f32),
+    /// Rotate clockwise.
+    Rotate,
+    /// Reset.
+    Reset,
+    /// Cancel, Escape or a press outside.
+    Cancel,
+    /// Skip cropping: send the picture as picked.
+    Skip,
+    /// Save.
+    Save,
 }
 
 /// What the row is waiting on.
@@ -23,6 +70,10 @@ pub enum Doing {
     Nothing,
     /// The system's picker is open.
     Picking,
+    /// The picture picked is read to crop.
+    Reading,
+    /// The crop dialog is open on it.
+    Cropping,
     /// A picture is going up.
     Uploading,
 }
@@ -68,15 +119,21 @@ pub enum Message {
     Picked(Picked),
     /// The upload ended: the server's id for the picture, or why it was not taken.
     Uploaded(Result<FileId, FileError>),
+    /// The picture picked, read to crop: its upright width and height, or why it could not be.
+    Read(Result<(u32, u32), FileError>),
+    /// Something done in the crop dialog.
+    Crop(CropMessage),
 }
 
 /// What the row asks of the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     /// Open the system's picker.
     Pick,
-    /// Check and send these bytes, and fetch back what the server made of them.
-    Upload(Vec<u8>),
+    /// Read these bytes upright, to crop.
+    Read(Arc<[u8]>),
+    /// Check, cut to the crop if there is one, and send these bytes, and fetch back what the server made of them.
+    Upload(Arc<[u8]>, Option<portrait::Crop>),
     /// The row now holds this picture, or none.
     Hold(Option<FileId>),
 }
@@ -84,7 +141,7 @@ pub enum Ask {
 impl PictureRow {
     /// A row of a `kind` of picture, holding `held`.
     pub(crate) fn of(kind: FileKind, held: Option<FileId>) -> PictureRow {
-        PictureRow { held, kind, doing: Doing::Nothing, refused: None }
+        PictureRow { held, kind, stage: Stage::Nothing, refused: None }
     }
 
     /// A row of a server's picture, holding `held`.
@@ -109,7 +166,21 @@ impl PictureRow {
 
     /// What the row is waiting on; while it waits, a press does nothing.
     pub fn doing(&self) -> Doing {
-        self.doing
+        match self.stage {
+            Stage::Nothing => Doing::Nothing,
+            Stage::Picking => Doing::Picking,
+            Stage::Reading(_) => Doing::Reading,
+            Stage::Cropping(_) => Doing::Cropping,
+            Stage::Uploading => Doing::Uploading,
+        }
+    }
+
+    /// The crop dialog's state, while one is open on this row.
+    pub fn cropping(&self) -> Option<&Cropping> {
+        match &self.stage {
+            Stage::Cropping(cropping) => Some(cropping),
+            Stage::Nothing | Stage::Picking | Stage::Reading(_) | Stage::Uploading => None,
+        }
     }
 
     /// Why the last picture was not taken, until the next is picked or the picture removed.
@@ -118,42 +189,90 @@ impl PictureRow {
     }
 
     pub(crate) fn update(&mut self, message: Message) -> Option<Ask> {
-        match (self.doing, message) {
-            (Doing::Nothing, Message::Choose) => {
-                self.doing = Doing::Picking;
+        let stage = std::mem::replace(&mut self.stage, Stage::Nothing);
+        match (stage, message) {
+            (Stage::Nothing, Message::Choose) => {
+                self.stage = Stage::Picking;
                 Some(Ask::Pick)
             }
-            (Doing::Nothing, Message::Remove) => {
+            (Stage::Nothing, Message::Remove) => {
                 self.refused = None;
                 self.held = None;
                 Some(Ask::Hold(None))
             }
-            (Doing::Picking, Message::Picked(Picked::Nothing)) => {
-                self.doing = Doing::Nothing;
-                None
-            }
-            (Doing::Picking, Message::Picked(Picked::Unreadable)) => {
-                self.doing = Doing::Nothing;
+            (Stage::Picking, Message::Picked(Picked::Nothing)) => None,
+            (Stage::Picking, Message::Picked(Picked::Unreadable)) => {
                 self.refused = Some(Refused::File(FileError::Unreadable { kind: self.kind }));
                 None
             }
-            (Doing::Picking, Message::Picked(Picked::File(bytes))) => {
-                self.doing = Doing::Uploading;
+            (Stage::Picking, Message::Picked(Picked::File(bytes))) => {
                 self.refused = None;
-                Some(Ask::Upload(bytes))
+                let bytes: Arc<[u8]> = bytes.into();
+                if portrait::Target::of(self.kind).is_some() {
+                    self.stage = Stage::Reading(bytes.clone());
+                    Some(Ask::Read(bytes))
+                } else {
+                    self.stage = Stage::Uploading;
+                    Some(Ask::Upload(bytes, None))
+                }
             }
-            (Doing::Uploading, Message::Uploaded(Ok(id))) => {
-                self.doing = Doing::Nothing;
-                self.held = Some(id);
-                Some(Ask::Hold(Some(id)))
+            (Stage::Reading(bytes), Message::Read(Ok((width, height)))) => {
+                let Some(target) = portrait::Target::of(self.kind) else {
+                    self.stage = Stage::Uploading;
+                    return Some(Ask::Upload(bytes, None));
+                };
+                let crop = portrait::Crop::new(target, width, height);
+                self.stage = Stage::Cropping(Box::new(Cropping { bytes, crop }));
+                None
             }
-            (Doing::Uploading, Message::Uploaded(Err(failed))) => {
-                self.doing = Doing::Nothing;
+            (Stage::Reading(_), Message::Read(Err(failed))) => {
                 self.refused = Some(Refused::File(failed));
                 None
             }
-            // A press while waiting, or an answer to nothing asked: nothing.
-            (_, Message::Choose | Message::Remove | Message::Picked(_) | Message::Uploaded(_)) => None,
+            (Stage::Cropping(mut cropping), Message::Crop(message)) => {
+                let crop = cropping.crop;
+                match message {
+                    CropMessage::Pan(dx, dy) => cropping.crop = crop.panned(dx, dy),
+                    CropMessage::Zoom(zoom) => cropping.crop = crop.zoomed(zoom),
+                    CropMessage::ZoomAt(factor, x, y) => cropping.crop = crop.zoomed_at(factor, (x, y)),
+                    CropMessage::Height(tall) => cropping.crop = crop.heightened(tall),
+                    CropMessage::Rotate => cropping.crop = crop.turned(),
+                    CropMessage::Reset => cropping.crop = crop.reset(),
+                    CropMessage::Cancel => return None,
+                    CropMessage::Skip if crop.fits() => {
+                        self.stage = Stage::Uploading;
+                        return Some(Ask::Upload(cropping.bytes, None));
+                    }
+                    CropMessage::Skip => {}
+                    CropMessage::Save => {
+                        self.stage = Stage::Uploading;
+                        return Some(Ask::Upload(cropping.bytes, Some(crop)));
+                    }
+                }
+                self.stage = Stage::Cropping(cropping);
+                None
+            }
+            (Stage::Uploading, Message::Uploaded(Ok(id))) => {
+                self.held = Some(id);
+                Some(Ask::Hold(Some(id)))
+            }
+            (Stage::Uploading, Message::Uploaded(Err(failed))) => {
+                self.refused = Some(Refused::File(failed));
+                None
+            }
+            // A press while waiting, or an answer to nothing asked: nothing, and the stage stays.
+            (
+                stage,
+                Message::Choose
+                | Message::Remove
+                | Message::Picked(_)
+                | Message::Uploaded(_)
+                | Message::Read(_)
+                | Message::Crop(_),
+            ) => {
+                self.stage = stage;
+                None
+            }
         }
     }
 
@@ -165,7 +284,7 @@ impl PictureRow {
 
     /// The server's picture changed, here or on another device; a row that is busy keeps what it is doing.
     pub(crate) fn follow(&mut self, server: Option<FileId>) {
-        if self.doing == Doing::Nothing {
+        if self.stage == Stage::Nothing {
             self.held = server;
         }
     }
@@ -179,11 +298,19 @@ mod tests {
     const OWL: FileId = FileId::from_bytes([7; FileId::LEN]);
 
     #[test]
-    fn a_picture_is_picked_sent_and_held() {
+    fn a_picked_picture_is_read_cropped_and_sent() {
         let mut row = PictureRow::new(None);
         assert_eq!(row.update(Message::Choose), Some(Ask::Pick));
         assert_eq!(row.update(Message::Choose), None, "one picker at a time");
-        assert_eq!(row.update(Message::Picked(Picked::File(b"png".to_vec()))), Some(Ask::Upload(b"png".to_vec())));
+        let png: Arc<[u8]> = Arc::from(&b"png"[..]);
+        assert_eq!(row.update(Message::Picked(Picked::File(b"png".to_vec()))), Some(Ask::Read(png.clone())));
+        assert_eq!(row.update(Message::Read(Ok((512, 512)))), None);
+        assert_eq!(row.doing(), Doing::Cropping);
+        assert_eq!(row.update(Message::Remove), None, "nothing is removed while one is cropped");
+        assert_eq!(row.update(Message::Crop(CropMessage::Rotate)), None);
+        let turned = row.cropping().map(|cropping| *cropping.crop());
+        assert_eq!(turned.map(|crop| crop.turns()), Some(1));
+        assert_eq!(row.update(Message::Crop(CropMessage::Save)), Some(Ask::Upload(png, turned)));
         assert_eq!(row.doing(), Doing::Uploading);
         assert_eq!(row.update(Message::Remove), None, "nothing is removed while one goes up");
         assert_eq!(row.update(Message::Uploaded(Ok(OWL))), Some(Ask::Hold(Some(OWL))));
@@ -200,6 +327,8 @@ mod tests {
         assert_eq!((row.held(), row.doing(), row.refused()), (Some(OWL), Doing::Nothing, None));
         row.update(Message::Choose);
         row.update(Message::Picked(Picked::File(Vec::new())));
+        row.update(Message::Read(Ok((512, 512))));
+        row.update(Message::Crop(CropMessage::Save));
         let big = FileError::Refused { kind: FileKind::ServerPicture, refusal: FileRefusal::TooLarge };
         assert_eq!(row.update(Message::Uploaded(Err(big.clone()))), None);
         assert_eq!(row.refused().map(|refused| refused.sentence()), Some(words::Sentence::PictureTooLarge));
@@ -240,5 +369,40 @@ mod tests {
         row.update(Message::Choose);
         row.follow(None);
         assert_eq!(row.held(), Some(OWL), "a row picking keeps what it shows");
+    }
+
+    fn cropping(kind: FileKind, width: u32, height: u32) -> PictureRow {
+        let mut row = PictureRow::of(kind, Some(OWL));
+        row.update(Message::Choose);
+        row.update(Message::Picked(Picked::File(vec![1])));
+        row.update(Message::Read(Ok((width, height))));
+        row
+    }
+
+    #[test]
+    fn skip_is_offered_only_for_a_picture_of_the_aspect() {
+        let mut fits = cropping(FileKind::ServerPicture, 512, 512);
+        assert!(matches!(fits.update(Message::Crop(CropMessage::Skip)), Some(Ask::Upload(_, None))));
+        assert_eq!(fits.doing(), Doing::Uploading);
+        let mut wide = cropping(FileKind::ProfileBanner, 700, 240);
+        assert_eq!(wide.update(Message::Crop(CropMessage::Skip)), None, "Skip is ignored");
+        assert_eq!(wide.doing(), Doing::Cropping);
+    }
+
+    #[test]
+    fn cancel_drops_the_crop_and_keeps_what_was_held() {
+        let mut row = cropping(FileKind::ServerPicture, 512, 512);
+        assert_eq!(row.update(Message::Crop(CropMessage::Cancel)), None);
+        assert_eq!((row.held(), row.doing(), row.cropping()), (Some(OWL), Doing::Nothing, None));
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_read_says_so() {
+        let mut row = PictureRow::new(Some(OWL));
+        row.update(Message::Choose);
+        row.update(Message::Picked(Picked::File(vec![1])));
+        let failed = FileError::Unreadable { kind: FileKind::ServerPicture };
+        assert_eq!(row.update(Message::Read(Err(failed.clone()))), None);
+        assert_eq!((row.doing(), row.refused()), (Doing::Nothing, Some(&Refused::File(failed))));
     }
 }

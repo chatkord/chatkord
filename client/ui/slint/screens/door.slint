@@ -454,33 +454,23 @@ component Working inherits VerticalLayout {
     @children
 }
 
-/// One step of a door: its heading (the add dialog's title already says it) and the line under it, what `@children`
-/// lays out, the buttons and the line after them.
-component DoorStepFrame inherits VerticalLayout {
-    /// The door.
-    in property <DoorView> view;
-    /// Which door it is.
-    in property <DoorSlot> slot;
-    /// Whether the step says a line under its heading.
-    in property <bool> with-body;
-    /// Whether Back is offered at the start of the buttons.
-    in property <bool> backs;
-    /// Whether the step has buttons.
-    in property <bool> acts: true;
-    /// Whether the sentence and link of the form's foot follow the buttons.
-    in property <bool> footed;
-    /// A button before the main one, and what it does; empty for none.
-    in property <string> second-label;
-    in property <DoorDid> second-did: DoorDid.cancel;
-    /// The main button.
-    in property <string> main-label: view.main.label;
-    in property <DoorDid> main-did: DoorDid.submit;
-    in property <ButtonVariant> main-variant: ButtonVariant.primary;
-    in property <bool> main-enabled: view.main.enabled;
-    in property <bool> main-loading: view.main.loading;
-    property <bool> titled: slot != DoorSlot.adding;
-    spacing: Size.space-l;
+/// What a door shows by which door it is.
+global DoorSlots {
+    /// Every door but the one adding a server is headed.
+    pure public function titled(slot: DoorSlot) -> bool {
+        return slot != DoorSlot.adding;
+    }
+}
 
+/// A door step's heading, the line under it, or both: whichever it has, `gap` over what follows; nothing where it has
+/// neither.
+component DoorStepHead inherits VerticalLayout {
+    in property <DoorView> view;
+    in property <DoorSlot> slot;
+    in property <bool> with-body;
+    in property <length> gap: Size.space-l;
+    property <bool> titled: DoorSlots.titled(slot);
+    padding-bottom: titled || with-body ? gap : 0;
     if titled && with-body: VerticalLayout {
         spacing: Size.space-xs;
         Label {
@@ -498,31 +488,93 @@ component DoorStepFrame inherits VerticalLayout {
     if !titled && with-body: Quiet {
         text: view.body;
     }
-    @children
-    if acts: ActionRow {
-        back-label: backs ? view.back : "";
+}
+
+/// A door step's buttons: Back where `backs`, a second one where it is named, and the main one; then the form's foot
+/// where it has one.
+component DoorStepEnd inherits VerticalLayout {
+    in property <DoorView> view;
+    in property <DoorSlot> slot;
+    in property <bool> backs;
+    in property <string> second-label;
+    in property <DoorDid> second-did;
+    in property <string> main-label;
+    in property <DoorDid> main-did;
+    in property <ButtonVariant> main-variant;
+    in property <bool> main-enabled;
+    in property <bool> main-loading;
+    /// Whether the sentence and link of the form's foot follow the buttons.
+    in property <bool> footed;
+    spacing: Size.space-l;
+    ActionRow {
+        // A page's form, not a dialog's footer: it keeps its row in the mobile shape.
+        stacked: false;
+        main-variant: main-variant;
+        back-action: { shown: backs, label: view.back, enabled: true, loading: false };
+        aside-action: { shown: second-label != "", label: second-label, enabled: true, loading: false };
+        main-action: { shown: true, label: main-label, enabled: main-enabled, loading: main-loading };
         back => {
             Door.did(slot, DoorDid.back);
         }
-        if second-label != "": Button {
-            text: second-label;
-            clicked => {
-                Door.did(slot, second-did);
-            }
+        aside => {
+            Door.did(slot, second-did);
         }
-        Button {
-            text: main-label;
-            variant: main-variant;
-            enabled: main-enabled;
-            loading: main-loading;
-            clicked => {
-                Door.did(slot, main-did);
-            }
+        act => {
+            Door.did(slot, main-did);
         }
     }
     if footed: Footer {
         footer: view.footer;
         slot: slot;
+    }
+}
+
+/// One step of a door: its heading (the add dialog's title already says it) and the line under it, what `@children`
+/// lays out, the buttons and the line after them.
+component DoorStepFrame inherits VerticalLayout {
+    /// The door.
+    in property <DoorView> view;
+    /// Which door it is.
+    in property <DoorSlot> slot;
+    /// Whether the step says a line under its heading.
+    in property <bool> with-body;
+    /// Whether Back is offered at the start of the buttons.
+    in property <bool> backs;
+    /// Whether the sentence and link of the form's foot follow the buttons.
+    in property <bool> footed;
+    /// A button before the main one, and what it does; empty for none.
+    in property <string> second-label;
+    in property <DoorDid> second-did: DoorDid.cancel;
+    /// The main button.
+    in property <string> main-label: view.main.label;
+    in property <DoorDid> main-did: DoorDid.submit;
+    in property <ButtonVariant> main-variant: ButtonVariant.primary;
+    in property <bool> main-enabled: view.main.enabled;
+    in property <bool> main-loading: view.main.loading;
+
+    // Its conditional parts live in components of their own: this one is copied into each use for its children, and
+    // each condition in it with them. So the head is always here, taking no room and no gap where it has no words.
+    DoorStepHead {
+        view: root.view;
+        slot: root.slot;
+        with-body: root.with-body;
+    }
+    VerticalLayout {
+        spacing: Size.space-l;
+        @children
+        DoorStepEnd {
+            view: root.view;
+            slot: root.slot;
+            backs: root.backs;
+            footed: root.footed;
+            second-label: root.second-label;
+            second-did: root.second-did;
+            main-label: root.main-label;
+            main-did: root.main-did;
+            main-variant: root.main-variant;
+            main-enabled: root.main-enabled;
+            main-loading: root.main-loading;
+        }
     }
 }
 
@@ -825,10 +877,13 @@ export component DoorSteps inherits VerticalLayout {
         }
     }
 
-    if view.step == DoorStep.deleted: DoorStepFrame {
-        view: view;
-        slot: slot;
-        acts: false;
+    // The one step with no buttons, so not a step's frame.
+    if view.step == DoorStep.deleted: VerticalLayout {
+        DoorStepHead {
+            view: view;
+            slot: slot;
+            gap: view.why.shown ? Size.space-l : 0;
+        }
         if view.why.shown: Callout {
             view: view.why;
         }

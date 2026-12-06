@@ -9,7 +9,7 @@ use proto::video::Video;
 use terms::MemberId;
 use ui::Painted;
 
-use crate::pictures::Pictures;
+use crate::pictures::{Pictures, Pixels, pixels};
 use crate::run::{Closing, Showing};
 use crate::stills::Stills;
 use crate::wakes::Woke;
@@ -70,6 +70,8 @@ pub(crate) struct Held {
     pub(crate) pictures: Pictures,
     /// Our own picker's pictures.
     pub(crate) stills: Stills,
+    /// The picture being cropped, with the count of the hold that made it, while the crop dialog is open.
+    cropping: Mutex<(u64, Option<Pixels>)>,
     /// Whether the window is to close: the window said quit.
     closing: Mutex<Closing>,
     /// Whether the window is shown or the run kept in the tray, as the window last said.
@@ -89,6 +91,7 @@ impl Held {
             painting,
             pictures: Pictures::default(),
             stills: Stills::default(),
+            cropping: Mutex::new((0, None)),
             closing: Mutex::new(Closing::Stay),
             showing: Mutex::new(Showing::Window),
             waker,
@@ -112,7 +115,20 @@ impl Held {
             Painted::Camera { user_id } => self.screens.slot(user_id, Video::Camera),
             Painted::OwnScreen(_) => Some(self.own.clone()),
             Painted::OwnCamera(..) => Some(self.own_camera.clone()),
-            Painted::Still(..) | Painted::Picture { .. } => None,
+            Painted::Still(..) | Painted::Cropping | Painted::Picture { .. } => None,
+        }
+    }
+
+    /// The picture being cropped, with the count of the hold that made it.
+    pub(crate) fn cropping(&self) -> Option<(u64, Pixels)> {
+        let held = self.cropping.lock().ok()?;
+        Some((held.0, held.1.clone()?))
+    }
+
+    /// The crop is closed: its picture goes, so it is not held while nobody crops.
+    pub(crate) fn drop_cropping(&self) {
+        if let Ok(mut held) = self.cropping.lock() {
+            held.1 = None;
         }
     }
 
@@ -169,6 +185,13 @@ impl errands::Host for Held {
         picture: portrait::Decoded,
     ) -> Vec<(screens::PlaceId, proto::files::FileId)> {
         self.pictures.hold_file(place, file, &picture)
+    }
+
+    fn hold_cropping(&self, picture: portrait::Decoded) {
+        let made = pixels(picture.width, picture.height, &picture.rgba);
+        if let Ok(mut held) = self.cropping.lock() {
+            *held = (held.0.wrapping_add(1), made);
+        }
     }
 
     fn clear_pictures(&self, place: screens::PlaceId) {

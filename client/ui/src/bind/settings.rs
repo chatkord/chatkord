@@ -651,7 +651,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
                     .unwrap_or_default();
             }
         } else {
-            view.body = rows::body(window, open, &kept.rows);
+            view.body = rows::body(window, open, &kept.rows, held, &frame);
         }
     }
     *kept.action.borrow_mut() = action;

@@ -9,6 +9,7 @@ use crate::draft::{Draft, Editing, Merge};
 use crate::picture_row::{self, PictureRow};
 use crate::place::{self, ops};
 use crate::tell::FieldSaid;
+use crate::window::Edited;
 use proto::chatkord_v1::{self as wire, ErrorCode};
 use proto::files::{FileId, FileKind};
 use proto::rules::{
@@ -376,6 +377,18 @@ impl Account {
         &self.draft.edited().bio
     }
 
+    /// The profile as the form holds it now, which the card beside it shows before Save.
+    pub(crate) fn edited(&self) -> Edited {
+        let values = self.draft.edited();
+        Edited {
+            display_name: values.display_name.clone(),
+            pronouns: values.pronouns.clone(),
+            bio: values.bio.clone(),
+            banner: values.banner,
+            accent: self.colour.as_ref().filter(|picker| !picker.is_fallback()).map(Picker::picked),
+        }
+    }
+
     /// How many characters About me may still take; negative once it is over.
     pub fn bio_left(&self) -> i64 {
         let used = i64::try_from(self.bio().chars().count()).unwrap_or(i64::MAX);
@@ -402,7 +415,8 @@ impl Account {
         let kind = if banner { FileKind::ProfileBanner } else { FileKind::ProfilePicture };
         match asked {
             picture_row::Ask::Pick => Some(place::Ask::PickPicture),
-            picture_row::Ask::Upload(bytes) => Some(place::Ask::UploadPicture { bytes, kind }),
+            picture_row::Ask::Read(bytes) => Some(place::Ask::ReadPicture { bytes, kind }),
+            picture_row::Ask::Upload(bytes, crop) => Some(place::Ask::UploadPicture { bytes, kind, crop }),
             picture_row::Ask::Hold(held) if banner => {
                 self.draft.edit()?.banner = held;
                 None
@@ -903,7 +917,13 @@ mod tests {
         let picked = Pick::Picked(picture_row::Picked::File(vec![1]));
         assert!(matches!(
             page.update_picture(picked),
-            Some(place::Ask::UploadPicture { kind: FileKind::ProfilePicture, .. })
+            Some(place::Ask::ReadPicture { kind: FileKind::ProfilePicture, .. })
+        ));
+        assert!(page.update_picture(Pick::Read(Ok((512, 512)))).is_none());
+        let save = Pick::Crop(picture_row::CropMessage::Save);
+        assert!(matches!(
+            page.update_picture(save),
+            Some(place::Ask::UploadPicture { kind: FileKind::ProfilePicture, crop: Some(_), .. })
         ));
         assert!(page.update_picture(Pick::Uploaded(Ok(OWL))).is_some(), "the avatar is saved at once");
         assert!(!page.unsaved());
@@ -962,7 +982,13 @@ mod tests {
         let picked = Pick::Picked(picture_row::Picked::File(vec![1]));
         assert!(matches!(
             page.update_picture(picked),
-            Some(place::Ask::UploadPicture { kind: FileKind::ProfileBanner, .. })
+            Some(place::Ask::ReadPicture { kind: FileKind::ProfileBanner, .. })
+        ));
+        assert!(page.update_picture(Pick::Read(Ok((1360, 480)))).is_none());
+        let save = Pick::Crop(picture_row::CropMessage::Save);
+        assert!(matches!(
+            page.update_picture(save),
+            Some(place::Ask::UploadPicture { kind: FileKind::ProfileBanner, crop: Some(_), .. })
         ));
         assert!(page.update_picture(Pick::Uploaded(Ok(ELK))).is_none(), "nothing is sent yet");
         assert!(page.unsaved());
@@ -1017,6 +1043,48 @@ mod tests {
         page.recoloured(Some(blue));
         assert_eq!(page.colour().map(Picker::picked), Some(blue));
         assert_eq!(Account::new(ADA, None, None).left_colour(), None);
+    }
+
+    #[test]
+    fn the_preview_follows_the_draft_and_the_picker_before_save_and_cancel_brings_back_the_saved_one() {
+        let blue = Colour::parse("#3D7FD6").expect("blue");
+        let swatch = Colour::parse("#A43BF5").expect("a swatch");
+        let mut page = Account::new(ADA, Some("Countess"), Some(Picker::new(None, swatch))).on(AccountPage::Profile);
+        let saved = page.edited();
+        assert_eq!((saved.display_name.as_str(), saved.bio.as_str(), saved.accent), ("Countess", "", None));
+        typed_text(&mut page, "Lady", "she/her", "Writes engines");
+        page.update_colour(colour::Message::Toggle);
+        page.update_colour(colour::Message::Typed("#3D7FD6".into()));
+        let edited = page.edited();
+        assert_eq!(
+            (edited.display_name.as_str(), edited.pronouns.as_str(), edited.bio.as_str(), edited.accent),
+            ("Lady", "she/her", "Writes engines", Some(blue)),
+            "the edits show before Save"
+        );
+        assert!(page.unsaved());
+        Editing::reset(&mut page);
+        let back = page.edited();
+        assert_eq!((back.display_name.as_str(), back.pronouns.as_str(), back.bio.as_str()), ("Countess", "", ""));
+    }
+
+    #[test]
+    fn the_window_draws_the_preview_card_from_the_form_with_the_account_s_own_part() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = on_the_account_page(&clock);
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Profile)),
+        );
+        let page = |message| place::Message::Page(place::PageMessage::Profile(message));
+        tell(&mut window, &clock, owls_id, page(ProfileMessage::DisplayName("Lady".into())));
+        tell(&mut window, &clock, owls_id, page(ProfileMessage::Bio("Writes engines".into())));
+        let card = window.profile_preview().expect("the preview");
+        assert!(card.own && card.name == "Lady");
+        assert_eq!(card.form, crate::CardForm::Preview);
+        assert_eq!(card.foot, Some(crate::CardFoot::MessageWithheld), "one's own preview offers no message to press");
+        assert!(matches!(&card.profile, crate::CardProfile::Shown { bio: Some(bio), .. } if bio == "Writes engines"));
     }
 
     #[test]

@@ -1,0 +1,243 @@
+//! A member's card, their profile dialog with the note kept on them, and the menu a call card's Volume opens: what the
+//! card shows once the profile is read, that the note is kept as its field loses the focus, and that a bio is drawn as
+//! a message's words are.
+
+use std::time::Instant;
+
+use i_slint_backend_testing::AccessibleRole;
+use proto::chatkord_v1 as wire;
+use proto::status::Shown;
+use screens::harness::{self, Clock, every_switch_on};
+use screens::{
+    DialogMessage, PeopleMessage, PersonFrom, PersonMenuPick, PlaceId, PlaceMessage, PresenceSeen,
+    ProfileDialogMessage, Window, WindowMessage,
+};
+use slint::PhysicalSize;
+use slint::platform::Key;
+use ui::headless::Drawn;
+
+use crate::common::{
+    all, all_of, click, control, drawn_in, go, key, pressed, said, settle, shown, shows, texts, typed,
+};
+
+const BUTTON: AccessibleRole = AccessibleRole::Button;
+const ITEM: AccessibleRole = AccessibleRole::ListItem;
+const FIELD: AccessibleRole = AccessibleRole::TextInput;
+const SLIDER: AccessibleRole = AccessibleRole::Slider;
+
+/// Days in seconds.
+const DAY: i64 = 86_400;
+/// A phone's window, as the canvas draws one.
+const PHONE: PhysicalSize = PhysicalSize::new(390, 844);
+
+fn clock() -> Clock {
+    Clock(Instant::now())
+}
+
+/// Ada in #general at a server whose people are listed.
+fn populated() -> (Window, PlaceId) {
+    let (mut window, owls) = harness::chatting(&clock());
+    every_switch_on(&mut window, &clock(), owls);
+    harness::people_listed(&mut window, &clock(), owls);
+    harness::roles_listed(&mut window, &clock(), owls);
+    (window, owls)
+}
+
+/// `message` told to the server `owls` and the window shown again.
+fn told(drawn: &mut Drawn, owls: PlaceId, message: PeopleMessage) {
+    go(drawn, WindowMessage::At(owls, PlaceMessage::People(message)));
+}
+
+/// What the server answers to Bo's profile asked: pronouns and a bio, and since when, unless `since` is none.
+fn read(since: Option<i64>) -> PeopleMessage {
+    written("Plays **loud** games", since)
+}
+
+/// Bo's profile with `bio` as written, and since when, unless `since` is none.
+fn written(bio: &str, since: Option<i64>) -> PeopleMessage {
+    let profile = wire::Profile {
+        pronouns: Some("they/them".into()),
+        bio: Some(bio.into()),
+        member_since: since,
+        ..wire::Profile::default()
+    };
+    PeopleMessage::Profile { user_id: harness::member("bo"), answer: Ok(profile) }
+}
+
+/// Bo's card open, with a bio of `lines` short lines read.
+fn card_with_lines(lines: usize) -> Drawn {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    let bio = (1..=lines).map(|line| format!("Line {line}")).collect::<Vec<_>>().join("\n");
+    told(&mut drawn, owls, written(&bio, None));
+    drawn
+}
+
+/// What every text on the window says to a screen reader: a bio's words among them, as a message's are.
+fn read_out(drawn: &Drawn) -> Vec<String> {
+    all_of(drawn, AccessibleRole::Text)
+        .into_iter()
+        .filter_map(|found| found.element.accessible_label().map(|text| text.to_string()))
+        .collect()
+}
+
+/// Bo shown online with the custom status "out for lunch".
+fn lunching() -> PeopleMessage {
+    let status = wire::CustomStatus { words: Some("out for lunch".into()), emoji: None, until: None };
+    let custom = proto::status::Worded::read(&status, harness::WALL).ok();
+    PeopleMessage::Presence {
+        generation: 10,
+        shown: vec![(harness::member("bo"), PresenceSeen { shown: Shown::Online, custom })],
+    }
+}
+
+#[test]
+fn the_card_shows_the_profile_parts_once_read() {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    let before = texts(&drawn);
+    assert!(!before.iter().any(|said| said == "they/them"), "no pronouns before the answer: {before:?}");
+    told(&mut drawn, owls, lunching());
+    told(&mut drawn, owls, read(Some(harness::WALL - 400 * DAY)));
+    let found = texts(&drawn);
+    for part in ["they/them", "Member since", "out for lunch", "Roles", "This user has no roles in this server."] {
+        assert!(found.iter().any(|said| said == part), "{part:?} on the card: {found:?}");
+    }
+    assert!(found.iter().any(|said| said.contains("2024")), "the day they joined: {found:?}");
+    assert!(shows(&drawn, BUTTON, "Add note"), "the Note action: {:#?}", crate::common::labels(&drawn));
+    assert!(shows(&drawn, BUTTON, "Copy user ID"), "the Copy user ID action");
+}
+
+#[test]
+fn a_bio_is_drawn_as_a_messages_words_are_not_with_its_markers() {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    told(&mut drawn, owls, read(None));
+    let found = read_out(&drawn);
+    assert!(found.iter().any(|said| said.contains("loud")), "the bio's words: {found:?}");
+    assert!(!found.iter().any(|said| said.contains('*')), "the markers are not drawn: {found:?}");
+}
+
+#[test]
+fn a_bio_of_five_lines_shows_whole_with_no_way_to_more() {
+    let drawn = card_with_lines(5);
+    let found = read_out(&drawn);
+    assert!(found.iter().any(|said| said.contains("Line 5")), "the fifth line: {found:?}");
+    assert!(!shows(&drawn, BUTTON, "View full profile"), "nothing was cut");
+}
+
+#[test]
+fn a_bio_past_five_lines_is_cut_and_offers_the_full_profile() {
+    let drawn = card_with_lines(6);
+    assert!(shows(&drawn, BUTTON, "View full profile"), "the sixth line is the profile's");
+}
+
+#[test]
+fn member_since_is_absent_when_the_server_does_not_say() {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    told(&mut drawn, owls, read(None));
+    let found = texts(&drawn);
+    assert!(found.iter().any(|said| said == "they/them"), "the profile was read: {found:?}");
+    assert!(!found.iter().any(|said| said == "Member since"), "no date, no heading: {found:?}");
+}
+
+#[test]
+fn the_note_is_saved_when_the_field_loses_focus() {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Profile(owls, harness::member("bo")));
+    told(&mut drawn, owls, read(Some(harness::WALL - DAY)));
+    let note = control(&drawn, FIELD, "Note");
+    click(&drawn, note.centre);
+    drop(said(&drawn));
+    typed(&drawn, "met at game night");
+    let heard = said(&drawn);
+    assert!(!heard.is_empty(), "typing was told");
+    assert!(
+        heard.iter().all(|message| matches!(
+            message,
+            WindowMessage::Dialog(DialogMessage::Profile(ProfileDialogMessage::Typed(_)))
+        )),
+        "typing sends only what was typed: {heard:?}"
+    );
+    key(&drawn, Key::Tab);
+    let heard = said(&drawn);
+    let blurred = heard
+        .iter()
+        .filter(|message| {
+            matches!(message, WindowMessage::Dialog(DialogMessage::Profile(ProfileDialogMessage::Blurred)))
+        })
+        .count();
+    assert_eq!(blurred, 1, "the focus leaving the field keeps the note, once: {heard:?}");
+}
+
+#[test]
+fn the_volume_menu_of_a_call_card_holds_profile_volume_mute_and_id() {
+    let (mut window, owls) =
+        harness::moderator_in_call(&clock(), harness::ADMIN_PLACE, proto::rules::Grants::default());
+    every_switch_on(&mut window, &clock(), owls);
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::PersonMenu(owls, harness::member("bo")));
+    let found = crate::common::labels(&drawn);
+    assert!(shows(&drawn, SLIDER, "User volume"), "the slider: {found:#?}");
+    assert!(shows(&drawn, ITEM, "Profile"), "{found:#?}");
+    assert!(shows(&drawn, ITEM, "Copy user ID"), "{found:#?}");
+    assert!(!found.iter().any(|said| said.ends_with(" Message")), "no Message in a menu: {found:#?}");
+    let mute = control(&drawn, ITEM, "Mute for me");
+    assert_eq!(mute.element.accessible_checked(), Some(false), "Mute for me is a box, unticked");
+    let sent = pressed(&drawn, ITEM, "Mute for me");
+    assert!(
+        sent.iter().any(|message| matches!(message, WindowMessage::PersonMenuPick(PersonMenuPick::MuteForMe))),
+        "{sent:?}"
+    );
+    settle(&mut drawn);
+}
+
+#[test]
+fn the_mobile_sheet_stands_the_names_under_the_picture_and_each_card_round_what_it_holds() {
+    let (window, owls) = populated();
+    let mut drawn = drawn_in(window, design::Scheme::Dark, PHONE);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    told(&mut drawn, owls, read(Some(harness::WALL - 400 * DAY)));
+    let sheet = control(&drawn, AccessibleRole::Groupbox, "Bo");
+    let tall = design::PROFILE_SHEET_HEIGHT_SHARE * f32::from(u16::try_from(PHONE.height).expect("a phone's height"));
+    assert!((sheet.size.height - tall).abs() < 1.0, "Fluxer's snap point: {:?}", sheet.size);
+    let picture = control(&drawn, BUTTON, "Bo");
+    let name = all(&drawn, AccessibleRole::Text, "Bo")
+        .into_iter()
+        .find(|found| found.at.y > sheet.at.y && found.at.x < sheet.at.x + sheet.size.width / 2.0)
+        .expect("the name on the sheet");
+    assert!(name.at.y >= picture.at.y + picture.size.height, "under the picture: {:?} {:?}", name.at, picture.at);
+    let more = control(&drawn, BUTTON, "Copy user ID");
+    assert!(more.at.y >= sheet.at.y + design::PROFILE_SHEET_BANNER, "under the banner: {:?}", more.at);
+    let message = control(&drawn, BUTTON, "Message");
+    let side = design::PROFILE_SHEET_SIDE;
+    assert!(
+        (message.size.width - (sheet.size.width - 2.0 * side)).abs() < 1.0,
+        "as wide as the sheet: {:?}",
+        message.size
+    );
+    let roles = control(&drawn, AccessibleRole::Text, "This user has no roles in this server.");
+    let note = control(&drawn, AccessibleRole::Text, "Note");
+    let between = note.at.y - (roles.at.y + roles.size.height);
+    assert!(between >= 3.0 * side - 1.0, "each card holds its own, 16 in and 16 apart: {between}");
+}
+
+#[test]
+fn the_profile_dialog_keeps_ten_by_thirteen_with_the_bio_bare() {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Profile(owls, harness::member("bo")));
+    told(&mut drawn, owls, read(Some(harness::WALL - 400 * DAY)));
+    let panel = control(&drawn, AccessibleRole::Groupbox, "Bo");
+    let tall = panel.size.width * design::PROFILE_HEIGHT_SHARE;
+    assert!((panel.size.height - tall).abs() < 1.0, "Fluxer's shape: {:?}", panel.size);
+    let found = read_out(&drawn);
+    assert!(found.iter().any(|said| said.contains("loud")), "the bio: {found:?}");
+    assert!(!texts(&drawn).iter().any(|said| said == "About me"), "no heading over it, as Fluxer's");
+}

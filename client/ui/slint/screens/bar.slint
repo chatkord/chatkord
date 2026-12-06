@@ -5,9 +5,10 @@ import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Divider } from "../components/divider.slint";
-import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
 import { IconButton } from "../components/icon_button.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Opens } from "../components/opens.slint";
 import { Label } from "../components/label.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { TextField } from "../components/text_field.slint";
@@ -161,25 +162,23 @@ export global Bar {
 
 /// The search field-shaped button that opens the layer.
 component SearchPill inherits Rectangle {
-    forward-focus: scope;
     height: Size.hit-target;
-    background: touch.has-hover ? Colors.surface-hover : Colors.surface-inset;
+    background: Colors.surface-inset;
     border-radius: Size.search-radius;
     border-width: Size.border-width;
     border-color: Colors.border-subtle;
-    accessible-role: button;
-    accessible-label: Bar.view.search.name;
-    accessible-expandable: true;
-    accessible-expanded: Bar.view.search.open;
-    accessible-action-default => {
-        Bar.search-open();
-    }
-    HorizontalLayout {
-        cross-axis-alignment: center;
-        padding-left: Size.space-s + Size.space-xxs;
-        padding-right: Size.space-xs;
-        spacing: Size.space-s;
-        alignment: stretch;
+    ListRow {
+        width: parent.width;
+        height: parent.height;
+        label: Bar.view.search.name;
+        opens: Bar.view.search.open ? Opens.open : Opens.shut;
+        row-height: Size.hit-target;
+        radius: Size.search-radius;
+        inset: Size.space-s + Size.space-xxs;
+        accessible-role: button;
+        clicked => {
+            Bar.search-open();
+        }
         Icon {
             source: Icons.magnifying-glass-bold;
             size: Size.icon-s;
@@ -213,26 +212,6 @@ component SearchPill inherits Rectangle {
             }
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            Bar.search-open();
-        }
-    }
-    scope := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
-                Bar.search-open();
-                return accept;
-            }
-            reject
-        }
-    }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: root.border-radius;
-    }
 }
 
 /// A control of the bar's end: a glyph, with a dot where something is new.
@@ -253,7 +232,7 @@ component Control inherits Rectangle {
         text: root.name;
         icon: root.glyph;
         glyph-size: Size.icon-bar;
-        accessible-expanded: root.open;
+        opens: root.open ? Opens.open : Opens.shut;
         clicked => {
             root.pressed();
         }

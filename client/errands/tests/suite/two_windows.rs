@@ -54,6 +54,9 @@ impl Host for Quiet {
     ) -> Vec<(screens::PlaceId, proto::files::FileId)> {
         Vec::new()
     }
+    fn hold_cropping(&self, picture: portrait::Decoded) {
+        let _ = picture;
+    }
     fn clear_pictures(&self, _: screens::PlaceId) {}
     fn hold_stills(&self, _: Vec<Still>) {}
     fn icon(&self, _: u32) -> Option<Vec<u8>> {

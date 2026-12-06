@@ -5,6 +5,7 @@ import { ButtonVariant } from "@tokens/looks.slint";
 import { Button, ButtonHeight } from "../button.slint";
 import { Icon } from "../icon.slint";
 import { Label } from "../label.slint";
+import { Opens } from "../opens.slint";
 import { Glyph, Glyphs } from "glyph.slint";
 
 /// One control of a card's bar: its icon, its name, and whether it is held (dimmed and pressing nothing, as Volume is
@@ -16,6 +17,8 @@ export struct ToolView {
     label: string,
     /// Dimmed and pressing nothing.
     held: bool,
+    /// What it opens over the window, and whether that is open now.
+    opens: Opens,
 }
 
 /// A pill of glyph buttons on the scrim: a card's bar, `small` on a card in the strip, where the glyphs touch.
@@ -42,6 +45,7 @@ export component ToolPill inherits Rectangle {
             variant: ButtonVariant.on-scrim;
             size: small ? ButtonHeight.strip : ButtonHeight.target;
             enabled: !tool.held;
+            opens: tool.opens;
             clicked => {
                 root.pressed(index);
             }

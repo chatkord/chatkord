@@ -1,12 +1,14 @@
 //! The dialog layer: which dialog is open over the window, its frame's ✕ and scrim, the confirmation drawn from the
 //! model's `Dialog`, and the forms: inviting, making a channel, the set-up, a server's notifications, the debug report
-//! and the password. A password asked in one never reaches Slint: each key comes here and is added to the `Secret`
+//! and the password, then a member's profile and the crop dialog over any of them. A password asked in one never reaches Slint: each key comes here and is added to the `Secret`
 //! kept in [`Kept`], whose whole goes back as the dialog's message.
 
 mod confirm;
+mod crop;
 mod forms;
 mod notify;
 mod password;
+mod profile;
 mod report;
 
 use super::Held;
@@ -28,6 +30,10 @@ pub(super) struct Kept {
     notify: notify::Models,
     /// What the report dialog's buttons send.
     report: report::Sends,
+    /// What the open profile holds.
+    profile: profile::Kept,
+    /// What the open crop dialog holds.
+    crop: crop::Kept,
 }
 
 impl Kept {
@@ -39,6 +45,8 @@ impl Kept {
             forms: forms::Models::new(),
             notify: notify::Models::new(),
             report: report::Sends::default(),
+            profile: profile::Kept::new(),
+            crop: crop::Kept::new(),
         }
     }
 
@@ -82,6 +90,9 @@ fn view(window: &Window) -> DialogsView {
     if password::open(window).is_some() {
         return opened(DialogOpen::Password, phrase_of(words, Phrase::ChangePasswordTitle));
     }
+    if let Some(title) = profile::open(window) {
+        return opened(DialogOpen::Profile, title);
+    }
     DialogsView::default()
 }
 
@@ -108,6 +119,8 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         let form = ui.global::<crate::PasswordForm<'_>>();
         super::update(&form.get_view(), password::view(window, place, open), |now| form.set_view(now));
     }
+    super::update(&global.get_profile(), profile::view(window, held, &kept.profile), |now| global.set_profile(now));
+    super::update(&global.get_crop(), crop::view(window, held, &kept.crop), |now| global.set_crop(now));
 }
 
 /// The password of the open confirmation changed to `now`: held at once, for a key before the next show, and sent.
@@ -153,4 +166,6 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     notify::wire(ui, send, held);
     report::wire(ui, send, held);
     password::wire(ui, send, held);
+    profile::wire(ui, send, held);
+    crop::wire(ui, send, held);
 }

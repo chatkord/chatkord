@@ -83,6 +83,11 @@ impl Palette {
             Role::ScrimPressed => thin(0xFFFFFF, 13),
             Role::PictureGround => solid(0x000000),
             Role::PictureEdge => thin(0xFFFFFF, 199),
+            Role::RadioEdge => solid(0x413CDD),
+            Role::CropShade => thin(0x2F3136, 153),
+            Role::Notch => thin(0xFFFFFF, 153),
+            Role::NotchOnLight => thin(0x000000, 102),
+            Role::NotchOnDark => thin(0xFFFFFF, 179),
         }
     }
 
@@ -115,6 +120,7 @@ const fn surface_color(s: Scheme, surface: Surface) -> Rgba {
         Surface::Page => per(s, solid(0x1A181E), solid(0xFBFBFC)),
         Surface::Overlay => per(s, solid(0x2A2730), solid(0xFBFBFC)),
         Surface::Inset => per(s, solid(0x242229), solid(0xF3F4F5)),
+        Surface::Well => per(s, solid(0x232028), solid(0xE6E7EA)),
         Surface::Toast => per(s, solid(0x0C0B0E), solid(0xFBFBFC)),
         Surface::Hover => per(s, thin(0xFFFFFF, 13), thin(0x17191C, 13)),
         Surface::Pressed => per(s, thin(0xFFFFFF, 26), thin(0x17191C, 26)),

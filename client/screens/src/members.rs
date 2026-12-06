@@ -474,7 +474,8 @@ impl Confirming for Resetting {
             | DialogMessage::Invite(_)
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }
@@ -602,7 +603,8 @@ impl Confirming for Kicking {
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }

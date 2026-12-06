@@ -19,6 +19,8 @@ screens = { path = "../screens" }
 words = { path = "../words" }
 choices = { path = "../choices" }
 chat = { path = "../chat" }
+# The crop dialog's sliders span what a crop allows.
+portrait = { path = "../portrait" }
 # A server's picture is named by its file id.
 proto = { path = "../../protocol/proto" }
 # The app icon drawn from the mark (`app_icon`), at the version Slint's own SVG support builds.

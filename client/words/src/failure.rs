@@ -142,6 +142,12 @@ pub fn file(failed: &FileError) -> Sentence {
         FileError::Unreadable { kind: FileKind::Attachment | FileKind::Thumbnail } => {
             Sentence::Phrase(Phrase::FileUnreadable)
         }
+        FileError::Uncropped { kind } => Sentence::Phrase(match kind {
+            FileKind::ProfilePicture => Phrase::CropAvatarFailed,
+            FileKind::ServerPicture => Phrase::CropIconFailed,
+            FileKind::ProfileBanner | FileKind::ServerBanner => Phrase::CropBannerFailed,
+            FileKind::Emoji | FileKind::Attachment | FileKind::Thumbnail => Phrase::CropFailed,
+        }),
         FileError::Disk(_) => Sentence::Phrase(Phrase::FileOnDevice),
     }
 }
@@ -387,6 +393,17 @@ mod tests {
         let words: std::collections::HashSet<String> =
             codes.iter().map(|code| said(&LinkError::Refused(*code)).in_english()).collect();
         assert_eq!(words.len(), codes.len(), "two codes say the same: {words:?}");
+    }
+
+    #[test]
+    fn a_picture_that_could_not_be_cropped_says_so_not_that_it_could_not_be_read() {
+        let said = |kind| file(&FileError::Uncropped { kind }).in_english();
+        assert_eq!(said(FileKind::ProfilePicture), "Failed to crop avatar. Try again.");
+        assert_eq!(said(FileKind::ServerPicture), "Failed to crop icon. Try again.");
+        assert_eq!(said(FileKind::ProfileBanner), "Failed to crop banner. Try again.");
+        assert_eq!(said(FileKind::ServerBanner), "Failed to crop banner. Try again.");
+        let unread = file(&FileError::Unreadable { kind: FileKind::ProfileBanner }).in_english();
+        assert_eq!(unread, "That picture can’t be read. Choose another one.");
     }
 
     #[test]

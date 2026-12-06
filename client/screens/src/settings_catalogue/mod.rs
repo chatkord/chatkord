@@ -307,6 +307,8 @@ pub enum SectionLook {
     Plain,
     /// In one card, a rule between them, as Fluxer's account rows.
     Card,
+    /// Beside the person's own card as it would be saved, as Fluxer's profile tab.
+    Previewed,
 }
 
 /// A heading and what is under it.
@@ -385,6 +387,11 @@ impl SectionEntry {
     /// The same section with its rows in one card.
     pub(crate) const fn carded(self) -> SectionEntry {
         SectionEntry { look: SectionLook::Card, ..self }
+    }
+
+    /// The same section with its rows beside the person's own card.
+    pub(crate) const fn previewed(self) -> SectionEntry {
+        SectionEntry { look: SectionLook::Previewed, ..self }
     }
 
     /// The same section found by `keywords`.

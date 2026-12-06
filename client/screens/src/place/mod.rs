@@ -59,6 +59,7 @@ mod lobby;
 mod notify;
 mod pages;
 mod painted;
+mod profiles;
 mod roster;
 mod server;
 mod session;
@@ -87,6 +88,7 @@ pub use emoji::*;
 pub use lobby::*;
 pub use notify::*;
 pub use pages::*;
+pub use profiles::{Banner, MemberProfile, ProfileState, Profiles};
 pub use roster::*;
 pub use server::*;
 pub use session::*;
@@ -388,6 +390,8 @@ pub struct Place {
     files: std::collections::HashMap<FileId, emoji::Fetched>,
     /// The kind each file this run fetched is, so one the host let go is fetched again as it was once drawn again.
     kinds: std::collections::HashMap<FileId, proto::files::FileKind>,
+    /// The members' profiles read, and this account's notes on them.
+    profiles: Profiles,
     /// The account's notification settings, once read.
     pub(crate) notify: Option<Notifying>,
     /// Who is writing in each timeline, as last told, each with when.
@@ -454,6 +458,7 @@ impl Place {
             emoji: EmojiList::default(),
             files: std::collections::HashMap::new(),
             kinds: std::collections::HashMap::new(),
+            profiles: Profiles::default(),
             notify: None,
             typing: std::collections::HashMap::new(),
             in_view: false,
@@ -476,7 +481,11 @@ impl Place {
     /// A server a run before this one knew: an account opens by itself, else the sign-in panel. What it asks first is
     /// returned with it.
     pub(crate) fn remembered(id: PlaceId, server: Server, identity: Option<String>) -> (Place, Vec<Ask>) {
-        let shown: Vec<Ask> = server.picture.map(|picture| Ask::LookUpPicture { picture }).into_iter().collect();
+        let shown: Vec<Ask> = server
+            .picture
+            .map(|picture| Ask::LookUpPicture { picture, kind: proto::files::FileKind::ServerPicture })
+            .into_iter()
+            .collect();
         let Some(identity) = identity else {
             let door = Door::opening(Opening::Server(server.clone()));
             return (Place::bare(id, server, None, None, Status::Door(Box::new(door))), shown);

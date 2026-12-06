@@ -7,9 +7,10 @@
 use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidth};
 use design::{
     BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
-    MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PREVIEW_COLUMN_LEAST,
-    RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT, SETTINGS_MOBILE_PAGE_MOST,
-    STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
+    MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PERSON_CARD_EDGE,
+    PERSON_CARD_WIDTH, PREVIEW_COLUMN_LEAST, RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT,
+    SETTINGS_HEADER_NARROW_HEIGHT, SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST,
+    THREAD_WIDTH, TILE_LEAST,
 };
 
 use crate::viewport::{Shape, Viewport};
@@ -351,6 +352,34 @@ pub enum PreviewShown {
     Under,
 }
 
+/// The window width the profile preview stands beside the form from, as Fluxer's `min-width: 1024px`.
+pub const PROFILE_BESIDE_FROM: f32 = 1024.0;
+
+/// The room between the profile form and the preview under it.
+const PROFILE_GAP_UNDER: f32 = 24.0;
+
+/// The room between the profile form and the preview beside it: `clamp(32, 3% of the window, 56)`.
+const PROFILE_GAP_BESIDE: Clamp = Clamp::new(32.0, 0.03, 56.0);
+
+/// Where the profile page stands the preview of the person's card, decided by the window's width.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewStand {
+    /// Beside the form, which takes two parts to its one.
+    Beside,
+    /// Under the form, centred.
+    Under,
+}
+
+impl PreviewStand {
+    /// The room between the form and the preview in a window `width` wide.
+    pub fn gap(self, width: f32) -> f32 {
+        match self {
+            PreviewStand::Beside => PROFILE_GAP_BESIDE.of(width),
+            PreviewStand::Under => PROFILE_GAP_UNDER,
+        }
+    }
+}
+
 /// The narrowest window the first run's door keeps its side beside the form in.
 pub const SIDE_BY_SIDE_FROM: f32 = BRAND_PANE_WIDTH + BORDER_WIDTH + FORM_WIDTH + 2.0 * Space::L.px();
 
@@ -550,6 +579,18 @@ impl Frame {
     /// page does, else under it the page's whole width: beside where the page is a form's width.
     pub fn search_beside(&self, shown: SettingsShown) -> bool {
         self.settings_page(shown) >= FORM_WIDTH
+    }
+
+    /// Where the profile page stands its preview: beside the form in a window from [`PROFILE_BESIDE_FROM`] wide.
+    pub fn profile_stand(&self) -> PreviewStand {
+        if self.view.room.width >= PROFILE_BESIDE_FROM { PreviewStand::Beside } else { PreviewStand::Under }
+    }
+
+    /// How wide the preview's column is beside the form in a settings column `column` wide: the form takes two parts
+    /// to its one of what the gap leaves, and it is never narrower than the card it holds.
+    pub fn profile_preview_width(&self, column: f32) -> f32 {
+        let gap = self.profile_stand().gap(self.view.room.width);
+        ((column - gap) / 3.0).max(PERSON_CARD_WIDTH + 2.0 * PERSON_CARD_EDGE)
     }
 
     /// Whether the pane is in a drawer.
@@ -754,6 +795,18 @@ mod tests {
             near(got_across, across);
             near(got_down, down);
         }
+    }
+
+    #[test]
+    fn the_profile_preview_stands_beside_the_form_from_1024_and_under_it_below() {
+        assert_eq!(window(1023.0, 800.0).profile_stand(), PreviewStand::Under);
+        assert_eq!(window(1024.0, 800.0).profile_stand(), PreviewStand::Beside);
+        near(PreviewStand::Under.gap(1023.0), 24.0);
+        near(PreviewStand::Beside.gap(1024.0), 32.0);
+        near(PreviewStand::Beside.gap(1600.0), 48.0);
+        near(PreviewStand::Beside.gap(3000.0), 56.0);
+        near(window(1600.0, 800.0).profile_preview_width(1248.0), 400.0);
+        near(window(1024.0, 800.0).profile_preview_width(700.0), 305.0);
     }
 
     #[test]

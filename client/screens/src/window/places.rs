@@ -439,7 +439,7 @@ impl Window {
             menu::Opened::Server(menu) => menu.place != id,
             menu::Opened::List(menu) => menu.place != id,
             menu::Opened::Row(menu) => menu.place != id,
-            menu::Opened::Person(open) => open.place != id,
+            menu::Opened::Person(open) | menu::Opened::PersonMenu(open) => open.place != id,
             menu::Opened::App(open) => open.place != id,
             menu::Opened::Language => true,
         });

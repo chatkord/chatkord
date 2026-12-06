@@ -146,6 +146,13 @@ export component SettingsRow inherits VerticalLayout {
     callback did(index: int, act: RowAct, value: int);
     /// Whether it stands in a card with the rest of its section.
     in property <bool> carded;
+    // A kind whose row does not set its own note has it under the row: one condition for all of them, as each is a
+    // sub-component of its own.
+    property <bool> wide-select: setting.kind == SettingKind.select && setting.titled
+        && setting.width == SelectWidth.wide;
+    property <bool> note-under: setting.note != "" && (wide-select
+        || (setting.kind == SettingKind.select && !setting.titled) || setting.kind == SettingKind.slider
+        || (setting.kind == SettingKind.button && !setting.titled) || setting.kind == SettingKind.value);
 
     if setting.kind == SettingKind.switch: SwitchRow {
         title: setting.label;
@@ -157,7 +164,7 @@ export component SettingsRow inherits VerticalLayout {
         }
     }
     // A device's name takes the column's width under its label, as Fluxer's.
-    if setting.kind == SettingKind.select && setting.titled && setting.width == SelectWidth.wide: VerticalLayout {
+    if wide-select: VerticalLayout {
         spacing: Size.space-s;
         Label {
             text: setting.label;
@@ -181,9 +188,6 @@ export component SettingsRow inherits VerticalLayout {
             chose(choice) => {
                 root.did(setting.index, RowAct.chose, choice);
             }
-        }
-        if setting.note != "": QuietLine {
-            text: setting.note;
         }
     }
     if setting.kind == SettingKind.select && setting.titled && setting.width != SelectWidth.wide: SettingRow {
@@ -233,9 +237,6 @@ export component SettingsRow inherits VerticalLayout {
                 }
             }
         }
-        if setting.note != "": QuietLine {
-            text: setting.note;
-        }
     }
     if setting.kind == SettingKind.steps: StepSlider {
         label: setting.label;
@@ -267,9 +268,6 @@ export component SettingsRow inherits VerticalLayout {
                 root.did(setting.index, RowAct.settled, db);
             }
         }
-        if setting.note != "": QuietLine {
-            text: setting.note;
-        }
     }
     if setting.kind == SettingKind.button && setting.titled: SettingRow {
         carded: root.carded;
@@ -300,9 +298,6 @@ export component SettingsRow inherits VerticalLayout {
                 }
             }
         }
-        if setting.note != "": QuietLine {
-            text: setting.note;
-        }
     }
     if setting.kind == SettingKind.value: VerticalLayout {
         spacing: Size.space-xs;
@@ -316,7 +311,10 @@ export component SettingsRow inherits VerticalLayout {
             color: Colors.content-muted;
             wrap: no-wrap;
         }
-        if setting.note != "": QuietLine {
+    }
+    if note-under: VerticalLayout {
+        padding-top: wide-select ? Size.space-s : Size.space-xs;
+        QuietLine {
             text: setting.note;
         }
     }

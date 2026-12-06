@@ -117,7 +117,7 @@ impl Place {
         self.server
             .picture
             .filter(|picture| self.painted != Some(*picture))
-            .map(|picture| Ask::LookUpPicture { picture })
+            .map(|picture| Ask::LookUpPicture { picture, kind: proto::files::FileKind::ServerPicture })
     }
 
     /// The server said what it is now: an open Overview follows what nobody is changing.
@@ -332,7 +332,7 @@ mod tests {
         let owls_id = id(&window, 0);
         assert!(
             todo.iter().any(
-                |done| matches!(done, crate::Ask::At(at, place::Ask::LookUpPicture { picture }) if *at == owls_id && *picture == OWL)
+                |done| matches!(done, crate::Ask::At(at, place::Ask::LookUpPicture { picture, .. }) if *at == owls_id && *picture == OWL)
             ),
             "the cache first: {todo:?}"
         );

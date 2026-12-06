@@ -671,6 +671,7 @@ mod tests {
             _: proto::files::FileId,
             _: portrait::Square,
         ) -> Vec<(screens::PlaceId, proto::files::FileId)> {
+            self.record("hold picture");
             Vec::new()
         }
         fn hold_file(
@@ -679,7 +680,11 @@ mod tests {
             _: proto::files::FileId,
             _: portrait::Decoded,
         ) -> Vec<(screens::PlaceId, proto::files::FileId)> {
+            self.record("hold file");
             Vec::new()
+        }
+        fn hold_cropping(&self, picture: portrait::Decoded) {
+            let _ = picture;
         }
         fn clear_pictures(&self, _: screens::PlaceId) {}
         fn hold_stills(&self, _: Vec<Still>) {}
@@ -711,6 +716,28 @@ mod tests {
         let server = Server { url, name: None, colour: None, picture: None };
         let opened = Window::launch(vec![Opening::Server(server)], None, std::time::Instant::now());
         opened.0.places()[0].id()
+    }
+
+    #[test]
+    fn a_banner_fetched_is_held_as_a_file() {
+        let png = |width, height| {
+            let mut bytes = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::from_pixel(width, height, image::Rgba([1, 2, 3, 255]))
+                .write_to(&mut bytes, image::ImageFormat::Png)
+                .unwrap();
+            bytes.into_inner()
+        };
+        let (told, _inbox) = mailbox(Arc::new(|| {}));
+        let host = Arc::new(Recording::default());
+        let holding = crate::pictures::Holding { host: Arc::clone(&host), place: place(), mailbox: told };
+        let id = proto::files::FileId::parse("0fa1000000000000000000000000ff10").unwrap();
+        let banner = portrait::kept(&png(680, 240), proto::files::FileKind::ProfileBanner).unwrap();
+        let square = portrait::kept(&png(256, 256), proto::files::FileKind::ProfilePicture).unwrap();
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(holding.kept(id, banner));
+        assert_eq!(*host.stages.lock().unwrap(), ["hold file"], "a banner is held as a file");
+        runtime.block_on(holding.kept(id, square));
+        assert_eq!(*host.stages.lock().unwrap(), ["hold file", "hold picture"], "a square as a picture");
     }
 
     #[test]

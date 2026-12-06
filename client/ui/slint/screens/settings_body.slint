@@ -5,6 +5,7 @@ import { Label } from "../components/label.slint";
 import { RowAct, SettingKind, RowPart, SettingsRow } from "../components/forms/settings_row.slint";
 import { RowView } from "../components/forms/settings_row.slint";
 import { Section } from "../components/forms/section.slint";
+import { PersonCard, PersonCardView } from "person_card.slint";
 import { AboutMePart, AccentColorPart, AvatarPart, BannerPart, DisplayNamePart, PronounsPart } from "settings_account.slint";
 import { MessagesPreviewPart, PreviewCardView, ThemeLinkPart } from "settings_appearance.slint";
 import { BuiltWithPart, ClientFactsPart, LicencesView } from "settings_licences.slint";
@@ -29,6 +30,39 @@ export struct SectionView {
     subs: [SubView],
     /// Whether its rows stand in one card, a rule between them.
     carded: bool,
+    /// Whether the person's own card stands with its rows, as the card would be saved.
+    previewed: bool,
+    /// Whether that card stands beside the rows rather than under them.
+    preview-beside: bool,
+    /// The room between the rows and the card.
+    preview-gap: length,
+    /// How wide the card's column is beside the rows.
+    preview-width: length,
+    /// The label over the card.
+    preview-label: string,
+    /// The card.
+    card: PersonCardView,
+}
+
+/// The person's own card over its label, drawn as a preview: centred under the rows, or at the end of its column beside
+/// them.
+component ProfilePreview inherits VerticalLayout {
+    in property <SectionView> section;
+    spacing: Size.space-l;
+    alignment: start;
+    Label {
+        text: section.preview-label;
+        look: Type.preview-label;
+        color: Colors.content-muted;
+        horizontal-alignment: center;
+        accessible-role: AccessibleRole.text;
+    }
+    HorizontalLayout {
+        alignment: section.preview-beside ? LayoutAlignment.end : LayoutAlignment.center;
+        PersonCard {
+            view: section.card;
+        }
+    }
 }
 
 /// The sections of a page, one under another.
@@ -60,7 +94,9 @@ export component SettingsBody inherits VerticalLayout {
         }
         heading: section.heading;
         description: section.description;
-        VerticalLayout {
+        HorizontalLayout {
+            spacing: section.preview-gap;
+            VerticalLayout {
             spacing: Size.space-l-plus;
             for sub in section.subs: VerticalLayout {
                 spacing: Size.space-m;
@@ -129,6 +165,18 @@ export component SettingsBody inherits VerticalLayout {
                         }
                     }
                 }
+            }
+            if section.previewed && !section.preview-beside: VerticalLayout {
+                padding-top: section.preview-gap - Size.space-l-plus;
+                ProfilePreview {
+                    section: section;
+                }
+            }
+            }
+            if section.previewed && section.preview-beside: ProfilePreview {
+                section: section;
+                min-width: section.preview-width;
+                max-width: self.min-width;
             }
         }
     }

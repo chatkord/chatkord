@@ -4,6 +4,7 @@ import { Size } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { Button, ButtonHeight } from "../button.slint";
 import { Later } from "../later.slint";
+import { Opens } from "../opens.slint";
 import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "../menu.slint";
 
 /// A button whose menu lists `choices`. Whether the menu is open is the model's: pressing the button is `toggle`, a
@@ -84,6 +85,7 @@ export component MenuButton inherits Rectangle {
             icon-only: root.icon-only;
             variant: ButtonVariant.secondary;
             size: root.size;
+            opens: root.open ? Opens.open : Opens.shut;
             clicked => {
                 root.toggle();
             }

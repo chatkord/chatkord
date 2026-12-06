@@ -4,6 +4,26 @@ import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Label } from "../label.slint";
 import { CategoryHeading } from "../section_heading.slint";
 
+/// A permission's name over what it allows, each where it has words.
+component PermissionWords inherits VerticalLayout {
+    in property <string> title;
+    in property <string> note;
+    horizontal-stretch: 1;
+    alignment: center;
+    spacing: Size.space-xxs;
+    if root.title != "": Label {
+        text: root.title;
+        look: Type.permission-title;
+        accessible-role: none;
+    }
+    // Read as text: the control's own name does not say what it allows.
+    if root.note != "": Label {
+        text: root.note;
+        look: Type.caption;
+        color: Colors.content-muted;
+    }
+}
+
 /// A permission's name, the line under it and what `@children` puts at the end: a switch, or the three cells. A row
 /// with no name is a line of its own.
 export component PermissionRow inherits HorizontalLayout {
@@ -14,21 +34,11 @@ export component PermissionRow inherits HorizontalLayout {
     padding-top: Size.permission-row-pad-y;
     padding-bottom: Size.permission-row-pad-y;
     spacing: Size.permission-row-gap;
-    VerticalLayout {
-        horizontal-stretch: 1;
-        alignment: center;
-        spacing: Size.space-xxs;
-        if root.title != "": Label {
-            text: root.title;
-            look: Type.permission-title;
-            accessible-role: none;
-        }
-        // Read as text: the control's own name does not say what it allows.
-        if root.note != "": Label {
-            text: root.note;
-            look: Type.caption;
-            color: Colors.content-muted;
-        }
+    // Its words are a component of their own: this one is copied into each use for its children, and each condition
+    // in it with them.
+    PermissionWords {
+        title: root.title;
+        note: root.note;
     }
     VerticalLayout {
         alignment: center;

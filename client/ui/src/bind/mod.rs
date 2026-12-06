@@ -17,6 +17,7 @@ mod keyed;
 mod members;
 mod menus;
 mod pane;
+mod person_card;
 mod place;
 mod place_body;
 mod place_chat;

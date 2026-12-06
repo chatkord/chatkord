@@ -10,7 +10,8 @@ use proto::chatkord_v1 as wire;
 use proto::status::Choice;
 use screens::harness::{self, Clock, every_switch_on, said as told_by};
 use screens::{
-    DiscussionMessage, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage, TalkMessage, Window, WindowMessage, chat,
+    DiscussionMessage, PersonCardPick, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage, TalkMessage, Window,
+    WindowMessage, chat,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
@@ -426,7 +427,8 @@ fn the_popover_of_a_member_offers_message_and_no_volume_and_stands_beside_their_
     matches_both(&mut drawn, "talk-dm-person");
     let message = word(words::Phrase::Message);
     let pressing = pressed(&drawn, BUTTON, &message);
-    assert!(sent(&pressing, &TalkMessage::Message(harness::member("bo"))), "{pressing:?}");
+    let foot = WindowMessage::PersonCardPick(PersonCardPick::Foot);
+    assert!(pressing.iter().any(|said| format!("{said:?}") == format!("{foot:?}")), "{pressing:?}");
     assert!(!labels(&drawn).iter().any(|said| said.ends_with(" Volume")), "{:#?}", labels(&drawn));
     let card = control(&drawn, AccessibleRole::Groupbox, "Bo");
     assert!((card.at.y - row.at.y).abs() < 1.0, "level with the row's top: {:?} {:?}", card.at, row.at);
@@ -454,9 +456,10 @@ fn the_popover_of_a_seat_stands_a_gap_right_of_it_level_with_its_top() {
     let pane = crate::common::pane(&drawn);
     let seat = crate::common::control_in(&drawn, &pane, ITEM, "Bo");
     go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Seat));
-    // Bo's call card is a group named for him too; the popover is the one an info panel wide.
+    // Bo's call card is a group named for him too; the popover is the one a person's card wide.
     let mut cards = all(&drawn, AccessibleRole::Groupbox, "Bo");
-    cards.retain(|card| (card.size.width - design::INFO_PANEL_WIDTH).abs() < 0.5);
+    let wide = design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE;
+    cards.retain(|card| (card.size.width - wide).abs() < 0.5);
     assert_eq!(cards.len(), 1, "the popover: {:#?}", labels(&drawn));
     let card = cards.remove(0);
     assert!((card.at.y - seat.at.y).abs() < 1.0, "level with the seat's top: {:?} {:?}", card.at, seat.at);
@@ -492,18 +495,6 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
         bar.at
     );
     assert!((card.at.x - bar.at.x).abs() < 1.0, "level with the bar's button: {:?} {:?}", card.at, bar.at);
-}
-
-#[test]
-fn the_volume_popup_of_a_call_card_is_the_name_and_the_volume_alone() {
-    let (mut window, owls) =
-        harness::moderator_in_call(&clock(), harness::ADMIN_PLACE, proto::rules::Grants::default());
-    every_switch_on(&mut window, &clock(), owls);
-    let mut drawn = drawn(window, WINDOW);
-    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Card));
-    let found = labels(&drawn);
-    assert!(found.iter().any(|said| said.ends_with(" Volume")), "{found:#?}");
-    assert!(!found.iter().any(|said| said.ends_with(" Message")), "{found:#?}");
 }
 
 #[test]
@@ -620,8 +611,8 @@ fn the_rail_says_what_is_unread_on_a_server() {
 fn the_members_column_marks_each_status_by_its_dot() {
     let (mut drawn, owls) = with_status();
     let shown = vec![
-        (harness::member("grace"), proto::status::Shown::Away),
-        (harness::member("bo"), proto::status::Shown::DoNotDisturb),
+        (harness::member("grace"), proto::status::Shown::Away.into()),
+        (harness::member("bo"), proto::status::Shown::DoNotDisturb.into()),
     ];
     say(&mut drawn, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
     matches_both(&mut drawn, "talk-members-status");
@@ -639,7 +630,7 @@ fn the_members_column_of_thousands_builds_only_the_rows_round_its_view_and_follo
         .map(|at| {
             let id = format!("m{at:04}");
             let named = screens::Named { name: id.clone(), colour: None, roles: Vec::new(), picture: None };
-            (harness::member(&id), named, proto::status::Shown::Online)
+            (harness::member(&id), named, proto::status::Shown::Online.into())
         })
         .collect();
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
@@ -1025,7 +1016,7 @@ fn a_scroll_of_the_members_builds_only_the_lines_whose_pictures_come_or_go() {
             bytes[..8].copy_from_slice(&(at + 1).to_le_bytes());
             let picture = Some(proto::files::FileId::from_bytes(bytes));
             let named = screens::Named { name: id.clone(), colour: None, roles: Vec::new(), picture };
-            (harness::member(&id), named, proto::status::Shown::Online)
+            (harness::member(&id), named, proto::status::Shown::Online.into())
         })
         .collect();
     let page = screens::PeoplePage { entries, next: None, presence: 1 };

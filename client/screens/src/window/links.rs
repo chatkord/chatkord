@@ -55,7 +55,7 @@ impl Window {
     pub(super) fn clicked(&mut self, id: PlaceId, clicked: Clicked, at: Moment) -> Vec<Ask> {
         self.desk.role_open = None;
         match clicked {
-            Clicked::Mention(user) => self.open_person(id, user, PersonFrom::Author),
+            Clicked::Mention(user) => self.open_person(id, user, PersonFrom::Press),
             Clicked::Role(role) => {
                 self.desk.role_open = Some((id, role));
                 Vec::new()

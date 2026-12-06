@@ -1431,3 +1431,50 @@ search-advanced-desktop = Mises à jour, Mises à jour automatiques, Débogage, 
 role-none = Aucun
 kind-text-channels = Salons textuels
 kind-voice-channels = Salons vocaux
+profile-customization-note = Modifiez l’apparence de votre profil et voyez un aperçu en direct
+profile-preview = Aperçu du profil
+cant-message-yourself = Vous ne pouvez pas vous envoyer de message
+view-full-profile = Voir le profil complet
+member-since = Membre depuis
+no-roles = Cet utilisateur n’a aucun rôle sur ce serveur.
+add-note = Ajouter une note
+edit-note = Modifier la note
+note-placeholder = Cliquer pour ajouter une note
+note-only-you = (visible uniquement par vous)
+more-actions-profile = Plus d’actions
+copy-user-id = Copier l’ID de l’utilisateur
+user-id-copied = ID utilisateur copié
+user-volume = Volume de l’utilisateur
+edit-profile = Modifier le profil
+since-day = { $day } { $month ->
+    [1] janv.
+    [2] févr.
+    [3] mars
+    [4] avr.
+    [5] mai
+    [6] juin
+    [7] juil.
+    [8] août
+    [9] sept.
+    [10] oct.
+    [11] nov.
+   *[12] déc.
+} { $year }
+crop-avatar = Recadrer l’avatar
+crop-server-icon = Recadrer l’icône du serveur
+crop-profile-banner = Recadrer la bannière de profil
+crop-banner = Recadrer la bannière
+save-avatar = Enregistrer l’avatar
+save-icon = Enregistrer l’icône
+save-banner = Enregistrer la bannière
+skip-cropping = Ignorer le recadrage
+crop-zoom = Zoom
+crop-height = Hauteur
+rotate-clockwise = Pivoter dans le sens des aiguilles d’une montre
+crop-avatar-description = Faites glisser pour repositionner votre avatar et utilisez la molette de défilement ou le pincement pour zoomer. La taille minimale recommandée est de { $side }×{ $side } pixels.
+crop-icon-description = Faites glisser pour repositionner l’icône de votre serveur et utilisez la molette de défilement ou le pincement pour zoomer. La taille minimale recommandée est de { $side }×{ $side } pixels.
+crop-banner-description = Faites glisser pour repositionner votre bannière et utilisez la molette de défilement ou le pincement pour zoomer. La taille minimale recommandée est de { $width }×{ $height } pixels ({ $across }:{ $down }).
+crop-avatar-failed = Échec du recadrage de l’avatar. Veuillez réessayer.
+crop-icon-failed = Échec du recadrage de l’icône. Veuillez réessayer.
+crop-banner-failed = Échec du recadrage de la bannière. Veuillez réessayer.
+crop-failed = Impossible de recadrer l’image.

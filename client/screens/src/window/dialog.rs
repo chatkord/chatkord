@@ -44,6 +44,155 @@ pub enum Asking {
     DeleteEmoji(DeletingEmoji),
     /// Deleting a message.
     DeleteMessage(DeletingMessage),
+    /// A member's profile, with this account's note on them.
+    Profile(Profiling),
+}
+
+/// The widest a profile dialog is, in pixels: Fluxer's.
+const PROFILE_WIDTH_MOST: f32 = 640.0;
+/// The room a profile dialog leaves on each side of the window.
+const PROFILE_MARGIN: f32 = 24.0;
+/// How much of its height a profile dialog's width is: its 10:13 shape (width over height) of the body, and
+/// [`PROFILE_HEADER`] over it.
+const PROFILE_ASPECT: f32 = 0.76923;
+/// The height the profile dialog's header takes from the window's height, which the 10:13 shape leaves out.
+const PROFILE_HEADER: f32 = 36.9;
+
+/// How wide the profile dialog is in a window of `room`: at most Fluxer's 640, 24 clear on each side, and no wider
+/// than its 10:13 shape allows in the height.
+pub fn profile_width(room: Room) -> f32 {
+    PROFILE_WIDTH_MOST.min(room.width - 2.0 * PROFILE_MARGIN).min(PROFILE_ASPECT * room.height - PROFILE_HEADER)
+}
+
+/// What is done in a member's profile dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProfileMessage {
+    /// The note, as typed: taken only within its bound.
+    Typed(String),
+    /// The note's field lost the focus: a changed note is kept by the server.
+    Blurred,
+    /// The More menu's button.
+    More,
+    /// Copy user ID in the More menu.
+    CopyUserId,
+    /// The button at the foot of their card, as [`super::CardFoot`] says what it does.
+    Foot,
+}
+
+/// A member's profile open as a dialog: the note being written, and what the server keeps of it.
+#[derive(Debug)]
+pub struct Profiling {
+    user_id: MemberId,
+    note: String,
+    kept: String,
+    asked: Option<String>,
+    more: bool,
+    refused: Option<LinkError>,
+}
+
+impl Profiling {
+    /// A profile open on `user_id`, whose note the server keeps as `kept`, if it keeps one.
+    pub(super) fn new(user_id: MemberId, kept: Option<String>) -> Profiling {
+        let kept = kept.unwrap_or_default();
+        Profiling { user_id, note: kept.clone(), kept, asked: None, more: false, refused: None }
+    }
+
+    /// Whose profile it is.
+    pub fn user_id(&self) -> &MemberId {
+        &self.user_id
+    }
+
+    /// The note as it is written now.
+    pub fn note(&self) -> &str {
+        &self.note
+    }
+
+    /// The More menu is open.
+    pub fn more(&self) -> bool {
+        self.more
+    }
+
+    /// Why the server did not keep the note.
+    pub fn refused(&self) -> Option<&LinkError> {
+        self.refused.as_ref()
+    }
+
+    /// The note was told another way (from another device): taken unless it is being edited.
+    pub(super) fn noted(&mut self, told: Option<String>) {
+        let told = told.unwrap_or_default();
+        if self.note == self.kept {
+            self.note.clone_from(&told);
+        }
+        self.kept = told;
+    }
+
+    /// The server's answer to keeping the note asked last.
+    pub(super) fn set(&mut self, answer: Result<(), LinkError>) {
+        match answer {
+            Ok(()) => {
+                if let Some(asked) = self.asked.take() {
+                    self.kept = asked;
+                }
+            }
+            Err(refused) => {
+                self.asked = None;
+                self.refused = Some(refused);
+            }
+        }
+    }
+}
+
+impl Confirming for Profiling {
+    fn holds_outside(&self) -> bool {
+        false
+    }
+
+    fn said(&mut self, said: DialogMessage) -> Next {
+        let DialogMessage::Profile(said) = said else { return Next::Stays };
+        match said {
+            ProfileMessage::Typed(text) => {
+                if text.chars().count() <= proto::rules::MAX_NOTE_CHARS {
+                    self.note = text;
+                    self.refused = None;
+                }
+                Next::Stays
+            }
+            ProfileMessage::Blurred => {
+                let trimmed = self.note.trim();
+                if trimmed == self.kept {
+                    return Next::Stays;
+                }
+                let trimmed = trimmed.to_owned();
+                let note = (!trimmed.is_empty()).then(|| trimmed.clone());
+                self.asked = Some(trimmed);
+                Next::Asks(ops::set_note(&self.user_id, note))
+            }
+            ProfileMessage::More => {
+                self.more = !self.more;
+                Next::Stays
+            }
+            ProfileMessage::CopyUserId => {
+                self.more = false;
+                Next::Copies(Secret::new(self.user_id.as_str().to_owned()), Copied::UserId)
+            }
+            ProfileMessage::Foot => Next::Stays,
+        }
+    }
+}
+
+/// A member's profile dialog, as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProfileView {
+    /// What the card shows of them.
+    pub card: PersonCard,
+    /// The note as it is written now.
+    pub note: String,
+    /// The More menu is open.
+    pub more: bool,
+    /// Why the note was not kept, in a sentence.
+    pub refused: Option<Sentence>,
+    /// How wide the dialog is.
+    pub width: f32,
 }
 
 /// The longest line of a message's text a confirmation quotes, in characters.
@@ -170,6 +319,8 @@ pub enum DialogMessage {
     SetUp(SetUpMessage),
     /// Something done in the create-channel dialog, apart from its name.
     Making(MakingMessage),
+    /// Something done in a member's profile dialog.
+    Profile(ProfileMessage),
 }
 
 impl Asking {
@@ -190,6 +341,7 @@ impl Asking {
             Asking::SetUp(first) => Some(first),
             Asking::DeleteEmoji(deleting) => Some(deleting),
             Asking::DeleteMessage(deleting) => Some(deleting),
+            Asking::Profile(profiling) => Some(profiling),
             Asking::SignOut | Asking::Remove | Asking::OwnerLeaves | Asking::Quit => None,
         }
     }
@@ -254,6 +406,67 @@ impl Window {
             self.desk.dialog = Some(Dialog { place: id, asking, call: None });
         }
         Vec::new()
+    }
+
+    /// A member's profile opens as a dialog over the window, their card or menu put away; it asks for the profile
+    /// unless it is read. A member this account does not know opens nothing.
+    pub(super) fn open_profile(&mut self, id: PlaceId, user_id: MemberId) -> Vec<Ask> {
+        let Some(place) = self.place(id).filter(|place| place.signed_in() && place.name_of(&user_id).is_some()) else {
+            return Vec::new();
+        };
+        let kept = place.note_on(&user_id).map(str::to_owned);
+        let ask = self.ask_profile(id, &user_id);
+        self.desk.menu = None;
+        self.desk.role_open = None;
+        let asking = Asking::Profile(Profiling::new(user_id, kept));
+        self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        ask.into_iter().collect()
+    }
+
+    /// The member's profile dialog open, as drawn; none where none is, or its member is no longer known.
+    pub fn profile_dialog(&self) -> Option<ProfileView> {
+        let dialog = self.desk.dialog.as_ref()?;
+        let Asking::Profile(profiling) = &dialog.asking else { return None };
+        let open = person::PersonOpen {
+            place: dialog.place,
+            user_id: profiling.user_id.clone(),
+            from: PersonFrom::Members,
+            picking: None,
+        };
+        let card = self.card_of(&open)?;
+        let width = profile_width(self.layout.room.unwrap_or(Room { width: PROFILE_WIDTH_MOST, height: f32::MAX }));
+        Some(ProfileView {
+            card,
+            note: profiling.note.clone(),
+            more: profiling.more,
+            refused: profiling.refused.as_ref().map(words::failure::said),
+            width,
+        })
+    }
+
+    /// The server's answer to keeping a note: the profile dialog open on that member says why not, or notes it kept.
+    pub(super) fn profile_note_set(&mut self, id: PlaceId, told: place::PeopleMessage, at: Moment) -> Vec<Ask> {
+        if let (place::PeopleMessage::NoteSet { user_id, answer }, Some(dialog)) = (&told, self.desk.dialog.as_mut())
+            && dialog.place == id
+            && let Asking::Profile(profiling) = &mut dialog.asking
+            && profiling.user_id == *user_id
+        {
+            profiling.set(answer.clone());
+        }
+        self.at(id, place::Message::People(told), at)
+    }
+
+    /// This account's note on a member changed, from another device or this one: an open profile on them follows it
+    /// unless it is being edited.
+    pub(super) fn profile_note_told(&mut self, id: PlaceId, told: place::PeopleMessage, at: Moment) -> Vec<Ask> {
+        if let (place::PeopleMessage::Note { user_id, note }, Some(dialog)) = (&told, self.desk.dialog.as_mut())
+            && dialog.place == id
+            && let Asking::Profile(profiling) = &mut dialog.asking
+            && profiling.user_id == *user_id
+        {
+            profiling.noted(note.clone());
+        }
+        self.at(id, place::Message::People(told), at)
     }
 
     /// A time passed: an invite's "Copied" that ran out goes, and a transfer's countdown that ended is seen to end.
@@ -455,6 +668,12 @@ impl Window {
     pub(super) fn confirm(&mut self, said: DialogMessage, at: Moment) -> Vec<Ask> {
         let Some(dialog) = self.desk.dialog.as_mut() else { return Vec::new() };
         let id = dialog.place;
+        if let (Asking::Profile(profiling), DialogMessage::Profile(ProfileMessage::Foot)) = (&dialog.asking, &said) {
+            let user_id = profiling.user_id.clone();
+            let Some(foot) = self.profile_dialog().and_then(|shown| shown.card.foot) else { return Vec::new() };
+            self.desk.dialog = None;
+            return self.foot_pressed(id, user_id, foot, at);
+        }
         if let Asking::Transfer(transferring) = &mut dialog.asking {
             transferring.tick(self.times.now);
         }
@@ -474,7 +693,8 @@ impl Window {
                 | DialogMessage::CopyTemporary
                 | DialogMessage::Named(_)
                 | DialogMessage::SetUp(_)
-                | DialogMessage::Making(_),
+                | DialogMessage::Making(_)
+                | DialogMessage::Profile(_),
             ) => Next::Stays,
         };
         self.next(id, next, at)
@@ -520,7 +740,8 @@ impl Window {
             | Asking::DeleteCategory(_)
             | Asking::SetUp(_)
             | Asking::DeleteEmoji(_)
-            | Asking::DeleteMessage(_) => Vec::new(),
+            | Asking::DeleteMessage(_)
+            | Asking::Profile(_) => Vec::new(),
         }
     }
 
@@ -838,6 +1059,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::{Clock, member, sends, tell, wire};
 
     #[test]
     fn a_confirmation_quotes_the_first_line_cut_at_its_bound() {
@@ -856,5 +1078,84 @@ mod tests {
         {
             assert_eq!(first_line(&chat::Body::plain(written)).as_deref(), Some(shown), "{written}");
         }
+    }
+
+    /// Ada in a server that lists its people, Bo's profile open and read.
+    fn bo_open(clock: &Clock) -> (Window, PlaceId) {
+        let (mut window, owls) = crate::harness::chatting(clock);
+        crate::harness::people_listed(&mut window, clock, owls);
+        let todo = window.update(Message::Profile(owls, member("bo")), clock.at());
+        assert!(matches!(&todo[..], [Ask::At(_, ask)] if crate::harness::is(ask, crate::harness::Op::GetProfile)));
+        let read = place::PeopleMessage::Profile { user_id: member("bo"), answer: Ok(wire::Profile::default()) };
+        tell(&mut window, clock, owls, place::Message::People(read));
+        (window, owls)
+    }
+
+    fn profile(window: &mut Window, clock: &Clock, said: ProfileMessage) -> Vec<Ask> {
+        window.update(Message::Dialog(DialogMessage::Profile(said)), clock.at())
+    }
+
+    fn noted(window: &Window) -> String {
+        window.profile_dialog().map(|view| view.note).unwrap_or_default()
+    }
+
+    #[test]
+    fn a_note_is_set_on_blur_only_when_changed() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = bo_open(&clock);
+        assert!(profile(&mut window, &clock, ProfileMessage::Blurred).is_empty(), "nothing changed");
+        assert!(profile(&mut window, &clock, ProfileMessage::Typed("  met at game night ".into())).is_empty());
+        let todo = profile(&mut window, &clock, ProfileMessage::Blurred);
+        let set = wire::SetNote { user_id: "bo".into(), note: Some("met at game night".into()) };
+        assert!(matches!(&todo[..], [Ask::At(at, ask)] if *at == owls && sends(ask, set)), "{todo:?}");
+        let kept = place::PeopleMessage::NoteSet { user_id: member("bo"), answer: Ok(()) };
+        tell(&mut window, &clock, owls, place::Message::People(kept));
+        assert!(profile(&mut window, &clock, ProfileMessage::Blurred).is_empty(), "kept as it is written");
+        profile(&mut window, &clock, ProfileMessage::Typed("   ".into()));
+        let todo = profile(&mut window, &clock, ProfileMessage::Blurred);
+        let cleared = wire::SetNote { user_id: "bo".into(), note: None };
+        assert!(matches!(&todo[..], [Ask::At(_, ask)] if sends(ask, cleared)), "an empty note clears: {todo:?}");
+        let refused = place::PeopleMessage::NoteSet {
+            user_id: member("bo"),
+            answer: Err(crate::harness::refused(proto::chatkord_v1::ErrorCode::NotAuthorized)),
+        };
+        tell(&mut window, &clock, owls, place::Message::People(refused));
+        assert!(window.profile_dialog().is_some_and(|view| view.refused.is_some()), "the dialog says why not");
+        profile(&mut window, &clock, ProfileMessage::Typed("x".into()));
+        assert!(window.profile_dialog().is_some_and(|view| view.refused.is_none()), "typing clears it");
+    }
+
+    #[test]
+    fn a_note_past_its_bound_is_refused_not_cut() {
+        let clock = Clock(Instant::now());
+        let (mut window, _) = bo_open(&clock);
+        profile(&mut window, &clock, ProfileMessage::Typed("kept".into()));
+        let most = proto::rules::MAX_NOTE_CHARS;
+        profile(&mut window, &clock, ProfileMessage::Typed("x".repeat(most + 1)));
+        assert_eq!(noted(&window), "kept", "257 characters are not taken");
+        profile(&mut window, &clock, ProfileMessage::Typed("x".repeat(most)));
+        assert_eq!(noted(&window).chars().count(), most, "the bound itself is");
+    }
+
+    #[test]
+    fn a_note_told_from_another_device_replaces_one_not_being_edited() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = bo_open(&clock);
+        let told = |note: &str| {
+            place::Message::People(place::PeopleMessage::Note { user_id: member("bo"), note: Some(note.into()) })
+        };
+        tell(&mut window, &clock, owls, told("from the phone"));
+        assert_eq!(noted(&window), "from the phone");
+        profile(&mut window, &clock, ProfileMessage::Typed("half written".into()));
+        tell(&mut window, &clock, owls, told("from the other device"));
+        assert_eq!(noted(&window), "half written", "what is being written stays");
+    }
+
+    #[test]
+    fn the_profile_width_follows_the_window() {
+        let width = |width, height| profile_width(Room { width, height });
+        assert!((width(1280.0, 800.0) - 578.484).abs() < 0.01);
+        assert_eq!(width(2560.0, 1440.0), 640.0);
+        assert_eq!(width(500.0, 2000.0), 452.0);
     }
 }

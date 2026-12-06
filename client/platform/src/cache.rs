@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use crate::state::FOLDER;
 use crate::{Platform, Unavailable, blocking};
-use portrait::{NotKept, Square};
-use proto::files::FileId;
+use portrait::{Kept, NotKept};
+use proto::files::{FileId, FileKind};
 
 const FILES: &str = "files";
 
@@ -43,22 +43,23 @@ pub(crate) fn sweep(platform: &Platform, running: impl Fn(u32) -> bool, started:
     })
 }
 
-/// The picture kept for `id`, if one is and it still reads as one; one that does not is taken away, to be fetched again.
-pub async fn picture(platform: &Platform, id: FileId) -> Option<Square> {
+/// The picture of `kind` kept for `id`, if one is and it still reads as one; one that does not is taken away, to be
+/// fetched again.
+pub async fn picture(platform: &Platform, id: FileId, kind: FileKind) -> Option<Kept> {
     let here = platform.cache()?.to_path_buf();
-    blocking(move || Ok(picture_in(&here, id))).await.ok().flatten()
+    blocking(move || Ok(picture_in(&here, id, kind))).await.ok().flatten()
 }
 
-/// Checks a fetched picture and keeps it for `id`: its pixels, or [`NotKept`] when it is not the PNG the server makes.
-/// Keeping it is best effort: a device with no cache folder still gets the pixels.
-pub async fn keep_picture(platform: &Platform, id: FileId, bytes: Vec<u8>) -> Result<Square, NotKept> {
+/// Checks a fetched picture of `kind` and keeps it for `id`: its pixels, or [`NotKept`] when it is not what the server
+/// keeps for that kind. Keeping it is best effort: a device with no cache folder still gets the pixels.
+pub async fn keep_picture(platform: &Platform, id: FileId, kind: FileKind, bytes: Vec<u8>) -> Result<Kept, NotKept> {
     let here = platform.cache().map(Path::to_path_buf);
     blocking(move || {
-        let square = portrait::after_fetch(&bytes);
-        if let (Ok(_), Some(here)) = (&square, here) {
+        let kept = portrait::kept(&bytes, kind);
+        if let (Ok(_), Some(here)) = (&kept, here) {
             let _ = write_in(&here, id, &bytes);
         }
-        Ok(square)
+        Ok(kept)
     })
     .await
     .unwrap_or(Err(NotKept))
@@ -82,11 +83,11 @@ pub(crate) fn remove(platform: &Platform) -> Result<(), Unavailable> {
     }
 }
 
-fn picture_in(folder: &Path, id: FileId) -> Option<Square> {
+fn picture_in(folder: &Path, id: FileId, kind: FileKind) -> Option<Kept> {
     let path = path_in(folder, id);
     let bytes = std::fs::read(&path).ok()?;
-    match portrait::after_fetch(&bytes) {
-        Ok(square) => Some(square),
+    match portrait::kept(&bytes, kind) {
+        Ok(kept) => Some(kept),
         Err(NotKept) => {
             let _ = std::fs::remove_file(path);
             None
@@ -124,18 +125,41 @@ mod tests {
         bytes.into_inner()
     }
 
+    fn png_sized(width: u32, height: u32) -> Vec<u8> {
+        let picture = image::RgbaImage::from_pixel(width, height, image::Rgba([120, 30, 60, 255]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn a_profile_banner_is_kept_and_read_back_by_its_kind() {
+        let dir = Scratch::new("cache-banner");
+        let platform = Platform::default().cache_in(dir.to_path_buf());
+        let id = FileId::parse(ID).unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        runtime.block_on(async {
+            let kept = keep_picture(&platform, id, FileKind::ProfileBanner, png_sized(680, 240)).await;
+            assert!(kept.is_ok(), "a banner is not refused for not being a square");
+            let Ok(Kept::Banner(decoded)) = kept else { panic!("a banner is kept as a banner") };
+            assert_eq!(decoded.width, 680);
+            let read = picture_in(&dir, id, FileKind::ProfileBanner);
+            assert_eq!(read, Some(Kept::Banner(decoded)));
+        });
+    }
+
     #[test]
     fn a_kept_picture_reads_back_whole_and_a_spoiled_one_is_taken_away() {
         let dir = Scratch::new("cache-round");
         let id = FileId::parse(ID).unwrap();
-        assert_eq!(picture_in(&dir, id), None, "nothing kept yet");
+        assert_eq!(picture_in(&dir, id, FileKind::ProfilePicture), None, "nothing kept yet");
         write_in(&dir, id, &png(PICTURE_SIDE)).unwrap();
-        let square = picture_in(&dir, id).expect("kept");
-        assert_eq!(square, portrait::after_fetch(&png(PICTURE_SIDE)).unwrap());
+        let kept = picture_in(&dir, id, FileKind::ProfilePicture).expect("kept");
+        assert_eq!(kept, Kept::Square(portrait::after_fetch(&png(PICTURE_SIDE)).unwrap()));
         assert!(!dir.join(FOLDER).join(FILES).join(format!("{id}.part")).exists(), "no half file is left");
 
         std::fs::write(path_in(&dir, id), b"not a picture").unwrap();
-        assert_eq!(picture_in(&dir, id), None, "a file that no longer reads is not shown");
+        assert_eq!(picture_in(&dir, id, FileKind::ProfilePicture), None, "a file that no longer reads is not shown");
         assert!(!path_in(&dir, id).exists(), "and is taken away, to be fetched again");
     }
 
@@ -146,12 +170,15 @@ mod tests {
         let id = FileId::parse(ID).unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         runtime.block_on(async {
-            assert_eq!(keep_picture(&platform, id, png(PICTURE_SIDE - 1)).await, Err(NotKept));
-            assert_eq!(picture(&platform, id).await, None, "a refused picture is not kept");
-            let kept = keep_picture(&platform, id, png(PICTURE_SIDE)).await.expect("kept");
-            assert_eq!(picture(&platform, id).await, Some(kept));
+            assert_eq!(
+                keep_picture(&platform, id, FileKind::ProfilePicture, png(PICTURE_SIDE - 1)).await,
+                Err(NotKept)
+            );
+            assert_eq!(picture(&platform, id, FileKind::ProfilePicture).await, None, "a refused picture is not kept");
+            let kept = keep_picture(&platform, id, FileKind::ProfilePicture, png(PICTURE_SIDE)).await.expect("kept");
+            assert_eq!(picture(&platform, id, FileKind::ProfilePicture).await, Some(kept));
             forget(&platform, id).await;
-            assert_eq!(picture(&platform, id).await, None, "forgotten");
+            assert_eq!(picture(&platform, id, FileKind::ProfilePicture).await, None, "forgotten");
         });
     }
 }

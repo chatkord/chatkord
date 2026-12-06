@@ -6,6 +6,7 @@ import { Interact } from "../interaction.slint";
 import { FocusRing } from "../focus_ring.slint";
 import { Icon } from "../icon.slint";
 import { Label } from "../label.slint";
+import { Opens } from "../opens.slint";
 import { TooltipBubble } from "../tooltip.slint";
 import { Glyph, Glyphs } from "glyph.slint";
 
@@ -32,8 +33,8 @@ export struct CallButtonView {
     arrow: string,
     /// Whether what the arrow opens is open.
     arrow-open: bool,
-    /// Whether a press opens a layer over the call, and it is open.
-    open: bool,
+    /// What a press opens over the call, and whether that is open now.
+    opens: Opens,
 }
 
 /// One round control, `side` tall and `across` wide, named by its label in its tooltip and to a screen reader.
@@ -54,10 +55,8 @@ export component RoundControl {
     in property <length> across: side;
     /// The icon's side.
     in property <length> glyph-size: Size.icon-bar;
-    /// Whether a press opens a layer, which `expanded` says is open.
-    in property <bool> expandable;
-    /// Whether that layer is open.
-    in property <bool> expanded;
+    /// What a press opens over the window, and whether that is open now.
+    in property <Opens> opens: Opens.none;
     /// Its last use failed: the badge shows.
     in property <bool> faulty;
     /// It shares a ground drawn behind it with a neighbour: it fills only while the pointer is on it.
@@ -79,10 +78,15 @@ export component RoundControl {
     accessible-role: button;
     accessible-label: label;
     accessible-enabled: enabled;
-    accessible-expandable: expandable;
-    accessible-expanded: expanded;
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
     accessible-action-default => {
         if enabled {
+            clicked();
+        }
+    }
+    accessible-action-expand => {
+        if enabled && opens != Opens.none {
             clicked();
         }
     }
@@ -184,8 +188,7 @@ export component CallButton {
             side: root.side;
             across: wide ? Size.leave-width : root.side;
             glyph-size: root.glyph-size;
-            expandable: view.open;
-            expanded: view.open;
+            opens: view.opens;
             faulty: view.fault != "";
             joined: paired;
             clicked => {
@@ -200,8 +203,7 @@ export component CallButton {
             side: root.side;
             across: Size.call-arrow-width;
             glyph-size: Size.icon-s;
-            expandable: true;
-            expanded: view.arrow-open;
+            opens: view.arrow-open ? Opens.open : Opens.shut;
             joined: true;
             glyph-start: true;
             changed has-hover => {

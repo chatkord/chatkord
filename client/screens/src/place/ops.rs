@@ -261,6 +261,24 @@ pub(crate) fn get_profile(member: &MemberId) -> Ask {
     op(wire::GetProfile { user_id: member.as_str().to_owned() }, PageMessage::ProfileRead)
 }
 
+/// A member's profile, for their card.
+pub(crate) fn profile_of(member: &MemberId) -> Ask {
+    let user_id = member.clone();
+    op(wire::GetProfile { user_id: member.as_str().to_owned() }, move |answer| PeopleMessage::Profile {
+        user_id,
+        answer,
+    })
+}
+
+/// This account's private note on a member set, or cleared with none.
+pub(crate) fn set_note(member: &MemberId, note: Option<String>) -> Ask {
+    let user_id = member.clone();
+    op(wire::SetNote { user_id: member.as_str().to_owned(), note }, move |answer| PeopleMessage::NoteSet {
+        user_id,
+        answer: answer.map(drop),
+    })
+}
+
 /// Edits the server in one write; what the server answers reaches the form saving it.
 pub(crate) fn edit_server(edit: wire::EditServer) -> Ask {
     op(edit, |answer| PageMessage::Saved { form: Form::Server, answer: done(answer) })

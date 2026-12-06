@@ -13,6 +13,7 @@ import { Pill } from "../pill.slint";
 import { ScrollArea } from "../scroll_area.slint";
 import { SearchField } from "search_field.slint";
 import { Later } from "../later.slint";
+import { Opens } from "../opens.slint";
 
 /// A role or a member, as Rust says it.
 export struct WhomView {
@@ -114,6 +115,7 @@ export component AddWhom inherits Rectangle {
         variant: ButtonVariant.quiet;
         size: ButtonHeight.target;
         icon: Icons.plus-bold;
+        opens: root.open ? Opens.open : Opens.shut;
         clicked => {
             root.toggle();
         }

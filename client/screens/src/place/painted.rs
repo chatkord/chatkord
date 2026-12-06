@@ -14,7 +14,8 @@ impl Place {
         let mut todo = Vec::new();
         for file in files {
             let ask = if pictured.contains(&file) {
-                Ask::LookUpPicture { picture: file }
+                let kind = self.kinds.get(&file).copied().unwrap_or(proto::files::FileKind::ProfilePicture);
+                Ask::LookUpPicture { picture: file, kind }
             } else if let Some(kind) = self.kinds.get(&file) {
                 Ask::FetchFile { file, kind: *kind }
             } else {
@@ -64,7 +65,7 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
         let bo = Named { name: "Bo".into(), colour: None, roles: Vec::new(), picture: Some(OWL) };
-        let page = PeoplePage { entries: vec![(member(BO), bo, Shown::Online)], next: None, presence: 1 };
+        let page = PeoplePage { entries: vec![(member(BO), bo, Shown::Online.into())], next: None, presence: 1 };
         tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
         (window, owls, clock)
     }
@@ -76,7 +77,7 @@ mod tests {
     fn looked_up(todo: &[crate::Ask]) -> Vec<FileId> {
         todo.iter()
             .filter_map(|ask| match ask {
-                crate::Ask::At(_, place::Ask::LookUpPicture { picture }) => Some(*picture),
+                crate::Ask::At(_, place::Ask::LookUpPicture { picture, .. }) => Some(*picture),
                 _ => None,
             })
             .collect()

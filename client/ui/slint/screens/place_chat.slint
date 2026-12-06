@@ -12,6 +12,7 @@ import { Divider } from "../components/divider.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 import { Icon } from "../components/icon.slint";
 import { IconButton } from "../components/icon_button.slint";
+import { Opens } from "../components/opens.slint";
 import { Label } from "../components/label.slint";
 import { BodyFlow } from "../components/body_flow.slint";
 import { ListRow, RowDensity } from "../components/list_row.slint";
@@ -578,6 +579,7 @@ component Header inherits PaneHeader {
         icon: Icons.push-pin;
         glyph-size: Size.icon-bar;
         variant: header.pins-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+        opens: header.pins-open ? Opens.open : Opens.shut;
         clicked => {
             Chat.pins(slot);
         }
@@ -587,6 +589,7 @@ component Header inherits PaneHeader {
         icon: Icons.magnifying-glass-bold;
         glyph-size: Size.icon-bar;
         variant: header.search-open ? ButtonVariant.secondary : ButtonVariant.ghost;
+        opens: header.search-open ? Opens.open : Opens.shut;
         clicked => {
             Chat.search();
         }

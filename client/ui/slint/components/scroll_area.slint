@@ -3,8 +3,8 @@
 import { Colors, Size } from "@tokens/tokens.slint";
 
 /// The thumb at the right edge of a view as tall as this, whose content is `content-height` tall and scrolled to
-/// `content-y`: as long as the share of the content in view, where the scroll puts it. A drag on it scrolls the view
-/// and is told by `dragged`. It never animates: its size is bound to the layout.
+/// `content-y`: as long as the share of the content in view, where the scroll puts it, and only while the content is
+/// taller. A drag on it scrolls the view and is told by `dragged`. It never animates: its size is bound to the layout.
 export component ScrollThumb {
     /// How tall the content is.
     in property <length> content-height;
@@ -14,7 +14,9 @@ export component ScrollThumb {
     callback dragged();
     property <length> reach: max(0px, content-height - root.height);
 
+    // Hidden inside rather than left out by an `if` where it is used: each `if` is a sub-component of its own.
     Rectangle {
+        visible: root.content-height > root.height;
         x: parent.width - Size.scroll-rail + (Size.scroll-rail - Size.scroller) / 2;
         width: Size.scroller;
         height: max(Size.small-target, root.height * root.height / max(1px, root.content-height));
@@ -99,7 +101,7 @@ export component ScrollArea inherits Rectangle {
         }
     }
 
-    if overflows: ScrollThumb {
+    ScrollThumb {
         width: parent.width;
         height: view.height;
         content-height: view.content-height;

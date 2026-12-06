@@ -3,15 +3,15 @@
 
 use crate::failure::{self, Failure};
 use crate::words::{
-    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, CountdownValues, DayLineValues, DayMonthValues,
-    DesktopBuildValues, DropNoteValues, EmojiFullValues, EmojiNoteValues, FileNoteValues, FoundFileValues, FrozeValues,
-    InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues, ListCommaValues, OpenPreviewValues, Phrase,
-    PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues,
-    PopupBodyThreadValues, PopupTitleValues, ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues,
-    ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues, SettingsFoundValues, ShareRateOutOfRangeValues,
-    SoundGoneValues, SystemLineValues, TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues,
-    UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, UsesOfValues,
-    VoiceUnreachedValues, WebhookPostedInValues, Words,
+    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, CountdownValues, CropBannerDescriptionValues,
+    DayLineValues, DayMonthValues, DesktopBuildValues, DropNoteValues, EmojiFullValues, EmojiNoteValues,
+    FileNoteValues, FoundFileValues, FrozeValues, InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues,
+    ListCommaValues, OpenPreviewValues, Phrase, PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues,
+    PopupBodyChannelValues, PopupBodyDirectValues, PopupBodyThreadValues, PopupTitleValues, ReactionChipValues,
+    ReactionChipYoursValues, ReducedBusyValues, ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues,
+    SettingsFoundValues, ShareRateOutOfRangeValues, SinceDayValues, SoundGoneValues, SystemLineValues,
+    TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues, UnbanBodyValues, UnreadCountValues,
+    UntilValues, UploadProgressValues, UsedValues, UsesOfValues, VoiceUnreachedValues, WebhookPostedInValues, Words,
 };
 use proto::chatkord_v1::CloseReason;
 use proto::rules::{HostingField, HostingRefused, Switch, TextRefused};
@@ -783,6 +783,23 @@ pub enum Sentence {
     RemoveFromChannel(String),
     /// A private channel's start, in place of who may read and write there: the channel's name, without its `#`.
     PrivateChannelStart(String),
+    /// A day said in full, under a member's "Member since".
+    SinceDay(chat::Date),
+    /// Under an avatar's crop dialog's title: the least size it should have, as a square's side in pixels.
+    CropAvatarDescription(u32),
+    /// Under a server icon's crop dialog's title: the least size it should have, as a square's side in pixels.
+    CropIconDescription(u32),
+    /// Under a banner's crop dialog's title: the least size it should have and the aspect it is cut to.
+    CropBannerDescription {
+        /// The least width, in pixels.
+        width: u32,
+        /// The least height, in pixels.
+        height: u32,
+        /// The aspect's width, in lowest terms.
+        across: u32,
+        /// The aspect's height, in lowest terms.
+        down: u32,
+    },
 }
 
 /// The day of a moment in UTC, as day of the month and month from 1 (Howard Hinnant's days-to-civil).
@@ -974,6 +991,21 @@ impl Words {
             Sentence::MadeOn { day, today } if today.as_ref() == Some(day) => self.phrase(Phrase::Today).into_owned(),
             Sentence::MadeOn { day, .. } => {
                 self.day_month(DayMonthValues { day: day.day().into(), month: day.month().into() })
+            }
+            Sentence::SinceDay(day) => self.since_day(SinceDayValues {
+                day: day.day().into(),
+                month: day.month().into(),
+                year: day.year().into(),
+            }),
+            Sentence::CropAvatarDescription(side) => self.crop_avatar_description(*side),
+            Sentence::CropIconDescription(side) => self.crop_icon_description(*side),
+            Sentence::CropBannerDescription { width, height, across, down } => {
+                self.crop_banner_description(CropBannerDescriptionValues {
+                    width: (*width).into(),
+                    height: (*height).into(),
+                    across: (*across).into(),
+                    down: (*down).into(),
+                })
             }
             Sentence::Until(at) => {
                 let (day, month) = day_and_month(*at);

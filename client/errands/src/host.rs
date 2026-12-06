@@ -38,6 +38,9 @@ pub trait Host: Send + Sync + 'static {
     /// paint wherever `file` is shown, for `place`; answers each picture let go to make room, by the place it was held
     /// for.
     fn hold_file(&self, place: PlaceId, file: FileId, picture: portrait::Decoded) -> Vec<(PlaceId, FileId)>;
+    /// Holds the picture being cropped, to paint wherever `Painted::Cropping` is placed: the crop's preview; one
+    /// at a time.
+    fn hold_cropping(&self, picture: portrait::Decoded);
     /// `place` was taken off the device or signed out: every picture held for it alone goes.
     fn clear_pictures(&self, place: PlaceId);
     /// Holds our own picker's stills in place of every one held before.

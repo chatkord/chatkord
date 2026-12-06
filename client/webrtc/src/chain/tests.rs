@@ -622,6 +622,18 @@ fn a_source_hands_the_mixer_its_frame_once_at_its_gain() {
 }
 
 #[test]
+fn a_gain_past_as_sent_doubles_a_sample_and_clips_one_past_i16() {
+    let mut samples = vec![1_000; FRAME];
+    samples[0] = 20_000;
+    samples[1] = -20_000;
+    let slot = Arc::new(Mutex::new(Slot { frame: Some((samples, 1)) }));
+    let gain = Arc::new(AtomicU32::new(2.0_f32.to_bits()));
+    let source = Source { id: 1, slot, gain, mixed: Arc::default() };
+    let frame = source.get_audio_frame_with_info(RATE_HZ).expect("its frame");
+    assert_eq!((frame.data[0], frame.data[1], frame.data[2]), (i16::MAX, i16::MIN, 2_000), "clipped, never wrapped");
+}
+
+#[test]
 fn a_tick_waits_for_every_track_or_for_one_two_frames_ahead() {
     assert!(!ticks(&[]), "nothing to mix");
     assert!(ticks(&[1, 1, 1]), "every track has its frame");

@@ -308,7 +308,7 @@ mod tests {
                 roles: roles.iter().map(|role| role_id(role)).collect(),
                 picture: None,
             };
-            (member(id), named, proto::status::Shown::Online)
+            (member(id), named, proto::status::Shown::Online.into())
         };
         let entries = vec![person("ada", &[ADMIN, MEMBER]), person("grace", &[MODS, MEMBER]), person("bo", &[MEMBER])];
         let page = PeoplePage { entries, next: None, presence: 1 };

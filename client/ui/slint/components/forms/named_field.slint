@@ -4,6 +4,54 @@ import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { FieldNote, NoteView, NoteTone } from "../field_note.slint";
 import { Label } from "../label.slint";
 
+/// A field's name, and beside it a rule it is held to while that is help or kept, else `aside`.
+component FieldName inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> aside;
+    in property <NoteView> rule;
+    property <bool> aside-rule: rule.tone == NoteTone.help || rule.tone == NoteTone.met;
+    spacing: Size.space-s;
+    alignment: stretch;
+    Label {
+        text: root.name;
+        look: Type.label;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if root.aside-rule: FieldNote {
+        note: root.rule;
+        horizontal-stretch: 0;
+    }
+    if root.aside != "" && !root.aside-rule: Label {
+        text: root.aside;
+        look: Type.caption;
+        color: Colors.content-muted;
+        horizontal-stretch: 0;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// The lines under a field: its note, its rule where it was refused, and a quiet hint, each where it has words.
+component FieldLines inherits VerticalLayout {
+    in property <NoteView> note;
+    in property <NoteView> rule;
+    in property <string> hint;
+    spacing: Size.space-xs;
+    if note.tone != NoteTone.none: FieldNote {
+        note: root.note;
+    }
+    if root.rule.tone == NoteTone.refusal: FieldNote {
+        note: root.rule;
+    }
+    if root.hint != "": Label {
+        text: root.hint;
+        look: Type.small;
+        color: Colors.content-muted;
+    }
+}
+
 /// A field's name, what is said beside it (that it is optional, or fixed), what `@children` lays out under them and the
 /// lines under that.
 export component NamedField inherits VerticalLayout {
@@ -18,41 +66,18 @@ export component NamedField inherits VerticalLayout {
     /// A rule the field is held to, said at the end of the name's line while it is help or kept and under the field when
     /// it is refused.
     in property <NoteView> rule: { tone: NoteTone.none, said: "" };
-    property <bool> aside-rule: rule.tone == NoteTone.help || rule.tone == NoteTone.met;
     spacing: Size.space-xs;
-    HorizontalLayout {
-        spacing: Size.space-s;
-        alignment: stretch;
-        Label {
-            text: root.name;
-            look: Type.label;
-            horizontal-stretch: 1;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
-        if root.aside-rule: FieldNote {
-            note: root.rule;
-            horizontal-stretch: 0;
-        }
-        if root.aside != "" && !root.aside-rule: Label {
-            text: root.aside;
-            look: Type.caption;
-            color: Colors.content-muted;
-            horizontal-stretch: 0;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
+    // Its conditional parts live in components of their own: this one is copied into each use for its children, and
+    // each condition in it with them.
+    FieldName {
+        name: root.name;
+        aside: root.aside;
+        rule: root.rule;
     }
     @children
-    if note.tone != NoteTone.none: FieldNote {
+    if root.note.tone != NoteTone.none || root.rule.tone == NoteTone.refusal || root.hint != "": FieldLines {
         note: root.note;
-    }
-    if root.rule.tone == NoteTone.refusal: FieldNote {
-        note: root.rule;
-    }
-    if root.hint != "": Label {
-        text: root.hint;
-        look: Type.small;
-        color: Colors.content-muted;
+        rule: root.rule;
+        hint: root.hint;
     }
 }

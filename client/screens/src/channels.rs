@@ -237,7 +237,8 @@ impl Confirming for Naming {
             | DialogMessage::Invite(_)
             | DialogMessage::CopyTemporary
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }
@@ -563,7 +564,8 @@ impl Confirming for Making {
             | DialogMessage::Outside
             | DialogMessage::Invite(_)
             | DialogMessage::CopyTemporary
-            | DialogMessage::SetUp(_) => Next::Stays,
+            | DialogMessage::SetUp(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }
@@ -670,7 +672,8 @@ impl Confirming for Deleting {
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }
@@ -760,7 +763,8 @@ impl Confirming for DeletingCategory {
             | DialogMessage::CopyTemporary
             | DialogMessage::Named(_)
             | DialogMessage::SetUp(_)
-            | DialogMessage::Making(_) => Next::Stays,
+            | DialogMessage::Making(_)
+            | DialogMessage::Profile(_) => Next::Stays,
         }
     }
 }

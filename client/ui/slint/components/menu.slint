@@ -11,6 +11,7 @@ import { ListRow } from "list_row.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { Opening } from "opening.slint";
+import { Slider } from "slider.slint";
 
 /// One item of a menu, as Rust says it.
 export struct MenuChoice {
@@ -32,6 +33,10 @@ export struct MenuChoice {
     rule-before: bool,
     /// It opens a submenu: a caret at its end.
     opens: bool,
+    /// One of a few choices of which one is taken: a round mark at its end, filled when `chosen`.
+    radio: bool,
+    /// A quieter line under its words; empty for none.
+    hint: string,
 }
 
 /// Where a menu hangs from the control that opens it: under it, or over it where the window has no room under it and
@@ -60,7 +65,7 @@ export component MenuRow inherits ListRow {
     /// The check of the choice taken stands before its words, its room kept on the others, as a menu of choices has it;
     /// else it is at the row's end.
     in property <bool> ticks-first;
-    property <bool> tinted: choice.chosen && !choice.boxed;
+    property <bool> tinted: choice.chosen && !choice.boxed && !choice.radio;
     in-menu: true;
     kind: choice.danger ? RowKind.danger : tinted ? RowKind.chosen : RowKind.plain;
     label: choice.label;
@@ -70,8 +75,8 @@ export component MenuRow inherits ListRow {
     dim: root.enabled ? 1 : Size.control-dim;
     accessible-role: list-item;
     // A row with a box is a check: a screen reader says whether it is ticked.
-    accessible-checkable: choice.boxed;
-    accessible-checked: choice.boxed && choice.chosen;
+    accessible-checkable: choice.boxed || choice.radio;
+    accessible-checked: (choice.boxed || choice.radio) && choice.chosen;
     HorizontalLayout {
         spacing: Size.space-s;
         cross-axis-alignment: center;
@@ -95,14 +100,25 @@ export component MenuRow inherits ListRow {
                 coloured: choice.coloured;
             }
         }
-        Label {
-            text: choice.label;
-            look: Type.label;
-            color: root.look.text;
-            wrap: no-wrap;
-            overflow: elide;
+        VerticalLayout {
+            alignment: center;
             horizontal-stretch: 1;
-            accessible-role: none;
+            Label {
+                text: choice.label;
+                look: Type.label;
+                color: root.look.text;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if choice.hint != "": Label {
+                text: choice.hint;
+                look: Type.caption;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
         }
         if choice.note != "": Label {
             text: choice.note;
@@ -111,7 +127,23 @@ export component MenuRow inherits ListRow {
             wrap: no-wrap;
             accessible-role: none;
         }
-        if choice.chosen && !choice.boxed && !ticks-first: Icon {
+        if choice.radio: Rectangle {
+            width: Size.menu-radio;
+            height: Size.menu-radio;
+            border-radius: self.width / 2;
+            border-width: Size.border-width;
+            border-color: choice.chosen ? Colors.radio-edge : Colors.border-subtle;
+            background: choice.chosen ? Colors.accent-fill : Colors.surface-overlay;
+            if choice.chosen: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Size.menu-radio-dot;
+                height: self.width;
+                border-radius: self.width / 2;
+                background: Colors.accent-on-fill;
+            }
+        }
+        if choice.chosen && !choice.boxed && !choice.radio && !ticks-first: Icon {
             source: Icons.check-bold;
             size: Size.icon-s;
             tint: Colors.accent-text;
@@ -125,6 +157,88 @@ export component MenuRow inherits ListRow {
             source: Icons.caret-right-bold;
             size: Size.icon-line;
             tint: Colors.content-tertiary;
+        }
+    }
+}
+
+/// An item of a menu that holds a slider: its words and the figure it is at over the slider, which moves without
+/// closing the menu. On a mobile sheet it is roomier and shows no figure.
+export component MenuSliderItem inherits Rectangle {
+    /// Its words, and its name.
+    in property <string> label;
+    /// Where the value is, as a person reads it: the rounded percent; empty on a sheet.
+    in property <string> figure;
+    /// The value now.
+    in property <float> value;
+    /// The least value.
+    in property <float> minimum: 0;
+    /// The most value.
+    in property <float> maximum: 100;
+    /// Whether it can be moved now.
+    in property <bool> enabled: true;
+    /// Whether it is in a mobile sheet.
+    in property <bool> sheet;
+    /// A new value asked for: a drag or a key, the menu staying open.
+    callback moved(value: float);
+    /// The drag or key let go.
+    callback released();
+
+    min-height: column.min-height;
+    preferred-height: column.preferred-height;
+    min-width: column.min-width;
+    preferred-width: column.preferred-width;
+    border-radius: Size.radius-m;
+    // Dimmed inside, not at its root, so Slint builds this component once instead of copying it into each use.
+    Rectangle {
+        opacity: root.enabled ? 1 : Size.control-dim;
+        column := VerticalLayout {
+            spacing: root.sheet ? Size.menu-sheet-slider-gap : Size.menu-slider-gap;
+            padding-top: root.sheet ? Size.menu-sheet-slider-pad : Size.menu-slider-pad-y;
+            padding-bottom: root.sheet ? Size.menu-sheet-slider-pad : Size.menu-slider-pad-y;
+            padding-left: root.sheet ? Size.menu-sheet-slider-pad : Size.menu-item-pad;
+            padding-right: root.sheet ? Size.menu-sheet-slider-pad : Size.menu-item-pad;
+            HorizontalLayout {
+                spacing: Size.space-s;
+                Label {
+                    text: root.label;
+                    look: root.sheet ? Type.header-title : Type.label;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: none;
+                }
+                if !root.sheet && root.figure != "": Label {
+                    text: root.figure;
+                    look: Type.caption;
+                    color: Colors.content-tertiary;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+            Rectangle {
+                height: Size.menu-slider-height;
+                Slider {
+                    x: -Size.menu-slider-bleed;
+                    width: parent.width + 2 * Size.menu-slider-bleed;
+                    height: parent.height;
+                    label: root.label;
+                    said: root.figure;
+                    value: root.value;
+                    minimum: root.minimum;
+                    maximum: root.maximum;
+                    step: 1;
+                    page: 10;
+                    rail: Size.menu-slider-track;
+                    handle-size: Size.menu-slider-handle;
+                    enabled: root.enabled;
+                    moved(value) => {
+                        root.moved(value);
+                    }
+                    released => {
+                        root.released();
+                    }
+                }
+            }
         }
     }
 }

@@ -1,6 +1,7 @@
 //! How each component looks in each state, as roles. A front end resolves a role through the palette and never
 //! picks a colour.
 
+use crate::color::Rgb;
 use crate::listed;
 use crate::role::{
     AccentRole, Border, ButtonRole, Content, ControlRole, DestructiveRole, PresenceRole, Role, Status, StatusRole,
@@ -450,6 +451,11 @@ pub const fn filled_row(selected: bool, interaction: Interaction) -> RowLook {
     }
 }
 
+/// A row that only answers a press: no fill in any state, its words as they were set.
+pub const fn bare_row(_: Interaction) -> RowLook {
+    RowLook { fill: None, text: Role::Content(Content::Primary), strong: false }
+}
+
 /// A row of the side pane: not selected, its name is quiet until the pointer is on it.
 pub const fn quiet_row(selected: bool, interaction: Interaction) -> RowLook {
     match (selected, interaction) {
@@ -698,3 +704,27 @@ pub const fn notice_edge(status: Status) -> Role {
 
 /// Every rail item's corners, and a server's picture's: a rounded square, where a person is a circle.
 pub const RAIL_RADIUS: Radius = Radius::Xxl;
+
+/// The grab mark atop a profile's sheet, over a banner picture whose colour is `banner` or over a banner with none:
+/// black on a colour more than half as luminous as white, white on a darker one. Fluxer's.
+pub fn notch(banner: Option<Rgb>) -> Role {
+    match banner {
+        Some(colour) if colour.luminance() > 0.5 => Role::NotchOnLight,
+        Some(_) => Role::NotchOnDark,
+        None => Role::Notch,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sheets_notch_is_dark_on_a_light_banner_and_light_on_a_dark_one() {
+        assert_eq!(notch(None), Role::Notch);
+        assert_eq!(notch(Some(Rgb::hex(0xFFFF00))), Role::NotchOnLight);
+        assert_eq!(notch(Some(Rgb::hex(0x5865F2))), Role::NotchOnDark);
+        assert_eq!(notch(Some(Rgb::hex(0xBCBCBC))), Role::NotchOnLight);
+        assert_eq!(notch(Some(Rgb::hex(0xBABABA))), Role::NotchOnDark);
+    }
+}

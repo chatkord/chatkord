@@ -8,8 +8,8 @@ use super::{Held, rows, unzoomed, update};
 use crate::theme::Look;
 use crate::{
     AppWindow, Call as Calls, CallBarView, CallButtonView, CallControl, CallDid, CallPanelView, CallShows, CallView,
-    CardView, CellView, EndView, Glyph, GridView, OverShows, Send, SourcesView, StatTone, StateLineView, StatsView,
-    ToolView,
+    CardView, CellView, EndView, Glyph, GridView, Opens, OverShows, Send, SourcesView, StatTone, StateLineView,
+    StatsView, ToolView,
 };
 use design::{Palette, PersonColour, PersonLook, Scheme};
 use screens::{
@@ -191,7 +191,7 @@ fn button(glyph: Glyph, control: CallControl, label: &str, enabled: bool) -> Cal
         enabled,
         arrow: SharedString::default(),
         arrow_open: false,
-        open: false,
+        opens: Opens::None,
     }
 }
 
@@ -262,16 +262,17 @@ pub(super) fn share(ctx: &Ctx<'_>) -> CallButtonView {
         view.fault = said(words.say(failed));
         view.control = CallControl::Failed;
     }
-    view.open = !sharing && call.open() == Some(Over::Share);
+    if !sharing {
+        view.opens = if call.open() == Some(Over::Share) { Opens::Open } else { Opens::Shut };
+    }
     view
 }
 
 /// The call bar, which shows while the call is live.
 fn bar(ctx: &Ctx<'_>) -> CallBarView {
     let [mute, deafen] = toggles(ctx);
-    let mut leave =
+    let leave =
         button(Glyph::PhoneOff, CallControl::Leave, &ctx.words.phrase(Phrase::LeaveTheCall), !ctx.call.leaving());
-    leave.open = false;
     CallBarView { shown: ctx.call.live(), mute, deafen, camera: camera(ctx), share: share(ctx), leave }
 }
 
@@ -453,7 +454,7 @@ fn did(held: &Held, what: CallDid) -> Option<WindowMessage> {
 
 /// A volume moved: it plays at once, and is kept for the next run once the slider lets go.
 pub(super) fn moved(held: &Held, send: &Send, id: PlaceId, user: MemberId, audio: choices::Audio, percent: u16) {
-    let percent = percent.min(100);
+    let percent = percent.min(u16::from(choices::Volume::MOST.percent()));
     send(WindowMessage::At(id, screens::PlaceMessage::Call(CallMessage::Volume(user.clone(), audio, percent))));
     held.call.borrow().pending.set(Some((id, user, audio, percent)));
 }

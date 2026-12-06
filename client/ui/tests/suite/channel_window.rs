@@ -196,7 +196,7 @@ fn permissions() -> Drawn {
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles))));
     let named = Named { name: GRACE.into(), colour: None, roles: Vec::new(), picture: None };
     let page = PeoplePage {
-        entries: vec![(harness::member(GRACE), named, proto::status::Shown::Online)],
+        entries: vec![(harness::member(GRACE), named, proto::status::Shown::Online.into())],
         next: None,
         presence: 1,
     };

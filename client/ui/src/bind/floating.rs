@@ -5,7 +5,7 @@ use super::call::said;
 use super::call_cards::bare;
 use super::{Held, update};
 use crate::picture::Painted;
-use crate::{AppWindow, CardFace, Floating as FloatingGlobal, FloatingView, Glyph, Send, ToolView};
+use crate::{AppWindow, CardFace, Floating as FloatingGlobal, FloatingView, Glyph, Opens, Send, ToolView};
 use screens::{FloatMessage, Lens, PinnedShare, ShareState, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
@@ -66,7 +66,12 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: screens::frame::Room, 
     view.pictured = true;
     super::rows(
         &kept.model,
-        TOOLS.map(|(glyph, name, _)| ToolView { glyph, label: said(words.phrase(name)), held: false }),
+        TOOLS.map(|(glyph, name, _)| ToolView {
+            glyph,
+            label: said(words.phrase(name)),
+            held: false,
+            opens: Opens::None,
+        }),
     );
     view.tools = ModelRc::from(kept.model.clone());
     let size = design::FLOAT_CARD;

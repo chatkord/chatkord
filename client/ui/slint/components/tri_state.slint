@@ -24,7 +24,6 @@ component TriCell inherits Rectangle {
     width: Size.tri-state-cell;
     height: Size.tri-state-cell;
     background: on ? fill : (touch.has-hover && offered ? Colors.surface-hover : transparent);
-    opacity: offered || on ? 1 : 0.4;
     accessible-role: radio-button;
     accessible-label: label;
     accessible-checked: on;
@@ -34,10 +33,13 @@ component TriCell inherits Rectangle {
             root.chose();
         }
     }
+    // Only the glyph shows while it is not offered and not on, so it alone is dimmed: dimming the cell's root would
+    // copy the cell into each use.
     Icon {
         source: glyph;
         size: Size.tri-state-icon;
         tint: on ? ink : Colors.content-primary;
+        opacity: offered || on ? 1 : Size.control-dim;
     }
     touch := TouchArea {
         enabled: offered;

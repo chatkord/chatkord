@@ -236,8 +236,8 @@ mod tests {
             ] if *played == kept && *server == owls().url && user_id.as_str() == "bo" && *volume == kept),
             "where it was let go, played and kept with this server's address: {asked:?}"
         );
-        let past = place::Message::Call(place::CallMessage::Volume(member("bo"), Audio::Voice, 101));
-        assert!(tell(&mut window, &clock, place, past).is_empty(), "no volume past full");
+        let past = place::Message::Call(place::CallMessage::Volume(member("bo"), Audio::Voice, 201));
+        assert!(tell(&mut window, &clock, place, past).is_empty(), "no volume past the most");
         let own = place::Message::Call(place::CallMessage::Volume(member("ada"), Audio::Voice, 40));
         assert!(tell(&mut window, &clock, place, own).is_empty(), "no volume for one's own sound");
 

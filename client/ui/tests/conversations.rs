@@ -236,8 +236,8 @@ fn state(name: &str) -> (Window, PhysicalSize) {
         "talk-members-status" => {
             let (mut window, owls) = with_status();
             let shown = vec![
-                (harness::member("grace"), proto::status::Shown::Away),
-                (harness::member("bo"), proto::status::Shown::DoNotDisturb),
+                (harness::member("grace"), proto::status::Shown::Away.into()),
+                (harness::member("bo"), proto::status::Shown::DoNotDisturb.into()),
             ];
             tell(&mut window, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
             both(window)

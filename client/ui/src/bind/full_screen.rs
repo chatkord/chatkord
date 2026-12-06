@@ -3,7 +3,7 @@
 use super::call::said;
 use super::{Held, unzoomed, update};
 use crate::picture::Painted;
-use crate::{AppWindow, FullScreen as FullScreenGlobal, FullView, Glyph, Send, ToolView};
+use crate::{AppWindow, FullScreen as FullScreenGlobal, FullView, Glyph, Opens, Send, ToolView};
 use screens::{CallMessage, Lens, PlaceId, PlaceMessage, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
@@ -42,8 +42,13 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     super::rows(
         &kept.model,
         [
-            ToolView { glyph: zoom_glyph, label: said(words.phrase(zoom_said)), held: false },
-            ToolView { glyph: Glyph::Minimize, label: said(words.phrase(Phrase::LeaveFullScreen)), held: false },
+            ToolView { glyph: zoom_glyph, label: said(words.phrase(zoom_said)), held: false, opens: Opens::None },
+            ToolView {
+                glyph: Glyph::Minimize,
+                label: said(words.phrase(Phrase::LeaveFullScreen)),
+                held: false,
+                opens: Opens::None,
+            },
         ],
     );
     let painted = Painted::Screen {

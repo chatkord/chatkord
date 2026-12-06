@@ -501,6 +501,34 @@ mod tests {
     }
 
     #[test]
+    fn the_mobile_list_has_no_profile_row_and_none_of_the_folded_pages_only_the_card() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock).remembering(startup(), std::collections::BTreeMap::new());
+        window.set_room(Room { width: 480.0, height: 800.0 });
+        let owls = id(&window, 0);
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::OpenAccount(AccountPage::Account)));
+        let list = window.settings_list().expect("settings are open");
+        let listed: Vec<SettingsTarget> =
+            list.groups.iter().flat_map(|group| group.items.iter()).map(|item| item.target).collect();
+        assert!(!listed.contains(&SettingsTarget::Profile), "no Profile row: the card opens it");
+        assert!(list.profile.is_some(), "the card stands in its place");
+        let device = |page| SettingsTarget::Device(page);
+        let expected = [
+            SettingsTarget::Account,
+            device(DevicePage::Appearance),
+            device(DevicePage::Themes),
+            device(DevicePage::Notifications),
+            device(DevicePage::Chat),
+            device(DevicePage::VoiceAndVideo),
+            device(DevicePage::Accessibility),
+            device(DevicePage::Language),
+            device(DevicePage::Desktop),
+            device(DevicePage::Advanced),
+        ];
+        assert_eq!(listed, expected, "no Keybinds, Authorized apps, Blocked users or Devices row");
+    }
+
+    #[test]
     fn signed_out_the_list_holds_app_settings_alone() {
         let clock = Clock(Instant::now());
         let rows = vec![door::Opening::Account(crate::harness::owls(), crate::harness::ADA.into())];

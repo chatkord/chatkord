@@ -7,7 +7,7 @@ use i_slint_backend_testing::AccessibleRole;
 use screens::harness::{self, Clock};
 use screens::{DiscussionMessage, PlaceMessage, WindowMessage};
 use slint::platform::Key;
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 
 use crate::common::{Found, click, control, every, key, labels, now, said, settle, shown, typed};
 
@@ -96,8 +96,8 @@ fn the_keys_go_to_the_chooser_before_the_field() {
 }
 
 /// #general with the people listed, the account holding `grants`, the roles listed where it may mention them, and
-/// `text` typed in the composer: the chooser it opened, cut with what is around it.
-fn chooser_on(text: &str, grants: &[proto::rules::Grant], scheme: design::Scheme) -> ui::refs::Frame {
+/// `text` typed in the composer: the chooser it opened.
+fn chooser_on(text: &str, grants: &[proto::rules::Grant], scheme: design::Scheme) -> Drawn {
     let clock = Clock(Instant::now());
     let (mut window, owls) = harness::chatting(&clock);
     harness::people_listed(&mut window, &clock, owls);
@@ -117,12 +117,7 @@ fn chooser_on(text: &str, grants: &[proto::rules::Grant], scheme: design::Scheme
     typed(&drawn, text);
     feed(&mut drawn);
     slint::ComponentHandle::window(drawn.shown.component()).dispatch_event(slint::platform::WindowEvent::PointerExited);
-    let chooser = every(&drawn, AccessibleRole::List)
-        .into_iter()
-        .filter(|list| list.at.y + list.size.height <= composer.at.y + 1.0 && list.at.x >= composer.at.x - 24.0)
-        .min_by(|a, b| (a.size.width * a.size.height).total_cmp(&(b.size.width * b.size.height)))
-        .unwrap_or_else(|| panic!("{text}: the chooser: {:#?}", labels(&drawn)));
-    crate::common::cropped(&drawn, &chooser, 8.0)
+    drawn
 }
 
 #[test]
@@ -134,6 +129,9 @@ fn every_chooser_is_the_reference() {
         ("chat-mentions-chooser", "@", &admin[..]),
         ("chat-mentions-member-chooser", "@", &[][..]),
     ] {
-        crate::components::row_of(name, |scheme| vec![chooser_on(text, grants, scheme)]);
+        for scheme in design::Scheme::ALL {
+            chooser_on(text, grants, scheme)
+                .matches_part(&Part::component("Chooser"), &format!("{name}-{scheme:?}").to_lowercase());
+        }
     }
 }

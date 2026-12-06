@@ -6,7 +6,7 @@ use i_slint_backend_testing::AccessibleRole;
 use screens::WindowMessage;
 use slint::LogicalPosition;
 use slint::platform::Key;
-use ui::headless::{self, Drawn};
+use ui::headless::{self, Drawn, Part};
 use words::Phrase;
 
 use crate::call::count_near;
@@ -115,11 +115,15 @@ fn a_server_in_each_state_is_the_reference() {
 #[test]
 fn the_add_tile_and_the_gear_are_the_references() {
     let (add, gear) = (WORDS.phrase(Phrase::AddTitle), WORDS.phrase(Phrase::SettingsLabel));
-    let cut = |drawn: &Drawn, label: &str| {
-        vec![crate::common::cropped(drawn, &control(drawn, AccessibleRole::Button, label), 16.0)]
-    };
-    row_of("rail-add", |scheme| cut(&drawn_in(listed(voices()), scheme), &add));
-    row_of("rail-gear-idle", |scheme| cut(&drawn_in(listed(voices()), scheme), &gear));
+    for (name, label) in [("rail-add", add), ("rail-gear-idle", gear)] {
+        for scheme in design::Scheme::ALL {
+            let drawn = drawn_in(listed(voices()), scheme);
+            drawn.matches_part(
+                &Part::control(AccessibleRole::Button, &label),
+                &format!("{name}-{scheme:?}").to_lowercase(),
+            );
+        }
+    }
 }
 
 #[test]

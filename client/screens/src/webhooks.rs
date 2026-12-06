@@ -537,6 +537,28 @@ mod tests {
     }
 
     #[test]
+    fn a_server_with_no_webhooks_lists_none_and_says_no_webhooks() {
+        let mut page = Webhooks::default();
+        page.listed(Ok(Vec::new()));
+        assert_eq!(page.list(), &Loaded::Ready(Vec::new()), "listed and empty, neither loading nor failed");
+        assert_eq!(words::Words::english().phrase(Phrase::NoWebhooks), "No webhooks");
+    }
+
+    #[test]
+    fn the_server_tab_lists_the_webhooks_of_two_channels_each_naming_its_channel() {
+        const OTHER: &str = "random";
+        let mut page = Webhooks::default();
+        let elsewhere = Wire { channel_id: OTHER.into(), ..wire("w3", "Elsewhere") };
+        page.listed(Ok(vec![wire("w1", "Builds"), elsewhere]));
+        let Loaded::Ready(shown) = page.list() else { panic!("not listed") };
+        assert_eq!(
+            shown.iter().map(|hook| (hook.name(), hook.channel().as_str())).collect::<Vec<_>>(),
+            [("Builds", GENERAL), ("Elsewhere", OTHER)]
+        );
+        assert_eq!(page.scope(), None);
+    }
+
+    #[test]
     fn a_webhook_is_made_in_a_channel_the_maker_sees_with_a_name_in_bounds() {
         let channels = [channel()];
         let mut page = Webhooks::default();

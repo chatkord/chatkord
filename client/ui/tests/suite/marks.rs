@@ -188,14 +188,14 @@ fn paint_owl(drawn: &mut ui::headless::Drawn) -> bool {
 #[test]
 fn every_style_and_mark_is_the_reference_with_the_spoiler_hidden_and_shown() {
     let mut drawn = every_style(true);
-    crate::common::matches_both(&mut drawn, "chat-format");
+    crate::common::window_both(&mut drawn, "chat-format");
     let hidden = WORDS.phrase(words::Phrase::SpoilerHidden).into_owned();
     let revealed = pressed(&drawn, BUTTON, &hidden);
     for message in revealed {
         drop(drawn.window.update(message, crate::common::now()));
     }
     drawn.shown.show(&drawn.window);
-    crate::common::matches_both(&mut drawn, "chat-format-spoiler");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("MessageList"), "chat-format-spoiler");
 }
 
 /// A server emoji whose picture the host does not hold yet stands as its `:name:` in its line, and is its picture once
@@ -204,12 +204,12 @@ fn every_style_and_mark_is_the_reference_with_the_spoiler_hidden_and_shown() {
 fn a_server_emoji_is_its_name_until_its_picture_is_held() {
     use screens::{PlaceMessage, ServerMessage};
     let mut drawn = every_style(false);
-    crate::common::matches_both(&mut drawn, "chat-format-emoji-name");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("MessageList"), "chat-format-emoji-name");
     let owls = drawn.window.places()[0].id();
     let ready = WindowMessage::At(owls, PlaceMessage::Server(ServerMessage::FileReady(owl_file())));
     drop(drawn.window.update(ready, crate::common::now()));
     drawn.shown.show(&drawn.window);
     crate::common::settle(&mut drawn);
     assert!(paint_owl(&mut drawn), "its row is drawn again with the picture");
-    crate::common::matches_both(&mut drawn, "chat-format");
+    crate::common::window_both(&mut drawn, "chat-format");
 }

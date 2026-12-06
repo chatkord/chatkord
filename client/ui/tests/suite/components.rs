@@ -11,7 +11,7 @@ use screens::{
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{
@@ -692,51 +692,11 @@ pub(crate) fn column_of(name: &str, cells: impl Fn(design::Scheme) -> Vec<ui::re
     }
 }
 
-/// A box at `x`, `y` of `width` and `height` in the window, named by `like`'s element.
-pub(crate) fn boxed(like: &Found, x: f32, y: f32, width: f32, height: f32) -> Found {
-    Found {
-        element: like.element.clone(),
-        centre: LogicalPosition::new(x + width / 2.0, y + height / 2.0),
-        at: LogicalPosition::new(x, y),
-        size: slint::LogicalSize::new(width, height),
-    }
-}
-
-/// The least box holding both `a` and `b`.
-pub(crate) fn span(a: &Found, b: &Found) -> Found {
-    let (left, top) = (a.at.x.min(b.at.x), a.at.y.min(b.at.y));
-    let right = (a.at.x + a.size.width).max(b.at.x + b.size.width);
-    let bottom = (a.at.y + a.size.height).max(b.at.y + b.size.height);
-    boxed(a, left, top, right - left, bottom - top)
-}
-
-/// A box `width` by `height` around `found`'s middle.
-pub(crate) fn around(found: &Found, width: f32, height: f32) -> Found {
-    boxed(found, found.centre.x - width / 2.0, found.centre.y - height / 2.0, width, height)
-}
-
 /// The nearest element around `found` that is, or inherits, the component `name`, with its box in the window.
 pub(crate) fn within(drawn: &Drawn, found: &Found, name: &str) -> Found {
-    let holds = |at: LogicalPosition, size: slint::LogicalSize| {
-        at.x <= found.at.x + 0.5
-            && at.y <= found.at.y + 0.5
-            && at.x + size.width >= found.at.x + found.size.width - 0.5
-            && at.y + size.height >= found.at.y + found.size.height - 0.5
-    };
-    ui::headless::laid(drawn.shown.component())
+    ui::headless::shown_elements(drawn)
         .into_iter()
-        .filter(|(element, _)| ui::headless::is_a(element, name))
-        .filter_map(|(element, corner)| {
-            let (x, y) = corner.unwrap_or_default();
-            let (place, size) = (element.absolute_position(), element.size());
-            let at = LogicalPosition::new(x + place.x, y + place.y);
-            holds(at, size).then(|| Found {
-                element,
-                centre: LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0),
-                at,
-                size,
-            })
-        })
+        .filter(|around| ui::headless::is_a(&around.element, name) && found.inside(around))
         .min_by(|a, b| (a.size.width * a.size.height).total_cmp(&(b.size.width * b.size.height)))
         .unwrap_or_else(|| panic!("no {name} around {:?}", found.element.accessible_label()))
 }
@@ -857,8 +817,10 @@ fn the_tooltip_is_the_reference() {
     let button = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::HideMembers));
     hover(&drawn, button.centre);
     ui::headless::wait(crate::common::PAST_TOOLTIP_DELAY);
+    // Slint's tooltip shows in a popup its testing backend does not walk, so the box is the room beside the button.
     let right = button.at.x + button.size.width + 8.0;
-    let tip = boxed(&button, right - 220.0, button.at.y - 8.0, 220.0, 90.0);
+    let at = slint::LogicalPosition::new(right - 220.0, button.at.y - 8.0);
+    let tip = ui::headless::Found { at, size: slint::LogicalSize::new(220.0, 90.0), ..button };
     ui::refs::assert("tooltip-dark", &cropped(&drawn, &tip, 0.0));
 }
 
@@ -925,12 +887,11 @@ fn every_state_line_is_the_reference() {
             .into_iter()
             .map(|(window, start)| {
                 let drawn = drawn_in(window, scheme);
-                let stage = crate::common::stage(&drawn);
                 let line = crate::common::every(&drawn, AccessibleRole::Text)
                     .into_iter()
                     .find(|found| found.element.accessible_label().is_some_and(|said| said.starts_with(start)))
                     .unwrap_or_else(|| panic!("{start}: {:#?}", crate::common::labels(&drawn)));
-                cropped(&drawn, &boxed(&stage, stage.at.x, line.centre.y - 20.0, stage.size.width, 40.0), 0.0)
+                cropped(&drawn, &line, 0.0)
             })
             .collect()
     });
@@ -996,21 +957,13 @@ fn a_fields_refusal_and_its_help_are_the_reference() {
             .into_iter()
             .find(|found| found.element.accessible_label().is_some_and(|said| said.starts_with("That username")))
             .unwrap_or_else(|| panic!("the refusal: {:#?}", crate::common::labels(&drawn)));
-        let refusal = cropped(
-            &drawn,
-            &boxed(&refused, refused.at.x - 8.0, refused.at.y - 6.0, 440.0, refused.size.height + 12.0),
-            0.0,
-        );
+        let refusal = cropped(&drawn, &refused, 6.0);
         let drawn = drawn_in(crate::door::creating("Ada", "evening games", "evening games"), scheme);
         let help = crate::common::every(&drawn, AccessibleRole::Text)
             .into_iter()
             .find(|found| found.element.accessible_label().is_some_and(|said| said.ends_with("to go")))
             .unwrap_or_else(|| panic!("the help: {:#?}", crate::common::labels(&drawn)));
-        let help = cropped(
-            &drawn,
-            &boxed(&help, help.at.x + help.size.width - 432.0, help.at.y - 6.0, 440.0, help.size.height + 12.0),
-            0.0,
-        );
+        let help = cropped(&drawn, &help, 6.0);
         vec![refusal, help]
     });
 }
@@ -1057,7 +1010,7 @@ fn every_centre_panel_is_the_reference() {
                 .into_iter()
                 .find(|found| found.element.accessible_label().is_some_and(|said| said.starts_with(title)))
                 .unwrap_or_else(|| panic!("{title}: {:#?}", crate::common::labels(&drawn)));
-            cropped(&drawn, &around(&said, 520.0, 300.0), 0.0)
+            cropped(&drawn, &within(&drawn, &said, "CentreCard"), 0.0)
         })
         .chain(std::iter::once(folded_lost(scheme)))
         .collect()
@@ -1072,7 +1025,7 @@ fn folded_lost(scheme: design::Scheme) -> ui::refs::Frame {
     tell(&mut window, owls, PlaceMessage::Session(screens::SessionMessage::Disconnected(ended)));
     let drawn = drawn_at(window, scheme, slint::PhysicalSize::new(560, 600));
     let offer = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::ShowChannels));
-    cropped(&drawn, &boxed(&offer, offer.centre.x - 260.0, offer.centre.y - 210.0, 520.0, 300.0), 0.0)
+    cropped(&drawn, &within(&drawn, &offer, "CentreCard"), 0.0)
 }
 
 /// The new channel's dialog: its track of choices, the kind of channel.
@@ -1136,22 +1089,17 @@ fn a_settings_page_with_rows_and_without_is_the_reference() {
 
 #[test]
 fn the_settings_groups_are_the_reference() {
-    row_of("settings-groups", |scheme| {
+    for scheme in design::Scheme::ALL {
         let drawn = tall_in(voice_settings(), scheme);
-        let (server, device) = (
-            control(&drawn, AccessibleRole::Groupbox, "Your account"),
-            control(&drawn, AccessibleRole::Groupbox, "App settings"),
-        );
-        vec![cropped(&drawn, &span(&server, &device), 8.0)]
-    });
+        let part = Part::control(AccessibleRole::Groupbox, "Your account")
+            .span(Part::control(AccessibleRole::Groupbox, "App settings"));
+        drawn.matches_part(&part, &format!("settings-groups-{scheme:?}").to_lowercase());
+    }
 }
 
 /// A switch's row: its words before it and the switch, `switch` the switch.
 fn switch_row(drawn: &Drawn, switch: &Found) -> ui::refs::Frame {
-    let column = control(drawn, AccessibleRole::Text, "Voice processing");
-    let across =
-        boxed(switch, column.at.x - 8.0, switch.at.y - 16.0, column.size.width + 16.0, switch.size.height + 40.0);
-    cropped(drawn, &across, 0.0)
+    cropped(drawn, &within(drawn, switch, "SettingsRow"), 4.0)
 }
 
 #[test]
@@ -1166,12 +1114,6 @@ fn a_switch_off_and_on_is_the_reference() {
         };
         vec![echo(choices::EchoCancellation::Off), echo(choices::EchoCancellation::On)]
     });
-}
-
-/// A 40 high strip across the voice page's column through `on`, so a row's control shows whole however wide the column.
-fn whole_row(drawn: &Drawn, on: &Found) -> Found {
-    let column = control(drawn, AccessibleRole::Text, "Voice processing");
-    boxed(on, column.at.x - 8.0, on.centre.y - 20.0, column.size.width + 16.0, 40.0)
 }
 
 #[test]
@@ -1189,7 +1131,7 @@ fn a_slider_at_each_end_and_between_is_the_reference() {
                     scheme,
                 );
                 let slider = control(&drawn, AccessibleRole::Slider, &WORDS.phrase(Phrase::InputVolume));
-                cropped(&drawn, &whole_row(&drawn, &slider), 0.0)
+                cropped(&drawn, &within(&drawn, &slider, "SettingsRow"), 4.0)
             })
             .collect()
     });
@@ -1205,7 +1147,7 @@ fn a_level_bar_at_each_end_and_between_is_the_reference() {
                 let _ = window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(db)), now());
                 let drawn = tall_in(window, scheme);
                 let test = control(&drawn, AccessibleRole::Button, "Start mic test");
-                cropped(&drawn, &whole_row(&drawn, &test), 0.0)
+                cropped(&drawn, &within(&drawn, &test, "MicTestPart"), 4.0)
             })
             .collect()
     });
@@ -1241,10 +1183,11 @@ fn saying(body: &str) -> Window {
 fn text_in_two_scripts_and_emoji_are_the_references() {
     for (name, body) in [("text", "Σύνδεση στον διακομιστή. Sign in, Aa 123"), ("emoji", "Καλημέρα 🙂👍🏽🥰 ok")]
     {
-        row_of(name, |scheme| {
+        for scheme in design::Scheme::ALL {
             let drawn = drawn_in(saying(body), scheme);
-            vec![cropped(&drawn, &control(&drawn, AccessibleRole::Text, body), 6.0)]
-        });
+            drawn
+                .matches_part(&Part::control(AccessibleRole::Text, body), &format!("{name}-{scheme:?}").to_lowercase());
+        }
     }
 }
 
@@ -1350,17 +1293,7 @@ fn a_secret_field_in_each_state_is_the_reference() {
         crate::common::click(&drawn, eye.centre);
         let mut drawn = drawn;
         settle(&mut drawn);
-        let shown_text = cropped(
-            &drawn,
-            &boxed(
-                &password,
-                password.at.x - 8.0,
-                password.at.y - 8.0,
-                password.size.width + 16.0,
-                password.size.height + 16.0,
-            ),
-            0.0,
-        );
+        let shown_text = cropped(&drawn, &password, 8.0);
         let refused = field(
             &drawn_in(crate::door::creating("Ada Lovelace", "evening games", "evening game"), scheme),
             "Password again",

@@ -16,7 +16,7 @@ use screens::{
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use terms::{Ended, Secret};
-use ui::headless::{self, Drawn};
+use ui::headless::{self, Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{
@@ -1508,7 +1508,10 @@ fn a_call_ended_under_a_settings_page_says_so_there() {
     let sent = toast_pressed(&drawn, "An admin took you out of Booth.");
     assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
     for scheme in Scheme::ALL {
-        drawn_in(taken_out_under_a_page(), scheme, REFERENCE).matches(&named_in("app-call-ended-under-a-page", scheme));
+        drawn_in(taken_out_under_a_page(), scheme, REFERENCE).matches_part(
+            &Part::control(BUTTON, "An admin took you out of Booth."),
+            &named_in("app-call-ended-under-a-page", scheme),
+        );
     }
 }
 
@@ -1553,8 +1556,12 @@ fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_ope
     let sent = toast_pressed(&drawn, "An admin took you out of Booth on Night Owls.");
     assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
     for scheme in Scheme::ALL {
-        drawn_in(in_call_elsewhere(false), scheme, REFERENCE).matches(&named_in("app-call-elsewhere-mark", scheme));
-        drawn_in(in_call_elsewhere(true), scheme, REFERENCE).matches(&named_in("app-call-ended-elsewhere", scheme));
+        drawn_in(in_call_elsewhere(false), scheme, REFERENCE)
+            .matches_part(&Part::component("RailRegion"), &named_in("app-call-elsewhere-mark", scheme));
+        drawn_in(in_call_elsewhere(true), scheme, REFERENCE).matches_part(
+            &Part::control(BUTTON, "An admin took you out of Booth on Night Owls."),
+            &named_in("app-call-ended-elsewhere", scheme),
+        );
     }
 }
 
@@ -1672,8 +1679,10 @@ fn the_profile_offers_a_colour_beside_the_picture_in_it() {
     );
     for (picking, name) in [(false, "closed"), (true, "picking")] {
         for scheme in Scheme::ALL {
-            drawn_in(profile_colour(picking), scheme, REFERENCE)
-                .matches(&named_in(&format!("profile-colour-{name}"), scheme));
+            drawn_in(profile_colour(picking), scheme, TALL).matches_part(
+                &Part::component("AccentColorPart"),
+                &named_in(&format!("profile-colour-{name}"), scheme),
+            );
         }
     }
 }
@@ -2031,7 +2040,8 @@ fn invites_page() -> Window {
     window
 }
 
-fn delete_asked() -> Window {
+/// The invites page as a card's revoke is sent: it asks nothing first.
+fn invite_revoking() -> Window {
     let mut window = invites_page();
     let id = first(&window);
     window.update(WindowMessage::DeleteInvite(id, harness::invite_id("1")), now());
@@ -2092,6 +2102,21 @@ fn the_invite_dialog_opens_on_its_link_and_copy_reads_copied() {
     assert_eq!(headless::clipped().as_deref(), Some(held.as_str()), "the link is on the clipboard");
     assert!(shows(&drawn, BUTTON, &word(Phrase::CopiedShort)), "Copy reads Copied: {:?}", labels(&drawn));
     assert!(!shows(&drawn, BUTTON, &word(Phrase::Copy)), "{:?}", labels(&drawn));
+}
+
+#[test]
+fn the_invite_dialog_is_titled_with_the_server_and_names_the_channel_it_leads_to() {
+    let drawn = shown(inviting());
+    let server = drawn.window.places()[0].server().shown().to_string();
+    let title = WORDS.say(&Sentence::InviteFriendsTo(server));
+    assert!(shows(&drawn, DIALOG, &title), "{title:?}: {:?}", labels(&drawn));
+    let found = texts(&drawn);
+    let to = word(Phrase::RecipientsTakenTo);
+    let at = found.iter().position(|said| *said == to).expect("the line naming where it leads");
+    let Some(screens::Lobby::Ready(listed)) = drawn.window.places()[0].lobby() else { panic!("the channels listed") };
+    let voice = listed.voice.iter().map(|channel| &channel.name);
+    let named = |name: &String| listed.text.iter().map(|channel| &channel.name).chain(voice).any(|own| own == name);
+    assert!(found.get(at + 1).is_some_and(named), "one of its channels follows: {found:?}");
 }
 
 #[test]
@@ -2278,7 +2303,7 @@ fn in_a_narrow_window_a_members_buttons_go_under_the_name() {
     assert!(!below(PhysicalSize::new(960, 600)), "beside the name at the usual width");
     let narrow = PhysicalSize::new(design::NARROWEST.0 as u32, 600);
     assert!(below(narrow), "under the name when narrow");
-    drawn_in(members_page(true), Scheme::Dark, narrow).matches("app-members-narrow");
+    drawn_in(members_page(true), Scheme::Dark, narrow).matches_window("app-members-narrow");
 }
 
 /// The members page, as the server's owner Ada, or as Ada an admin while mira owns it.
@@ -2377,7 +2402,7 @@ fn the_transfer_confirm_counts_down_from_ten_in_both_schemes() {
             texts(&drawn).iter().any(|text| text == "Transfer ownership (10)"),
             "the confirm counts from ten while time stands"
         );
-        drawn.matches(&named_in("app-transfer-counting", scheme));
+        drawn.matches_part(&Part::component("Dialog"), &named_in("app-transfer-counting", scheme));
     }
 }
 
@@ -3126,83 +3151,100 @@ fn setting_up(picking: bool) -> Window {
     window
 }
 
-/// A window of a fixture, for each state the person meets, each built the way it is reached: by messages.
-fn states() -> Vec<Window> {
+/// A state named for its reference, the part of the window it shows (none: the whole window) and the window of a
+/// fixture, built the way the state is reached: by messages.
+type State = (&'static str, Option<Part<'static>>, Window);
+
+/// The side pane of the open server, Night Owls.
+fn side_pane() -> Part<'static> {
+    Part::control(AccessibleRole::Navigation, "Night Owls")
+}
+
+/// A window of a fixture, for each state the person meets.
+fn states() -> Vec<State> {
     let mut joining = listed(voices());
     let id = first(&joining);
     tell(&mut joining, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(harness::channel_id("a"))));
     vec![
-        launched(0),
-        listed(voices()),
-        listed(Vec::new()),
-        joining,
-        call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"]),
-        lost(),
-        down(),
-        signed_out(CloseReason::PasswordReset),
-        signed_out(CloseReason::AccountDeleted),
-        menu_open(),
-        asked(Pick::SignOut),
-        asked(Pick::Remove),
-        left_wrong(),
-        owner_leaving(),
-        adding(None),
-        adding(Some("chat.example.invalid")),
-        owner_menu(),
-        inviting(),
-        inviting_settings(),
-        invites_page(),
-        delete_asked(),
-        members_page(true),
-        members_page(false),
-        reset_asked(),
-        reset_done(),
-        transfer_asked(),
-        owner().0,
-        owner_with_calls(),
-        channel_asked(None),
-        channel_asked(Some(ChannelAction::Rename)),
-        channel_asked(Some(ChannelAction::Delete)),
-        account_page(),
-        password_form(false),
-        password_form(true),
-        password_wrong(),
-        devices_open(),
-        connection_open(),
-        voice_settings(false),
-        voice_settings(true),
-        stage_notice(),
-        toast_in_call(),
-        members_refused(),
-        voice_settings_noticed(),
-        person_menu_open(),
-        held_in_call(),
-        taken_out(),
-        account_named(None),
-        account_named(Some("Countess Ada of the long evenings")),
-        profile_refused(),
-        appearance_page(),
-        overview_page(false, None),
-        overview_page(true, None),
-        overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up")),
-        in_call_elsewhere(false),
-        in_call_elsewhere(true),
-        overview_picture(&Stage::Held),
-        overview_picture(&Stage::Uploading),
-        overview_picture(&Stage::Refused),
-        notifications_page(),
-        asked_quit(),
-        view_menu(),
-        startup_page(),
-        roles_page(true),
-        roles_page(false),
-        member_menu_open(screens::MemberMenu::Roles),
-        member_menu_open(screens::MemberMenu::More),
-        invite_custom("12"),
-        invite_custom("101"),
-        invite_role_menu(),
-        held_own(true),
-        held_own(false),
+        ("no-servers", Some(Part::component("CentreCard")), launched(0)),
+        ("lobby", None, listed(voices())),
+        ("lobby-empty", None, listed(Vec::new())),
+        ("joining", Some(Part::component("CallContent")), joining),
+        ("call", None, call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"])),
+        ("lost", Some(Part::component("PlaceContent")), lost()),
+        ("down", Some(Part::component("PlaceContent")), down()),
+        ("signed-out-reset", None, signed_out(CloseReason::PasswordReset)),
+        ("signed-out-deleted", None, signed_out(CloseReason::AccountDeleted)),
+        ("menu-open", Some(Part::component("MenuCard")), menu_open()),
+        ("asked-sign-out", Some(Part::component("Dialog")), asked(Pick::SignOut)),
+        ("asked-remove", Some(Part::component("Dialog")), asked(Pick::Remove)),
+        ("left-wrong", Some(Part::component("Dialog")), left_wrong()),
+        ("owner-leaving", Some(Part::component("Dialog")), owner_leaving()),
+        ("adding", Some(Part::component("Dialog")), adding(None)),
+        ("adding-typed", Some(Part::component("Dialog")), adding(Some("chat.example.invalid"))),
+        ("owner-menu", Some(Part::component("MenuCard")), owner_menu()),
+        ("inviting", Some(Part::component("InviteDialog")), inviting()),
+        ("inviting-settings", Some(Part::component("InviteDialog")), inviting_settings()),
+        ("invites-page", Some(Part::component("SettingsContent")), invites_page()),
+        ("invite-revoking", Some(Part::component("SettingsContent")), invite_revoking()),
+        ("members-page-owner", None, members_page(true)),
+        ("members-page-admin", None, members_page(false)),
+        ("reset-asked", Some(Part::component("Dialog")), reset_asked()),
+        ("reset-done", Some(Part::component("Dialog")), reset_done()),
+        ("transfer-asked", Some(Part::component("Dialog")), transfer_asked()),
+        ("pane-owner", Some(side_pane()), owner().0),
+        ("pane-owner-calls", Some(side_pane()), owner_with_calls()),
+        ("channel-create", Some(Part::component("Dialog")), channel_asked(None)),
+        ("channel-rename", Some(Part::component("Dialog")), channel_asked(Some(ChannelAction::Rename))),
+        ("channel-delete", Some(Part::component("Dialog")), channel_asked(Some(ChannelAction::Delete))),
+        ("account-page", None, account_page()),
+        ("password-form", Some(Part::component("Dialog")), password_form(false)),
+        ("password-form-filled", Some(Part::component("Dialog")), password_form(true)),
+        ("password-wrong", Some(Part::component("Dialog")), password_wrong()),
+        ("devices-open", Some(Part::component("DevicesPanel")), devices_open()),
+        ("connection-open", Some(Part::component("StatsPopover")), connection_open()),
+        ("voice-settings", Some(Part::component("SettingsContent")), voice_settings(false)),
+        ("voice-settings-away", Some(Part::component("SettingsContent")), voice_settings(true)),
+        ("stage-notice", Some(Part::component("CallContent")), stage_notice()),
+        ("toast-in-call", Some(Part::component("CallContent")), toast_in_call()),
+        ("members-refused", Some(Part::component("SettingsContent")), members_refused()),
+        ("voice-settings-noticed", Some(Part::component("SettingsContent")), voice_settings_noticed()),
+        ("person-menu-open", Some(Part::component("PersonCard")), person_menu_open()),
+        ("held-in-call", Some(Part::component("CallStage")), held_in_call()),
+        ("taken-out", Some(Part::component("EndCard")), taken_out()),
+        ("account-named", Some(Part::component("SettingsContent")), account_named(None)),
+        (
+            "account-named-long",
+            Some(Part::component("SettingsContent")),
+            account_named(Some("Countess Ada of the long evenings")),
+        ),
+        ("profile-refused", Some(Part::component("SettingsContent")), profile_refused()),
+        ("appearance-page", Some(Part::component("SettingsContent")), appearance_page()),
+        ("overview-page", Some(Part::component("SettingsContent")), overview_page(false, None)),
+        ("overview-picking", Some(Part::component("SettingsContent")), overview_page(true, None)),
+        (
+            "overview-long-name",
+            Some(Part::component("SettingsContent")),
+            overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up")),
+        ),
+        ("in-call-elsewhere", Some(Part::component("RailRegion")), in_call_elsewhere(false)),
+        ("in-call-elsewhere-ended", Some(Part::component("RailRegion")), in_call_elsewhere(true)),
+        ("overview-picture-held", Some(Part::component("SettingsContent")), overview_picture(&Stage::Held)),
+        ("overview-picture-uploading", Some(Part::component("SettingsContent")), overview_picture(&Stage::Uploading)),
+        ("overview-picture-refused", Some(Part::component("SettingsContent")), overview_picture(&Stage::Refused)),
+        ("notifications-page", Some(Part::component("SettingsContent")), notifications_page()),
+        ("asked-quit", Some(Part::component("Dialog")), asked_quit()),
+        ("view-menu", Some(Part::control(DIALOG, "Voice options")), view_menu()),
+        ("startup-page", Some(Part::component("SettingsContent")), startup_page()),
+        ("roles-page-owner", Some(Part::component("SettingsContent")), roles_page(true)),
+        ("roles-page-admin", Some(Part::component("SettingsContent")), roles_page(false)),
+        ("member-menu-roles", Some(Part::component("MenuCard")), member_menu_open(screens::MemberMenu::Roles)),
+        ("member-menu-more", Some(Part::component("MenuCard")), member_menu_open(screens::MemberMenu::More)),
+        ("invite-custom", Some(Part::component("Dialog")), invite_custom("12")),
+        ("invite-custom-over", Some(Part::component("Dialog")), invite_custom("101")),
+        ("invite-role-menu", Some(Part::component("MenuCard")), invite_role_menu()),
+        ("held-own-muted", Some(Part::component("CallContent")), held_own(true)),
+        ("held-own", Some(Part::component("CallContent")), held_own(false)),
     ]
 }
 
@@ -3257,13 +3299,26 @@ fn overview_picture(stage: &Stage) -> Window {
 /// The window iced's references were drawn at.
 const REFERENCE: PhysicalSize = PhysicalSize::new(960, 600);
 
+/// A window tall enough to show a part of the profile page below [`REFERENCE`]'s fold, its picker open.
+const TALL: PhysicalSize = PhysicalSize::new(960, 1100);
+
 #[test]
 fn each_screen_is_the_reference_in_both_schemes() {
+    let mut failed = Vec::new();
     for scheme in Scheme::ALL {
-        for (at, window) in states().into_iter().enumerate() {
-            drawn_in(window, scheme, REFERENCE).matches(&format!("app-{scheme:?}-{at}").to_lowercase());
+        for (name, part, window) in states() {
+            let drawn = drawn_in(window, scheme, REFERENCE);
+            let reference = named_in(&format!("app-{name}"), scheme);
+            let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match part {
+                Some(part) => drawn.matches_part(&part, &reference),
+                None => drawn.matches_window(&reference),
+            }));
+            if held.is_err() {
+                failed.push(reference);
+            }
         }
     }
+    assert!(failed.is_empty(), "not their references: {failed:?}");
 }
 
 #[test]
@@ -3280,10 +3335,10 @@ fn every_screen_fits_the_least_window_and_keeps_its_targets() {
         sides
     };
     let wide = PhysicalSize::new(1280, 1600);
-    let at_wide: Vec<_> = states().into_iter().map(|window| side(&sized(window, wide, false), wide)).collect();
+    let at_wide: Vec<_> = states().into_iter().map(|(_, _, window)| side(&sized(window, wide, false), wide)).collect();
     for size in [least(), PhysicalSize::new(480, 360), PhysicalSize::new(640, 400)] {
         let tall = PhysicalSize::new(size.width, 1600);
-        for (at, (window, whole)) in states().into_iter().zip(states()).enumerate() {
+        for (at, ((_, _, window), (_, _, whole))) in states().into_iter().zip(states()).enumerate() {
             let drawn = sized(window, size, false);
             for found in reachable(&drawn, size) {
                 assert!(
@@ -4170,8 +4225,9 @@ fn the_camera_card_and_the_list_s_camera_mark_are_the_reference_in_both_schemes(
         window
     };
     for scheme in Scheme::ALL {
-        drawn_in(refused(), scheme, PhysicalSize::new(1280, 2100)).matches(&named_in("camera-card", scheme));
-        drawn_in(marked(), scheme, REFERENCE).matches(&named_in("camera-mark", scheme));
+        drawn_in(refused(), scheme, PhysicalSize::new(1280, 2100))
+            .matches_part(&Part::component("CameraTestPart"), &named_in("camera-card", scheme));
+        drawn_in(marked(), scheme, REFERENCE).matches_part(&side_pane(), &named_in("camera-mark", scheme));
     }
 }
 
@@ -4188,7 +4244,7 @@ fn the_folded_frame_is_the_reference_in_both_schemes() {
                     go(&mut drawn, WindowMessage::ToggleChannels);
                 }
                 let shut = if open { "drawer" } else { "folded" };
-                drawn.matches(&named_in(&format!("frame-{kind}-{shut}"), scheme));
+                drawn.matches_window(&named_in(&format!("frame-{kind}-{shut}"), scheme));
             }
         }
     }
@@ -4197,7 +4253,8 @@ fn the_folded_frame_is_the_reference_in_both_schemes() {
 #[test]
 fn a_changed_key_is_the_reference_in_both_schemes() {
     for scheme in Scheme::ALL {
-        drawn_in(key_changed(), scheme, REFERENCE).matches(&named_in("app-keychanged", scheme));
+        drawn_in(key_changed(), scheme, REFERENCE)
+            .matches_part(&Part::component("DoorPanel"), &named_in("app-keychanged", scheme));
     }
 }
 
@@ -4214,7 +4271,8 @@ fn licenses_closed_open_and_without_a_package_and_advanced_with_an_update_ready_
     ];
     for scheme in Scheme::ALL {
         for (name, make) in states {
-            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-{name}"), scheme));
+            drawn_in(make(), scheme, REFERENCE)
+                .matches_part(&Part::component("SettingsContent"), &named_in(&format!("app-{name}"), scheme));
         }
     }
 }
@@ -4231,16 +4289,20 @@ fn door_licences() -> Window {
     window
 }
 
+/// A reference's name, the component its picture crops to, and the window it draws.
+type PartState = (&'static str, &'static str, fn() -> Window);
+
 #[test]
 fn the_client_debug_report_is_the_reference_shown_and_saved_on_advanced_and_from_the_door_in_both_schemes() {
-    let states: [NamedState; 3] = [
-        ("advanced-report-shown", || reported(advanced_page(true), Reported::Shown)),
-        ("advanced-report-saved", || reported(advanced_page(true), Reported::Saved)),
-        ("door-report", || reported(door_licences(), Reported::Shown)),
+    let states: [PartState; 3] = [
+        ("advanced-report-shown", "ReportDialog", || reported(advanced_page(true), Reported::Shown)),
+        ("advanced-report-saved", "SettingsContent", || reported(advanced_page(true), Reported::Saved)),
+        ("door-report", "ReportDialog", || reported(door_licences(), Reported::Shown)),
     ];
     for scheme in Scheme::ALL {
-        for (name, make) in states {
-            drawn_in(make(), scheme, REFERENCE).matches(&named_in(&format!("app-{name}"), scheme));
+        for (name, part, make) in states {
+            drawn_in(make(), scheme, REFERENCE)
+                .matches_part(&Part::component(part), &named_in(&format!("app-{name}"), scheme));
         }
     }
 }
@@ -4256,9 +4318,10 @@ fn the_servers_debug_report_is_the_reference_offered_busy_shown_saved_and_refuse
             ("about-report-refused", ServerReached::Refused),
         ] {
             drawn_in(server_about(reached), scheme, REFERENCE)
-                .matches(&named_in(&format!("app-server-{name}"), scheme));
+                .matches_part(&Part::component("SettingsContent"), &named_in(&format!("app-server-{name}"), scheme));
         }
-        drawn_in(server_settings().0, scheme, REFERENCE).matches(&named_in("app-server-overview", scheme));
+        drawn_in(server_settings().0, scheme, REFERENCE)
+            .matches_part(&Part::component("SettingsContent"), &named_in("app-server-overview", scheme));
     }
 }
 
@@ -4267,7 +4330,8 @@ fn the_side_panes_update_notice_is_the_reference_in_both_schemes() {
     for scheme in Scheme::ALL {
         let mut window = listed(voices());
         update_reached(&mut window, Reached::Ready);
-        drawn_in(window, scheme, REFERENCE).matches(&named_in("app-update", scheme));
+        drawn_in(window, scheme, REFERENCE)
+            .matches_part(&Part::component("UpdateCard"), &named_in("app-update", scheme));
     }
 }
 

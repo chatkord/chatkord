@@ -14,7 +14,7 @@ use screens::{
     DiscussionMessage, EmojiMessage, PickFor, PickerMessage, PickerSection, PlaceMessage, ServerEmoji, Window,
     WindowMessage,
 };
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{Found, all, click, control, control_in, go, hover, labels, pressed, said, settle, shown};
@@ -93,14 +93,17 @@ fn a_chip_says_its_count_and_whether_ones_own_is_among_them_and_a_press_toggles_
 }
 
 /// The message's row, by what a screen reader says of it.
-fn row(drawn: &Drawn) -> Found {
-    let said = labels(drawn)
+fn row_said(drawn: &Drawn) -> String {
+    labels(drawn)
         .into_iter()
         .find_map(|said| {
             said.strip_prefix("ListItem ").filter(|own| own.contains("who brings the dice?")).map(str::to_owned)
         })
-        .expect("the message");
-    control(drawn, AccessibleRole::ListItem, &said)
+        .expect("the message")
+}
+
+fn row(drawn: &Drawn) -> Found {
+    control(drawn, AccessibleRole::ListItem, &row_said(drawn))
 }
 
 #[test]
@@ -131,8 +134,12 @@ fn picking() -> Drawn {
     drawn
 }
 
+fn picker_label() -> String {
+    WORDS.phrase(Phrase::AddReaction).into_owned()
+}
+
 fn picker(drawn: &Drawn) -> Found {
-    control(drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::AddReaction))
+    control(drawn, AccessibleRole::Groupbox, &picker_label())
 }
 
 fn picked(sent: &[WindowMessage]) -> Option<&PickerMessage> {
@@ -202,8 +209,10 @@ fn the_chips_and_the_tools_are_the_reference() {
     hover(&drawn, row(&drawn).centre);
     settle(&mut drawn);
     crate::common::in_each_scheme(&drawn, |drawn, scheme| {
-        let row = crate::common::cropped(drawn, &row(drawn), design::Space::L.px());
-        ui::refs::assert(&format!("chat-reactions-chips-{scheme}"), &row);
+        drawn.matches_part(
+            &Part::control(AccessibleRole::ListItem, &row_said(drawn)),
+            &format!("chat-reactions-chips-{scheme}"),
+        );
     });
 }
 
@@ -227,13 +236,14 @@ fn the_picker_is_the_reference_on_recent_on_the_servers_own_and_with_no_match() 
     crate::common::pointer_gone(&mut drawn);
     let each = |state: &'static str| {
         move |drawn: &Drawn, scheme: &str| {
-            let picker = crate::common::cropped(drawn, &picker(drawn), 0.0);
-            ui::refs::assert(&format!("{state}-picker-{scheme}"), &picker);
+            let label = picker_label();
+            drawn.matches_part(&Part::control(AccessibleRole::Groupbox, &label), &format!("{state}-picker-{scheme}"));
         }
     };
     crate::common::in_each_scheme(&drawn, each("chat-reactions"));
     picker_says(&mut drawn, PickerMessage::Section(PickerSection::Server));
     crate::common::in_each_scheme(&drawn, each("chat-reactions-custom"));
     picker_says(&mut drawn, PickerMessage::Query("zzzzzz".into()));
-    ui::refs::assert("chat-reactions-picker-none-dark", &crate::common::cropped(&drawn, &picker(&drawn), 0.0));
+    let label = picker_label();
+    drawn.matches_part(&Part::control(AccessibleRole::Groupbox, &label), "chat-reactions-picker-none-dark");
 }

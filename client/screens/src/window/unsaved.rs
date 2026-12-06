@@ -156,6 +156,23 @@ mod tests {
     }
 
     #[test]
+    fn at_the_mobile_shape_back_is_refused_while_unsaved_and_the_header_flashes() {
+        let clock = Clock(Instant::now());
+        let mut window = typing(&clock);
+        let narrow = Room { width: 480.0, height: 800.0 };
+        window.set_room(narrow);
+        let shown = |window: &Window| window.settings_shown(&window.frame(narrow));
+        assert_eq!(shown(&window), SettingsShown::Page);
+        assert_eq!(window.unsaved(), Some(Unsaved { flashing: false, saving: false }));
+        window.update(Message::SettingsList, clock.at());
+        assert_eq!(shown(&window), SettingsShown::Page, "Back is refused");
+        assert_eq!(window.unsaved(), Some(Unsaved { flashing: true, saving: false }));
+        window.update(Message::Unsaved(UnsavedMessage::Reset), clock.at());
+        window.update(Message::SettingsList, clock.at());
+        assert_eq!(shown(&window), SettingsShown::List, "once nothing is unsaved Back goes");
+    }
+
+    #[test]
     fn every_page_message_that_leaves_a_form_is_refused() {
         use place::PageMessage::{ChannelPage, CloseChannelSettings, OpenChannelSettings};
         let clock = Clock(Instant::now());

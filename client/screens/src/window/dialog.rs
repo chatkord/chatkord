@@ -195,6 +195,13 @@ pub struct ProfileView {
     pub width: f32,
 }
 
+impl ProfileView {
+    /// How much its parts are scaled from their drawn sizes: its width over [`design::PROFILE_SCALE_BASE`].
+    pub fn scale(&self) -> f32 {
+        self.width / design::PROFILE_SCALE_BASE
+    }
+}
+
 /// The longest line of a message's text a confirmation quotes, in characters.
 const QUOTED_CHARS: usize = 80;
 
@@ -1152,10 +1159,47 @@ mod tests {
     }
 
     #[test]
+    fn copy_user_id_in_the_more_menu_copies_the_id_and_closes_the_menu() {
+        let clock = Clock(Instant::now());
+        let (mut window, _) = bo_open(&clock);
+        profile(&mut window, &clock, ProfileMessage::More);
+        assert!(window.profile_dialog().is_some_and(|view| view.more), "the menu is open");
+        profile(&mut window, &clock, ProfileMessage::CopyUserId);
+        assert_eq!(window.copying(), Some("bo"));
+        assert!(window.profile_dialog().is_some_and(|view| !view.more), "the menu closed");
+    }
+
+    #[test]
+    fn each_accepted_role_save_create_and_delete_toasts_its_words() {
+        use crate::place::{Form, PageMessage};
+        use words::{Phrase, Sentence};
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting(&clock);
+        let said = |window: &Window| window.toast().map(|toast| toast.said().clone());
+        let success = |phrase| Some(Sentence::Phrase(phrase));
+        tell(&mut window, &clock, owls, place::Message::Page(PageMessage::Saved { form: Form::Roles, answer: Ok(()) }));
+        assert_eq!(said(&window), success(Phrase::RolesUpdated));
+        tell(&mut window, &clock, owls, place::Message::Page(PageMessage::RoleCreated(Ok(Vec::new()))));
+        assert_eq!(said(&window), success(Phrase::RoleCreated));
+        tell(&mut window, &clock, owls, place::Message::Page(PageMessage::RoleDeleted(Ok(()))));
+        assert_eq!(said(&window), success(Phrase::RoleDeleted));
+    }
+
+    #[test]
     fn the_profile_width_follows_the_window() {
         let width = |width, height| profile_width(Room { width, height });
         assert!((width(1280.0, 800.0) - 578.484).abs() < 0.01);
         assert_eq!(width(2560.0, 1440.0), 640.0);
         assert_eq!(width(500.0, 2000.0), 452.0);
+    }
+
+    #[test]
+    fn the_profile_dialog_scales_its_parts_by_its_width_over_600() {
+        let (window, _) = bo_open(&Clock(Instant::now()));
+        let shown = window.profile_dialog().expect("open");
+        let view = |width| ProfileView { width, ..shown.clone() };
+        assert!((view(640.0).scale() - 1.0667).abs() < 0.0001);
+        assert_eq!(view(600.0).scale(), 1.0);
+        assert_eq!(view(450.0).scale(), 0.75);
     }
 }

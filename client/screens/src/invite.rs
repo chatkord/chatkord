@@ -948,6 +948,34 @@ mod tests {
     }
 
     #[test]
+    fn the_creation_date_toggle_shows_each_invites_creation_date_in_place_of_its_expiry() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = harness::inviter(&clock);
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Settings(crate::Page::Invites)));
+        let listed = vec![
+            summary(None, Some(1_793_086_400)),
+            InviteSummary { invite_id: "i2".into(), created_at: 1_793_500_000, ..summary(None, None) },
+        ];
+        tell(&mut window, &clock, owls, place::Message::Page(place::PageMessage::Invites(Ok(listed))));
+        let shown = |window: &Window| {
+            let settings = window.open().and_then(place::Place::settings).expect("the Invites page");
+            let now = 1_793_000_000;
+            let dates = *settings.invite_dates();
+            let crate::loaded::Loaded::Ready(invites) = settings.invites() else { panic!("not listed") };
+            (dates, invites.iter().map(|invite| invite.date(dates, now)).collect::<Vec<_>>())
+        };
+        let (dates, expiry) = shown(&window);
+        assert_eq!(dates, InviteDates::Expires);
+        assert!(matches!(expiry[0], Sentence::Countdown { .. }));
+        assert_eq!(expiry[1], Sentence::Phrase(Phrase::Never));
+        let toggled = place::PageMessage::InviteDates(dates.toggled());
+        tell(&mut window, &clock, owls, place::Message::Page(toggled));
+        let (dates, created) = shown(&window);
+        assert_eq!(dates, InviteDates::Created);
+        assert_eq!(created, [Sentence::Ends(1_793_000_000), Sentence::Ends(1_793_500_000)], "each its own creation");
+    }
+
+    #[test]
     fn an_invite_without_an_id_is_not_listed() {
         let mut nameless = summary(None, None);
         nameless.invite_id = String::new();

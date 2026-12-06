@@ -39,6 +39,7 @@ mod popover;
 mod previews;
 mod rail;
 mod reactions;
+mod references;
 mod reorder;
 mod replies;
 mod search;

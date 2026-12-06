@@ -1,6 +1,6 @@
 // A single line of text a person types.
 
-import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { Colors, Motion, Size, Time, Type, TypeLook } from "@tokens/tokens.slint";
 import { InputLook, InputLooks, InputState } from "@tokens/looks.slint";
 import { Interact } from "interaction.slint";
 import { Icon } from "icon.slint";
@@ -119,6 +119,10 @@ export component TextField {
             border-color: drawn.border;
             border-width: root.bare ? 0 : drawn.border-width;
             border-radius: root.radius;
+            animate background, border-color {
+                duration: Motion.reduced ? 0ms : Time.field-change;
+                easing: cubic-bezier(0.4, 0, 0.2, 1);
+            }
         }
 
         HorizontalLayout {

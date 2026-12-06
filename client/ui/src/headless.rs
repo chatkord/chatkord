@@ -4,13 +4,13 @@
 
 use crate::theme::Look;
 use design::{MotionPreference, Scheme, Zoom};
-use i_slint_backend_testing::{ElementHandle, ElementRoot};
+use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementRoot};
 use i_slint_core::item_tree::{ItemRc, ItemTreeRc};
 use i_slint_core::window::{PopupWindowLocation, WindowInner};
 use screens::{Moment, Window, WindowMessage};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Clipboard, Platform, WindowAdapter};
-use slint::{ComponentHandle, PhysicalSize, PlatformError, Rgb8Pixel};
+use slint::{ComponentHandle, LogicalPosition, LogicalSize, PhysicalSize, PlatformError, Rgb8Pixel};
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::BufWriter;
@@ -89,6 +89,8 @@ pub struct Drawn {
     size: PhysicalSize,
     /// The frame's size in the pixels it is drawn in: `size` at the window's scale.
     drawn: PhysicalSize,
+    /// Pixels a logical pixel is drawn as.
+    scale: f32,
     adapter: Rc<MinimalSoftwareWindow>,
     out: Rc<MinimalSoftwareWindow>,
     said: Rc<RefCell<Vec<WindowMessage>>>,
@@ -118,7 +120,7 @@ impl Drawn {
         // Up before what it shows, as a host's window is: what opens with the state is placed in a laid-out window.
         shown.component().show().unwrap();
         shown.show(&window);
-        Drawn { window, shown, size, drawn, adapter, out, said }
+        Drawn { window, shown, size, drawn, scale, adapter, out, said }
     }
 
     /// The window's size, in logical pixels.
@@ -150,9 +152,48 @@ impl Drawn {
             && !self.shown.component().window().has_active_animations()
     }
 
-    /// Fails unless the window as it stands now is the reference image `name` ([`crate::refs::assert`]).
-    pub fn matches(&self, name: &str) {
-        crate::refs::assert(name, &crate::refs::Frame { size: self.size, pixels: self.draw() });
+    /// The one element the window shows that `part` names; the test fails naming how many there were otherwise.
+    pub fn found(&self, part: &Part<'_>) -> Found {
+        resolve(self, part).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// The window as it stands now cut to `area` grown by `margin` logical pixels on each side, inside the window, in
+    /// the pixels it is drawn in: one part of a screen as a frame, with where it was cut.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a point inside the window")]
+    pub fn crop(&self, area: &Found, margin: f32) -> crate::refs::Frame {
+        let edge = |logical: f32, most: u32| ((logical * self.scale).round().max(0.0) as u32).min(most);
+        let (width, height) = (self.drawn.width, self.drawn.height);
+        let (left, top) = (edge(area.at.x - margin, width), edge(area.at.y - margin, height));
+        let right = edge(area.at.x + area.size.width + margin, width);
+        let bottom = edge(area.at.y + area.size.height + margin, height);
+        let pixels = self.draw();
+        let rows = (top..bottom).flat_map(|y| {
+            let start = (y * width) as usize;
+            pixels[start + left as usize..start + right as usize].to_vec()
+        });
+        crate::refs::Frame {
+            size: PhysicalSize::new(right - left, bottom - top),
+            pixels: rows.collect(),
+            at: Some((left, top)),
+        }
+    }
+
+    /// Fails unless `part` of the window as it stands now, with [`design::REF_MARGIN`] round it, is the reference image
+    /// `name` ([`crate::refs::assert`]); a part the window does not wholly show fails too.
+    pub fn matches_part(&self, part: &Part<'_>, name: &str) {
+        let found = resolve(self, part).unwrap_or_else(|why| panic!("{name}: {why}"));
+        let (width, height) = (self.drawn.width as f32 / self.scale, self.drawn.height as f32 / self.scale);
+        let shown = found.at.x >= -0.5
+            && found.at.y >= -0.5
+            && found.at.x + found.size.width <= width + 0.5
+            && found.at.y + found.size.height <= height + 0.5;
+        assert!(shown, "{name}: the part at {:?}, {:?} runs past the window's {width}x{height}", found.at, found.size);
+        crate::refs::assert(name, &self.crop(&found, design::REF_MARGIN));
+    }
+
+    /// Fails unless the whole window as it stands now is the reference image `name` ([`crate::refs::assert`]).
+    pub fn matches_window(&self, name: &str) {
+        crate::refs::assert(name, &crate::refs::Frame::new(self.drawn, self.draw()));
     }
 
     /// One frame of a watched screen's own window, shown at `size`.
@@ -207,15 +248,154 @@ fn render(adapter: &MinimalSoftwareWindow, size: PhysicalSize) -> Vec<Rgb8Pixel>
     pixels
 }
 
+/// A control the window shows: the element, and where its box is in the window.
+pub struct Found {
+    /// What Slint's testing backend reads and acts on.
+    pub element: ElementHandle,
+    /// The middle of its box, in the window (a popup's elements where the popup shows them).
+    pub centre: LogicalPosition,
+    /// Its box's top left, in the window.
+    pub at: LogicalPosition,
+    /// Its box's size.
+    pub size: LogicalSize,
+}
+
+impl Found {
+    /// The box that holds every one of `parts`, with the first of them as its element; none for no part.
+    pub fn span(parts: &[Found]) -> Option<Found> {
+        let first = parts.first()?;
+        let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for part in parts {
+            left = left.min(part.at.x);
+            top = top.min(part.at.y);
+            right = right.max(part.at.x + part.size.width);
+            bottom = bottom.max(part.at.y + part.size.height);
+        }
+        let (width, height) = (right - left, bottom - top);
+        Some(Found {
+            element: first.element.clone(),
+            centre: LogicalPosition::new(left + width / 2.0, top + height / 2.0),
+            at: LogicalPosition::new(left, top),
+            size: LogicalSize::new(width, height),
+        })
+    }
+
+    /// Whether its box is within the box of `area`, to half a pixel.
+    pub fn inside(&self, area: &Found) -> bool {
+        self.at.x >= area.at.x - 0.5
+            && self.at.y >= area.at.y - 0.5
+            && self.at.x + self.size.width <= area.at.x + area.size.width + 0.5
+            && self.at.y + self.size.height <= area.at.y + area.size.height + 0.5
+    }
+}
+
+/// Every element of the main window that shows, with its box in the window, a popup's included: one with no size or
+/// outside the window is not shown.
+pub fn shown_elements(drawn: &Drawn) -> Vec<Found> {
+    let size = LogicalSize::new(drawn.size().width as f32, drawn.size().height as f32);
+    laid(drawn.shown.component())
+        .into_iter()
+        .filter_map(|(element, corner)| {
+            let (place, extent) = (element.absolute_position(), element.size());
+            let (x, y) = corner.unwrap_or_default();
+            let at = LogicalPosition::new(x + place.x, y + place.y);
+            let inside = extent.width > 0.0
+                && extent.height > 0.0
+                && at.x < size.width
+                && at.y < size.height
+                && at.x + extent.width > 0.0
+                && at.y + extent.height > 0.0;
+            inside.then(|| Found {
+                element,
+                centre: LogicalPosition::new(at.x + extent.width / 2.0, at.y + extent.height / 2.0),
+                at,
+                size: extent,
+            })
+        })
+        .collect()
+}
+
+/// The part of a window a reference image checks: the box of what it names, which the picture is cut to.
+pub enum Part<'a> {
+    /// The one element that is, or inherits, the component of this name.
+    Component(&'a str),
+    /// The one element of this role named this.
+    Control(AccessibleRole, &'a str),
+    /// The box that holds both parts.
+    Span(Box<Part<'a>>, Box<Part<'a>>),
+}
+
+impl<'a> Part<'a> {
+    /// The one element that is, or inherits, the component `name`.
+    pub fn component(name: &'a str) -> Part<'a> {
+        Part::Component(name)
+    }
+
+    /// The one element of `role` named `label`.
+    pub fn control(role: AccessibleRole, label: &'a str) -> Part<'a> {
+        Part::Control(role, label)
+    }
+
+    /// The box that holds this part and `other`.
+    pub fn span(self, other: Part<'a>) -> Part<'a> {
+        Part::Span(Box::new(self), Box::new(other))
+    }
+}
+
+/// The box `part` names in `drawn`'s window; the words of a failure when there is not exactly one element for it.
+fn resolve(drawn: &Drawn, part: &Part<'_>) -> Result<Found, String> {
+    let one = |mut found: Vec<Found>, what: String| match found.len() {
+        1 => Ok(found.remove(0)),
+        more => Err(format!(
+            "{more} elements for {what}, at {:?}",
+            found.iter().map(|one| (one.at, one.size)).collect::<Vec<_>>()
+        )),
+    };
+    match part {
+        Part::Component(name) => {
+            let (found, others): (Vec<Found>, Vec<Found>) =
+                shown_elements(drawn).into_iter().partition(|found| is_a(&found.element, name));
+            if found.is_empty() {
+                let mut named: Vec<String> =
+                    others.iter().filter_map(|found| found.element.type_name()).map(String::from).collect();
+                named.sort();
+                named.dedup();
+                return Err(format!("no element is a {name}; the shown components are {named:?}"));
+            }
+            one(found, (*name).to_owned())
+        }
+        Part::Control(role, label) => {
+            let found = shown_elements(drawn).into_iter().filter(|found| {
+                found.element.accessible_role() == Some(*role)
+                    && found.element.accessible_label().is_some_and(|own| own == *label)
+            });
+            one(found.collect(), format!("{role:?} named {label:?}"))
+        }
+        Part::Span(left, right) => {
+            let both = [resolve(drawn, left)?, resolve(drawn, right)?];
+            Found::span(&both).ok_or_else(|| "no box".to_owned())
+        }
+    }
+}
+
 /// Frames a window is given to stop telling the model about itself.
 const SETTLE_MOST: usize = 20;
 
 /// Writes `pixels`, a frame of `size`, as a PNG at `path`.
 pub fn write(path: &Path, pixels: &[Rgb8Pixel], size: PhysicalSize) {
+    write_noted(path, pixels, size, None);
+}
+
+/// [`write`], with `note`'s text under its keyword in the PNG's text chunk.
+pub(crate) fn write_noted(path: &Path, pixels: &[Rgb8Pixel], size: PhysicalSize, note: Option<(&str, String)>) {
     let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [pixel.r, pixel.g, pixel.b]).collect();
-    let mut encoder = png::Encoder::new(BufWriter::new(File::create(path).unwrap()), size.width, size.height);
+    let file = File::create(path).unwrap_or_else(|why| panic!("{}: {why}", path.display()));
+    let mut encoder = png::Encoder::new(BufWriter::new(file), size.width, size.height);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
+    if let Some((keyword, text)) = note {
+        encoder.add_text_chunk(keyword.to_owned(), text).unwrap();
+    }
     encoder.write_header().unwrap().write_image_data(&bytes).unwrap();
 }
 

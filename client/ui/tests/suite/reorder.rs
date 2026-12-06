@@ -10,7 +10,7 @@ use screens::{ListKey, Moved, Page, PageMessage, PlaceMessage, RolesMessage, Win
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
 use terms::RoleId;
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 
 use crate::common::{Found, SIZE, chord, control, focus_on, key, said, settle};
 use crate::fixtures::{WORDS, first, listed, tell, voices};
@@ -229,9 +229,8 @@ fn a_role_dragged_after_a_reorder_moves_the_role_dragged() {
 
 #[test]
 fn a_role_held_over_a_gap_is_the_reference() {
-    crate::components::row_of("reorder-dragging", |scheme| {
+    for scheme in Scheme::ALL {
         let drawn = ordered_in(scheme);
-        let (first_row, last_row) = (row(&drawn, "Owner"), row(&drawn, "Member"));
         let from = grip(&row(&drawn, "Regulars"));
         let window = drawn.shown.component().window();
         window.dispatch_event(WindowEvent::PointerMoved { position: from });
@@ -239,8 +238,9 @@ fn a_role_held_over_a_gap_is_the_reference() {
         for position in [LogicalPosition::new(from.x, from.y + 20.0), over(&row(&drawn, "Admin"), true)] {
             window.dispatch_event(WindowEvent::PointerMoved { position });
         }
-        vec![crate::common::cropped(&drawn, &crate::components::span(&first_row, &last_row), 16.0)]
-    });
+        let rows = Part::control(ITEM, "Owner").span(Part::control(ITEM, "Member"));
+        drawn.matches_part(&rows, &format!("reorder-dragging-{scheme:?}").to_lowercase());
+    }
 }
 
 /// The moves of channels and categories among what the window said.

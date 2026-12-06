@@ -437,6 +437,13 @@ mod tests {
     }
 
     #[test]
+    fn what_a_crop_renders_is_a_png() {
+        let rendered = render(&png(400, 200), &Crop::new(Target::Avatar, 400, 200)).unwrap();
+        assert_eq!(rendered[..8], [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        assert_eq!(image::guess_format(&rendered).unwrap(), ImageFormat::Png);
+    }
+
+    #[test]
     fn the_frame_is_the_largest_of_the_aspect_at_zoom_one() {
         let avatar = Crop::new(Target::Avatar, 1000, 500).frame();
         assert_eq!((avatar.x, avatar.y, avatar.width, avatar.height), (250.0, 0.0, 500.0, 500.0));

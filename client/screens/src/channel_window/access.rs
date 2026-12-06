@@ -805,6 +805,24 @@ mod tests {
     }
 
     #[test]
+    fn a_search_hides_the_words_that_do_not_match_and_says_none_found_for_none() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = open(&clock, &[]);
+        said(&mut window, &clock, owls, Message::Choose(everyone()));
+        let editor = |window: &Window| window.open().unwrap().access_editor(window.words()).expect("an editor");
+        let shown = |window: &Window| editor(window).groups.iter().map(|group| group.rows.len()).sum::<usize>();
+        let all = shown(&window);
+        assert_eq!(all, in_channel_words());
+        assert!(!editor(&window).none_found);
+        said(&mut window, &clock, owls, Message::Query("see this channel".into()));
+        assert!((1..all).contains(&shown(&window)), "only the words that match stay");
+        assert!(!editor(&window).none_found);
+        said(&mut window, &clock, owls, Message::Query("zzz".into()));
+        assert_eq!((shown(&window), editor(&window).none_found), (0, true));
+        assert_eq!(window.words().phrase(Phrase::NoPermissionsFound), "No permissions found");
+    }
+
+    #[test]
     fn add_override_offers_roles_then_members_not_yet_listed() {
         let clock = Clock(Instant::now());
         let marks = vec![mark(&grace(), Grant::SendMessage, Overwrite::Allow)];

@@ -267,6 +267,21 @@ mod tests {
     }
 
     #[test]
+    fn the_mirror_camera_switch_flips_the_kept_choice_and_the_preview_follows_it() {
+        let clock = Clock(Instant::now());
+        let (mut window, _) = ada_in_call(&clock);
+        let before = window.voice().camera.mirror;
+        assert_eq!(window.open().unwrap().mirror(), before);
+        let todo = window.update(Message::ToggleMirror, clock.at());
+        let now = before.toggled();
+        assert!(matches!(&todo[..], [Ask::Keep(Keep::Camera(kept))] if kept.mirror == now), "{todo:?}");
+        assert_eq!(window.voice().camera.mirror, now);
+        assert_eq!(window.open().unwrap().mirror(), now, "the preview follows");
+        window.update(Message::ToggleMirror, clock.at());
+        assert_eq!((window.voice().camera.mirror, window.open().unwrap().mirror()), (before, before));
+    }
+
+    #[test]
     fn a_device_picked_with_no_call_is_only_kept() {
         let clock = Clock(Instant::now());
         let (mut window, _) = Window::launch(vec![Opening::Fresh], None, clock.0);

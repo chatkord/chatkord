@@ -16,9 +16,11 @@ use screens::{
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use terms::{ConversationId, TimelineId};
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 
-use crate::common::{all, click, control, hover, key, labels, matches_both, now, said, settle, shows, texts, typed};
+use crate::common::{
+    all, click, control, hover, key, labels, now, part_both, said, settle, shows, texts, typed, window_both,
+};
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
 const ITEM: AccessibleRole = AccessibleRole::ListItem;
@@ -225,7 +227,7 @@ fn the_conversations_list_says_each_row_and_each_opens_its_own_as_rows_come() {
     let mut drawn = drawn(window, WINDOW);
     say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
     assert!(shows(&drawn, TEXT, &word(words::Phrase::DirectMessages)), "{:#?}", labels(&drawn));
-    matches_both(&mut drawn, "talk-dm-list");
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-list");
     let bo = "Bo, see you at the table, 2 unread";
     let pressing = pressed(&drawn, ITEM, bo);
     assert!(sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())), "{pressing:?}");
@@ -263,7 +265,7 @@ fn a_list_with_no_rows_says_so() {
         let said = crate::fixtures::WORDS.say(&panel.title.expect("a title"));
         assert!(texts(&drawn).contains(&said.to_string()), "{roll:?} says {said:?}: {:#?}", texts(&drawn));
         let name = if roll == Roll::Conversations { "talk-dm-list-empty" } else { "talk-thread-list-empty" };
-        matches_both(&mut drawn, name);
+        part_both(&mut drawn, &Part::component("PlaceContent"), name);
     }
 }
 
@@ -276,7 +278,7 @@ fn a_conversation_has_a_back_arrow_and_no_pins_and_one_whose_member_is_gone_has_
     assert!(!shows(&drawn, BUTTON, &word(words::Phrase::PinnedMessages)));
     assert!(shows(&drawn, BUTTON, &word(words::Phrase::HideMembers)), "the top bar's, the column shown");
     assert!(shows(&drawn, FIELD, "Message Bo"), "{:#?}", labels(&drawn));
-    matches_both(&mut drawn, "talk-dm-open");
+    window_both(&mut drawn, "talk-dm-open");
     let back = starting(&drawn, BUTTON, "Back");
     let pressing = pressed(&drawn, BUTTON, &back);
     assert!(sent(&pressing, &TalkMessage::Back), "{pressing:?}");
@@ -285,7 +287,7 @@ fn a_conversation_has_a_back_arrow_and_no_pins_and_one_whose_member_is_gone_has_
     let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput")).count();
     assert_eq!(fields, 0, "no composer: {:#?}", labels(&drawn));
     assert!(shows(&drawn, TEXT, "Former member is no longer on this server."), "{:#?}", labels(&drawn));
-    matches_both(&mut drawn, "talk-dm-gone");
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-gone");
 }
 
 /// A `#` typed in a conversation offers the channels the writer sees.
@@ -298,7 +300,7 @@ fn a_conversation_offers_the_channels_the_writer_sees() {
     let before = all(&drawn, ITEM, "general").len();
     say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Draft("the rules are in #".into())));
     assert_eq!(all(&drawn, ITEM, "general").len(), before + 1, "the chooser offers it: {:#?}", labels(&drawn));
-    matches_both(&mut drawn, "talk-dm-channels");
+    part_both(&mut drawn, &Part::component("Chooser"), "talk-dm-channels");
 }
 
 #[test]
@@ -380,7 +382,7 @@ fn a_space_typed_in_a_thread_begun_from_the_menu_reaches_the_thread_and_not_the_
 fn a_thread_open_beside_the_channel_has_its_bell_and_its_close_and_a_composer_of_its_own() {
     let (window, _) = with_thread();
     let mut drawn = drawn(window, WINDOW);
-    matches_both(&mut drawn, "talk-thread-open");
+    window_both(&mut drawn, "talk-thread-open");
     assert!(shows(&drawn, FIELD, &word(words::Phrase::ReplyInThread)), "{:#?}", labels(&drawn));
     assert!(shows(&drawn, FIELD, "Message #general"), "the channel's too");
     let timeline = TimelineId::parse("t-thread").unwrap();
@@ -397,7 +399,7 @@ fn a_thread_open_beside_the_channel_has_its_bell_and_its_close_and_a_composer_of
 fn a_thread_covers_the_channel_where_there_is_no_room_for_both_and_its_back_arrow_closes_it() {
     let (window, _) = with_thread();
     let mut drawn = drawn(window, NARROW);
-    matches_both(&mut drawn, "talk-thread-narrow");
+    window_both(&mut drawn, "talk-thread-narrow");
     assert!(!shows(&drawn, BUTTON, &word(words::Phrase::CloseThread)), "a back arrow stands where the close does");
     assert!(!shows(&drawn, FIELD, "Message #general"), "the channel is covered: {:#?}", labels(&drawn));
     let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::Back));
@@ -424,7 +426,7 @@ fn the_popover_of_a_member_offers_message_and_no_volume_and_stands_beside_their_
     let row =
         all(&drawn, ITEM, "Bo").into_iter().max_by(|a, b| a.at.x.total_cmp(&b.at.x)).expect("Bo's row in the column");
     go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
-    matches_both(&mut drawn, "talk-dm-person");
+    part_both(&mut drawn, &Part::component("PersonCard"), "talk-dm-person");
     let message = word(words::Phrase::Message);
     let pressing = pressed(&drawn, BUTTON, &message);
     let foot = WindowMessage::PersonCardPick(PersonCardPick::Foot);
@@ -480,7 +482,7 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
         "the bar opens one's own: {pressing:?}"
     );
     own_popover(&mut drawn, owls);
-    matches_both(&mut drawn, "talk-account-person");
+    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-account-person");
     let found = labels(&drawn);
     assert!(!found.iter().any(|said| said.ends_with(" Message") || said.ends_with(" Volume")), "{found:#?}");
     let bar = control(&drawn, ITEM, bar);
@@ -501,7 +503,7 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
 fn the_notifications_page_switches_desktop_notifications() {
     let (mut drawn, _) = with_status();
     go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Notifications));
-    matches_both(&mut drawn, "talk-notifications");
+    part_both(&mut drawn, &Part::component("SettingsContent"), "talk-notifications");
     let popups = word(words::Phrase::EnableDesktopNotifications);
     assert_eq!(control(&drawn, AccessibleRole::Switch, &popups).element.accessible_checked(), Some(true));
     let pressing = pressed(&drawn, AccessibleRole::Switch, &popups);
@@ -518,7 +520,7 @@ fn the_notifications_page_switches_desktop_notifications() {
 fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
     let (mut drawn, owls) = with_status();
     own_popover(&mut drawn, owls);
-    matches_both(&mut drawn, "talk-status-menu");
+    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-menu");
     for (name, chosen) in [("Online", true), ("Away", false), ("Do not disturb", false), ("Invisible", false)] {
         let radio = control(&drawn, ITEM, name);
         assert_eq!(radio.element.accessible_checked(), Some(chosen), "{name}");
@@ -528,7 +530,7 @@ fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
         |message: &WindowMessage| matches!(message, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
     assert!(pressing.iter().any(picked), "{pressing:?}");
     go(&mut drawn, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
-    matches_both(&mut drawn, "talk-status-pick");
+    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-pick");
     let pressing = pressed(&drawn, ITEM, "Until tomorrow");
     let tomorrow = |message: &WindowMessage| {
         matches!(message, WindowMessage::Status(StatusMessage::For(screens::StatusFor::Tomorrow)))
@@ -579,7 +581,7 @@ fn the_account_bar_says_the_status_and_the_menu_marks_its_end_and_follows_a_new_
     let (mut drawn, owls) = with_status();
     chosen(&mut drawn, owls, Choice::DoNotDisturb, Some(harness::WALL + 86_400));
     assert!(shows(&drawn, ITEM, "Ada, Do not disturb"), "the account bar says it: {:#?}", labels(&drawn));
-    matches_both(&mut drawn, "talk-status-dnd");
+    part_both(&mut drawn, &Part::control(ITEM, "Ada, Do not disturb"), "talk-status-dnd");
     own_popover(&mut drawn, owls);
     let marked = control(&drawn, ITEM, "Do not disturb Until tomorrow 12:00");
     assert_eq!(marked.element.accessible_checked(), Some(true), "the chosen one with its end");
@@ -590,7 +592,7 @@ fn the_account_bar_says_the_status_and_the_menu_marks_its_end_and_follows_a_new_
         "the open menu follows the model"
     );
     assert_eq!(control(&drawn, ITEM, "Do not disturb").element.accessible_checked(), Some(false));
-    matches_both(&mut drawn, "talk-status-invisible");
+    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-invisible");
 }
 
 #[test]
@@ -604,7 +606,7 @@ fn the_rail_says_what_is_unread_on_a_server() {
     settle(&mut drawn);
     assert!(shows(&drawn, ITEM, "Night Owls, 3 mentions"), "{:#?}", labels(&drawn));
     say(&mut drawn, owls, harness::told(told_by(5, 12, "bo", "hello")));
-    matches_both(&mut drawn, "talk-rail-badge");
+    part_both(&mut drawn, &Part::component("RailRegion"), "talk-rail-badge");
 }
 
 #[test]
@@ -615,7 +617,7 @@ fn the_members_column_marks_each_status_by_its_dot() {
         (harness::member("bo"), proto::status::Shown::DoNotDisturb.into()),
     ];
     say(&mut drawn, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
-    matches_both(&mut drawn, "talk-members-status");
+    part_both(&mut drawn, &Part::component("MembersColumn"), "talk-members-status");
 }
 
 /// A server of thousands: the column builds the rows round its view, a scroll brings others, and the model is told

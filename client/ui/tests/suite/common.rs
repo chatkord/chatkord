@@ -4,12 +4,13 @@
 use std::time::Instant;
 
 use design::Scheme;
-use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use i_slint_backend_testing::AccessibleRole;
 use screens::harness::Clock;
 use screens::{Moment, Window, WindowMessage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, LogicalSize, PhysicalSize, SharedString};
-use ui::headless::{self, Drawn};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
+pub(crate) use ui::headless::Found;
+use ui::headless::{self, Drawn, Part, shown_elements};
 
 /// The window's size, the canvas's.
 pub(crate) const SIZE: PhysicalSize = PhysicalSize::new(1280, 800);
@@ -32,18 +33,6 @@ pub(crate) fn shown(window: Window) -> Drawn {
 /// What the window said given to the model, and the window shown again, until it says nothing more.
 pub(crate) fn settle(drawn: &mut Drawn) {
     drawn.settle(now);
-}
-
-/// A control the window shows: the element, and the centre of its box in the window.
-pub(crate) struct Found {
-    /// What Slint's testing backend reads and acts on.
-    pub(crate) element: ElementHandle,
-    /// The middle of its box, in the window (a popup's elements where the popup shows them).
-    pub(crate) centre: LogicalPosition,
-    /// Its box's top left, in the window.
-    pub(crate) at: LogicalPosition,
-    /// Its box's size.
-    pub(crate) size: LogicalSize,
 }
 
 /// Every element of `role` named `label` that shows in the main window, a popup's included, in the order visited:
@@ -81,13 +70,7 @@ pub(crate) fn control(drawn: &Drawn, role: AccessibleRole, label: &str) -> Found
 /// The one element of `role` named `label` inside `area`'s box, as `control` finds one in the window: what two
 /// places of the window both show, as the call bar's Mute and the account's.
 pub(crate) fn control_in(drawn: &Drawn, area: &Found, role: AccessibleRole, label: &str) -> Found {
-    let inside = |found: &Found| {
-        found.at.x >= area.at.x - 0.5
-            && found.at.y >= area.at.y - 0.5
-            && found.at.x + found.size.width <= area.at.x + area.size.width + 0.5
-            && found.at.y + found.size.height <= area.at.y + area.size.height + 0.5
-    };
-    let mut found: Vec<Found> = all(drawn, role, label).into_iter().filter(inside).collect();
+    let mut found: Vec<Found> = all(drawn, role, label).into_iter().filter(|found| found.inside(area)).collect();
     match found.len() {
         1 => found.remove(0),
         0 => panic!(
@@ -203,31 +186,6 @@ fn tap(drawn: &Drawn, text: SharedString) {
     slint::platform::update_timers_and_animations();
 }
 
-/// Every element of the main window that shows, with its box in the window.
-fn shown_elements(drawn: &Drawn) -> Vec<Found> {
-    let size = LogicalSize::new(drawn.size().width as f32, drawn.size().height as f32);
-    headless::laid(drawn.shown.component())
-        .into_iter()
-        .filter_map(|(element, corner)| {
-            let (place, extent) = (element.absolute_position(), element.size());
-            let (x, y) = corner.unwrap_or_default();
-            let at = LogicalPosition::new(x + place.x, y + place.y);
-            let inside = extent.width > 0.0
-                && extent.height > 0.0
-                && at.x < size.width
-                && at.y < size.height
-                && at.x + extent.width > 0.0
-                && at.y + extent.height > 0.0;
-            inside.then(|| Found {
-                element,
-                centre: LogicalPosition::new(at.x + extent.width / 2.0, at.y + extent.height / 2.0),
-                at,
-                size: extent,
-            })
-        })
-        .collect()
-}
-
 /// Whether the keyboard's focus is on a control of `role` named `label` the main window shows: the part of it that
 /// holds the focus lies in its box.
 pub(crate) fn focus_on(drawn: &Drawn, role: AccessibleRole, label: &str) -> bool {
@@ -264,20 +222,12 @@ pub(crate) fn go(drawn: &mut Drawn, message: WindowMessage) {
     drop(said(drawn));
 }
 
-/// The window as it stands now cut to `found`'s box grown by `margin` on each side, inside the window: one part of
-/// a screen as its reference.
+/// The window as it stands now cut to `found`'s box grown by `margin` on each side, inside the window: one cell of a
+/// sheet of states, which has no place of its own in the window.
 pub(crate) fn cropped(drawn: &Drawn, found: &Found, margin: f32) -> ui::refs::Frame {
-    let size = drawn.size();
-    let pixels = drawn.draw();
-    let clamp = |value: f32, most: u32| (value.round().max(0.0) as u32).min(most);
-    let (left, top) = (clamp(found.at.x - margin, size.width), clamp(found.at.y - margin, size.height));
-    let right = clamp(found.at.x + found.size.width + margin, size.width);
-    let bottom = clamp(found.at.y + found.size.height + margin, size.height);
-    let rows = (top..bottom).flat_map(|y| {
-        let start = (y * size.width) as usize;
-        pixels[start + left as usize..start + right as usize].to_vec()
-    });
-    ui::refs::Frame { size: PhysicalSize::new(right - left, bottom - top), pixels: rows.collect() }
+    let mut frame = drawn.crop(found, margin);
+    frame.at = None;
+    frame
 }
 
 /// `frames` side by side from the left, their tops in line, on black where one is shorter than the tallest.
@@ -297,7 +247,7 @@ pub(crate) fn side_by_side(frames: &[ui::refs::Frame]) -> ui::refs::Frame {
             }
         }
     }
-    ui::refs::Frame { size: PhysicalSize::new(width, height), pixels }
+    ui::refs::Frame::new(PhysicalSize::new(width, height), pixels)
 }
 
 /// The pointer gone from the window, as a reference is drawn unless it shows a hover, and the window settled.
@@ -320,10 +270,17 @@ pub(crate) fn in_each_scheme(drawn: &Drawn, each: impl Fn(&Drawn, &str)) {
     }
 }
 
-/// The window as it stands in each scheme, the pointer gone, is the reference `{name}-light` and `{name}-dark`.
-pub(crate) fn matches_both(drawn: &mut Drawn, name: &str) {
+/// The whole window as it stands in each scheme, the pointer gone, is the reference `{name}-light` and `{name}-dark`.
+pub(crate) fn window_both(drawn: &mut Drawn, name: &str) {
     pointer_gone(drawn);
-    in_each_scheme(drawn, |drawn, scheme| drawn.matches(&format!("{name}-{scheme}")));
+    in_each_scheme(drawn, |drawn, scheme| drawn.matches_window(&format!("{name}-{scheme}")));
+}
+
+/// `part` of the window as it stands in each scheme, the pointer gone, is the reference `{name}-light` and
+/// `{name}-dark`.
+pub(crate) fn part_both(drawn: &mut Drawn, part: &Part<'_>, name: &str) {
+    pointer_gone(drawn);
+    in_each_scheme(drawn, |drawn, scheme| drawn.matches_part(part, &format!("{name}-{scheme}")));
 }
 
 /// `window` drawn in `scheme` at `size`, settled.
@@ -340,20 +297,7 @@ pub(crate) fn named_in(name: &str, scheme: Scheme) -> String {
 
 /// The box that holds every one of `parts`, as the first of them.
 pub(crate) fn union(parts: &[Found]) -> Found {
-    let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
-    for part in parts {
-        left = left.min(part.at.x);
-        top = top.min(part.at.y);
-        right = right.max(part.at.x + part.size.width);
-        bottom = bottom.max(part.at.y + part.size.height);
-    }
-    let (width, height) = (right - left, bottom - top);
-    Found {
-        element: parts[0].element.clone(),
-        centre: LogicalPosition::new(left + width / 2.0, top + height / 2.0),
-        at: LogicalPosition::new(left, top),
-        size: LogicalSize::new(width, height),
-    }
+    Found::span(parts).expect("a part to hold")
 }
 
 /// Every element the window shows that is, or inherits, the component `name`, in the order visited.
@@ -379,5 +323,5 @@ pub(crate) fn stacked(frames: &[ui::refs::Frame]) -> ui::refs::Frame {
             pixels.extend(std::iter::repeat_n(slint::Rgb8Pixel::default(), (width - frame.size.width) as usize));
         }
     }
-    ui::refs::Frame { size: PhysicalSize::new(width, height), pixels }
+    ui::refs::Frame::new(PhysicalSize::new(width, height), pixels)
 }

@@ -8,12 +8,11 @@ use i_slint_backend_testing::AccessibleRole;
 use proto::rules::Grant;
 use screens::harness::{self, Clock};
 use screens::{DiscussionMessage, PlaceMessage, Window, WindowMessage};
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 use words::Phrase;
 
-use crate::common::{Found, control, control_in, go, pressed, said, shown};
+use crate::common::{control, control_in, go, pressed, said, shown};
 use crate::fixtures::WORDS;
-use slint::{LogicalPosition, LogicalSize};
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
 const READ: [Grant; 2] = [Grant::ChannelRead, Grant::SendMessage];
@@ -130,48 +129,25 @@ fn jump_and_unpin_send_theirs_and_unpin_is_only_for_who_may_pin() {
     assert!(crate::common::all(&member, BUTTON, &unpin).is_empty(), "who may not pin has no Unpin");
 }
 
-/// `found`'s box grown to take in `other`'s.
-fn spanning(found: &Found, other: &Found) -> Found {
-    let (left, top) = (found.at.x.min(other.at.x), found.at.y.min(other.at.y));
-    let right = (found.at.x + found.size.width).max(other.at.x + other.size.width);
-    let bottom = (found.at.y + found.size.height).max(other.at.y + other.size.height);
-    Found {
-        element: found.element.clone(),
-        centre: LogicalPosition::new((left + right) / 2.0, (top + bottom) / 2.0),
-        at: LogicalPosition::new(left, top),
-        size: LogicalSize::new(right - left, bottom - top),
-    }
-}
-
-/// `name` in each scheme: the window cut to what `area` finds in it, grown by `margin`.
-fn part_matches(drawn: &mut Drawn, name: &str, margin: f32, area: impl Fn(&Drawn) -> Found) {
-    crate::common::pointer_gone(drawn);
-    crate::common::in_each_scheme(drawn, |drawn, scheme| {
-        ui::refs::assert(&format!("{name}-{scheme}"), &crate::common::cropped(drawn, &area(drawn), margin));
-    });
-}
-
 /// The reply bar over the composer, with the author mentioned and not, is the reference in both schemes.
 #[test]
 fn the_reply_bar_is_the_reference_with_the_mention_on_and_off() {
     let mut drawn = shown(chatting(&READ, Vec::new()));
     told(&mut drawn, DiscussionMessage::Reply(harness::message_id(1)));
     let mention = WORDS.phrase(Phrase::MentionAuthor).into_owned();
-    let bar = |drawn: &Drawn| {
-        let switch = control(drawn, AccessibleRole::Switch, &mention);
-        let cancel = control(drawn, BUTTON, &WORDS.phrase(Phrase::CancelReply));
-        spanning(&spanning(&switch, &cancel), &control(drawn, AccessibleRole::TextInput, "Message #general"))
-    };
-    let margin = design::Space::M.px();
+    let cancel = WORDS.phrase(Phrase::CancelReply).into_owned();
+    let bar = Part::control(AccessibleRole::Switch, &mention)
+        .span(Part::control(BUTTON, &cancel))
+        .span(Part::control(AccessibleRole::TextInput, "Message #general"));
     let on = control(&drawn, AccessibleRole::Switch, &mention).element.accessible_checked();
     let (first, second) = if on == Some(false) {
         ("chat-reply-mention-off", "chat-reply")
     } else {
         ("chat-reply", "chat-reply-mention-off")
     };
-    part_matches(&mut drawn, first, margin, bar);
+    crate::common::part_both(&mut drawn, &bar, first);
     told(&mut drawn, DiscussionMessage::MentionAuthor);
-    part_matches(&mut drawn, second, margin, bar);
+    crate::common::part_both(&mut drawn, &bar, second);
 }
 
 /// The quoted line over a reply, live and with its original deleted, is the reference in both schemes.
@@ -188,17 +164,17 @@ fn the_quoted_line_is_the_reference_live_and_deleted() {
     let mut drawn = shown(chatting(&READ, messages));
     let live = format!("Bo: {BO_SAID}");
     let deleted = WORDS.phrase(Phrase::OriginalDeleted).into_owned();
-    let margin = design::Space::S.px();
-    part_matches(&mut drawn, "chat-reply-quoted", margin, |drawn| control(drawn, BUTTON, &live));
-    part_matches(&mut drawn, "chat-reply-deleted", margin, |drawn| control(drawn, BUTTON, &deleted));
+    crate::common::part_both(&mut drawn, &Part::control(BUTTON, &live), "chat-reply-quoted");
+    crate::common::part_both(&mut drawn, &Part::control(BUTTON, &deleted), "chat-reply-deleted");
 }
 
 /// The pins panel with Unpin, without it, and with nothing pinned is the reference in both schemes.
 #[test]
 fn the_pins_panel_is_the_reference_with_unpin_without_it_and_empty() {
-    let panel = |drawn: &Drawn| control(drawn, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::PinnedMessages));
+    let title = WORDS.phrase(Phrase::PinnedMessages).into_owned();
+    let panel = Part::control(AccessibleRole::Groupbox, &title);
     let pinner = [Grant::ChannelRead, Grant::SendMessage, Grant::PinMessages];
-    part_matches(&mut pinned_panel(&pinner, true), "chat-pins", 0.0, panel);
-    part_matches(&mut pinned_panel(&READ, true), "chat-pins-member", 0.0, panel);
-    part_matches(&mut pinned_panel(&READ, false), "chat-pins-empty", 0.0, panel);
+    crate::common::part_both(&mut pinned_panel(&pinner, true), &panel, "chat-pins");
+    crate::common::part_both(&mut pinned_panel(&READ, true), &panel, "chat-pins-member");
+    crate::common::part_both(&mut pinned_panel(&READ, false), &panel, "chat-pins-empty");
 }

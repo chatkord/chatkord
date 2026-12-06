@@ -15,7 +15,7 @@ use screens::{
     WindowMessage,
 };
 use slint::platform::Key;
-use ui::headless::{self, Drawn};
+use ui::headless::{self, Drawn, Part};
 use words::Sentence;
 
 use crate::common::{control, go, key, labels, pressed, said, shown, typed};
@@ -228,8 +228,7 @@ fn the_page_is_the_reference_listed_renamed_refused_and_full() {
         crate::common::settle(&mut drawn);
         pictured(&mut drawn);
         crate::common::in_each_scheme(&drawn, |drawn, scheme| {
-            let page = crate::common::stage(drawn);
-            ui::refs::assert(&format!("server-emoji{state}-{scheme}"), &crate::common::cropped(drawn, &page, 0.0));
+            drawn.matches_part(&Part::component("SettingsContent"), &format!("server-emoji{state}-{scheme}"));
         });
     }
 }

@@ -6,7 +6,7 @@ use i_slint_backend_testing::AccessibleRole;
 use screens::{CallMessage, DialogMessage, LobbyMessage, MenuFrom, Pick, PlaceId, PlaceMessage, Window, WindowMessage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 use words::Phrase;
 
 use crate::common::{SIZE, all, click, control, focus_on, key, labels, now, said, settle, shown, shows, typed};
@@ -453,44 +453,20 @@ fn escape_closes_the_pins_opened_from_a_channel_being_written_in() {
 
 #[test]
 fn a_dialog_over_its_screen_is_the_reference() {
-    crate::components::row_of("dialog", |scheme| {
-        let size = slint::PhysicalSize::new(640, 480);
-        [listed(voices()), dialog_over()]
-            .into_iter()
-            .map(|window| {
-                let drawn = crate::components::drawn_at(window, scheme, size);
-                ui::refs::Frame { size, pixels: drawn.draw() }
-            })
-            .collect()
-    });
+    for scheme in design::Scheme::ALL {
+        let drawn = crate::components::drawn_at(dialog_over(), scheme, slint::PhysicalSize::new(640, 480));
+        drawn.matches_window(&format!("dialog-{scheme:?}").to_lowercase());
+    }
 }
 
 #[test]
 fn an_open_menu_is_the_reference() {
-    crate::components::row_of("menu", |scheme| {
+    for scheme in design::Scheme::ALL {
         let mut window = listed(voices());
         let id = first(&window);
         let _ = window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
         let drawn = crate::components::drawn_in(window, scheme);
-        let header = control(&drawn, AccessibleRole::Button, "Night Owls");
-        let rows: Vec<_> = ui::headless::laid(drawn.shown.component())
-            .into_iter()
-            .filter_map(|(element, corner)| {
-                let (x, y) = corner?;
-                let (place, size) = (element.absolute_position(), element.size());
-                (size.width > 0.0).then_some((
-                    x + place.x,
-                    y + place.y,
-                    x + place.x + size.width,
-                    y + place.y + size.height,
-                ))
-            })
-            .collect();
-        assert!(!rows.is_empty(), "the menu is open");
-        let right = rows.iter().map(|row| row.2).fold(header.at.x + header.size.width, f32::max);
-        let bottom = rows.iter().map(|row| row.3).fold(0.0, f32::max);
-        let area =
-            crate::components::boxed(&header, header.at.x, header.at.y, right - header.at.x, bottom - header.at.y);
-        vec![crate::common::cropped(&drawn, &area, 16.0)]
-    });
+        let menu = Part::control(AccessibleRole::Button, "Night Owls").span(Part::component("MenuCard"));
+        drawn.matches_part(&menu, &format!("menu-{scheme:?}").to_lowercase());
+    }
 }

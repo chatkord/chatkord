@@ -46,7 +46,7 @@ pub(super) fn view(window: &Window, held: &crate::bind::Held, kept: &Kept) -> Pr
     *kept.open.borrow_mut() = Some((shown.card.open.place, person_card::bio_key("dialog", &shown.card)));
     ProfileFormView {
         card,
-        scale: shown.width / design::PROFILE_SCALE_BASE,
+        scale: shown.scale(),
         width: shown.width * zoom,
         note: said(&shown.note),
         note_placeholder: phrase(words, Phrase::NotePlaceholder),

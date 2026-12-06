@@ -38,7 +38,11 @@ fn the_preview_is_the_reference_at_each_end_of_the_scale() {
     for (name, picks) in ends {
         let (mut window, _) = screens::harness::chatting(&screens::harness::Clock(std::time::Instant::now()));
         drop(window.update(WindowMessage::OpenDevice(DevicePage::Appearance), now()));
-        crate::common::matches_both(&mut picked(window, &picks), &format!("messages-preview-{name}"));
+        crate::common::part_both(
+            &mut picked(window, &picks),
+            &ui::headless::Part::component("MessagesPreviewPart"),
+            &format!("messages-preview-{name}"),
+        );
     }
 }
 
@@ -56,7 +60,11 @@ fn a_channels_rows_at_24_px_are_the_reference() {
     ];
     let page = chat::Page { messages, older: false, newer: false, revision: 3 };
     drop(harness::tell(&mut window, &clock, owls, harness::first_page(page)));
-    crate::common::matches_both(&mut picked(window, &[LookPick::MessageSize(size(24))]), "messages-rows-24");
+    crate::common::part_both(
+        &mut picked(window, &[LookPick::MessageSize(size(24))]),
+        &ui::headless::Part::component("MessageList"),
+        "messages-rows-24",
+    );
 }
 
 /// A day line opens the run under it: that run's first message adds no space between runs of its own, while the

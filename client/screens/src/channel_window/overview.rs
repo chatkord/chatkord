@@ -391,6 +391,21 @@ mod tests {
     }
 
     #[test]
+    fn a_topic_of_1025_characters_is_refused_before_any_ask_and_1024_is_taken() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = manager(&clock);
+        open(&mut window, &clock, owls, ListKey::Channel(channel_id("general")));
+        typed(&mut window, &clock, owls, Message::Topic("t".repeat(MAX_TOPIC_CHARS + 1)));
+        assert!(save(&mut window, &clock).is_empty(), "nothing is asked");
+        assert_eq!(overview(&window).problem(), Some(OverviewProblem::TopicTooLong));
+        assert_eq!(overview(&window).topic().chars().count(), MAX_TOPIC_CHARS + 1, "what was typed is not cut");
+        typed(&mut window, &clock, owls, Message::Topic("t".repeat(MAX_TOPIC_CHARS)));
+        let todo = save(&mut window, &clock);
+        let sent = edit(&todo).and_then(|edit| edit.topic).and_then(|topic| topic.text);
+        assert_eq!(sent.map(|topic| topic.chars().count()), Some(MAX_TOPIC_CHARS));
+    }
+
+    #[test]
     fn a_change_from_elsewhere_reaches_a_field_not_edited_here() {
         let was = ChannelValues { name: "a".into(), topic: "x".into(), limit: None };
         let edited = ChannelValues { name: "mine".into(), ..was.clone() };

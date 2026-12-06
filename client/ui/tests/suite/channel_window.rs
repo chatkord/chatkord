@@ -13,9 +13,9 @@ use screens::{
 use slint::PhysicalSize;
 use terms::CategoryId;
 use ui::headless::Drawn;
-use words::Phrase;
+use words::{Phrase, Text};
 
-use crate::common::{BESIDE_WIDTH, Found, all, control, now, said, settle, shows};
+use crate::common::{BESIDE_WIDTH, Found, all, control, now, said, settle, shows, texts};
 use crate::fixtures::{WORDS, first, listed, tell, voices};
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
@@ -266,4 +266,19 @@ fn a_words_tri_state_row_has_the_stored_choice_on() {
         [(word(Phrase::Deny), false), (word(Phrase::Inherit), false), (word(Phrase::Allow), false)],
         "the set-all row has none on while the words differ"
     );
+}
+
+#[test]
+fn a_channel_with_no_invites_says_so_and_offers_create_invite() {
+    let (mut window, id) = owner();
+    let key = ListKey::Channel(harness::channel_id(PLANS));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenChannelSettings(key)));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::ChannelPage(ChannelPage::Invites)));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::Invites(Ok(Vec::new()))));
+    let drawn = tall(window);
+    let found = texts(&drawn);
+    for said in [word(Phrase::NoInviteLinks), WORDS.text(Text::ChannelNoInvites).to_string()] {
+        assert!(found.contains(&said), "{said:?}: {found:?}");
+    }
+    assert!(shows(&drawn, BUTTON, &word(Phrase::CreateInvite)), "{:#?}", crate::common::labels(&drawn));
 }

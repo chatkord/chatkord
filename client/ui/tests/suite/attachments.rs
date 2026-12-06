@@ -11,7 +11,7 @@ use proto::rules::Grant;
 use screens::harness::{self, ADA, Clock};
 use screens::{DiscussionMessage, PlaceAsk, PlaceMessage, ServerMessage, Upload, Uploaded, Window, WindowMessage};
 use slint::platform::Key;
-use ui::headless::Drawn;
+use ui::headless::{Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{click, control, control_in, go, key, pressed, said, shown};
@@ -297,7 +297,7 @@ fn the_files_the_strip_the_drop_and_the_viewer_are_the_references() {
         uploaded(window, clock, board, Ok(Uploaded::Sent { sent: 860_000, of: 860_000 }));
         uploaded(window, clock, board, Ok(Uploaded::Kept(file(0x18))));
     };
-    crate::common::matches_both(&mut canvas_files(sending, files), "chat-files");
+    crate::common::part_both(&mut canvas_files(sending, files), &Part::component("PendingStrip"), "chat-files");
     let refused = |window: &mut Window, clock: &Clock| {
         for (name, refusal) in
             [("season-recap.mp4", FileRefusal::TooLarge), ("all-photos.zip", FileRefusal::AccountFull)]
@@ -306,14 +306,18 @@ fn the_files_the_strip_the_drop_and_the_viewer_are_the_references() {
             uploaded(window, clock, upload, Err(terms::FileError::Refused { kind: FileKind::Attachment, refusal }));
         }
     };
-    crate::common::matches_both(&mut canvas_files(refused, files), "chat-files-refused");
+    crate::common::part_both(&mut canvas_files(refused, files), &Part::component("ChatPane"), "chat-files-refused");
     let over = |window: &mut Window, clock: &Clock| drop(window.update(WindowMessage::FilesHovered(true), clock.at()));
-    crate::common::matches_both(&mut canvas_files(over, files), "chat-files-drop");
+    crate::common::part_both(&mut canvas_files(over, files), &Part::component("ChatPane"), "chat-files-drop");
     let viewing = |window: &mut Window, clock: &Clock| {
         let owls = harness::id(window, 0);
         let view = DiscussionMessage::View { message: harness::message_id(2), file: DICE.file };
         harness::tell(window, clock, owls, harness::discussion(view));
         harness::tell(window, clock, owls, PlaceMessage::Server(ServerMessage::FileReady(DICE.file)));
     };
-    crate::common::matches_both(&mut canvas_files(viewing, slint::PhysicalSize::new(1280, 768)), "chat-files-viewer");
+    crate::common::part_both(
+        &mut canvas_files(viewing, slint::PhysicalSize::new(1280, 768)),
+        &Part::component("Viewer"),
+        "chat-files-viewer",
+    );
 }

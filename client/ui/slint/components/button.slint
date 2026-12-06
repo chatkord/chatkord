@@ -1,6 +1,6 @@
 // The button: words, an icon, or both, drawn from `design`'s button look.
 
-import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { Colors, Motion, Size, Time, Type, TypeLook } from "@tokens/tokens.slint";
 import { ButtonLook, ButtonLooks, ButtonVariant, Interaction } from "@tokens/looks.slint";
 import { Interact } from "interaction.slint";
 import { FocusRing } from "focus_ring.slint";
@@ -121,6 +121,10 @@ export component Button {
             border-width: Size.border-width;
             border-radius: size == ButtonHeight.small ? Size.radius-m
                 : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
+            animate background, border-color {
+                duration: Motion.reduced ? 0ms : Time.button-change;
+                easing: ease;
+            }
         }
 
         inside := HorizontalLayout {

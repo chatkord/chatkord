@@ -397,6 +397,29 @@ mod tests {
     }
 
     #[test]
+    fn the_role_list_returns_after_back_to_settings_by_back_to_roles_and_by_a_press_on_roles() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::placed_holding(
+            &clock,
+            crate::harness::ADMIN_PLACE,
+            proto::rules::Grants::from_words(&["MANAGE_ROLES"]),
+        );
+        window.set_room(WIDE);
+        let panel = |window: &Window| window.open().and_then(Place::settings).map(crate::ServerSettings::overrides);
+        let page = |message| place::Message::Page(message);
+        tell(&mut window, &clock, owls, page(place::PageMessage::Settings(crate::Page::Roles)));
+        tell(&mut window, &clock, owls, page(place::PageMessage::BackToSettings));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Dismissed));
+        tell(&mut window, &clock, owls, page(place::PageMessage::ShowOverrides));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Shown), "Back to roles");
+        tell(&mut window, &clock, owls, page(place::PageMessage::BackToSettings));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Dismissed));
+        let todo = tell(&mut window, &clock, owls, page(place::PageMessage::Settings(crate::Page::Roles)));
+        assert_eq!(panel(&window), Some(crate::OverridePanel::Shown), "a press on Roles");
+        assert!(todo.is_empty(), "and reads nothing again: {todo:?}");
+    }
+
+    #[test]
     fn on_mobile_roles_shows_the_list_then_the_editor() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::placed_holding(

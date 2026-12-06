@@ -149,7 +149,9 @@ fn the_grid_for_each_count_is_the_reference_and_a_crowd_scrolls_instead_of_shrin
         let frames: Vec<_> =
             [1, 2, 4, 7].into_iter().map(|count| stage_of(crowd(count), scheme, GRID_WINDOW)).collect();
         strip("grid", scheme, &frames);
-        strip("grid-crowd", scheme, &[stage_of(crowd(40), scheme, GRID_WINDOW)]);
+        let crowded = crate::common::drawn_in(crowd(40), scheme, GRID_WINDOW);
+        crowded
+            .matches_part(&ui::headless::Part::component("CallStage"), &crate::common::named_in("grid-crowd", scheme));
     }
 }
 

@@ -14,7 +14,7 @@ use screens::{
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
-use ui::headless::{self, Drawn};
+use ui::headless::{self, Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{SIZE, all, click, control, hover, key, labels, said, settle, shown, shows, texts, typed};
@@ -627,6 +627,13 @@ fn cut(
     crate::common::cropped(&drawn, &found, 12.0)
 }
 
+/// `window` drawn in `scheme`, settled, is the reference `name` in that scheme at `part`.
+fn matches(window: Window, scheme: design::Scheme, part: &Part<'_>, name: &str) {
+    let mut drawn = crate::common::drawn_in(window, scheme, ROOMY);
+    settle(&mut drawn);
+    drawn.matches_part(part, &crate::common::named_in(name, scheme));
+}
+
 /// Nothing done to the window before it is cut.
 fn still(_: &mut Drawn) {}
 
@@ -661,11 +668,6 @@ fn strip(name: &str, scheme: design::Scheme, frames: &[ui::refs::Frame]) {
     ui::refs::assert(&crate::common::named_in(name, scheme), &crate::common::side_by_side(frames));
 }
 
-/// The share panel open.
-fn panel(drawn: &Drawn) -> crate::common::Found {
-    crate::common::part(drawn, "SharePanel")
-}
-
 #[test]
 fn the_share_panel_is_the_reference_with_its_presets_a_custom_rate_a_refused_one_and_the_processor() {
     let custom = |typed_rate: &str| {
@@ -692,10 +694,11 @@ fn the_share_panel_is_the_reference_with_its_presets_a_custom_rate_a_refused_one
         window
     };
     for scheme in design::Scheme::ALL {
-        strip("share-panel", scheme, &[cut(presets(), scheme, still, panel)]);
-        strip("share-panel-custom", scheme, &[cut(custom("2.5"), scheme, still, panel)]);
-        strip("share-panel-custom-refused", scheme, &[cut(custom("45"), scheme, still, panel)]);
-        strip("share-panel-processor", scheme, &[cut(processor(), scheme, still, panel)]);
+        let panel = Part::component("SharePanel");
+        matches(presets(), scheme, &panel, "share-panel");
+        matches(custom("2.5"), scheme, &panel, "share-panel-custom");
+        matches(custom("45"), scheme, &panel, "share-panel-custom-refused");
+        matches(processor(), scheme, &panel, "share-panel-processor");
     }
 }
 
@@ -746,8 +749,8 @@ fn a_watched_screen_reconnecting_or_behind_is_the_reference_in_both_schemes() {
     };
     let bo = screen_of("Bo");
     for scheme in design::Scheme::ALL {
-        let reconnecting = cut(told_card(ShareState::Reconnecting, false), scheme, still, card_of(bo.clone()));
-        strip("screen-card-reconnecting", scheme, &[reconnecting]);
+        let card = Part::control(AccessibleRole::Groupbox, &bo);
+        matches(told_card(ShareState::Reconnecting, false), scheme, &card, "screen-card-reconnecting");
         let frames = [
             cut(told_card(ShareState::Behind, false), scheme, still, card_of(bo.clone())),
             cut(told_card(ShareState::Behind, true), scheme, still, card_of(bo.clone())),
@@ -867,10 +870,8 @@ fn a_toast_that_offers_to_share_again_is_the_reference_in_both_schemes() {
         window
     };
     for scheme in design::Scheme::ALL {
-        let toast = |drawn: &Drawn| {
-            let said = WORDS.say(drawn.window.toast().expect("the share failed, and says so").said());
-            control(drawn, AccessibleRole::Button, &said)
-        };
-        strip("toast-share-again", scheme, &[cut(failed(), scheme, still, toast)]);
+        let window = failed();
+        let said = WORDS.say(window.toast().expect("the share failed, and says so").said());
+        matches(window, scheme, &Part::control(AccessibleRole::Button, &said), "toast-share-again");
     }
 }

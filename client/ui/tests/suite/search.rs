@@ -145,6 +145,10 @@ fn the_search_layer_is_the_reference_with_matches_before_a_search_with_none_fail
         let size = slint::PhysicalSize::new(width, height);
         let mut drawn = ui::headless::Drawn::new(asked(typed, page), design::Scheme::Dark, size);
         crate::common::settle(&mut drawn);
-        crate::common::matches_both(&mut drawn, &format!("app-search{state}"));
+        crate::common::part_both(
+            &mut drawn,
+            &ui::headless::Part::component("SearchLayer"),
+            &format!("app-search{state}"),
+        );
     }
 }

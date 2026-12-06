@@ -1030,6 +1030,23 @@ mod tests {
     }
 
     #[test]
+    fn a_pronoun_of_41_characters_is_refused_not_cut_and_40_is_taken() {
+        let mut page = profile();
+        page.update_profile(ProfileMessage::Pronouns("p".repeat(MAX_PRONOUNS_CHARS + 1)));
+        assert!(page.save().is_none() && !page.draft().saving());
+        assert_eq!(page.problem(), Some(ProfileProblem::PronounsTooLong));
+        assert_eq!(page.pronouns().chars().count(), MAX_PRONOUNS_CHARS + 1, "what was typed is not cut");
+        page.update_profile(ProfileMessage::Pronouns("p".repeat(MAX_PRONOUNS_CHARS)));
+        let ask = page.save().expect("asked");
+        let edit = wire::EditProfile {
+            pronouns: Some(wire::TextChange { text: Some("p".repeat(MAX_PRONOUNS_CHARS)) }),
+            ..Default::default()
+        };
+        assert!(sends(&ask, edit), "{ask:?}");
+        assert_eq!(page.problem(), None);
+    }
+
+    #[test]
     fn a_colour_saves_when_its_picker_closes_or_the_page_is_left_and_follows_elsewhere() {
         let blue = Colour::parse("#3D7FD6").expect("blue");
         let swatch = Colour::parse("#A43BF5").expect("a swatch");

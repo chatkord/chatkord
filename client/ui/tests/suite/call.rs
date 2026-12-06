@@ -556,7 +556,9 @@ fn the_call_bar_is_the_reference_in_both_schemes() {
             id,
             PlaceMessage::Call(CallMessage::Room(RoomEvent::State { user_id: harness::member("ada"), state })),
         );
-        strip("call-bar", scheme, &[cut(window, scheme, still, bar, 16.0)]);
+        let mut drawn = crate::common::drawn_in(window, scheme, ROOMY);
+        crate::common::settle(&mut drawn);
+        drawn.matches_part(&ui::headless::Part::component("CallBar"), &crate::common::named_in("call-bar", scheme));
     }
 }
 

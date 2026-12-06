@@ -10,860 +10,415 @@
 
 use design::Scheme;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use proto::chatkord_v1::{CloseReason, ErrorCode, InviteSummary, MemberEntry};
-use screens::SoundSaid;
+use proto::chatkord_v1::{InviteSummary, MemberEntry};
 use screens::colour::Message as Picking;
-use screens::frame::{PanePick, Room};
+use screens::frame::Room;
 use screens::{
-    Admitted, Channel, ChannelAction, DialogMessage, End, Found, Heard, Invite, InviteMenu, InviteMessage, Jitter,
-    MemberAction, MenuFrom, Message, Moment, Opening, OverviewMessage, Page, Person, Pick, PlaceId, PlaceMessage,
-    Refusal, Report, RoomEvent, Server, SetUpMessage, Standing, Track, Window, WindowMessage,
+    Channel, DialogMessage, Heard, InviteMessage, Jitter, MemberAction, Message, Moment, Opening, OverviewMessage,
+    Page, Person, Pick, PlaceId, PlaceMessage, Report, RoomEvent, Server, Track, Window, WindowMessage,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, SharedString};
+use slint::{LogicalPosition, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, SharedString};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::process::ExitCode;
+use std::time::Instant;
 use terms::{Secret, ServerUrl};
 use ui::headless;
-use words::Sentence;
 
-/// The title bar the canvas draws for the OS; both sides are compared below it.
-const TITLE_BAR: u16 = 32;
-
-/// A window's extent in logical pixels.
+/// A window's extent in logical pixels, which at scale 1 are its physical ones: the canvas's state frame, below the
+/// title bar the OS draws.
 #[derive(Clone, Copy)]
 struct Size {
-    width: f32,
-    height: f32,
+    width: u16,
+    height: u16,
 }
 
-/// The canvas's window, title bar and all, in whole pixels: `--size WxH`, 1280x800 if not given.
-fn whole() -> (u16, u16) {
-    static SIZE: std::sync::OnceLock<(u16, u16)> = std::sync::OnceLock::new();
-    *SIZE.get_or_init(|| {
-        let args: Vec<String> = std::env::args().collect();
-        let given = args.iter().position(|arg| arg == "--size").and_then(|at| args.get(at + 1));
-        let (width, height) = given.and_then(|size| size.split_once('x')).unwrap_or(("1280", "800"));
-        (width.parse().expect("a width"), height.parse().expect("a height"))
-    })
-}
-
-/// The canvas's window, title bar and all.
-fn whole_size() -> Size {
-    let (width, height) = whole();
-    Size { width: f32::from(width), height: f32::from(height) }
-}
-
-/// The main window below its title bar, as the canvas is cut.
-fn window_size() -> Size {
-    Size { height: whole_size().height - f32::from(TITLE_BAR), ..whole_size() }
-}
-
-/// Which window a state is drawn in: the main one, below the title bar the canvas draws for it, or a watched screen's
-/// own, which has none.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum In {
-    Main,
-    Out,
-}
-
-impl In {
-    /// What the window shows of the state.
-    fn size(self) -> Size {
-        match self {
-            In::Main => window_size(),
-            In::Out => whole_size(),
-        }
-    }
-
-    /// The same in the renderer's whole pixels.
+impl Size {
+    /// The renderer's whole pixels.
     fn physical(self) -> PhysicalSize {
-        let (width, height) = whole();
+        PhysicalSize::new(self.width.into(), self.height.into())
+    }
+}
+
+/// A state of the canvas, as its line of `states.tsv` gives it.
+struct State {
+    name: String,
+    size: Size,
+    fixture: String,
+}
+
+/// The canvas's states: `state`, `width`, `height` and `fixture` in the tab-separated lines of `file`.
+fn canvas_states(file: &Path) -> Vec<State> {
+    let text = std::fs::read_to_string(file).expect("the canvas's states.tsv");
+    text.lines()
+        .map(|line| {
+            let mut fields = line.split('\t');
+            let mut next = |what: &str| fields.next().unwrap_or_else(|| panic!("{what} missing in {line:?}"));
+            let name = next("a state").to_string();
+            let width = next("a width").parse().expect("a width in whole pixels");
+            let height = next("a height").parse().expect("a height in whole pixels");
+            let fixture = next("a fixture").to_string();
+            State { name, size: Size { width, height }, fixture }
+        })
+        .collect()
+}
+
+design::listed! {
+    /// The scene a state starts from: a window built by the messages a session brings, before the state's own steps.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    enum Fixture {
+        /// Signed out and remembering no server: the welcome door.
+        Door,
+        /// Ada, signed in to Night Owls (host `chat.example.invalid`) and Book club, her account at both, on a Linux
+        /// desktop; a member of Night Owls with the default role's words, in the call in Lounge with grace speaking, Bo
+        /// muted and mira deafened, reading #general's three messages of 12 November 2026 (grace's, Bo's, mira's);
+        /// grace an admin, Bo a regular and mira a moderator, all online; Night Owls's emoji and the device's recent
+        /// picks listed.
+        OwlsLounge,
+        /// Ada signed in to both servers as a plain member of Night Owls (the default role's words), not in a call,
+        /// with #general open and read through her own last message: the canvas's day of messages (a reply, reactions,
+        /// files, a link, formatting), the New line over mira's next; grace, Bo and mira seated in Lounge, the people
+        /// as `OwlsLounge`.
+        OwlsGeneral,
+        /// Night Owls's owner Ada, the scene of `OwlsLounge` with every word held and the standing's toast put away.
+        OwlsOwner,
+        /// `OwlsLounge` on a machine that remembers a desk microphone it no longer has and the headset's speaker, with
+        /// the computer's encoders listed.
+        OwlsDevices,
+        /// `OwlsLounge` as the build the design's Licenses page states (0.9.0, GPL-3.0-or-later): Night Owls greeted as
+        /// 0.9.0 and Book club as 0.8.2, the update check done and found up to date.
+        OwlsBuilt,
+    }
+}
+
+impl Fixture {
+    /// The name the canvas's notes give it.
+    fn id(self) -> &'static str {
         match self {
-            In::Main => PhysicalSize::new(width.into(), height.saturating_sub(TITLE_BAR).into()),
-            In::Out => PhysicalSize::new(width.into(), height.into()),
+            Fixture::Door => "door",
+            Fixture::OwlsLounge => "owls.lounge",
+            Fixture::OwlsGeneral => "owls.general",
+            Fixture::OwlsOwner => "owls.owner",
+            Fixture::OwlsDevices => "owls.devices",
+            Fixture::OwlsBuilt => "owls.built",
         }
     }
 
-    /// The window that shows `drawn` now: a screen's own window that closed leaves the main one to show.
-    fn showing(self, drawn: &headless::Drawn) -> In {
+    /// The window of the scene.
+    fn window(self) -> Window {
         match self {
-            In::Out if drawn.window.pop_out().is_some() => In::Out,
-            In::Main | In::Out => In::Main,
-        }
-    }
-
-    /// The Slint window events reach.
-    fn window(self, drawn: &headless::Drawn) -> &slint::Window {
-        match self {
-            In::Main => drawn.shown.window(),
-            In::Out => drawn.shown.pop_out().window(),
-        }
-    }
-
-    /// The window's elements as the harness lays them.
-    fn laid(self, drawn: &headless::Drawn) -> Vec<(ElementHandle, Option<(f32, f32)>)> {
-        match self {
-            In::Main => headless::laid(drawn.shown.component()),
-            In::Out => headless::laid(drawn.shown.pop_out()),
-        }
-    }
-
-    /// A frame of the window.
-    fn draw(self, drawn: &headless::Drawn) -> Vec<Rgb8Pixel> {
-        match self {
-            In::Main => drawn.draw(),
-            In::Out => drawn.draw_pop_out(self.physical()),
+            Fixture::Door => welcome(),
+            Fixture::OwlsLounge => both(in_lounge_reading),
+            Fixture::OwlsGeneral => in_general(),
+            Fixture::OwlsOwner => owner(),
+            Fixture::OwlsDevices => devices(),
+            Fixture::OwlsBuilt => built(),
         }
     }
 }
 
-/// Every state, with the window it is drawn in.
-fn every() -> impl Iterator<Item = (&'static Screen, In)> {
-    SCREENS.iter().map(|screen| (screen, In::Main)).chain(OUT_SCREENS.iter().map(|screen| (screen, In::Out)))
-}
-
-/// The states drawn in a watched screen's own window, at the whole `--size`: it has no title bar.
-const OUT_SCREENS: &[Screen] = &[
-    Screen { name: "voice.popout", make: || sharer(watching_out) },
-    Screen { name: "voice.camera.popout", make: || sharer(camera_out) },
-];
-
-/// A screen the canvas names, reached the way a person reaches it: by messages.
+/// A screen the canvas names, reached the way a person reaches it: its fixture, then the steps a person takes.
 struct Screen {
     name: &'static str,
-    make: fn() -> Window,
+    fixture: Fixture,
+    then: fn(&mut Window),
+    /// The control pressed once drawn, by its label and which of those so labelled it is in reading order, so what it
+    /// opens hangs where a press puts it: it needs the drawn window, which a fixture's steps do not have.
+    press: Option<(&'static str, usize)>,
+}
+
+/// The window `screen` shows: its fixture with its steps done.
+fn made(screen: &Screen, size: Size) -> Window {
+    let mut window = screen.fixture.window();
+    (screen.then)(&mut window);
+    told_the_room(&mut window, size);
+    window
+}
+
+/// Whether the screens and the canvas's states name each other and the same fixtures: what is wrong, if anything.
+fn disagreements(states: &[State]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for (at, screen) in SCREENS.iter().enumerate() {
+        if SCREENS[..at].iter().any(|before| before.name == screen.name) {
+            problems.push(format!("{}: a screen twice", screen.name));
+        }
+    }
+    for state in states {
+        let screen = SCREENS.iter().find(|screen| screen.name == state.name);
+        let not_built = NOT_BUILT.iter().any(|(name, _)| *name == state.name);
+        match (screen, not_built) {
+            (None, false) => {
+                problems.push(format!("{}: a canvas state with no screen and no not-built entry", state.name))
+            }
+            (Some(_), true) => problems.push(format!("{}: both a screen and not built", state.name)),
+            (Some(screen), false) if screen.fixture.id() != state.fixture => problems.push(format!(
+                "{}: the canvas's fixture is {}, the screen's is {}",
+                state.name,
+                state.fixture,
+                screen.fixture.id()
+            )),
+            (Some(_), false) | (None, true) => {}
+        }
+        if !Fixture::ALL.iter().any(|fixture| fixture.id() == state.fixture) {
+            problems.push(format!("{}: the canvas's fixture {} is none of ours", state.name, state.fixture));
+        }
+    }
+    let named = |name: &str| states.iter().any(|state| state.name == name);
+    let listed = SCREENS.iter().map(|screen| screen.name).chain(NOT_BUILT.iter().map(|(name, _)| *name));
+    problems.extend(listed.filter(|name| !named(name)).map(|name| format!("{name}: not a canvas state")));
+    problems
 }
 
 const SCREENS: &[Screen] = &[
-    Screen { name: "welcome", make: welcome },
-    Screen { name: "welcome.language", make: welcome_language },
-    Screen { name: "welcome.typo", make: typo },
-    Screen { name: "welcome.offline", make: offline },
-    Screen { name: "welcome.invite", make: || previewed(link(BOOKS, INVITE), book_club(), works(false)) },
-    Screen { name: "welcome.owner", make: || previewed(link(CHAT, OWNER), night_owls(), works(true)) },
-    Screen { name: "welcome.expired", make: || previewed(link(BOOKS, EXPIRED), book_club(), Some(Invite::Refused)) },
-    Screen { name: "welcome.address", make: || previewed(GARDEN.into(), plant_swap(), None) },
-    Screen { name: "welcome.trust", make: trust },
-    Screen { name: "welcome.create", make: || creating(ADA, PASSWORD, PASSWORD) },
-    Screen { name: "welcome.create.problems", make: || creating("Ada Lovelace", "evening games", "evening game") },
-    Screen { name: "welcome.create.taken", make: taken },
-    Screen { name: "welcome.working", make: working },
-    Screen { name: "welcome.signin.wrong", make: wrong },
-    Screen { name: "app.nochat", make: no_chat },
-    Screen { name: "app.drawer", make: || channels_shown(voice_only()) },
-    Screen { name: "app.pane.wide", make: || pane_at_most(voice_only()) },
-    Screen { name: "app.pane.handle", make: voice_only },
-    Screen { name: "voice.drawer", make: || channels_shown(both(in_lounge)) },
-    Screen { name: "app.joined", make: joined },
-    Screen { name: "app.signedout", make: || books_ended(None) },
-    Screen { name: "app.signedout.reset", make: || books_ended(Some(CloseReason::PasswordReset)) },
-    Screen { name: "app.signedout.deleted", make: || books_ended(Some(CloseReason::AccountDeleted)) },
-    Screen { name: "app.keychanged", make: key_changed },
-    Screen { name: "app.forgot", make: forgot },
-    Screen { name: "app.newpw", make: new_password },
-    Screen { name: "app.down", make: down },
-    Screen { name: "app.connecting", make: connecting },
-    Screen { name: "app.lost", make: lost },
-    Screen { name: "app.back", make: back },
-    Screen { name: "chat", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.format", make: chat_format },
-    Screen { name: "chat.role", make: chat_format },
-    Screen { name: "chat.empty", make: chat_empty },
-    Screen { name: "chat.history", make: || in_general(scrolled_back) },
-    Screen { name: "chat.menu", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.menu.other", make: || in_general(|_, _| {}) },
+    Screen { name: "welcome", fixture: Fixture::Door, then: |_| {}, press: None },
+    Screen { name: "dialog.invite", fixture: Fixture::OwlsOwner, then: invite_made, press: None },
     Screen {
-        name: "chat.edit",
-        make: || {
-            in_general(|window, owls| {
-                editing(window, owls, 13);
-                drafting(window, owls, "bringing snacks and the spare controller");
-            })
+        name: "dialog.invite.copied",
+        fixture: Fixture::OwlsOwner,
+        then: |window| {
+            invite_made(window);
+            invite_said(window, InviteMessage::CopyLink);
         },
+        press: None,
     },
-    Screen { name: "chat.menu.admin", make: || in_general(made_admin) },
-    Screen { name: "chat.menu.pin", make: || in_general(made_admin) },
-    Screen { name: "chat.hover", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.reply", make: || in_general(replying) },
-    Screen { name: "chat.reply.deleted", make: chat_reply_deleted },
-    Screen { name: "chat.reactions", make: || in_general(|_, _| ()) },
-    Screen { name: "chat.reactions.custom", make: || in_general(|_, _| ()) },
-    Screen { name: "chat.pins", make: || in_general(pins_open) },
-    Screen { name: "app.search.open", make: || in_general(search_open) },
-    Screen { name: "app.search", make: || in_general(search_found) },
-    Screen { name: "app.search.files", make: || in_general(search_files) },
-    Screen { name: "app.search.none", make: || in_general(search_empty) },
-    Screen { name: "app.search.failed", make: || in_general(search_failed) },
-    Screen { name: "app.search.waiting", make: || in_general(search_waiting) },
-    Screen { name: "app.search.voice", make: || sharer(search_in_call) },
-    Screen { name: "server.overview.features", make: || server_hosting(false) },
-    Screen { name: "server.hosting", make: || server_hosting(false) },
-    Screen { name: "server.hosting.refused", make: || server_hosting(true) },
-    Screen { name: "server.webhooks", make: || server_webhooks(true) },
-    Screen { name: "webhook.create", make: || webhooks_in(WebhookStage::Making) },
-    Screen { name: "server.webhooks.made", make: || webhooks_in(WebhookStage::Made) },
-    Screen { name: "confirm.webhook.regenerate", make: || webhooks_in(WebhookStage::Regenerating) },
-    Screen { name: "confirm.webhook.delete", make: || webhooks_in(WebhookStage::Deleting) },
-    Screen { name: "chat.app", make: || chat_app(false) },
-    Screen { name: "chat.app.about", make: || chat_app(true) },
-    Screen { name: "app.joined.quiet", make: joined_quiet },
-    Screen { name: "voice.mini.own", make: || sharer(floating_own) },
-    Screen { name: "server.webhooks.empty", make: || server_webhooks(false) },
-    Screen { name: "voice.camera.out", make: || sharer(camera_out) },
-    Screen { name: "chat.preview", make: chat_preview },
-    Screen { name: "chat.compose.preview", make: || chat_composing_preview(true) },
-    Screen { name: "chat.compose.preview.loading", make: || chat_composing_preview(false) },
-    Screen { name: "chat.format.spoiler", make: chat_format_spoiler },
-    Screen { name: "chat.emoji", make: || in_general(|window, owls| drafting(window, owls, "what a night :par")) },
-    Screen { name: "chat.channels", make: || in_general(|window, owls| drafting(window, owls, "the rules are in #")) },
-    Screen { name: "chat.mentions", make: || in_general(mentioning_as_admin) },
-    Screen { name: "chat.mentions.member", make: || in_general(mentioning) },
-    Screen { name: "chat.files", make: || chat_files(uploading) },
-    Screen { name: "chat.files.viewer", make: || chat_files(viewing_dice) },
-    Screen { name: "chat.files.refused", make: || chat_files(uploads_refused) },
-    Screen { name: "chat.files.drop", make: || chat_files(|window, _| files_over(window)) },
-    Screen { name: "chat.typing", make: || in_general(|window, owls| typing(window, owls, &["grace"])) },
-    Screen { name: "chat.typing.two", make: || in_general(|window, owls| typing(window, owls, &["grace", "bo"])) },
+    Screen { name: "dialog.invite.settings", fixture: Fixture::OwlsOwner, then: invite_options, press: None },
+    Screen { name: "settings.account", fixture: Fixture::OwlsLounge, then: account, press: None },
+    Screen { name: "settings.voice", fixture: Fixture::OwlsDevices, then: voice_settings, press: None },
+    Screen { name: "settings.appearance", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.notifications", fixture: Fixture::OwlsLounge, then: notifications, press: None },
     Screen {
-        name: "chat.typing.several",
-        make: || in_general(|window, owls| typing(window, owls, &["grace", "bo", "mira"])),
-    },
-    Screen { name: "chat.unread", make: || in_general(unread_elsewhere) },
-    Screen { name: "chat.narrow", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.deleted", make: chat_deleted },
-    Screen {
-        name: "chat.composer",
-        make: || {
-            in_general(|window, owls| {
-                drafting(window, owls, "Saturday plan:\n20:00 in the Lounge\nbring the spare controller")
-            })
+        name: "settings.server.overview",
+        fixture: Fixture::OwlsOwner,
+        then: |window| {
+            server_overview(window, None);
+            pictured(window);
         },
+        press: None,
     },
-    Screen {
-        name: "chat.composer.limit",
-        make: || in_general(|window, owls| drafting(window, owls, &"over the limit ".repeat(268))),
-    },
-    Screen { name: "chat.cannotsend", make: chat_cannot_send },
-    Screen { name: "voice.grid", make: || both(in_lounge_speaking) },
-    Screen { name: "voice.alone", make: alone },
-    Screen { name: "voice.muted", make: || voice(|window, owls| at(window, owls, mute_state(true, false))) },
-    Screen { name: "voice.deafened", make: || voice(|window, owls| at(window, owls, mute_state(true, true))) },
-    Screen { name: "voice.moved", make: || voice(|window, owls| ended(CloseReason::Moved)(window, owls)) },
-    Screen { name: "voice.reconnecting", make: || voice(mending) },
-    Screen { name: "voice.reconnecting.others", make: || voice(others_mending) },
-    Screen { name: "voice.connecting", make: || voice(own_connecting) },
-    Screen { name: "voice.connecting.other", make: || voice(other_connecting) },
-    Screen { name: "voice.failed", make: || voice(other_failed) },
-    Screen {
-        name: "voice.deleted",
-        make: || {
-            voice(|window, owls| {
-                ended(CloseReason::ChannelDeleted)(window, owls);
-                let gone = screens::ChannelChange::Removed(screens::harness::channel_id("lounge"));
-                at(
-                    window,
-                    owls,
-                    PlaceMessage::Lobby(screens::LobbyMessage::Changed { change: gone, version: u64::MAX }),
-                );
-                let presence = screens::PeopleMessage::Presence { generation: 5, shown: grace_online_bo_not() };
-                at(window, owls, PlaceMessage::People(presence));
-            })
-        },
-    },
-    Screen { name: "voice.otherdevice", make: other_device },
-    Screen { name: "voice.devices", make: || devices(Some(HEADSET_MIC), true, None) },
-    Screen { name: "voice.stats", make: || connection(good(), false) },
-    Screen { name: "voice.stats.fair", make: || connection(fair(), false) },
-    Screen { name: "voice.stats.alone", make: || connection(good(), true) },
-    Screen {
-        name: "voice.share.menu",
-        make: || sharer(|window, owls| at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare))),
-    },
-    Screen { name: "voice.share.custom", make: || sharer(|window, owls| share_custom(window, owls, "2.5")) },
-    Screen { name: "voice.share.custom.refused", make: || sharer(|window, owls| share_custom(window, owls, "45")) },
-    Screen { name: "voice.share.menu.nosound", make: || sharer(share_menu_silent) },
-    Screen { name: "voice.share.menu.processor", make: || sharer(share_menu_processor) },
-    Screen { name: "voice.share.menu.untested", make: || sharer(share_menu_untested) },
-    Screen {
-        name: "voice.share.pick",
-        make: || sharer(|window, owls| picking(window, owls, screens::SourcesTab::Screens, None)),
-    },
-    Screen {
-        name: "voice.share.pick.apps",
-        make: || sharer(|window, owls| picking(window, owls, screens::SourcesTab::Applications, None)),
-    },
-    Screen {
-        name: "voice.share.pick.chosen",
-        make: || sharer(|window, owls| picking(window, owls, screens::SourcesTab::Applications, Some("w2"))),
-    },
-    Screen { name: "voice.share.unavailable", make: no_encoder },
-    Screen { name: "voice.sharing", make: || sharer(sharing) },
-    Screen { name: "voice.sharing.own", make: || sharer(sharing) },
-    Screen { name: "voice.sharing.starting", make: || sharer(share_starting) },
-    Screen { name: "voice.sharing.noshow", make: || sharer(sharing_unshown) },
-    Screen { name: "voice.share.failed", make: || sharer(share_failed) },
-    Screen { name: "voice.share.denied", make: || sharer(share_denied) },
-    Screen { name: "voice.live", make: || sharer(watching_in_card) },
-    Screen { name: "voice.live.two", make: || sharer(two_share) },
-    Screen { name: "voice.live.unshown", make: || sharer(unshown) },
-    Screen { name: "app.share.sound.not-carried", make: || sharer(sound_not_carried) },
-    Screen { name: "voice.watch.card", make: || sharer(watching_in_card) },
-    Screen { name: "voice.sharing.watch", make: || sharer(sharing_and_watching) },
-    Screen { name: "voice.watch", make: || sharer(watching) },
-    Screen { name: "voice.watch.strip", make: || sharer(watching_without_strip) },
-    Screen { name: "voice.mini", make: || sharer(floating) },
-    Screen { name: "voice.watch.out", make: || sharer(watching_out) },
-    Screen { name: "voice.watch.zoom", make: || sharer(watching_zoomed) },
-    Screen { name: "voice.fullscreen", make: || sharer(full_screen) },
-    Screen { name: "voice.fullscreen.calm", make: || sharer(full_screen_calm) },
-    Screen { name: "voice.card.hover", make: || sharer(|_, _| {}) },
-    Screen { name: "voice.camera.off", make: || sharer(|_, _| {}) },
-    Screen { name: "voice.camera", make: || sharer(cameras_on) },
-    Screen { name: "voice.camera.unshown", make: || sharer(camera_unshown) },
-    Screen { name: "voice.camera.notallowed", make: || screen_only(|_, _| {}) },
-    Screen { name: "voice.camera.stopped", make: || sharer(camera_stopped) },
-    Screen { name: "voice.camera.denied", make: || sharer(camera_denied) },
-    Screen {
-        name: "voice.pin.person",
-        make: || sharer(|window, owls| pin(window, owls, screens::Pinned::Person(screens::harness::member("grace")))),
-    },
-    Screen { name: "voice.pin.own", make: || sharer(own_pinned) },
-    Screen { name: "voice.watch.paused", make: || sharer(watching_paused) },
-    Screen { name: "voice.camera.info", make: || sharer(|window, owls| camera_about(window, owls, false)) },
-    Screen { name: "voice.camera.info.held", make: || sharer(|window, owls| camera_about(window, owls, true)) },
-    Screen { name: "voice.camera.hover", make: || sharer(camera_hover) },
-    Screen { name: "voice.camera.paused", make: || sharer(camera_paused) },
-    Screen { name: "voice.watch.info", make: || sharer(watching_about) },
-    Screen { name: "voice.watch.info.software", make: || sharer(watching_software_about) },
-    Screen { name: "voice.watch.info.dropped", make: || sharer(watching_unpainted) },
-    Screen { name: "voice.watch.behind", make: || sharer(watching_behind) },
-    Screen { name: "voice.watch.info.behind", make: || sharer(watching_behind_about) },
-    Screen { name: "voice.watch.info.froze", make: || sharer(watching_froze) },
-    Screen { name: "voice.share.info", make: || sharer(|window, owls| own_about(window, owls, false)) },
-    Screen {
-        name: "voice.share.info.screen",
-        make: || sharer(|window, owls| own_about_sound(window, owls, SoundSaid::Everything)),
-    },
-    Screen {
-        name: "voice.share.info.nosound",
-        make: || sharer(|window, owls| own_about_sound(window, owls, SoundSaid::NotFound)),
-    },
-    Screen { name: "app.share.sound.pick", make: || sharer(|window, owls| own_sound_picking(window, owls, None)) },
-    Screen {
-        name: "app.share.sound.picked",
-        make: || sharer(|window, owls| own_sound_picking(window, owls, Some("Spotify"))),
-    },
-    Screen {
-        name: "voice.share.info.own",
-        make: || sharer(|window, owls| own_about_sound(window, owls, SoundSaid::Own)),
-    },
-    Screen { name: "voice.share.info.held", make: || sharer(|window, owls| own_about(window, owls, true)) },
-    Screen { name: "voice.share.info.scaled", make: || sharer(own_about_scaled) },
-    Screen { name: "voice.share.info.ceiling", make: || sharer(own_about_ceiling) },
-    Screen { name: "voice.share.info.busy", make: || sharer(own_about_busy) },
-    Screen { name: "voice.share.info.slow", make: || sharer(own_about_slow) },
-    Screen { name: "voice.share.info.untested", make: || sharer(own_about_untested) },
-    Screen { name: "voice.share.info.software", make: || sharer(own_about_software) },
-    Screen { name: "voice.share.info.unwatched", make: || sharer(own_about_unwatched) },
-    Screen { name: "voice.stats.share.unwatched", make: || sharer(unwatched_stats) },
-    Screen { name: "voice.watch.reconnecting", make: || sharer(watch_reconnecting) },
-    Screen {
-        name: "voice.stats.share",
-        make: || {
-            sharer(|window, owls| {
-                shared_stats(window, owls, with_share(good(), 8_100_000, 903_512, 1_200_000_000), false)
-            })
-        },
-    },
-    Screen {
-        name: "voice.stats.poor",
-        make: || {
-            sharer(|window, owls| shared_stats(window, owls, with_share(poor(), 2_000_000, 247_016, 318_700_000), true))
-        },
-    },
-    Screen { name: "voice.stats.unmeasured", make: || connection(screens::Health::default(), true) },
-    Screen {
-        name: "voice.stats.camera",
-        make: || {
-            sharer(|window, owls| {
-                camera_stats(window, owls, screens::Route::Hardware { via: "VA-API".into() }, false);
-            })
-        },
-    },
-    Screen {
-        name: "voice.stats.camera.held",
-        make: || {
-            sharer(|window, owls| {
-                camera_stats(window, owls, screens::Route::Hardware { via: "VA-API".into() }, true);
-            })
-        },
-    },
-    Screen {
-        name: "voice.stats.camera.software",
-        make: || sharer(|window, owls| camera_stats(window, owls, screens::Route::Software, false)),
-    },
-    Screen {
-        name: "voice.stats.both",
-        make: || {
-            sharer(|window, owls| {
-                own_camera_looked(window, owls, screens::Route::Hardware { via: "VA-API".into() }, false);
-                shared_stats(window, owls, with_share(good(), 8_100_000, 903_512, 1_200_000_000), false);
-                at(window, owls, PlaceMessage::Call(screens::CallMessage::ShowOwn(proto::video::Video::Camera)));
-            })
-        },
-    },
-    Screen {
-        name: "voice.mic.lost",
-        make: || {
-            let gone = Sentence::SoundGone { was: HEADSET_MIC.into(), now: Some(BUILT_IN.into()) };
-            devices(None, false, Some(gone))
-        },
-    },
-    Screen {
-        name: "voice.mic.back",
-        make: || devices(Some(HEADSET_MIC), false, Some(Sentence::SoundBack(HEADSET_MIC.into()))),
-    },
-    Screen { name: "app.madeadmin", make: raised },
-    Screen { name: "voice.volume", make: || voice(volume) },
-    Screen { name: "voice.volume.muted", make: || voice(volume_muted) },
-    Screen { name: "voice.watch.volume", make: || sharer(watching_volume) },
-    Screen { name: "voice.watch.nosound", make: || sharer(watching_no_sound) },
-    Screen { name: "voice.audio", make: || sharer(audio_controls) },
-    Screen { name: "voice.view", make: || sharer(view_menu) },
-    Screen { name: "voice.view.hidden", make: || sharer(view_hidden) },
-    Screen { name: "voice.view.controls", make: || sharer(view_controls) },
-    Screen { name: "voice.audio.alone", make: audio_controls_alone },
-    Screen { name: "voice.mod.menu", make: || voice(mod_menu) },
-    Screen { name: "voice.mod.muted", make: || voice(mod_muted) },
-    Screen { name: "voice.mod.muted.own", make: || voice(mod_muted_own) },
-    Screen { name: "voice.mod.removed", make: || voice(mod_removed) },
-    Screen { name: "settings.voice.taken", make: || voice(taken_under_a_page) },
-    Screen { name: "app.call.ended.elsewhere", make: || voice(taken_elsewhere) },
-    Screen { name: "app.call.elsewhere.mark", make: || voice(books_opened) },
-    Screen { name: "menu.member", make: || menu(None) },
-    Screen {
-        name: "menu.owner",
-        make: || {
-            menu(Some(&Standing {
-                place: proto::rules::Place::OWNER,
-                grants: every_word(),
-                ..screens::harness::standing_as("ada")
-            }))
-        },
-    },
-    Screen {
-        name: "menu.admin",
-        make: || {
-            menu(Some(&Standing {
-                place: screens::harness::ADMIN_PLACE,
-                grants: every_word(),
-                ..screens::harness::standing_as("ada")
-            }))
-        },
-    },
-    Screen { name: "add", make: || adding(None) },
-    Screen { name: "add.already", make: || adding(Some(CHAT)) },
-    Screen { name: "add.signin", make: add_sign_in },
-    Screen { name: "confirm.signout", make: || confirm(Pick::SignOut, false) },
-    Screen { name: "confirm.remove", make: || confirm(Pick::Remove, false) },
-    Screen { name: "confirm.leave", make: || confirm(Pick::Leave, false) },
-    Screen { name: "confirm.leave.owner", make: || confirm(Pick::Leave, true) },
-    Screen { name: "confirm.quit", make: quit },
-    Screen { name: "app.owner.note", make: owner_note },
-    Screen { name: "app.owner.setup", make: || owner_first(false) },
-    Screen { name: "app.owner.setup.colour", make: || owner_first(true) },
-    Screen { name: "server.overview", make: || server_overview(false, None) },
-    Screen { name: "server.overview.picker", make: || server_overview(true, None) },
-    Screen {
-        name: "server.overview.refused",
-        make: || {
-            server_overview(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up"))
-        },
-    },
-    Screen { name: "server.about", make: server_about },
-    Screen { name: "server.about.report.busy", make: || server_report(ServerReportStage::Busy) },
-    Screen { name: "server.about.report", make: || server_report(ServerReportStage::Shown) },
-    Screen { name: "server.about.report.saved", make: || server_report(ServerReportStage::Saved) },
-    Screen { name: "server.about.report.refused", make: || server_report(ServerReportStage::Refused) },
-    Screen { name: "server.emoji", make: || server_emoji(server_emoji_list(), |_, _| {}) },
-    Screen {
-        name: "server.emoji.rename",
-        make: || server_emoji(server_emoji_list(), |window, owls| renaming_owlwave(window, owls, "owl_wave")),
-    },
-    Screen {
-        name: "server.emoji.refused",
-        make: || {
-            server_emoji(server_emoji_list(), |window, owls| {
-                renaming_owlwave(window, owls, "owl wave!");
-                on_emoji_page(window, owls, screens::EmojiPageMessage::Save);
-            })
-        },
-    },
-    Screen { name: "server.emoji.full", make: || server_emoji(server_emoji_full(), |_, _| {}) },
-    Screen {
-        name: "confirm.emoji.delete",
-        make: || {
-            server_emoji(server_emoji_list(), |window, owls| {
-                on_emoji_page(window, owls, screens::EmojiPageMessage::Delete(emoji_id("owlwave")));
-            })
-        },
-    },
-    Screen {
-        name: "confirm.message.delete",
-        make: || {
-            in_general(|window, owls| {
-                made_admin(window, owls);
-                at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Delete(message_id(10))));
-            })
-        },
-    },
-    Screen { name: "dialog.invite", make: || invite_link(false) },
-    Screen { name: "dialog.invite.copied", make: || invite_link(true) },
-    Screen { name: "dialog.invite.settings", make: invite_options },
-    Screen { name: "invite.options", make: invite_options },
-    Screen {
-        name: "invite.role",
-        make: || inviting_as(true, |window| invite_said(window, InviteMessage::Menu(InviteMenu::Role))),
-    },
-    Screen { name: "invite.norole", make: || inviting_as(false, |_| {}) },
-    Screen {
-        name: "invite.custom",
-        make: || inviting_as(true, |window| invite_said(window, InviteMessage::MostUses(screens::MostUses::Custom))),
-    },
-    Screen { name: "invite.custom.refused", make: || inviting_as(true, |window| invite_custom(window, "250")) },
-    Screen {
-        name: "invite.created",
-        make: || invite_created(|window| invite_said(window, InviteMessage::Note("for Grace".into()))),
-    },
-    Screen {
-        name: "invite.created.custom",
-        make: || {
-            invite_created(|window| {
-                invite_custom(window, "12");
-                invite_said(window, InviteMessage::Role(Some(screens::harness::role_id(REGULARS_ROLE))));
-            })
-        },
-    },
-    Screen { name: "server.invites", make: server_invites },
-    Screen { name: "confirm.stop", make: confirm_delete },
-    Screen { name: "server.members", make: || server_members(true) },
-    Screen { name: "server.list", make: || settings_list(server_members(true)) },
-    Screen { name: "server.members.admin", make: || server_members(false) },
-    Screen { name: "server.members.refused", make: members_refused },
-    Screen { name: "server.members.roles", make: || member_menu(screens::MemberMenu::Roles) },
-    Screen { name: "server.members.more", make: || member_menu(screens::MemberMenu::More) },
-    Screen { name: "server.members.search", make: members_searched },
-    Screen { name: "server.members.banned", make: members_banned },
-    Screen { name: "confirm.kick", make: || banning("bo", MemberAction::Kick, None) },
-    Screen { name: "confirm.ban", make: || banning("bo", MemberAction::Ban, None) },
-    Screen {
-        name: "confirm.ban.wrong",
-        make: || banning("bo", MemberAction::Ban, Some(Err(terms::LinkError::Refused(ErrorCode::Unauthenticated)))),
-    },
-    Screen { name: "confirm.unban", make: || banning("cy", MemberAction::Unban, None) },
-    Screen { name: "server.roles", make: || server_roles(true) },
-    Screen { name: "server.roles.open", make: role_opened },
-    Screen { name: "server.roles.admin", make: || server_roles(false) },
-    Screen { name: "server.roles.default", make: || role_chosen(MEMBER_ROLE) },
-    Screen { name: "server.roles.owner", make: || role_chosen(OWNER_ROLE) },
-    Screen { name: "server.roles.colour", make: role_colour },
-    Screen { name: "server.roles.refused", make: roles_refused },
-    Screen { name: "role.create", make: role_create },
-    Screen { name: "confirm.role.delete", make: role_delete },
-    Screen { name: "confirm.reset", make: || member_asked(MemberAction::ResetPassword) },
-    Screen { name: "reset.done", make: reset_done },
-    Screen {
-        name: "app.channels.empty",
-        make: || {
-            owning_no_categories(|window, owls| {
-                use proto::status::Shown;
-                let online = ["ada", "grace", "bo"].map(|id| (screens::harness::member(id), Shown::Online.into()));
-                let shown =
-                    online.into_iter().chain([(screens::harness::member("mira"), Shown::Offline.into())]).collect();
-                let presence = screens::PeopleMessage::Presence { generation: 5, shown };
-                at(window, owls, PlaceMessage::People(presence));
-            })
-        },
-    },
-    Screen {
-        name: "app.channels.empty.member",
-        make: || without_categories(proto::rules::Place::BOTTOM, member_words(), |_, _| {}),
-    },
-    Screen { name: "channel.create", make: || channel_create(|window, _| named(window, "film-club")) },
-    Screen { name: "channel.create.voice", make: || channel_create(channel_create_voice) },
-    Screen { name: "channel.create.private", make: || channel_create(channel_create_private) },
-    Screen { name: "channel.create.readonly", make: || channel_create(channel_create_readonly) },
-    Screen { name: "channel.create.category", make: || owning(channel_create_in) },
-    Screen { name: "confirm.channel.delete.text", make: || owning(ideas_deleted) },
-    Screen { name: "channel.create.typed", make: || channel_asked(None) },
-    Screen { name: "channel.rename", make: || channel_asked(Some(ChannelAction::Rename)) },
-    Screen { name: "confirm.channel.delete", make: || channel_asked(Some(ChannelAction::Delete)) },
-    Screen { name: "settings.list", make: || settings_list(profile()) },
-    Screen { name: "settings.account.picker", make: profile_picking },
-    Screen { name: "settings.account", make: || account(&Form::Closed) },
-    Screen { name: "settings.voice", make: voice_settings },
-    Screen {
-        name: "settings.voice.processing",
-        make: || {
-            let mut window = voice_settings();
-            let asked = choices::VoiceProcessing {
-                automatic_gain: choices::AutomaticGain::Off,
-                gate: choices::NoiseGate::On,
-                ..choices::VoiceProcessing::default()
-            };
-            window.update(WindowMessage::SetProcessing(asked), moment());
-            window
-        },
-    },
-    Screen {
-        name: "settings.voice.test",
-        make: || {
-            let mut window = voice_settings();
-            window.update(WindowMessage::TestMicrophone, moment());
-            window
-        },
-    },
-    Screen { name: "settings.voice.camera", make: || camera_settings(USB_CAMERA, None) },
-    Screen { name: "settings.voice.camera.starting", make: || camera_settings(USB_CAMERA, Some(None)) },
-    Screen { name: "settings.voice.camera.test", make: || camera_settings(USB_CAMERA, Some(Some(Ok(())))) },
-    Screen {
-        name: "settings.voice.camera.denied",
-        make: || camera_settings(USB_CAMERA, Some(Some(Err(words::Failure::CameraDenied)))),
-    },
-    Screen {
-        name: "settings.voice.camera.busy",
-        make: || camera_settings(USB_CAMERA, Some(Some(Err(words::Failure::CameraBusy)))),
-    },
-    Screen {
-        name: "settings.voice.camera.gone",
-        make: || camera_settings(USB_CAMERA, Some(Some(Err(words::Failure::CameraGone)))),
-    },
-    Screen {
-        name: "settings.voice.camera.away",
-        make: || camera_settings(DESK_CAMERA, Some(Some(Err(words::Failure::CameraGone)))),
-    },
-    Screen { name: "settings.voice.camera.live", make: camera_live_settings },
-    Screen { name: "settings.appearance", make: appearance },
-    Screen { name: "settings.appearance.language", make: appearance_language },
-    Screen { name: "settings.appearance.messages", make: appearance_messages },
-    Screen { name: "settings.notifications", make: notifications },
-    Screen { name: "settings.notifications.narrow", make: notifications },
-    Screen { name: "settings.server.overview", make: || pictured(server_overview(false, None)) },
     Screen {
         name: "settings.server.overview.unsaved",
-        make: || pictured(server_overview(false, Some("Night Owls Lounge"))),
-    },
-    Screen { name: "settings.server.transfer", make: server_transfer },
-    Screen { name: "settings.server.roles", make: || role_chosen(MODS_ROLE) },
-    Screen { name: "settings.server.roles.back", make: role_opened },
-    Screen { name: "settings.server.roles.colour", make: role_colour },
-    Screen { name: "settings.server.roles.delete", make: role_delete },
-    Screen { name: "settings.server.invites", make: server_invites },
-    Screen { name: "settings.server.bans", make: members_banned },
-    Screen { name: "settings.server.bans.revoke", make: || banning("cy", MemberAction::Unban, None) },
-    Screen { name: "settings.server.mobile.list", make: || settings_list(server_members(true)) },
-    Screen { name: "settings.server.mobile.roles", make: || server_roles(true) },
-    Screen { name: "settings.server.mobile.role", make: role_opened },
-    Screen { name: "settings.channel.overview", make: || channel_window("general", Tab::Overview) },
-    Screen { name: "settings.channel.overview.voice", make: || channel_window("lounge", Tab::Overview) },
-    Screen { name: "settings.category.overview", make: || channel_window("hangouts", Tab::Overview) },
-    Screen { name: "settings.channel.permissions", make: || channel_window("general", Tab::Permissions) },
-    Screen { name: "settings.channel.permissions.add", make: || channel_window("general", Tab::Adding) },
-    Screen { name: "settings.channel.mobile.overrides", make: || channel_window("general", Tab::Overrides) },
-    Screen { name: "settings.channel.mobile.override", make: || channel_window("general", Tab::Permissions) },
-    Screen { name: "settings.channel.invites", make: || channel_window("general", Tab::Invites) },
-    Screen { name: "settings.channel.webhooks", make: || channel_window("general", Tab::Webhooks) },
-    Screen { name: "settings.channel.delete", make: || channel_window("general", Tab::Deleting) },
-    Screen { name: "settings.tree", make: section_tree },
-    Screen { name: "settings.profile", make: profile },
-    Screen { name: "settings.profile.unsaved", make: profile_typed },
-    Screen { name: "settings.mobile.profile", make: profile },
-    Screen { name: "settings.mobile.list", make: || settings_list(profile()) },
-    Screen { name: "settings.mobile.appearance", make: appearance },
-    Screen { name: "settings.signout", make: account_signing_out },
-    Screen { name: "settings.themes", make: || device_page(screens::DevicePage::Themes) },
-    Screen { name: "settings.chat", make: || device_page(screens::DevicePage::Chat) },
-    Screen { name: "settings.voice.video", make: || device_page(screens::DevicePage::VoiceAndVideo) },
-    Screen { name: "settings.accessibility", make: || device_page(screens::DevicePage::Accessibility) },
-    Screen { name: "settings.language", make: || device_page(screens::DevicePage::Language) },
-    Screen { name: "settings.advanced", make: || device_page(screens::DevicePage::Advanced) },
-    Screen { name: "settings.search.focused", make: notifications },
-    Screen { name: "settings.search.results", make: || settings_searched("sound") },
-    Screen { name: "settings.search.empty", make: || settings_searched("zebra") },
-    Screen { name: "settings.step.700x800", make: appearance },
-    Screen { name: "settings.step.1280x800", make: appearance },
-    Screen { name: "settings.step.1440x900", make: appearance },
-    Screen { name: "settings.step.1920x1080", make: appearance },
-    Screen { name: "settings.linux", make: startup },
-    Screen { name: "settings.startup.held", make: startup_held },
-    Screen { name: "settings.licenses", make: || about(None) },
-    Screen { name: "settings.about.open", make: || about(Some(0)) },
-    Screen { name: "settings.about.update.ready", make: about_update_ready },
-    Screen { name: "settings.about.absent", make: about_absent },
-    Screen { name: "settings.signedout", make: settings_signed_out },
-    Screen { name: "welcome.report", make: || reported(welcome().built_as(screens::harness::BUILD), false) },
-    Screen { name: "settings.about.report", make: || reported(about(None), false) },
-    Screen { name: "settings.about.report.saved", make: || reported(about(None), true) },
-    Screen { name: "app.update", make: || updating(Reached::Ready, false) },
-    Screen { name: "app.update.downloading", make: || updating(Reached::Downloading, false) },
-    Screen { name: "app.update.call", make: || updating(Reached::Ready, true) },
-    Screen { name: "door.devices", make: door_devices },
-    Screen { name: "door.report", make: door_report },
-    Screen { name: "reconnecting.devices", make: reconnecting_devices },
-    Screen { name: "settings.appearance.zoomed", make: || zoomed(3) },
-    Screen { name: "settings.appearance.zoom.max", make: || zoomed(5) },
-    Screen { name: "settings.password", make: || account(&Form::Empty) },
-    Screen { name: "settings.password.ready", make: || account(&Form::Ready) },
-    Screen { name: "settings.password.wrong", make: || account(&Form::Wrong) },
-    Screen { name: "server.overview.picture", make: || overview_picture(Some(&PictureStage::Held)) },
-    Screen { name: "server.overview.picture.busy", make: || overview_picture(Some(&PictureStage::Uploading)) },
-    Screen { name: "server.overview.picture.refused", make: || overview_picture(None) },
-    Screen { name: "app.owner.setup.picture", make: owner_first_picture },
-    Screen { name: "app.picture", make: || pictured(both(in_lounge_reading)) },
-    Screen { name: "app", make: || both(in_lounge_reading) },
-    Screen { name: "app.channels", make: || owning(|_, _| {}) },
-    Screen { name: "app.channels.folded", make: || owning(folded) },
-    Screen { name: "app.channels.hover", make: || owning(|_, _| {}) },
-    Screen { name: "app.move.refused", make: || owning(move_refused) },
-    Screen { name: "menu.channel", make: || owning(|_, _| {}) },
-    Screen { name: "menu.category", make: || owning(|_, _| {}) },
-    Screen { name: "menu.pane", make: || owning(|_, _| {}) },
-    Screen { name: "menu.channel.notify", make: || owning(|window, owls| notify_read(window, owls, &[])) },
-    Screen { name: "menu.channel.mute", make: || owning(|window, owls| notify_read(window, owls, &[])) },
-    Screen { name: "notify.server", make: || notify_server(false) },
-    Screen { name: "notify.server.mute", make: || notify_server(true) },
-    Screen { name: "category.create", make: || owning(category_create) },
-    Screen {
-        name: "category.rename",
-        make: || {
-            owning(|window, owls| list_pick(window, owls, category_key("projects"), screens::ListPick::RenameCategory))
+        fixture: Fixture::OwlsOwner,
+        then: |window| {
+            server_overview(window, Some("Night Owls Lounge"));
+            pictured(window);
         },
+        press: None,
+    },
+    Screen { name: "settings.server.transfer", fixture: Fixture::OwlsOwner, then: server_transfer, press: None },
+    Screen { name: "settings.server.roles", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
+    Screen { name: "settings.server.roles.back", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
+    Screen { name: "settings.server.roles.colour", fixture: Fixture::OwlsOwner, then: role_colour, press: None },
+    Screen { name: "settings.server.roles.delete", fixture: Fixture::OwlsOwner, then: role_delete, press: None },
+    Screen { name: "settings.server.invites", fixture: Fixture::OwlsOwner, then: server_invites, press: None },
+    Screen {
+        name: "settings.server.bans",
+        fixture: Fixture::OwlsOwner,
+        then: |window| members_in(window, Page::Bans),
+        press: None,
     },
     Screen {
-        name: "confirm.category.delete",
-        make: || {
-            owning(|window, owls| list_pick(window, owls, category_key("hangouts"), screens::ListPick::DeleteCategory))
+        name: "settings.server.bans.revoke",
+        fixture: Fixture::OwlsOwner,
+        then: |window| {
+            members_in(window, Page::Bans);
+            let owls = owls_of(window);
+            window.update(WindowMessage::Member(owls, MemberAction::Unban, screens::harness::member("cy")), moment());
         },
-    },
-    Screen { name: "confirm.category.delete.empty", make: || owning(archive_deleted) },
-    Screen { name: "chat.private.empty", make: chat_private_empty },
-    Screen { name: "chat.members", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.members.closed", make: || in_general(|window, _| toggle_members(window)) },
-    Screen {
-        name: "chat.members.person",
-        make: || in_general(|window, owls| person(window, owls, "grace", screens::PersonFrom::Members)),
-    },
-    Screen { name: "chat.members.person.offline", make: || in_general(cy_opened) },
-    Screen { name: "chat.members.person.member", make: || in_general(member_opened) },
-    Screen { name: "card.person", make: || in_general(grace_card) },
-    Screen { name: "card.person.nobanner", make: || in_general(bo_card_bare) },
-    Screen { name: "card.person.own", make: || in_general(own_card) },
-    Screen { name: "card.person.noroles", make: || in_general(sam_card) },
-    Screen { name: "dialog.profile", make: || in_general(grace_profile) },
-    Screen { name: "dialog.profile.note", make: || in_general(grace_profile_noted) },
-    Screen { name: "dialog.profile.more", make: || in_general(grace_profile_more) },
-    Screen { name: "sheet.profile.mobile", make: || in_general(grace_card) },
-    Screen { name: "dialog.crop.avatar", make: || cropping_profile(false) },
-    Screen { name: "dialog.crop.banner.profile", make: || cropping_profile(true) },
-    Screen { name: "dialog.crop.banner.server", make: || cropping_server(true) },
-    Screen { name: "dialog.crop.mobile", make: || cropping_server(false) },
-    Screen {
-        name: "chat.account.person",
-        make: || in_general(|window, owls| own_status(window, owls, proto::status::Choice::Online, None)),
+        press: None,
     },
     Screen {
-        name: "chat.status.pick",
-        make: || {
-            in_general(|window, owls| {
-                own_status(window, owls, proto::status::Choice::Online, None);
-                let pick = screens::StatusMessage::Pick(proto::status::Choice::DoNotDisturb);
-                window.update(WindowMessage::Status(pick), moment());
-            })
+        name: "settings.server.mobile.list",
+        fixture: Fixture::OwlsOwner,
+        then: |window| {
+            members_in(window, Page::Members);
+            window.update(WindowMessage::SettingsList, moment());
         },
+        press: None,
+    },
+    Screen { name: "settings.server.mobile.roles", fixture: Fixture::OwlsOwner, then: server_roles, press: None },
+    Screen { name: "settings.server.mobile.role", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
+    Screen {
+        name: "settings.channel.overview",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Overview),
+        press: None,
     },
     Screen {
-        name: "chat.status.dnd",
-        make: || {
-            in_general(|window, owls| {
-                status(window, owls, proto::status::Choice::DoNotDisturb, Some(tonight(32, 0)));
-                shown(window, owls, &[("grace", proto::status::Shown::Away)]);
-            })
+        name: "settings.channel.overview.voice",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "lounge", Tab::Overview),
+        press: None,
+    },
+    Screen {
+        name: "settings.category.overview",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "hangouts", Tab::Overview),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.permissions",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Permissions),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.permissions.add",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Adding),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.mobile.overrides",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Overrides),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.mobile.override",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Permissions),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.invites",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Invites),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.webhooks",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Webhooks),
+        press: None,
+    },
+    Screen {
+        name: "settings.channel.delete",
+        fixture: Fixture::OwlsOwner,
+        then: |window| channel_window(window, "general", Tab::Deleting),
+        press: None,
+    },
+    Screen { name: "settings.tree", fixture: Fixture::OwlsLounge, then: section_tree, press: None },
+    Screen { name: "settings.profile", fixture: Fixture::OwlsLounge, then: profile, press: None },
+    Screen { name: "settings.profile.unsaved", fixture: Fixture::OwlsLounge, then: profile_typed, press: None },
+    Screen { name: "settings.mobile.profile", fixture: Fixture::OwlsLounge, then: profile, press: None },
+    Screen {
+        name: "settings.mobile.list",
+        fixture: Fixture::OwlsLounge,
+        then: |window| {
+            profile(window);
+            window.update(WindowMessage::SettingsList, moment());
         },
+        press: None,
+    },
+    Screen { name: "settings.mobile.appearance", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.signout", fixture: Fixture::OwlsLounge, then: account_signing_out, press: None },
+    Screen {
+        name: "settings.themes",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::Themes),
+        press: None,
     },
     Screen {
-        name: "chat.status.invisible",
-        make: || in_general(|window, owls| own_status(window, owls, proto::status::Choice::Invisible, None)),
+        name: "settings.chat",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::Chat),
+        press: None,
     },
-    Screen { name: "chat.members.status", make: || in_general(members_status) },
     Screen {
-        name: "chat.author.person",
-        make: || in_general(|window, owls| people(window, owls, &[ADMIN_ROLE, HOSTS_ROLE, HELPERS_ROLE], false)),
+        name: "settings.voice.video",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::VoiceAndVideo),
+        press: None,
     },
-    Screen { name: "dm.list", make: || in_general(dm_list) },
-    Screen { name: "dm.list.empty", make: || in_general(dm_list_empty) },
-    Screen { name: "dm.open", make: || in_general(|window, owls| dm_open(window, owls, "grace")) },
-    Screen { name: "dm.empty", make: || in_general(|window, owls| dm_open(window, owls, "mira")) },
-    Screen { name: "dm.gone", make: || in_general(dm_gone) },
-    Screen { name: "dm.channels", make: || in_general(dm_channels) },
-    Screen { name: "dm.marks", make: || in_general(dm_marks) },
     Screen {
-        name: "dm.person",
-        make: || {
-            in_general(|window, owls| {
-                let presence = screens::PeopleMessage::Presence { generation: 5, shown: grace_online_bo_not() };
-                at(window, owls, PlaceMessage::People(presence));
-                person(window, owls, "grace", screens::PersonFrom::Members);
-            })
-        },
+        name: "settings.accessibility",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::Accessibility),
+        press: None,
     },
-    Screen { name: "thread.chip", make: || in_general(thread_chip) },
-    Screen { name: "thread.open", make: || in_general(thread_open) },
-    Screen { name: "thread.new", make: || in_general(thread_new) },
-    Screen { name: "thread.narrow", make: || in_general(thread_open) },
-    Screen { name: "thread.list", make: || in_general(thread_list) },
-    Screen { name: "thread.list.empty", make: || in_general(thread_list_empty) },
-    Screen { name: "settings.notifications.quiet", make: || notifications_quiet(true) },
-    Screen { name: "app.badge", make: badges },
-    Screen { name: "chat.members.handle", make: || in_general(|_, _| {}) },
-    Screen { name: "chat.members.wide", make: || in_general(|window, _| members_widest(window)) },
-    Screen { name: "voice.members", make: || voice(|_, _| {}) },
-    Screen { name: "voice.members.narrow", make: || voice(members_shown) },
-    Screen { name: "voice.chat", make: voice_chat },
-    Screen { name: "voice.chat.narrow", make: voice_chat },
-    Screen { name: "voice.mod.pane", make: mod_pane },
-    Screen { name: "voice.mod.refused", make: || voice(mod_refused) },
-    Screen { name: "app.picture.mark", make: || pictured(voice(books_opened)) },
+    Screen {
+        name: "settings.language",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::Language),
+        press: None,
+    },
+    Screen {
+        name: "settings.advanced",
+        fixture: Fixture::OwlsLounge,
+        then: |window| device_page(window, screens::DevicePage::Advanced),
+        press: None,
+    },
+    Screen {
+        name: "settings.search.focused",
+        fixture: Fixture::OwlsLounge,
+        then: notifications,
+        press: Some(("Search settings", 0)),
+    },
+    Screen {
+        name: "settings.search.results",
+        fixture: Fixture::OwlsLounge,
+        then: |window| settings_searched(window, "sound"),
+        press: None,
+    },
+    Screen {
+        name: "settings.search.empty",
+        fixture: Fixture::OwlsLounge,
+        then: |window| settings_searched(window, "zebra"),
+        press: None,
+    },
+    Screen { name: "settings.step.700x800", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.step.1280x800", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.step.1440x900", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.step.1920x1080", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.linux", fixture: Fixture::OwlsLounge, then: startup, press: None },
+    Screen { name: "settings.licenses", fixture: Fixture::OwlsBuilt, then: licences, press: None },
+    Screen { name: "app", fixture: Fixture::OwlsLounge, then: |_| {}, press: None },
+    Screen { name: "card.person", fixture: Fixture::OwlsGeneral, then: grace_card, press: None },
+    Screen { name: "card.person.nobanner", fixture: Fixture::OwlsGeneral, then: bo_card_bare, press: None },
+    Screen { name: "card.person.own", fixture: Fixture::OwlsGeneral, then: own_card, press: None },
+    Screen { name: "card.person.noroles", fixture: Fixture::OwlsGeneral, then: sam_card, press: None },
+    Screen { name: "dialog.profile", fixture: Fixture::OwlsGeneral, then: grace_profile, press: None },
+    Screen { name: "dialog.profile.note", fixture: Fixture::OwlsGeneral, then: grace_profile_noted, press: None },
+    Screen { name: "dialog.profile.more", fixture: Fixture::OwlsGeneral, then: grace_profile_more, press: None },
+    Screen { name: "sheet.profile.mobile", fixture: Fixture::OwlsGeneral, then: grace_card, press: None },
+    Screen {
+        name: "dialog.crop.avatar",
+        fixture: Fixture::OwlsLounge,
+        then: |window| cropping_profile(window, false),
+        press: None,
+    },
+    Screen {
+        name: "dialog.crop.banner.profile",
+        fixture: Fixture::OwlsLounge,
+        then: |window| cropping_profile(window, true),
+        press: None,
+    },
+    Screen {
+        name: "dialog.crop.banner.server",
+        fixture: Fixture::OwlsOwner,
+        then: |window| cropping_server(window, true),
+        press: None,
+    },
+    Screen {
+        name: "dialog.crop.mobile",
+        fixture: Fixture::OwlsOwner,
+        then: |window| cropping_server(window, false),
+        press: None,
+    },
 ];
 
 /// Screens of the canvas not built yet, said instead of compared.
-const NOT_BUILT: &[(&str, &str)] = &[
-    ("voice.tooltip", "a tooltip shows after the pointer rests: the shell's host does not wait here"),
-    ("app.voice.taken", "the take-out card"),
-    ("app.camera", "Bo's camera outside a call: the list's camera mark is compared in voice.camera's side pane"),
-    ("app.channels.drag", "a drag under way is the reorder list's own state: its reference image draws the drop line"),
-    ("server.roles.drag", "a drag under way is the reorder list's own state: its reference image draws the drop line"),
-    ("chat.leave", "leaving with one's messages deleted: no item builds it yet"),
-];
+const NOT_BUILT: &[(&str, &str)] = &[];
 
 const CHAT: &str = "chat.example.invalid";
 const BOOKS: &str = "books.example.invalid";
 const GARDEN: &str = "garden.example.invalid";
-const LAN: &str = "lan.example.invalid";
-/// The canvas's fingerprints, as a pin is kept: the key a server presented first, and the one it presents later.
-const FIRST_KEY: &str = "b41c9e0733af5d208c6ef1a904732b5ed9c26f18a07b4e9513f6c8d47a20e3b1";
-const NEW_KEY: &str = "7e05d2a891c43b6f0a9d5e21c7f084b32f6c9b17e4d806a5c3e9718b5d0fa264";
-const INVITE: &str = "Rt4wQ9";
-const OWNER: &str = "Ow9kP2";
-const EXPIRED: &str = "Ex2mL7";
 const ADA: &str = "Ada";
 const USB_CAMERA: &str = "USB camera";
 const BUILT_IN_CAMERA: &str = "Built-in camera";
-const DESK_CAMERA: &str = "Desk camera";
 /// This account's own id, as the server names it in a room.
 const ME: &str = "ada";
-const PASSWORD: &str = "evening games with friends";
 /// The canvas's invites end on 1 November.
 const UNTIL: i64 = 1_793_491_200;
 /// The day after the canvas's day, which it says as "Tomorrow".
@@ -888,14 +443,6 @@ fn plant_swap() -> Server {
     server(GARDEN, "Plant swap", Some("#2FA36B"))
 }
 
-fn link(host: &str, start: &str) -> String {
-    format!("https://{host}/join#{start}{}", "a".repeat(proto::rules::TOKEN_LEN - start.len()))
-}
-
-fn works(owner: bool) -> Option<Invite> {
-    Some(Invite::Works { until: Some(UNTIL), owner, channel: None })
-}
-
 fn moment() -> Moment {
     Moment { now: Instant::now(), jitter: Jitter::from_bits(1 << 63), nonce: terms::Nonce::new([7; 16]), wall: TODAY }
 }
@@ -904,96 +451,8 @@ fn at(window: &mut Window, id: PlaceId, message: PlaceMessage) {
     window.update(WindowMessage::At(id, message), moment());
 }
 
-/// A message to the welcome steps.
-fn tell(window: &mut Window, message: Message) {
-    let id = window.welcome_door().map(|adding| adding.id()).unwrap();
-    at(window, id, PlaceMessage::Session(screens::SessionMessage::Door(message)));
-}
-
-fn heard(window: &mut Window, heard: Heard) {
-    tell(window, Message::Reported(heard));
-}
-
 fn welcome() -> Window {
     Window::launch(Vec::new(), None, Instant::now()).0
-}
-
-/// The first run's door with the Language field's menu open.
-fn welcome_language() -> Window {
-    let mut window = welcome();
-    window.update(WindowMessage::LanguageMenu, moment());
-    window
-}
-
-fn offline() -> Window {
-    let mut window = welcome();
-    tell(&mut window, Message::Where("boks.example.invalid".into()));
-    tell(&mut window, Message::Submit);
-    heard(&mut window, Heard::Found(Err(terms::LinkError::NoNetwork)));
-    window
-}
-
-fn typo() -> Window {
-    let mut window = welcome();
-    tell(&mut window, Message::Where("boks.example.invalid".into()));
-    tell(&mut window, Message::Submit);
-    heard(&mut window, Heard::Found(Err(terms::LinkError::NoSuchHost)));
-    window
-}
-
-fn previewed(text: String, server: Server, invite: Option<Invite>) -> Window {
-    let mut window = welcome();
-    tell(&mut window, Message::Where(text));
-    tell(&mut window, Message::Submit);
-    heard(&mut window, Heard::Found(Ok(Found { server, invite })));
-    window
-}
-
-fn key(kept: &str) -> proto::pin::KeyPin {
-    proto::pin::KeyPin::parse(kept).unwrap()
-}
-
-/// An address whose server presents a certificate no authority signed.
-fn trust() -> Window {
-    let mut window = welcome();
-    tell(&mut window, Message::Where(LAN.into()));
-    tell(&mut window, Message::Submit);
-    heard(&mut window, Heard::Found(Err(terms::LinkError::Unvouched(key(FIRST_KEY)))));
-    window
-}
-
-fn creating(name: &str, password: &str, again: &str) -> Window {
-    let mut window = previewed(link(BOOKS, INVITE), book_club(), works(false));
-    tell(&mut window, Message::Submit);
-    tell(&mut window, Message::Username(name.into()));
-    tell(&mut window, Message::Password(Secret::new(password.into())));
-    tell(&mut window, Message::Again(Secret::new(again.into())));
-    window
-}
-
-fn taken() -> Window {
-    let mut window = creating(ADA, PASSWORD, PASSWORD);
-    tell(&mut window, Message::Submit);
-    let taken = terms::LinkError::Refused(ErrorCode::AlreadyExists);
-    heard(&mut window, Heard::Registered(Err(taken)));
-    window
-}
-
-fn working() -> Window {
-    let mut window = creating(ADA, PASSWORD, PASSWORD);
-    tell(&mut window, Message::Submit);
-    window
-}
-
-fn wrong() -> Window {
-    let mut window = previewed(GARDEN.into(), plant_swap(), None);
-    tell(&mut window, Message::Submit);
-    tell(&mut window, Message::Username(ADA.into()));
-    tell(&mut window, Message::Password(Secret::new("not it".into())));
-    tell(&mut window, Message::Submit);
-    let refused = Refusal { code: ErrorCode::Unauthenticated };
-    heard(&mut window, Heard::Flow(Report::Refused(refused)));
-    window
 }
 
 fn channel(id: &str, name: &str) -> Channel {
@@ -1105,12 +564,6 @@ fn with_staff(mut list: screens::ChannelList) -> screens::ChannelList {
     list
 }
 
-/// Night Owls's list read again with #staff in it, for a state that shows a private channel.
-fn staff_added(window: &mut Window, owls: PlaceId) {
-    let listed = with_staff(channels_of(&night_owls()));
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
-}
-
 /// The server telling Night Owls's account where it stands and that it holds `grants`, then the list it reads again
 /// from there (the owner's holds #staff, whose overwrites bind everyone else) with the same words in each channel.
 fn now_holding(window: &mut Window, owls: PlaceId, place: proto::rules::Place, grants: proto::rules::Grants) {
@@ -1139,13 +592,6 @@ fn token() -> Report {
 /// canvas draws it (Startup and window is a page there); `books` does the rest.
 fn both(books: fn(&mut Window)) -> Window {
     both_listing(books, channels_of(&night_owls()))
-}
-
-/// Night Owls with only its voice channels: no text channel opens, and the panel points at the voice ones.
-fn no_chat() -> Window {
-    let mut listed = channels_of(&night_owls());
-    listed.text.clear();
-    both_listing(books_signed_in, listed)
 }
 
 /// Both servers, Night Owls listing `listed`, after `books`.
@@ -1208,43 +654,6 @@ fn people(window: &mut Window, owls: PlaceId, grace: &[&str], cy: bool) {
         let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member("cy"), person };
         at(window, owls, PlaceMessage::People(arrived));
     }
-}
-
-/// Night Owls as a member sees it who may read no text channel: Hangouts holds its voice channels alone.
-fn voice_only() -> Window {
-    let mut list = channels_of(&night_owls());
-    list.text.clear();
-    let hangouts = terms::CategoryId::parse("hangouts").expect("an id");
-    list.categories.retain(|category| category.id == hangouts);
-    let voice: Vec<_> = list.voice.iter().map(|channel| channel.id.clone()).collect();
-    list.placed.retain(|id, _| voice.contains(id));
-    both_listing(books_signed_in, list)
-}
-
-/// The Channels button pressed: in a window too narrow to dock the pane, its drawer is open.
-fn channels_shown(mut window: Window) -> Window {
-    window.update(WindowMessage::ToggleChannels, moment());
-    window
-}
-
-/// The pane dragged to its widest and let go.
-fn pane_at_most(mut window: Window) -> Window {
-    window.update(WindowMessage::Pane(PanePick::To(design::PANE_MOST)), moment());
-    window.update(WindowMessage::Pane(PanePick::Let), moment());
-    window
-}
-
-/// Back pressed on a settings page shown alone: in a window too narrow for the list beside it, the list shows.
-fn settings_list(mut window: Window) -> Window {
-    window.update(WindowMessage::SettingsList, moment());
-    window
-}
-
-/// `screen` made, told the room the canvas's window gives it.
-fn made(screen: &Screen) -> Window {
-    let mut window = (screen.make)();
-    told_the_room(&mut window);
-    window
 }
 
 /// Today on the canvas, 12 November 2026, at its midnight in UTC.
@@ -1368,554 +777,66 @@ fn member_words() -> proto::rules::Grants {
     [ChannelRead, SendMessage, AddReactions, AttachFiles, StartVoice, ShareScreen, ShareCamera].into_iter().collect()
 }
 
-/// Night Owls open on `channel`, the day and the members as the canvas has them, `messages` read, then `then`.
-fn in_channel(channel: &str, messages: Vec<screens::chat::Message>, then: impl FnOnce(&mut Window, PlaceId)) -> Window {
-    opened(channel, messages, None, then)
-}
-
-/// The same, the channel opened read through `read` when one is given: the New line stands after it.
-fn opened(
-    channel: &str,
-    messages: Vec<screens::chat::Message>,
-    read: Option<u64>,
-    then: impl FnOnce(&mut Window, PlaceId),
-) -> Window {
-    let channel_id = screens::harness::channel_id(channel);
+/// `Fixture::OwlsGeneral`: #general open, read through Ada's own last message, so the New line stands over mira's next.
+fn in_general() -> Window {
+    let channel_id = screens::harness::channel_id("general");
+    let messages = general();
+    let read = 13;
     // The read mark comes in the channel list, as the server sends it, so #general opening first counts it.
     let mut listed = channels_of(&night_owls());
-    if let Some(read) = read {
-        let unread = messages.iter().filter(|message| message.place > read).count();
-        let standing = listed.standings.entry(channel_id.clone()).or_default();
-        standing.read = read;
-        standing.unread = u32::try_from(unread).expect("a count");
-    }
+    let unread = messages.iter().filter(|message| message.place > read).count();
+    let standing = listed.standings.entry(channel_id.clone()).or_default();
+    standing.read = read;
+    standing.unread = u32::try_from(unread).expect("a count");
     let mut window = both_listing(books_signed_in, listed);
-    let owls = window.places()[0].id();
+    let owls = owls_of(&window);
     window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
     window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
     now_holding(&mut window, owls, proto::rules::Place::BOTTOM, member_words());
-    if channel == "staff" {
-        staff_added(&mut window, owls);
-    }
     lounge_seated(&mut window, owls);
     at(&mut window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Open(channel_id)));
     let page = screens::chat::Page { messages, older: false, newer: false, revision: 100 };
     let first =
         screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
     at(&mut window, owls, PlaceMessage::Discussion(first));
-    if read.is_some() {
-        // Looked at in a focused window, the channel is read: its row in the list is plain again.
-        window.update(WindowMessage::Focused, moment());
-    }
-    then(&mut window, owls);
+    // Looked at in a focused window, the channel is read: its row in the list is plain again.
+    window.update(WindowMessage::Focused, moment());
     window
 }
 
-/// The canvas's chat.format: every markdown style and kind of mark, as tonight's runs in #general.
-fn format() -> Vec<screens::chat::Message> {
-    use screens::chat::MarkKind;
-    let channel = MarkKind::Channel(screens::harness::channel_id("game-night"));
-    let regulars = MarkKind::Role(screens::harness::role_id(REGULARS_ROLE));
-    let everyone = "@everyone the game moves to #game-night this week, @Regulars you host";
-    let linked = format!("@grace full rules: {RULES_LINK}");
-    vec![
-        said(
-            1,
-            "grace",
-            tonight(20, 40),
-            "**Saturday, 20:00 sharp.** *Bring snacks*, __no spoilers__, and it’s ~~19:30~~ 20:00 now. Roll with \
-             `/roll 2d6`.",
-        ),
-        said(
-            2,
-            "bo",
-            tonight(20, 44),
-            "house rules, so nobody argues:\n```\ndoubles roll again\nthree doubles: skip a turn\n```",
-        ),
-        marked(
-            3,
-            "mira",
-            tonight(20, 46),
-            "> doubles roll again\nthat one always starts a fight :owlwave:",
-            &[(":owlwave:", custom("owlwave"))],
-        ),
-        marked(
-            4,
-            "grace",
-            tonight(20, 50),
-            everyone,
-            &[("@everyone", MarkKind::Everyone), ("#game-night", channel), ("@Regulars", regulars)],
-        ),
-        marked(
-            5,
-            "bo",
-            tonight(20, 52),
-            "@here the twist is ||the butler had the dice all along||",
-            &[("@here", MarkKind::Here)],
-        ),
-        marked(
-            6,
-            "mira",
-            tonight(20, 55),
-            &linked,
-            &[("@grace", MarkKind::Mention(screens::harness::member("grace"))), (RULES_LINK, MarkKind::Link)],
-        ),
-    ]
-}
-
-fn chat_format() -> Window {
-    in_channel("general", format(), |_, _| {})
-}
-
-/// Bo's spoiler pressed: shown.
-fn chat_format_spoiler() -> Window {
-    in_channel("general", format(), |window, owls| {
-        let twist = format().swap_remove(4);
-        let spoiler = twist.body.as_ref().and_then(|body| body.runs().find_map(|run| run.style.spoiler));
-        let shown = screens::DiscussionMessage::Reveal(twist.id, spoiler.expect("a spoiler"));
-        at(window, owls, PlaceMessage::Discussion(shown));
-    })
-}
-
-/// #general as the canvas opens it: read through Ada's own last message, so the New line stands over mira's next.
-fn in_general(then: fn(&mut Window, PlaceId)) -> Window {
-    opened("general", general(), Some(13), then)
-}
-
-/// A new channel: nothing in it yet.
-fn chat_empty() -> Window {
-    in_channel("ideas", Vec::new(), |_, _| {})
-}
-
-/// A deleted message in a run, and two former members, each their own.
-fn chat_deleted() -> Window {
-    let deleted = |mut message: screens::chat::Message| {
-        message.body = None;
-        message
-    };
-    let former = |place: u64, at: i64, body: &str, author: &str| screens::chat::Message {
-        author: screens::chat::Author::Former(author.into()),
-        ..said(place, "grace", at, body)
-    };
-    let messages = vec![
-        said(1, "grace", tonight(21, 2), "anyone up for a game later?"),
-        deleted(said(2, "grace", tonight(21, 2) + 30, "")),
-        former(3, tonight(21, 4), "count me in", "f1"),
-        former(4, tonight(21, 5), "same here, Lounge?", "f2"),
-        deleted(former(5, tonight(21, 5) + 30, "", "f2")),
-        deleted(said(6, "mira", tonight(21, 8), "")),
-        said(7, "bo", tonight(21, 10), "Lounge it is"),
-    ];
-    in_channel("general", messages, |_, _| {})
-}
-
-/// A channel this account may read and not write in.
-fn chat_cannot_send() -> Window {
-    in_general(|window, owls| {
-        let reader = [proto::rules::Grant::ChannelRead].into_iter().collect();
-        now_holding(window, owls, proto::rules::Place::BOTTOM, reader);
-    })
-}
-
-/// Scrolled up from the newest: older messages are being read, and the way back to the present is offered.
-fn scrolled_back(window: &mut Window, owls: PlaceId) {
-    let page = screens::chat::Page { messages: general(), older: true, newer: true, revision: 100 };
-    let read =
-        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
-    at(window, owls, PlaceMessage::Discussion(read));
-    let scrolled = screens::DiscussionMessage::Scrolled { from_end: 900.0, viewport: 600.0 };
-    at(window, owls, PlaceMessage::Discussion(scrolled));
+/// `Fixture::OwlsOwner`: Night Owls's owner Ada holding every word, the toast that standing brings put away.
+fn owner() -> Window {
+    let mut window = both(in_lounge_reading);
+    let owls = owls_of(&window);
+    now_holding(&mut window, owls, proto::rules::Place::OWNER, every_word());
+    window.update(WindowMessage::Open(owls), moment());
+    window
 }
 
 fn message_id(place: u64) -> screens::chat::MessageId {
     screens::chat::MessageId::parse(&format!("m{place}")).expect("an id")
 }
 
-fn editing(window: &mut Window, owls: PlaceId, place: u64) {
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Edit(message_id(place))));
-}
-
-fn drafting(window: &mut Window, owls: PlaceId, text: &str) {
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Draft(text.into())));
-}
-
-/// Ada made an admin; opening the server puts away the toast that says so, as the canvas has none.
-fn made_admin(window: &mut Window, owls: PlaceId) {
-    now_holding(window, owls, screens::harness::ADMIN_PLACE, every_word());
-    window.update(WindowMessage::Open(owls), moment());
-}
-
-/// Reply pressed on grace's question to Ada, and an answer typed.
-fn replying(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Reply(message_id(16))));
-    drafting(window, owls, "opening it now");
-}
-
-/// #general after Bo deleted the message mira answered: read alone, it is gone.
-fn chat_reply_deleted() -> Window {
-    let kept = general().into_iter().filter(|message| message.place != 10).collect();
-    opened("general", kept, Some(13), |window, owls| {
-        let gone = screens::chat::Page { messages: Vec::new(), older: false, newer: false, revision: 100 };
-        let quoted = screens::DiscussionMessage::Quoted {
-            timeline: screens::harness::general_timeline(),
-            place: 10,
-            page: Ok(gone),
-        };
-        at(window, owls, PlaceMessage::Discussion(quoted));
-    })
-}
-
-/// A state reached by pointing at a message's words and pressing one of its tools: the words, the tool, and the
-/// picker's section then chosen, if not the one it opens at.
-fn tool_press(state: &str) -> Option<(&'static str, &'static str, Option<screens::PickerSection>)> {
-    let question = "anyone up for a game later?";
-    match state {
-        "chat.reactions" => Some((question, "React", None)),
-        "chat.reactions.custom" => Some((question, "React", Some(screens::PickerSection::Server))),
-        _ => None,
-    }
-}
-
-/// The words of the message whose menu `state` opens by a right press on them.
-fn right_pressed_message(state: &str) -> Option<&'static str> {
-    match state {
-        "chat.menu" => Some("I’m in. Lounge in five?"),
-        "chat.menu.other" | "chat.menu.admin" => Some("yes! give me ten minutes"),
-        "chat.menu.pin" => Some("I can hear the game too"),
-        _ => None,
-    }
-}
-
-/// The pointer over `words` shows their message's tools, and `tool` among them is pressed, so whatever it opens
-/// hangs where the product places it.
-fn pressed_tool(drawn: &mut headless::Drawn, which: In, words: &str, tool: &str) {
-    let Some(over) = survey(drawn, which).texts.into_iter().find(|seen| seen.text == words) else { return };
-    let window = which.showing(drawn).window(drawn);
-    window.dispatch_event(WindowEvent::PointerMoved { position: over.centre() });
-    settle(drawn);
-    let row = over.y..over.y + over.h;
-    let shown = survey(drawn, which).controls.into_iter().filter(|seen| seen.text == tool);
-    // The tools of the message the words are in stand nearest them.
-    let Some(pressed) = shown.min_by(|a, b| {
-        let away = |seen: &Seen| (seen.centre().y - row.start).abs();
-        away(a).total_cmp(&away(b))
-    }) else {
-        return;
-    };
-    let (position, button) = (pressed.centre(), PointerEventButton::Left);
-    let window = which.showing(drawn).window(drawn);
-    window.dispatch_event(WindowEvent::PointerMoved { position });
-    window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.dispatch_event(WindowEvent::PointerReleased { position, button });
-    settle(drawn);
-}
-
-/// The control a state presses, by its label and which of those so labelled it is in reading order, so what it opens
-/// hangs where a press puts it.
-fn named_press(state: &str) -> Option<(&'static str, usize)> {
-    match state {
-        "chat.role" => Some(("@Regulars", 0)),
-        // The first message's author name: grace's seat in the pane and her face come before it.
-        "chat.author.person" => Some(("grace", 2)),
-        "settings.search.focused" => Some(("Search settings", 0)),
-        _ => None,
-    }
-}
-
 /// The `nth` control labelled `label` pressed.
-fn pressed_named(drawn: &mut headless::Drawn, which: In, label: &str, nth: usize) {
-    let Some(control) = survey(drawn, which).controls.into_iter().filter(|seen| seen.text == label).nth(nth) else {
-        return;
+fn pressed_named(drawn: &mut headless::Drawn, size: Size, label: &str, nth: usize) {
+    let Some(control) = survey(drawn, size).controls.into_iter().filter(|seen| seen.text == label).nth(nth) else {
+        panic!("no control {nth} labelled {label:?} to press");
     };
     let (position, button) = (control.centre(), PointerEventButton::Left);
-    let window = which.showing(drawn).window(drawn);
+    let window = drawn.shown.window();
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
     settle(drawn);
 }
 
-/// Ada an admin, the header's Pinned messages pressed and its page read: the newest pin first.
-fn pins_open(window: &mut Window, owls: PlaceId) {
-    made_admin(window, owls);
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::TogglePins));
-    let mut pinned: Vec<screens::chat::Message> =
-        general().into_iter().filter(|message| message.pinned_at.is_some()).collect();
-    pinned.reverse();
-    let page = screens::chat::Page { messages: pinned, older: false, newer: false, revision: 100 };
-    let read = screens::DiscussionMessage::Pins { timeline: screens::harness::general_timeline(), page: Ok(page) };
-    at(window, owls, PlaceMessage::Discussion(read));
-}
-
-/// "dice" typed in the header's search field, asked once typing paused: the conversation with grace is known, as one
-/// match is written in it.
-fn search_typed(window: &mut Window, owls: PlaceId, typed: &str) {
-    serves(window, owls);
-    talkers(window, owls);
-    conversations_listed(window, owls, vec![conversation_of("c-grace", Some("grace"), 0, None)]);
-    at(window, owls, PlaceMessage::Search(screens::SearchMessage::Open));
-    at(window, owls, PlaceMessage::Search(screens::SearchMessage::Type(typed.into())));
-    let paused = Moment { now: Instant::now() + screens::SEARCH_PAUSE * 2, ..moment() };
-    window.update(WindowMessage::Tick, paused);
-}
-
-/// What the server answered to `typed`.
-fn search_answered(
-    window: &mut Window,
-    owls: PlaceId,
-    typed: &str,
-    page: Result<screens::chat::Results, terms::LinkError>,
-) {
-    let query = proto::rules::SearchQuery::parse(typed).expect("a query");
-    let answered = screens::SearchMessage::Answered { query, before: None, page };
-    at(window, owls, PlaceMessage::Search(answered));
-}
-
-/// The canvas's matches for "dice": one in #general, one in a thread of it, one in the conversation with grace, and two
-/// files' names; older ones follow.
-fn search_found(window: &mut Window, owls: PlaceId) {
-    found_dice(window, owls, true);
-}
-
-/// The same from a call, the day and the zone told as the chat has them, with no older matches.
-fn search_in_call(window: &mut Window, owls: PlaceId) {
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    found_dice(window, owls, false);
-}
-
-/// "dice" found in three messages and two files' names, `older` matches following where told.
-fn found_dice(window: &mut Window, owls: PlaceId, older: bool) {
-    use proto::files::PictureType;
-    use screens::chat::{Found, Home};
-    search_typed(window, owls, "dice");
-    let yesterday = |hour: i64, minute| tonight(hour - 24, minute);
-    let general = screens::harness::general_timeline();
-    let found = vec![
-        Found {
-            message: said(31, "mira", yesterday(22, 38), "who has the dice from **last week**?"),
-            timeline: general.clone(),
-            home: Home::Timeline,
-            files: Vec::new(),
-            in_body: true,
-        },
-        Found {
-            message: said(32, "bo", tonight(21, 16), "bringing my own dice, the red ones"),
-            timeline: screens::harness::timeline_id("t-thread"),
-            home: Home::Thread {
-                channel: screens::harness::channel_id("general"),
-                root: screens::harness::message_id(9),
-            },
-            files: Vec::new(),
-            in_body: true,
-        },
-        Found {
-            message: said(
-                33,
-                "grace",
-                tonight(18, 2) - 3 * 24 * 3_600,
-                "don’t forget the dice on Saturday, *all five*",
-            ),
-            timeline: screens::harness::timeline_id("t-c-grace"),
-            home: Home::Timeline,
-            files: Vec::new(),
-            in_body: true,
-        },
-        found_file(35, yesterday(22, 40), "dice.png", 2_400_000, proto::files::MediaType::Picture(PictureType::Png)),
-        found_file(36, tonight(19, 30) - 3 * 24 * 3_600, "dice-odds.pdf", 182_000, proto::files::MediaType::Bytes),
-    ];
-    search_answered(window, owls, "dice", Ok(screens::chat::Results { found, older }));
-}
-
-/// A message in #general found only by the name of its one file.
-fn found_file(place: u64, at: i64, name: &str, size: u64, media: proto::files::MediaType) -> screens::chat::Found {
-    let mut message = said(place, "mira", at, "");
-    let file = proto::files::FileId::from_bytes([u8::try_from(place).expect("a byte"); proto::files::FileId::LEN]);
-    let name = proto::files::AttachmentName::parse(name).expect("a name");
-    message.attachments = vec![screens::chat::Attachment { file, name, size, media, picture: None }];
-    screens::chat::Found {
-        message,
-        timeline: screens::harness::general_timeline(),
-        home: screens::chat::Home::Timeline,
-        files: vec![file],
-        in_body: false,
-    }
-}
-
-/// The layer open with nothing typed.
-fn search_open(window: &mut Window, owls: PlaceId) {
-    serves(window, owls);
-    at(window, owls, PlaceMessage::Search(screens::SearchMessage::Open));
-}
-
-/// "png" found only in files' names.
-fn search_files(window: &mut Window, owls: PlaceId) {
-    use screens::chat::{Found, Home};
-    search_typed(window, owls, "png");
-    let mut message = said(34, "mira", tonight(20, 1), "");
-    let attachment = |file: u8, name: &str, size| screens::chat::Attachment {
-        file: proto::files::FileId::from_bytes([file; proto::files::FileId::LEN]),
-        name: proto::files::AttachmentName::parse(name).expect("a name"),
-        size,
-        media: proto::files::MediaType::Picture(proto::files::PictureType::Png),
-        picture: None,
-    };
-    message.attachments = vec![attachment(1, "board.png", 860_000), attachment(2, "table.png", 3_100_000)];
-    let files = message.attachments.iter().map(|attached| attached.file).collect();
-    let found = vec![Found {
-        message,
-        timeline: screens::harness::general_timeline(),
-        home: Home::Timeline,
-        files,
-        in_body: false,
-    }];
-    search_answered(window, owls, "png", Ok(screens::chat::Results { found, older: false }));
-}
-
-/// "xyzzy" found nowhere.
-fn search_empty(window: &mut Window, owls: PlaceId) {
-    search_typed(window, owls, "xyzzy");
-    search_answered(window, owls, "xyzzy", Ok(screens::chat::Results::default()));
-}
-
-/// The search not answering.
-fn search_failed(window: &mut Window, owls: PlaceId) {
-    search_typed(window, owls, "dice");
-    search_answered(window, owls, "dice", Err(terms::LinkError::Timeout));
-}
-
-/// The search asked and not answered yet.
-fn search_waiting(window: &mut Window, owls: PlaceId) {
-    search_typed(window, owls, "dice");
-}
-
-/// A message holding `url` as a link, with the preview its sender made of it.
-fn with_preview(
-    place: u64,
-    author: &str,
-    at: i64,
-    lead: &str,
-    url: &str,
-    card: screens::chat::Card,
-) -> screens::chat::Message {
-    use screens::chat::{Body, Mark, MarkKind};
-    let start = lead.chars().count();
-    let mark = Mark { range: start..start + url.chars().count(), kind: MarkKind::Link };
-    let mut message = said(place, author, at, "");
-    message.body = Some(Body::new(format!("{lead}{url}"), vec![mark]).expect("a body"));
-    message.preview = Some(card);
-    message
-}
-
-/// A preview with a picture and one without, as the canvas's chat.preview has them.
-fn chat_preview() -> Window {
-    in_channel("general", previewed_messages(), |_, _| {})
-}
-
-/// The two messages of the canvas's chat.preview: a link with a picture and one without.
-fn previewed_messages() -> Vec<screens::chat::Message> {
-    use screens::chat::{Card, CardPicture};
-    let blog = "https://blog.example.invalid/game-night";
-    let rules = "https://games.example.invalid/rules";
-    let write_up = Card {
-        url: blog.into(),
-        host: "blog.example.invalid".into(),
-        title: "Game night, week 12: the long campaign begins".into(),
-        description: "Five players, one map and far too many snacks. How the first session went, what broke, and what \
-                      we are changing before the next one."
-            .into(),
-        picture: Some(CardPicture {
-            file: proto::files::FileId::from_bytes([5; proto::files::FileId::LEN]),
-            width: 1600,
-            height: 1200,
-            thumbnail: proto::files::FileId::from_bytes([6; proto::files::FileId::LEN]),
-        }),
-    };
-    let house_rules = Card {
-        url: rules.into(),
-        host: "games.example.invalid".into(),
-        title: "House rules for the new game".into(),
-        description: "Doubles roll again, three doubles skip a turn. Everything we agreed on, on one page.".into(),
-        picture: None,
-    };
-    vec![
-        with_preview(1, "grace", tonight(21, 15), "this week’s write-up is out: ", blog, write_up),
-        with_preview(2, "bo", tonight(21, 18), "and the rules, for anyone new: ", rules, house_rules),
-    ]
-}
-
-/// A draft with a link in it, the page read (when `made`) or still being read.
-fn chat_composing_preview(made: bool) -> Window {
-    let url = "https://blog.example.invalid/game-night";
-    in_channel("general", previewed_messages(), move |window, owls| {
-        serves(window, owls);
-        drafting(window, owls, &format!("this week’s write-up: {url}"));
-        let paused = Moment { now: Instant::now() + screens::PREVIEW_PAUSE * 2, ..moment() };
-        window.update(WindowMessage::Tick, paused);
-        if made {
-            let card = screens::PreviewMade {
-                url: url.into(),
-                title: "Game night, week 12: the long campaign begins".into(),
-                description: String::new(),
-                picture: None,
-            };
-            let compose = screens::harness::general_compose();
-            let told = screens::DiscussionMessage::Previewed { compose, link: url.into(), made: Some(card) };
-            at(window, owls, PlaceMessage::Discussion(told));
-        }
-    })
-}
-
-/// An `@` typed by a member, with the roles the canvas's chat has.
-fn mentioning(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
-    drafting(window, owls, "who’s hosting? @");
-}
-
-/// The same by an admin, who holds Mention everyone.
-fn mentioning_as_admin(window: &mut Window, owls: PlaceId) {
-    made_admin(window, owls);
-    mentioning(window, owls);
-}
-
-/// The server telling who is writing in #general.
-fn typing(window: &mut Window, owls: PlaceId, who: &[&str]) {
-    let users = who.iter().map(|user| screens::harness::member(user)).collect();
-    let told = screens::DiscussionMessage::Typing { timeline: screens::harness::general_timeline(), users };
-    at(window, owls, PlaceMessage::Discussion(told));
-}
-
-/// The account's notification settings read: only mentions, and each channel of `muted` muted until turned back on.
-fn notify_read(window: &mut Window, owls: PlaceId, muted: &[&str]) {
-    use proto::notify::{ChannelSettings, Level, Mute, ServerSettings};
-    let quiet = ChannelSettings { level: None, mute: Some(Mute::Forever) };
-    let read = screens::Notifying {
-        server: ServerSettings { level: Level::Mentions, ..ServerSettings::default() },
-        channels: muted.iter().map(|channel| (screens::harness::channel_id(channel), quiet)).collect(),
-    };
-    at(window, owls, PlaceMessage::Notify(screens::NotifyMessage::Read(Ok(read))));
-}
-
-/// Messages unread in other channels: one in #clips, two that mention Ada in #game-night, and a mention each in
-/// #ideas, which is muted, and in Lounge's chat.
-fn unread_elsewhere(window: &mut Window, owls: PlaceId) {
-    notify_read(window, owls, &["ideas"]);
-    for (channel, unread, mentions) in [("clips", 1, 0), ("game-night", 2, 2), ("ideas", 1, 1), ("lounge", 1, 1)] {
-        let standing = screens::ChannelStanding { grants: member_words(), read: 0, unread, mentions };
-        let told = screens::LobbyMessage::Standing { channel_id: screens::harness::channel_id(channel), standing };
-        at(window, owls, PlaceMessage::Lobby(told));
-    }
-}
-
-/// A picture of the canvas's as the host holds it: the file and its thumbnail, its shape, its bytes, and the colours
+/// A picture of the canvas's as the host holds it: the file and its thumbnail, its shape, and the colours
 /// of its table and its floor.
 struct Shot {
-    name: &'static str,
     file: proto::files::FileId,
     thumbnail: proto::files::FileId,
     width: u32,
     height: u32,
-    size: u64,
     table: [u8; 3],
     floor: [u8; 3],
 }
@@ -1924,34 +845,16 @@ const fn file_id(byte: u8) -> proto::files::FileId {
     proto::files::FileId::from_bytes([byte; proto::files::FileId::LEN])
 }
 
-const fn shot(name: &'static str, id: u8, shape: (u32, u32), size: u64, table: [u8; 3], floor: [u8; 3]) -> Shot {
-    Shot { name, file: file_id(id), thumbnail: file_id(id + 1), width: shape.0, height: shape.1, size, table, floor }
+const fn shot(id: u8, shape: (u32, u32), table: [u8; 3], floor: [u8; 3]) -> Shot {
+    Shot { file: file_id(id), thumbnail: file_id(id + 1), width: shape.0, height: shape.1, table, floor }
 }
 
-const DICE: Shot = shot("dice.png", 0x10, (1600, 1200), 2_400_000, [0x2E, 0x5A, 0x43], [0x5B, 0x3A, 0x24]);
-const TABLE: Shot = shot("table.png", 0x12, (1600, 1200), 3_100_000, [0x3B, 0x2F, 0x5C], [0x2A, 0x21, 0x42]);
-const CARDS: Shot = shot("cards.png", 0x14, (1200, 1200), 1_800_000, [0x7A, 0x2E, 0x3B], [0x4A, 0x1C, 0x24]);
-const SNACKS: Shot = shot("snacks.png", 0x16, (1200, 1200), 2_200_000, [0x1F, 0x4E, 0x6B], [0x6B, 0x4A, 0x2A]);
-const BOARD: Shot = shot("board.png", 0x18, (1024, 768), 860_000, [0x5B, 0x3A, 0x24], [0x2E, 0x5A, 0x43]);
-/// The rules grace sent, a file that is no picture.
-const RULES: proto::files::FileId = file_id(0x1A);
-
+const DICE: Shot = shot(0x10, (1600, 1200), [0x2E, 0x5A, 0x43], [0x5B, 0x3A, 0x24]);
+const TABLE: Shot = shot(0x12, (1600, 1200), [0x3B, 0x2F, 0x5C], [0x2A, 0x21, 0x42]);
+const CARDS: Shot = shot(0x14, (1200, 1200), [0x7A, 0x2E, 0x3B], [0x4A, 0x1C, 0x24]);
+const SNACKS: Shot = shot(0x16, (1200, 1200), [0x1F, 0x4E, 0x6B], [0x6B, 0x4A, 0x2A]);
+const BOARD: Shot = shot(0x18, (1024, 768), [0x5B, 0x3A, 0x24], [0x2E, 0x5A, 0x43]);
 impl Shot {
-    fn attachment(&self) -> screens::chat::Attachment {
-        use proto::files::{AttachmentName, MediaType, PictureType};
-        screens::chat::Attachment {
-            file: self.file,
-            name: AttachmentName::parse(self.name).expect("a name"),
-            size: self.size,
-            media: MediaType::Picture(PictureType::Png),
-            picture: Some(screens::chat::Picture {
-                width: self.width,
-                height: self.height,
-                thumbnail: Some(self.thumbnail),
-            }),
-        }
-    }
-
     /// The picture decoded, at a quarter of its size: the view scales it either way.
     fn image(&self) -> slint::Image {
         scene(self.width / 4, self.height / 4, self.table, self.floor)
@@ -2114,106 +1017,6 @@ fn paint(painted: &ui::Painted) -> slint::Image {
     }
 }
 
-/// The round trips the canvas draws for `quality`'s connection popover: three waves around its figure (38, 172 and
-/// 268 ms), the latest look at the figure, so ours and the canvas show the same line.
-fn canvas_round_trips(quality: screens::Quality) -> Vec<screens::RoundTrip> {
-    let (figure, slow, slower, quick) = match quality {
-        screens::Quality::Good => (38.0, 4.0, 3.0, 2.0),
-        screens::Quality::Fair => (172.0, 16.0, 10.0, 8.0),
-        screens::Quality::Poor => (268.0, 30.0, 20.0, 14.0),
-    };
-    let wave =
-        |look: f64| slow * (look * 0.21).sin() + slower * (look * 0.057 + 1.3).sin() + quick * (look * 1.7).sin();
-    let looks = u32::try_from(screens::KEPT_LOOKS).expect("a count");
-    let latest = f64::from(looks - 1);
-    (0..looks)
-        .map(|look| {
-            let millis = (figure + wave(f64::from(look)) - wave(latest)).round();
-            screens::RoundTrip {
-                took: std::time::Duration::from_secs_f64(millis / 1000.0),
-                on: screens::MeasuredOn::Route,
-            }
-        })
-        .collect()
-}
-
-/// The canvas's chat.files: a picture sent alone, three sent together, and a file to save.
-fn files() -> Vec<screens::chat::Message> {
-    use proto::files::{AttachmentName, MediaType};
-    let mut alone = said(2, "bo", tonight(21, 18), "");
-    alone.attachments = vec![DICE.attachment()];
-    let mut photos = said(3, "mira", tonight(21, 19), "photos from Saturday");
-    photos.attachments = vec![TABLE.attachment(), CARDS.attachment(), SNACKS.attachment()];
-    let mut printable = said(4, "grace", tonight(21, 20), "and the rules, printable");
-    printable.attachments = vec![screens::chat::Attachment {
-        file: RULES,
-        name: AttachmentName::parse("rules-v2.pdf").expect("a name"),
-        size: 1_200_000,
-        media: MediaType::Bytes,
-        picture: None,
-    }];
-    vec![said(1, "grace", tonight(21, 15), "how did Saturday go?"), alone, photos, printable]
-}
-
-/// #general holding the canvas's files, the server greeting with the most it takes: 50 MB a file, 1 GB an account.
-fn chat_files(then: fn(&mut Window, PlaceId)) -> Window {
-    in_channel("general", files(), |window, owls| {
-        let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
-        let limits = terms::FileLimits { attachment: Some(50 << 20), account: Some(1 << 30) };
-        at(window, owls, PlaceMessage::Server(screens::ServerMessage::Greeted { identity, limits }));
-        then(window, owls);
-    })
-}
-
-/// `names` dropped on #general: each joins the composer's strip and starts to go; the uploads, in that order.
-fn dropped(window: &mut Window, owls: PlaceId, names: &[&str]) -> Vec<screens::Upload> {
-    let paths = names.iter().map(PathBuf::from).collect();
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Dropped(paths)));
-    let composing = window.places()[0].composing(&screens::harness::general_compose()).expect("a composer");
-    composing.files().iter().map(|file| file.upload).collect()
-}
-
-/// What the upload `upload` says of itself.
-fn upload_said(
-    window: &mut Window,
-    owls: PlaceId,
-    upload: screens::Upload,
-    said: Result<screens::Uploaded, terms::FileError>,
-) {
-    let compose = screens::harness::general_compose();
-    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Upload { compose, upload, said }));
-}
-
-/// Two files waiting to send: the map pack a third gone, the board kept by the server.
-fn uploading(window: &mut Window, owls: PlaceId) {
-    let uploads = dropped(window, owls, &["map-pack.zip", BOARD.name]);
-    upload_said(window, owls, uploads[0], Ok(screens::Uploaded::Sent { sent: 4_100_000, of: 12_000_000 }));
-    upload_said(window, owls, uploads[1], Ok(screens::Uploaded::Sent { sent: BOARD.size, of: BOARD.size }));
-    upload_said(window, owls, uploads[1], Ok(screens::Uploaded::Kept(BOARD.file)));
-}
-
-/// Two files refused: one over the most a file may be, one past what the account may keep.
-fn uploads_refused(window: &mut Window, owls: PlaceId) {
-    use proto::files::{FileKind, FileRefusal};
-    let uploads = dropped(window, owls, &["season-recap.mp4", "all-photos.zip"]);
-    for (upload, refusal) in uploads.into_iter().zip([FileRefusal::TooLarge, FileRefusal::AccountFull]) {
-        let refused = terms::FileError::Refused { kind: FileKind::Attachment, refusal };
-        upload_said(window, owls, upload, Err(refused));
-    }
-}
-
-/// Bo's picture pressed, its original fetched by the host.
-fn viewing_dice(window: &mut Window, owls: PlaceId) {
-    let view = screens::DiscussionMessage::View { message: message_id(2), file: DICE.file };
-    at(window, owls, PlaceMessage::Discussion(view));
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::FileReady(DICE.file)));
-}
-
-/// Files dragged over the window.
-fn files_over(window: &mut Window) {
-    window.update(WindowMessage::FilesHovered(true), moment());
-}
-
 /// Night Owls's own emoji on the canvas: each one's name, who added it, and the colour its picture is here.
 const EMOJI: [(&str, &str, [u8; 3]); 12] = [
     ("owlwave", "grace", [0x8A, 0x5A, 0x3C]),
@@ -2252,12 +1055,6 @@ fn server_emoji_list() -> Vec<screens::ServerEmoji> {
     (0..).zip(EMOJI).map(|(at, (name, by, _))| emoji_named(name, by, emoji_file(at))).collect()
 }
 
-/// The canvas's twelve and as many more as a server holds, named to list after them, their pictures not held.
-fn server_emoji_full() -> Vec<screens::ServerEmoji> {
-    let more = (EMOJI.len()..proto::rules::MAX_EMOJI).map(|at| emoji_named(&format!("zz_{at:03}"), "grace", RULES));
-    server_emoji_list().into_iter().chain(more).collect()
-}
-
 /// The server's emoji read, as at each sign-in.
 fn emoji_listed(window: &mut Window, owls: PlaceId, emoji: Vec<screens::ServerEmoji>) {
     let files: Vec<_> = emoji.iter().map(|each| each.file).filter(|file| held(*file).is_some()).collect();
@@ -2269,146 +1066,6 @@ fn emoji_listed(window: &mut Window, owls: PlaceId, emoji: Vec<screens::ServerEm
     }
 }
 
-fn on_emoji_page(window: &mut Window, owls: PlaceId, message: screens::EmojiPageMessage) {
-    at(window, owls, PlaceMessage::Page(screens::PageMessage::Emoji(message)));
-}
-
-/// Server settings › Emoji as the server's owner in Lounge, the server holding `emoji`, then `then`.
-fn server_emoji(emoji: Vec<screens::ServerEmoji>, then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = settings_opened();
-    let owls = window.places()[0].id();
-    for added in emoji.into_iter().skip(EMOJI.len()) {
-        at(&mut window, owls, PlaceMessage::Emoji(screens::EmojiMessage::Added(added)));
-    }
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Emoji)));
-    then(&mut window, owls);
-    window
-}
-
-/// Rename pressed on :owlwave: and `typed` in its field.
-fn renaming_owlwave(window: &mut Window, owls: PlaceId, typed: &str) {
-    on_emoji_page(window, owls, screens::EmojiPageMessage::Rename(emoji_id("owlwave")));
-    on_emoji_page(window, owls, screens::EmojiPageMessage::Draft(typed.into()));
-}
-
-/// The canvas's chat of Lounge, the voice channel.
-fn lounge() -> Vec<screens::chat::Message> {
-    use screens::chat::MarkKind;
-    let lobby = "https://games.example.invalid/lobby";
-    let ada = MarkKind::Mention(screens::harness::member(ME));
-    vec![
-        said(1, "grace", tonight(21, 20), "can everyone hear me?"),
-        said(2, "bo", tonight(21, 21), "loud and clear"),
-        marked(
-            3,
-            "mira",
-            tonight(21, 21) + 30,
-            "I’m deafened, reading here instead :owl_sleepy:",
-            &[(":owl_sleepy:", custom("owl_sleepy"))],
-        ),
-        marked(4, "mira", tonight(21, 22), &format!("lobby: {lobby}"), &[(lobby, MarkKind::Link)]),
-        marked(5, "grace", tonight(21, 24), "@Ada you’re up **next**", &[("@Ada", ada)]),
-    ]
-}
-
-/// In Lounge's call holding what the canvas's default role does, the header's Chat pressed and its messages read:
-/// beside the call where the window has the room, over it where not.
-fn voice_chat() -> Window {
-    let mut window = both(in_lounge);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    let held = proto::rules::Grants::from_words(&[
-        "CHANNEL_READ",
-        "SEND_MESSAGE",
-        "ADD_REACTIONS",
-        "ATTACH_FILES",
-        "SHARE_SCREEN",
-        "SHARE_CAMERA",
-        "START_VOICE",
-    ]);
-    now_holding(&mut window, owls, proto::rules::Place::BOTTOM, held);
-    window.update(WindowMessage::Encoders(encoders()), moment());
-    window.update(WindowMessage::Open(owls), moment());
-    window.update(WindowMessage::ToggleCallChat, moment());
-    let page = screens::chat::Page { messages: lounge(), older: false, newer: false, revision: 100 };
-    let read = screens::DiscussionMessage::Page {
-        timeline: screens::harness::timeline_id("lounge"),
-        end: None,
-        page: Ok(page),
-    };
-    at(&mut window, owls, PlaceMessage::Discussion(read));
-    window
-}
-
-/// What the canvas right-presses to open a menu of the channel list, as the text of the row (the space under the last
-/// row for none), and the submenu it then opens.
-fn right_press(state: &str) -> Option<(&'static str, Option<screens::ListSub>)> {
-    match state {
-        "menu.channel" => Some(("ideas", None)),
-        "menu.channel.notify" => Some(("ideas", Some(screens::ListSub::Notify))),
-        "menu.channel.mute" => Some(("ideas", Some(screens::ListSub::Mute))),
-        "menu.category" => Some(("HANGOUTS", None)),
-        "menu.pane" => Some(("", None)),
-        _ => None,
-    }
-}
-
-/// The channel list's menu opened as a right press opens it, so it hangs where the press leaves its anchor.
-fn pressed_menu(drawn: &mut headless::Drawn, which: In, row: &str, sub: Option<screens::ListSub>) {
-    let seen = survey(drawn, which);
-    let pane = design::RAIL_WIDTH + design::BORDER_WIDTH;
-    let in_pane = |seen: &&Seen| seen.x < pane + 300.0 && seen.x > pane;
-    let position = if row.is_empty() {
-        // Under the last row of the list, where nothing is.
-        let last = seen.texts.iter().filter(in_pane).find(|seen| seen.text == "staff");
-        last.map(|last| LogicalPosition::new(pane + 60.0, last.y + last.h + 24.0))
-    } else {
-        seen.texts.iter().filter(in_pane).find(|seen| seen.text == row).map(Seen::centre)
-    };
-    let Some(position) = position else { return };
-    let button = PointerEventButton::Right;
-    let window = which.showing(drawn).window(drawn);
-    window.dispatch_event(WindowEvent::PointerMoved { position });
-    window.dispatch_event(WindowEvent::PointerPressed { position, button });
-    window.dispatch_event(WindowEvent::PointerReleased { position, button });
-    settle(drawn);
-    if let Some(sub) = sub {
-        let owls = drawn.window.places()[0].id();
-        let pick = WindowMessage::ListPick(owls, channel_key("ideas"), screens::ListPick::Open(sub));
-        drawn.window.update(pick, moment());
-        drawn.shown.show(&drawn.window);
-        settle(drawn);
-    }
-}
-
-/// Notification settings from Night Owls's menu, #general open during the call in Lounge as the canvas's window
-/// is; with `muting`, its Mute row's durations open.
-fn notify_server(muting: bool) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    now_holding(&mut window, owls, proto::rules::Place::BOTTOM, member_words());
-    let general = screens::DiscussionMessage::Open(screens::harness::channel_id("general"));
-    at(&mut window, owls, PlaceMessage::Discussion(general));
-    let messages = vec![
-        said(1, "grace", tonight(21, 2), "anyone up for a game later?"),
-        said(2, "bo", tonight(21, 5), "yes! give me ten minutes"),
-        said(3, "mira", tonight(21, 12), "I can hear the game too"),
-    ];
-    let page = screens::chat::Page { messages, older: false, newer: false, revision: 100 };
-    let first =
-        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
-    at(&mut window, owls, PlaceMessage::Discussion(first));
-    notify_read(&mut window, owls, &[]);
-    window.update(WindowMessage::Pick(owls, Pick::Notify), moment());
-    if muting {
-        at(&mut window, owls, PlaceMessage::Notify(screens::NotifyMessage::MuteRow));
-    }
-    window
-}
-
 /// Book club signed in too, as the canvas has it.
 fn books_signed_in(window: &mut Window) {
     let id = books(window);
@@ -2418,84 +1075,12 @@ fn books_signed_in(window: &mut Window) {
     book_club_seated(window, id);
 }
 
+fn owls_of(window: &Window) -> PlaceId {
+    window.places()[0].id()
+}
+
 fn books(window: &Window) -> PlaceId {
     window.places()[1].id()
-}
-
-/// Ada in the Lounge's call in Night Owls, as the canvas has her while Book club is the server open.
-fn owls_in_lounge(window: &mut Window) {
-    let owls = window.places()[0].id();
-    now_holding(window, owls, proto::rules::Place::BOTTOM, member_words());
-    in_call(window);
-}
-
-/// Book club opened, after `then`.
-fn on_books(then: fn(&mut Window)) -> Window {
-    let mut window = both(then);
-    let id = books(&window);
-    window.update(WindowMessage::Open(id), moment());
-    window
-}
-
-fn books_ended(reason: Option<CloseReason>) -> Window {
-    let mut window = both(owls_in_lounge);
-    let id = books(&window);
-    at(&mut window, id, flow(token()));
-    at(&mut window, id, flow(Report::Expired(reason)));
-    window.update(WindowMessage::Open(id), moment());
-    window
-}
-
-/// Book club, signing in again by itself, presents another key than the one this device trusts for it.
-fn key_changed() -> Window {
-    let mut window = both(owls_in_lounge);
-    let id = books(&window);
-    at(&mut window, id, flow(token()));
-    let changed = terms::LinkError::KeyChanged { trusted: key(FIRST_KEY), presented: key(NEW_KEY) };
-    at(&mut window, id, flow(Report::Unreached(changed)));
-    window.update(WindowMessage::Open(id), moment());
-    window
-}
-
-fn forgot() -> Window {
-    let mut window = books_ended(None);
-    let id = books(&window);
-    at(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Door(Message::Forgot)));
-    window
-}
-
-fn down() -> Window {
-    on_books(|window| {
-        owls_in_lounge(window);
-        let id = books(window);
-        at(window, id, flow(token()));
-        // The canvas counts down from 12 seconds, where the first try waits one: the lost link is told 11 seconds on.
-        let later = Moment { now: Instant::now() + Duration::from_secs(11), ..moment() };
-        let lost = flow(Report::Unreached(terms::LinkError::Timeout));
-        window.update(WindowMessage::At(id, lost), later);
-    })
-}
-
-fn connecting() -> Window {
-    on_books(owls_in_lounge)
-}
-
-fn new_password() -> Window {
-    on_books(|window| {
-        let id = books(window);
-        at(window, id, flow(token()));
-        at(window, id, flow(Report::Expired(None)));
-        at(
-            window,
-            id,
-            PlaceMessage::Session(screens::SessionMessage::Door(Message::Password(Secret::new(
-                "river-copper-lamp-42".into(),
-            )))),
-        );
-        at(window, id, PlaceMessage::Session(screens::SessionMessage::Door(Message::Submit)));
-        let standing = Standing { must_change: true, ..screens::harness::standing_as("ada") };
-        at(window, id, flow(Report::Accepted { token: None, named: None, standing }));
-    })
 }
 
 /// Night Owls in a call in Lounge.
@@ -2529,103 +1114,9 @@ fn levels(you: bool) -> PlaceMessage {
     PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Levels(heard)))
 }
 
-/// Night Owls in the call in Lounge with this account speaking too, as the canvas's `voice.grid` has it.
-fn in_lounge_speaking(window: &mut Window) {
-    in_lounge(window);
-    let owls = window.places()[0].id();
-    at(window, owls, levels(true));
-}
-
 /// How this account's two lanes of the call are.
 fn lanes(send: screens::Lane, receive: screens::Lane) -> PlaceMessage {
     PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Lanes { send, receive }))
-}
-
-/// How this account's take of `user`'s voice stands.
-fn taking(user: &str, take: screens::Take) -> PlaceMessage {
-    PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Taking {
-        user_id: screens::harness::member(user),
-        track: Track::Microphone,
-        take,
-    }))
-}
-
-/// The call after `then` happened to it, Night Owls open.
-fn voice(then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = both(in_lounge);
-    let owls = window.places()[0].id();
-    then(&mut window, owls);
-    window
-}
-
-/// Night Owls in Lounge holding what the canvas's default role does, which shares a screen and sends a camera, and `then`
-/// done: grace shares her screen, as the canvas has it.
-fn sharer(then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = both(in_lounge);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Encoders(encoders()), moment());
-    window.update(WindowMessage::Open(owls), moment());
-    then(&mut window, owls);
-    window
-}
-
-/// The same for an account that may share a screen and not send a camera.
-fn screen_only(then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = sharer(|_, _| {});
-    let owls = window.places()[0].id();
-    let grants = proto::rules::Grants::from_words(&["SHARE_SCREEN"]);
-    now_holding(&mut window, owls, proto::rules::Place::BOTTOM, grants);
-    then(&mut window, owls);
-    window
-}
-
-/// This account's own camera and Bo's on, as the canvas has them: each fills its card, one's own first.
-fn cameras_on(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleCamera));
-    let encoder = screens::Route::Hardware { via: "AMF".into() };
-    let started = screens::CameraSent::Started { width: 1280, height: 720, encoder };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(started)));
-    for user_id in [ME, "bo"] {
-        let started = RoomEvent::Started { user_id: screens::harness::member(user_id), track: Track::Camera };
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(started)));
-    }
-}
-
-/// Both cameras on, and the popover about this account's own open, its picture held back for the link when `limited`.
-fn camera_about(window: &mut Window, owls: PlaceId, limited: bool) {
-    cameras_on(window, owls);
-    let looked = screens::Outgoing { width: 1280, height: 720, frame_rate: Some(30), ..outgoing(limited) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(screens::CameraSent::Looked(looked))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnCameraInfo));
-}
-
-/// Bo's camera on, which this device cannot show: his card stays his tile.
-fn camera_unshown(window: &mut Window, owls: PlaceId) {
-    let started = RoomEvent::Started { user_id: screens::harness::member("bo"), track: Track::Camera };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(started)));
-    let failed = screens::Watched::Failed {
-        user_id: screens::harness::member("bo"),
-        video: proto::video::Video::Camera,
-        failed: words::Failure::CannotDecode,
-    };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(failed)));
-}
-
-/// This account's camera stopped by itself: the camera was unplugged.
-fn camera_stopped(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleCamera));
-    let failed = screens::CameraSent::Failed(words::Failure::CameraGone);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(failed)));
-}
-
-/// The account's roles lose `SHARE_CAMERA` while its camera is on: the server stops only the camera.
-fn camera_denied(window: &mut Window, owls: PlaceId) {
-    cameras_on(window, owls);
-    let grants = proto::rules::Grants::from_words(&["SHARE_SCREEN"]);
-    now_holding(window, owls, proto::rules::Place::BOTTOM, grants);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(screens::CameraSent::Denied)));
-    let stopped = RoomEvent::Stopped { user_id: screens::harness::member(ME), track: Track::Camera };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(stopped)));
 }
 
 /// The canvas's device: H.264 and AV1 on its graphics card.
@@ -2633,915 +1124,6 @@ fn encoders() -> Vec<choices::EncoderOption> {
     [choices::Codec::H264, choices::Codec::Av1]
         .map(|codec| choices::EncoderOption { codec, on: choices::EncodesOn::GraphicsCard })
         .into()
-}
-
-fn someone_shares(window: &mut Window, owls: PlaceId) {
-    for track in [Track::ScreenVideo, Track::ScreenAudio] {
-        at(
-            window,
-            owls,
-            PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Started {
-                user_id: screens::harness::member("grace"),
-                track,
-            })),
-        );
-    }
-}
-
-/// This account's own screen going out, at the canvas's size.
-fn sharing(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Starting));
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Started {
-            width: 1920,
-            height: 1080,
-            encoder: screens::Route::Hardware { via: "VA-API".into() },
-        })),
-    );
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Started {
-            user_id: screens::harness::member(ME),
-            track: Track::ScreenVideo,
-        })),
-    );
-    // The canvas shares Brave's window, whose sound goes along.
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Sound(SoundSaid::App(
-            "Brave Web Browser".into(),
-        )))),
-    );
-}
-
-/// The share panel with both sound switches off.
-fn share_menu_silent(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Quality(choices::QualityPick::ScreenSound(false))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Quality(choices::QualityPick::WindowSound(false))));
-}
-
-/// A device whose graphics card makes no AV1, so its processor does (SVT-AV1), with AV1 chosen.
-fn share_menu_processor(window: &mut Window, owls: PlaceId) {
-    let mut encoders = encoders();
-    encoders.retain(|encoder| encoder.codec != choices::Codec::Av1);
-    encoders.push(choices::EncoderOption { codec: choices::Codec::Av1, on: choices::EncodesOn::Processor });
-    window.update(WindowMessage::Encoders(encoders), moment());
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare));
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Quality(choices::QualityPick::Codec(choices::Codec::Av1))),
-    );
-}
-
-/// A device whose graphics card's encoders nobody has tested with Chatkord (NVENC, Quick Sync), H.264 its default.
-fn share_menu_untested(window: &mut Window, owls: PlaceId) {
-    let encoders = [choices::Codec::H264, choices::Codec::Av1]
-        .map(|codec| choices::EncoderOption { codec, on: choices::EncodesOn::UntestedCard })
-        .into();
-    window.update(WindowMessage::Encoders(encoders), moment());
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare));
-}
-
-/// Our own picker (Windows) open on `tab`, listing what the canvas lists, with `selected` selected.
-fn picking(window: &mut Window, owls: PlaceId, tab: screens::SourcesTab, selected: Option<&str>) {
-    use screens::{Painting, Source, SourceKey, SourceKind};
-    window.update(WindowMessage::Chooser(screens::Chooser::Own), moment());
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ChooseScreen));
-    let screen = |key: &str, size, still| Source {
-        key: SourceKey(key.into()),
-        kind: SourceKind::Screen,
-        title: None,
-        size: Some(size),
-        icon: None,
-        still: Some(Painting(still)),
-    };
-    let app = |key: &str, title: &str, at: u64| Source {
-        key: SourceKey(key.into()),
-        kind: SourceKind::Application,
-        title: Some(title.into()),
-        size: None,
-        icon: Some(Painting(100 + at)),
-        still: Some(Painting(200 + at)),
-    };
-    let listed = vec![
-        screen("m1", (3840, 2160), 1),
-        screen("m2", (1080, 1920), 2),
-        app("w1", "Plant swap wiki – Browser", 1),
-        app("w2", "Recipes for Saturday – Notes", 2),
-        app("w3", "poster.png – Photo editor", 3),
-        app("w4", "Terminal", 4),
-        app("w5", "Main menu – Game", 5),
-    ];
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Sources(listed)));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::SourcesTab(tab)));
-    if let Some(key) = selected {
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::SelectSource(SourceKey(key.into()))));
-    }
-}
-
-/// One's own screen's popover, its sound as `said`.
-fn own_about_sound(window: &mut Window, owls: PlaceId, said: SoundSaid) {
-    own_about(window, owls, false);
-    let unfound = said == SoundSaid::NotFound;
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Sound(said))));
-    if unfound {
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::SoundApps(sound_apps())));
-    }
-}
-
-/// The canvas's applications playing sound.
-fn sound_apps() -> Vec<screens::SoundApp> {
-    ["Firefox", "Spotify", "Steam"].map(|name| screens::SoundApp { name: name.into(), binary: None }).to_vec()
-}
-
-/// One's own screen pinned with its popover open on a window whose app was not found, the apps listed; `picked`
-/// names the one picked.
-fn own_sound_picking(window: &mut Window, owls: PlaceId, picked: Option<&str>) {
-    own_pinned(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(outgoing(false)))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-    let unfound = screens::Shared::Sound(SoundSaid::NotFound);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(unfound)));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::SoundApps(sound_apps())));
-    if let Some(name) = picked {
-        let said = screens::Shared::Sound(SoundSaid::App(name.into()));
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(said)));
-    }
-}
-
-/// The screen picked, its first picture awaited.
-fn share_starting(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Starting));
-}
-
-/// The screen goes out, and this device cannot show it on its card.
-fn sharing_unshown(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Unshown)));
-}
-
-fn share_failed(window: &mut Window, owls: PlaceId) {
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Failed(words::Failure::ScreenSilent))),
-    );
-}
-
-/// The account's roles lose `SHARE_SCREEN` while it shares: the server stops only the share.
-fn share_denied(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    let grants = proto::rules::Grants::from_words::<&str>(&[]);
-    now_holding(window, owls, proto::rules::Place::BOTTOM, grants);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Denied)));
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Stopped {
-            user_id: screens::harness::member(ME),
-            track: Track::ScreenVideo,
-        })),
-    );
-}
-
-fn no_encoder() -> Window {
-    let mut window = sharer(|_, _| {});
-    window.update(WindowMessage::Encoders(Vec::new()), moment());
-    window
-}
-
-/// grace's screen playing in its card in the grid, from its start.
-fn watching_in_card(window: &mut Window, owls: PlaceId) {
-    someone_shares(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(watched_card(
-            screens::ShareState::Live,
-        )))),
-    );
-}
-
-/// grace's screen playing, its sound refused by a server whose budget is spent.
-fn sound_not_carried(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    let refused = Some(words::Failure::ShareSoundNotCarried);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Sound {
-            user_id: screens::harness::member("grace"),
-            refused,
-        })),
-    );
-}
-
-/// grace's screen, which this device cannot decode.
-fn unshown(window: &mut Window, owls: PlaceId) {
-    someone_shares(window, owls);
-    let failed = words::Failure::CannotDecode;
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Failed {
-            user_id: screens::harness::member("grace"),
-            video: proto::video::Video::Screen,
-            failed,
-        })),
-    );
-}
-
-/// grace and Bo both sharing, both playing.
-fn two_share(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Started {
-            user_id: screens::harness::member("bo"),
-            track: Track::ScreenVideo,
-        })),
-    );
-    let bo = screens::ShareCard { who: screens::harness::member("bo"), ..watched_card(screens::ShareState::Live) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(bo))));
-}
-
-/// This account's own screen going out while grace's plays: its card comes second, after its own tile.
-fn sharing_and_watching(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    watching_in_card(window, owls);
-}
-
-fn pin(window: &mut Window, owls: PlaceId, card: screens::Pinned) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Pin(card)));
-}
-
-/// This account's own screen going out, pinned.
-fn own_pinned(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    pin(window, owls, screens::Pinned::OwnScreen);
-}
-
-/// Where the pointer rests in a state whose card shows its controls, as the canvas's `hover` puts it.
-fn pointer(state: &str) -> Option<LogicalPosition> {
-    let at = |x, y| Some(LogicalPosition::new(x, y));
-    match state {
-        // Bo's tile, bottom left of four.
-        "voice.card.hover" | "voice.camera.hover" | "voice.camera.paused" | "voice.camera.out" => at(500.0, 550.0),
-        // grace's screen, the third card of five: top right.
-        "voice.watch.card" | "voice.watch.nosound" | "voice.watch.info.software" => at(900.0, 250.0),
-        // Our own screen, the second card: top middle.
-        "voice.sharing.own"
-        | "voice.share.info"
-        | "voice.share.info.screen"
-        | "voice.share.info.nosound"
-        | "voice.share.info.held"
-        | "voice.share.info.scaled"
-        | "voice.share.info.ceiling"
-        | "voice.share.info.busy"
-        | "voice.share.info.slow"
-        | "voice.share.info.untested"
-        | "voice.share.info.software"
-        | "voice.share.info.unwatched" => at(800.0, 250.0),
-        // The pinned card on the stage.
-        "voice.watch"
-        | "voice.watch.out"
-        | "voice.pin.person"
-        | "voice.pin.own"
-        | "app.share.sound.pick"
-        | "app.share.sound.picked"
-        | "voice.watch.reconnecting"
-        | "voice.watch.paused"
-        | "voice.watch.zoom" => at(800.0, 300.0),
-        // The middle of a screen's own window.
-        "voice.popout" => at(whole_size().width / 2.0, whole_size().height / 2.0),
-        // The splitter, on the rule after the rail and the pane.
-        "app.pane.handle" => at(design::RAIL_WIDTH + design::BORDER_WIDTH + design::PANE_WIDTH + 0.5, 400.0),
-        // The stage, away from the pinned card's bar: the strip's toggle shows.
-        "voice.watch.strip" => at(800.0, 450.0),
-        // The floating card, by the bottom right corner.
-        "voice.mini" | "voice.mini.own" => at(1100.0, 650.0),
-        // #ideas in the side pane, where its gear shows.
-        "app.channels.hover" => at(180.0, 181.0),
-        // Reply in the bar over Bo's edited message, the second of his run.
-        "chat.hover" => at(956.0, 345.0),
-        // The splitter on the members column's edge.
-        "chat.members.handle" => at(whole_size().width - design::MEMBERS_WIDTH - design::BORDER_WIDTH + 0.5, 400.0),
-        _ => None,
-    }
-}
-
-/// grace's screen pinned: it fills the stage.
-fn watching(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Pin(screens::Pinned::Screen(screens::harness::member("grace")))),
-    );
-}
-
-/// grace's screen pinned, then in a window of its own.
-fn watching_out(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::PopOut(
-            screens::harness::member("grace"),
-            proto::video::Video::Screen,
-        )),
-    );
-}
-
-/// Bo's camera in a window of its own: its card says so.
-fn camera_out(window: &mut Window, owls: PlaceId) {
-    cameras_on(window, owls);
-    let out = screens::CallMessage::PopOut(screens::harness::member("bo"), proto::video::Video::Camera);
-    at(window, owls, PlaceMessage::Call(out));
-}
-
-/// grace's screen pinned with Appearance open over the call: it floats.
-fn floating(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), moment());
-}
-
-/// grace's screen pinned with the strip put away: it takes the whole stage.
-fn watching_without_strip(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleStrip(screens::Stage::Tall)));
-}
-
-/// grace's screen pinned and zoomed to 250 %, its centre where the canvas has it: 62 % across, 40 % down.
-fn watching_zoomed(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleZoom(screens::harness::member("grace"))));
-    // From the whole picture, a zoom to 2.5 toward a point 70 % across and a third down centres it there.
-    let wheel = screens::CallMessage::ZoomWheel { notches: 15, at: (560.0, 150.0), area: (800.0, 450.0) };
-    at(window, owls, PlaceMessage::Call(wheel));
-}
-
-/// grace's screen over the whole display, as its Full screen button leaves it.
-fn full_screen(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::FullScreen(screens::harness::member("grace"))));
-}
-
-/// The same once the pointer rested: only the picture.
-fn full_screen_calm(window: &mut Window, owls: PlaceId) {
-    full_screen(window, owls);
-    let later = screens::Moment { now: moment().now + design::FULL_SCREEN_CALM * 2, ..moment() };
-    window.update(WindowMessage::Tick, later);
-}
-
-fn watching_about(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleInfo(screens::harness::member("grace"))));
-}
-
-/// grace's screen pinned and paused for this viewer alone: its last picture under the veil.
-fn watching_paused(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    let paused = screens::Pinned::Screen(screens::harness::member("grace"));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::TogglePause(paused)));
-}
-
-/// grace's screen in its card with what it is open, decoded by the processor.
-fn watching_software_about(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    let card = screens::ShareCard { decoder: screens::Route::Software, ..watched_card(screens::ShareState::Live) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleInfo(screens::harness::member("grace"))));
-}
-
-/// Bo's camera on and shown, his card under the pointer.
-fn camera_hover(window: &mut Window, owls: PlaceId) {
-    let started = RoomEvent::Started { user_id: screens::harness::member("bo"), track: Track::Camera };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(started)));
-}
-
-/// Bo's camera paused for this viewer alone, this account's own on as the canvas has it: its last picture under the veil.
-fn camera_paused(window: &mut Window, owls: PlaceId) {
-    cameras_on(window, owls);
-    let paused = screens::Pinned::Person(screens::harness::member("bo"));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::TogglePause(paused)));
-}
-
-/// grace's screen pinned with what it is open, after 37 pictures came faster than they were painted.
-fn watching_unpainted(window: &mut Window, owls: PlaceId) {
-    watching_about(window, owls);
-    let card = screens::ShareCard { dropped: 37, ..watched_card(screens::ShareState::Live) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
-}
-
-/// grace's stream in its card, which this computer cannot keep up with.
-fn watching_behind(window: &mut Window, owls: PlaceId) {
-    someone_shares(window, owls);
-    let card = watched_card(screens::ShareState::Behind);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
-}
-
-/// The same pinned with what it is open.
-fn watching_behind_about(window: &mut Window, owls: PlaceId) {
-    watching_about(window, owls);
-    let card = watched_card(screens::ShareState::Behind);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
-}
-
-/// grace's screen pinned with what it is open, after it froze twice and three frames were not decoded.
-fn watching_froze(window: &mut Window, owls: PlaceId) {
-    watching_about(window, owls);
-    let card = screens::ShareCard {
-        refused: 3,
-        freezes: (2, std::time::Duration::from_millis(900)),
-        ..watched_card(screens::ShareState::Live)
-    };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(card))));
-}
-
-/// The popover about this account's own screen, held back for the link when `limited`.
-fn own_about(window: &mut Window, owls: PlaceId, limited: bool) {
-    sharing(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(outgoing(limited)))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-/// This account's screen encoded by the processor, its popover open.
-fn own_about_software(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    let software = screens::Outgoing { encoder: screens::Route::Software, ..outgoing(false) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(software))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-/// This account's screen while nobody watches it: nothing is sent, so the size has no frame rate.
-fn unwatched() -> screens::Outgoing {
-    screens::Outgoing { frame_rate: None, bits_per_second: 0, ..outgoing(false) }
-}
-
-/// The server's word that nobody takes this account's screen.
-fn nobody_watches(window: &mut Window, owls: PlaceId) {
-    let told =
-        screens::CallMessage::OwnWatched { video: proto::video::Video::Screen, watched: screens::OwnWatch::Unwatched };
-    at(window, owls, PlaceMessage::Call(told));
-}
-
-/// The popover about this account's screen while nobody watches it.
-fn own_about_unwatched(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(unwatched()))));
-    nobody_watches(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-/// The connection popover while this account shares and nobody watches: nothing goes out.
-fn unwatched_stats(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(unwatched()))));
-    nobody_watches(window, owls);
-    looks(window, owls, with_share(good(), 48_000, 903_512, 1_200_000_000));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Stats));
-}
-
-/// This account's screen sent at 720p, as the canvas has it: 1920 × 1080 scaled down.
-fn own_about_scaled(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    let scaled = screens::Outgoing { width: 1280, height: 720, scaled_from: Some((1920, 1080)), ..outgoing(false) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(scaled))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-/// This account's screen, `reduced` from what was chosen, as the canvas has it, its popover open.
-fn own_about_reduced(window: &mut Window, owls: PlaceId, sent: screens::Outgoing, reduced: screens::Reduced) {
-    sharing(window, owls);
-    let looked = screens::Outgoing { reduced: Some(reduced), ..sent };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(looked))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-/// A 4K screen started at 15 a second to fit a ceiling of 4 Mbit/s.
-fn own_about_ceiling(window: &mut Window, owls: PlaceId) {
-    let sent = screens::Outgoing {
-        width: 3840,
-        height: 2160,
-        frame_rate: Some(15),
-        bits_per_second: 4_000_000,
-        ..outgoing(false)
-    };
-    let cause = screens::Reduction::Ceiling { bits_per_second: 4_000_000 };
-    own_about_reduced(window, owls, sent, screens::Reduced { from_size: None, from_frame_rate: 60, cause });
-}
-
-/// A busy screen sent at 30 a second though it was chosen at 60, under a rate of 8 Mbit/s.
-fn own_about_busy(window: &mut Window, owls: PlaceId) {
-    let sent = screens::Outgoing { frame_rate: Some(30), ..outgoing(false) };
-    let cause = screens::Reduction::Busy { ceiling: Some(8_000_000) };
-    own_about_reduced(window, owls, sent, screens::Reduced { from_size: None, from_frame_rate: 60, cause });
-}
-
-/// A screen sent at 30 a second though it was chosen at 60, because the encoder could not keep up.
-fn own_about_slow(window: &mut Window, owls: PlaceId) {
-    let sent = screens::Outgoing { frame_rate: Some(30), ..outgoing(false) };
-    let cause = screens::Reduction::Encoder;
-    own_about_reduced(window, owls, sent, screens::Reduced { from_size: None, from_frame_rate: 60, cause });
-}
-
-/// This account's screen sent through an encoder nobody has tested with Chatkord.
-fn own_about_untested(window: &mut Window, owls: PlaceId) {
-    sharing(window, owls);
-    let untested =
-        screens::Outgoing { encoder: screens::Route::UntestedHardware { via: "D3D11".into() }, ..outgoing(false) };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(untested))));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleOwnInfo));
-}
-
-fn watch_reconnecting(window: &mut Window, owls: PlaceId) {
-    someone_shares(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Pin(screens::Pinned::Screen(screens::harness::member("grace")))),
-    );
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Watched(screens::Watched::Card(watched_card(
-            screens::ShareState::Reconnecting,
-        )))),
-    );
-}
-
-fn watched_card(state: screens::ShareState) -> screens::ShareCard {
-    screens::ShareCard {
-        who: screens::harness::member("grace"),
-        width: 1920,
-        height: 1080,
-        frame_rate: Some(60),
-        dropped: 0,
-        codec: "H.264".into(),
-        decoder: screens::Route::Hardware { via: "VA-API".into() },
-        refused: 0,
-        freezes: (0, std::time::Duration::ZERO),
-        state,
-    }
-}
-
-/// The connection popover while this account shares, as the canvas has it, held back for the link when `limited`.
-fn shared_stats(window: &mut Window, owls: PlaceId, health: screens::Health, limited: bool) {
-    sharing(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Shared(screens::Shared::Looked(outgoing(limited)))));
-    looks(window, owls, health);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Stats));
-}
-
-/// The connection popover while this account's camera alone is on, encoded by `encoder`, as the canvas has it.
-fn camera_stats(window: &mut Window, owls: PlaceId, encoder: screens::Route, limited: bool) {
-    own_camera_looked(window, owls, encoder, limited);
-    // A picture held back for the link is a fair connection, as the canvas has it.
-    looks(window, owls, if limited { fair() } else { good() });
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Stats));
-}
-
-/// This account's camera on and looked at once, encoded by `encoder`, at the canvas's figures.
-fn own_camera_looked(window: &mut Window, owls: PlaceId, encoder: screens::Route, limited: bool) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleCamera));
-    let started = screens::CameraSent::Started { width: 1280, height: 720, encoder: encoder.clone() };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(started)));
-    let mine = RoomEvent::Started { user_id: screens::harness::member(ME), track: Track::Camera };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(mine)));
-    let looked = screens::Outgoing {
-        codec: "H.264".into(),
-        encoder,
-        width: 1280,
-        height: 720,
-        scaled_from: None,
-        frame_rate: Some(30),
-        bits_per_second: 1_500_000,
-        frames: 54_210,
-        key_frames_made: 1,
-        key_frames_asked: 0,
-        resent_bytes: 0,
-        restarts: 0,
-        limited,
-        reduced: None,
-    };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Camera(screens::CameraSent::Looked(looked))));
-}
-
-/// `health` with a share going out: Sending and the call's upload count it, as the canvas has them.
-fn with_share(health: screens::Health, bits_per_second: u64, packets: u64, up_bytes: u64) -> screens::Health {
-    screens::Health { sending: screens::Flow { packets, bits_per_second }, up_bytes, ..health }
-}
-
-/// This account's share as the canvas has it: held back, a quarter of the rate goes out.
-fn outgoing(limited: bool) -> screens::Outgoing {
-    screens::Outgoing {
-        codec: "H.264".into(),
-        encoder: screens::Route::Hardware { via: "VA-API".into() },
-        width: 1920,
-        height: 1080,
-        scaled_from: None,
-        frame_rate: Some(60),
-        bits_per_second: if limited { 2_000_000 } else { 8_000_000 },
-        frames: 212_604,
-        key_frames_made: if limited { 9 } else { 2 },
-        key_frames_asked: if limited { 8 } else { 1 },
-        resent_bytes: if limited { 1_800_000 } else { 12_400 },
-        restarts: if limited { 4 } else { 1 },
-        limited,
-        reduced: None,
-    }
-}
-
-/// An administrator's menu on grace: what the canvas's person popover holds under "As an admin".
-/// A member's popover on grace: her volume on this device, and nothing an administrator does.
-fn volume(window: &mut Window, owls: PlaceId) {
-    people(window, owls, &[ADMIN_ROLE, HOSTS_ROLE, HELPERS_ROLE], false);
-    window.update(WindowMessage::Person(owls, screens::harness::member("grace"), screens::PersonFrom::Card), moment());
-}
-
-/// grace's voice muted for this device alone, her popover open.
-fn volume_muted(window: &mut Window, owls: PlaceId) {
-    volume(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::MuteForMe(screens::harness::member("grace"), choices::Audio::Voice)),
-    );
-}
-
-/// grace's screen pinned, the popover of its sound open.
-fn watching_volume(window: &mut Window, owls: PlaceId) {
-    watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ShareSound(screens::harness::member("grace"))));
-}
-
-/// grace's screen shared without sound: its card has no volume.
-fn watching_no_sound(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    let stopped = RoomEvent::Stopped { user_id: screens::harness::member("grace"), track: Track::ScreenAudio };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(stopped)));
-}
-
-/// Audio controls open while grace shares: Bo at 40 % and the sound of grace's screen muted here.
-fn audio_controls(window: &mut Window, owls: PlaceId) {
-    watching_in_card(window, owls);
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::KeepVolume(screens::harness::member("bo"), choices::Audio::Voice, 40)),
-    );
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::MuteForMe(screens::harness::member("grace"), choices::Audio::Share)),
-    );
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::AudioControls));
-}
-
-/// Voice options open while grace and this account share.
-fn view_menu(window: &mut Window, owls: PlaceId) {
-    sharing_and_watching(window, owls);
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ViewMenu));
-}
-
-/// Both of Voice options' hides on while grace and this account share: only grace's screen.
-fn view_hidden(window: &mut Window, owls: PlaceId) {
-    sharing_and_watching(window, owls);
-    for pick in [choices::ViewPick::People, choices::ViewPick::OwnShare] {
-        window.update(WindowMessage::Look(choices::LookPick::View(pick)), moment());
-    }
-}
-
-/// Always show voice controls off while grace and this account share, the pointer off the call: no bar.
-fn view_controls(window: &mut Window, owls: PlaceId) {
-    sharing_and_watching(window, owls);
-    window.update(WindowMessage::Look(choices::LookPick::View(choices::ViewPick::Controls)), moment());
-}
-
-/// Audio controls open with no one else in the call.
-fn audio_controls_alone() -> Window {
-    let mut window = alone();
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::AudioControls));
-    window
-}
-
-fn mod_menu(window: &mut Window, owls: PlaceId) {
-    let seated: Vec<screens::Occupant> = ["grace", "bo", "mira"]
-        .map(|user| screens::Occupant {
-            user_id: screens::harness::member(user),
-            colour: None,
-            name: user.into(),
-            state: choices::State::default(),
-            sharing: false,
-            camera: false,
-            held: false,
-            place: proto::rules::Place::BOTTOM,
-        })
-        .into_iter()
-        .chain([screens::Occupant {
-            user_id: screens::harness::member(ME),
-            colour: None,
-            name: ADA.into(),
-            state: choices::State::default(),
-            sharing: false,
-            camera: false,
-            held: false,
-            place: screens::harness::ADMIN_PLACE,
-        }])
-        .collect();
-    now_holding(window, owls, screens::harness::ADMIN_PLACE, every_word());
-    people(window, owls, &[MODS_ROLE, HOSTS_ROLE, HELPERS_ROLE], false);
-    // Becoming an administrator says so in a toast; opening the server puts it away.
-    window.update(WindowMessage::Open(owls), moment());
-    at(
-        window,
-        owls,
-        PlaceMessage::Lobby(screens::LobbyMessage::Occupancy {
-            channel_id: screens::harness::channel_id("lounge"),
-            people: seated,
-        }),
-    );
-    window.update(WindowMessage::Person(owls, screens::harness::member("grace"), screens::PersonFrom::Card), moment());
-}
-
-/// This account's send connection lost its route and is being made again.
-fn mending(window: &mut Window, owls: PlaceId) {
-    at(window, owls, lanes(screens::Lane::Mending, screens::Lane::Up));
-}
-
-/// The connection everyone is heard over lost its route and is being made again: each voice taken waits for it.
-fn others_mending(window: &mut Window, owls: PlaceId) {
-    for user in ["grace", "bo", "mira"] {
-        at(window, owls, taking(user, screens::Take::Taken));
-    }
-    at(window, owls, lanes(screens::Lane::Up, screens::Lane::Mending));
-}
-
-/// Just joined: nothing was sent over this account's send connection yet.
-fn own_connecting(window: &mut Window, owls: PlaceId) {
-    at(window, owls, lanes(screens::Lane::Starting, screens::Lane::Up));
-}
-
-/// Bo's voice was asked for longer ago than a moment and is not taken yet; the room looks again at its next levels.
-fn other_connecting(window: &mut Window, owls: PlaceId) {
-    at(window, owls, taking("bo", screens::Take::Asked));
-    let later = Moment { now: Instant::now() + design::CONNECTING_AFTER * 2, ..moment() };
-    window.update(WindowMessage::At(owls, levels(false)), later);
-}
-
-/// Bo's voice was refused to this account.
-fn other_failed(window: &mut Window, owls: PlaceId) {
-    at(window, owls, taking("bo", screens::Take::Refused));
-}
-
-/// An administrator muted this account for everyone, its own mute on: the microphone on the danger ground and the
-/// stage saying it stays muted once the hold is lifted.
-fn mod_muted(window: &mut Window, owls: PlaceId) {
-    held_by_admin(window, owls, true);
-}
-
-/// The same with its own mute off: the stage says the microphone is on once the hold is lifted.
-fn mod_muted_own(window: &mut Window, owls: PlaceId) {
-    held_by_admin(window, owls, false);
-}
-
-/// An administrator muted this account for everyone, its own mute `muted`.
-fn held_by_admin(window: &mut Window, owls: PlaceId, muted: bool) {
-    at(window, owls, mute_state(muted, false));
-    at(
-        window,
-        owls,
-        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Held {
-            user_id: screens::harness::member(ME),
-            held: true,
-        })),
-    );
-}
-
-/// The share panel open, its bitrate Custom and `typed` in its field.
-fn share_custom(window: &mut Window, owls: PlaceId, typed: &str) {
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleShare));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Rate(screens::RateMessage::Custom)));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Rate(screens::RateMessage::Typed(typed.into()))));
-}
-
-/// An administrator took this account out of Lounge.
-fn mod_removed(window: &mut Window, owls: PlaceId) {
-    let end = screens::End::Closed(Some(proto::chatkord_v1::CloseReason::TakenOut));
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(end))));
-    lounge_seated(window, owls);
-}
-
-/// Taken out of Lounge while Appearance was open over the call: the page says so.
-fn taken_under_a_page(window: &mut Window, owls: PlaceId) {
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), moment());
-    mod_removed(window, owls);
-}
-
-/// Book club open while the call is in Lounge on Night Owls: its picture carries the call's mark.
-fn books_opened(window: &mut Window, _: PlaceId) {
-    let books = window.places()[1].id();
-    window.update(WindowMessage::Open(books), moment());
-    book_club_reading(window, books);
-}
-
-/// Book club open while the call on Night Owls is taken out: the notice on Book club names Night Owls.
-fn taken_elsewhere(window: &mut Window, owls: PlaceId) {
-    books_opened(window, owls);
-    mod_removed(window, owls);
-}
-
-/// Only this account in the call, in Lounge.
-fn mute_state(mic_muted: bool, deafened: bool) -> PlaceMessage {
-    PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::State {
-        user_id: screens::harness::member(ME),
-        state: choices::State { mic_muted, deafened },
-    }))
-}
-
-/// Alone in Quiet corner, holding what a member holds.
-fn alone() -> Window {
-    let mut window = both(books_signed_in);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, proto::rules::Place::BOTTOM, member_words());
-    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Join(screens::harness::channel_id("corner"))));
-    let joined = RoomEvent::Joined {
-        members: vec![Person::new(screens::harness::member(ME), ADA)],
-        streams: vec![(screens::harness::member(ME), Track::Microphone)],
-    };
-    at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::Room(joined)));
-    at(&mut window, owls, lanes(screens::Lane::Up, screens::Lane::Up));
-    lounge_seated(&mut window, owls);
-    window
-}
-
-/// This account listed in Lounge while another device holds the seat.
-fn other_device() -> Window {
-    let mut window = both(books_signed_in);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, proto::rules::Place::BOTTOM, member_words());
-    let mut people = vec![screens::Occupant {
-        user_id: screens::harness::member(ME),
-        colour: None,
-        name: ADA.into(),
-        state: choices::State::default(),
-        sharing: false,
-        camera: false,
-        held: false,
-        place: proto::rules::Place::BOTTOM,
-    }];
-    people.extend(lounge_people());
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Lobby(screens::LobbyMessage::Occupancy {
-            channel_id: screens::harness::channel_id("lounge"),
-            people,
-        }),
-    );
-    reading_general(&mut window);
-    window
-}
-
-/// The call's devices as the canvas lists them, `microphone` in use or else the default; the menu open when `open`,
-/// and a notice told when there is one.
-fn devices(microphone: Option<&str>, open: bool, told: Option<Sentence>) -> Window {
-    let listed =
-        |asked: Option<&str>, label: &str| screens::Listed { asked: asked.map(str::to_string), label: label.into() };
-    let sound = screens::Sound {
-        microphones: vec![
-            listed(None, BUILT_IN),
-            listed(Some(HEADSET_MIC), HEADSET_MIC),
-            listed(Some(BUILT_IN), BUILT_IN),
-        ],
-        speakers: vec![
-            listed(None, BUILT_IN),
-            listed(Some(HEADSET_SPEAKER), HEADSET_SPEAKER),
-            listed(Some(BUILT_IN), BUILT_IN),
-        ],
-        microphone: microphone.map(str::to_string),
-        speaker: Some(HEADSET_SPEAKER.into()),
-    };
-    let mut window = both(in_lounge);
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::Sound(sound)));
-    if open {
-        at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::Devices));
-    }
-    if let Some(told) = told {
-        at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::Notice(screens::Subject::Microphone, told)));
-    }
-    window
 }
 
 /// The devices the canvas names: what the system has built in, and the headset.
@@ -3552,115 +1134,30 @@ const HEADSET_SPEAKER: &str = "USB Headset Analog Stereo";
 const DESK_MIC: &str = "USB Desk Microphone";
 
 /// Appearance, on a system whose languages are the canvas's: English, which Match system names.
-fn appearance() -> Window {
-    let mut window = both(in_lounge_reading);
+fn appearance(window: &mut Window) {
     let english: Vec<words::LanguageIdentifier> = "en-US".parse().into_iter().collect();
     window.update(WindowMessage::SystemLanguages(english), moment());
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), moment());
-    window
 }
 
-/// Appearance with the Language field's menu open.
-fn appearance_language() -> Window {
-    let mut window = appearance();
-    window.update(WindowMessage::LanguageMenu, moment());
-    window
-}
-
-/// Appearance with messages at 18 px and 24 px between runs, as the canvas draws its preview larger.
-fn appearance_messages() -> Window {
-    let mut window = appearance();
-    let size = design::MessageSize::of_px(18).expect("a step");
-    let gap = design::RunGap::of_px(24).expect("a step");
-    window.update(WindowMessage::Look(choices::LookPick::MessageSize(size)), moment());
-    window.update(WindowMessage::Look(choices::LookPick::RunGap(gap)), moment());
-    window
-}
-
-/// Book club signed out, its door open, and the rail's gear pressed there: this device's first page, Night Owls in its
-/// call meanwhile.
-fn door_devices() -> Window {
-    let mut window = both(in_call);
-    let id = books(&window);
-    at(&mut window, id, flow(token()));
-    at(&mut window, id, flow(Report::Expired(None)));
-    window.update(WindowMessage::Open(id), moment());
-    window.update(WindowMessage::OpenSettings, moment());
-    window
-}
-
-/// Both servers remembered and neither signed in, Night Owls's session ended and Book club not answering, and the
-/// rail's gear pressed: this device's first page alone.
-fn settings_signed_out() -> Window {
-    let rows = vec![Opening::Account(night_owls(), ADA.into()), Opening::Account(book_club(), ADA.into())];
-    let window = Window::launch(rows, None, Instant::now()).0;
-    let linux = choices::Remembered { startup: Some(choices::Startup::default()), ..choices::Remembered::default() };
-    let mut window = window.remembering(linux, std::collections::BTreeMap::new());
-    let (owls, club) = (window.places()[0].id(), books(&window));
-    at(&mut window, owls, flow(token()));
-    at(&mut window, owls, flow(Report::Expired(None)));
-    at(&mut window, club, flow(token()));
-    at(&mut window, club, flow(Report::Unreached(terms::LinkError::Timeout)));
-    window.update(WindowMessage::Open(owls), moment());
-    window.update(WindowMessage::OpenSettings, moment());
-    window
-}
-
-/// `window` with the client's debug report asked for: its dialog, or, once `saved`, the page naming the file.
-fn reported(mut window: Window, saved: bool) -> Window {
-    use screens::ReportMessage;
-    window.update(WindowMessage::Machine(screens::harness::machine()), moment());
-    window.update(WindowMessage::Report(ReportMessage::Open), moment());
-    window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
-    window.update(WindowMessage::Report(ReportMessage::Read(screens::ReportLogs::default())), moment());
-    if saved {
-        window.update(WindowMessage::Report(ReportMessage::Download), moment());
-        let file = screens::Saved::Written("chatkord-client-report-1794912120.txt".into());
-        window.update(WindowMessage::Report(ReportMessage::Saved(file)), moment());
-    }
-    window
-}
-
-/// The sign-in door's gear, About Chatkord there, and the report's dialog over it.
-fn door_report() -> Window {
-    let mut window = door_devices();
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
-    window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
-    reported(window, false)
-}
-
-/// Voice and video open over Book club while it connects, the microphone test running.
-fn reconnecting_devices() -> Window {
-    let mut window = voice_settings_with(in_call);
-    let id = books(&window);
-    window.update(WindowMessage::Open(id), moment());
-    window.update(WindowMessage::TestMicrophone, moment());
-    window
-}
-
-fn notifications() -> Window {
-    let mut window = both(in_lounge_reading);
+fn notifications(window: &mut Window) {
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Notifications), moment());
-    window
 }
 
 /// The device page `page`, open.
-fn device_page(page: screens::DevicePage) -> Window {
-    let mut window = both(in_lounge_reading);
+fn device_page(window: &mut Window, page: screens::DevicePage) {
     window.update(WindowMessage::OpenDevice(page), moment());
-    window
 }
 
 /// Notifications with `typed` in the settings search.
-fn settings_searched(typed: &str) -> Window {
-    let mut window = notifications();
+fn settings_searched(window: &mut Window, typed: &str) {
+    notifications(window);
     window.update(WindowMessage::SettingsSearch(screens::SettingsSearchMessage::Typed(typed.into())), moment());
-    window
 }
 
 /// Appearance with its sections' tops measured and the second one in view.
-fn section_tree() -> Window {
-    let mut window = appearance();
+fn section_tree(window: &mut Window) {
+    appearance(window);
     let target = window.settings_target().expect("a page is open");
     let sections: Vec<_> = window.sections_shown(target).iter().map(|section| section.id).collect();
     let mut top = 0.0_f32;
@@ -3672,45 +1169,32 @@ fn section_tree() -> Window {
         WindowMessage::Spy(screens::SpyMessage::Scrolled { by: 380.0, reach: 2000.0, height: 600.0 }),
         moment(),
     );
-    window
 }
 
 /// Ada's account page with her display name changed, so the unsaved bar shows.
-fn profile_typed() -> Window {
-    let mut window = profile();
-    let owls = window.places()[0].id();
+fn profile_typed(window: &mut Window) {
+    profile(window);
+    let owls = owls_of(window);
     let typed = screens::ProfileMessage::DisplayName("Ada L.".into());
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Profile(typed)));
-    window
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Profile(typed)));
 }
 
-fn startup() -> Window {
-    let mut window = both(in_lounge_reading);
+fn startup(window: &mut Window) {
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Desktop), moment());
-    window
 }
 
-/// The tray choice made, then the start at sign-in turned off: the second switch holds its value, disabled.
-fn startup_held() -> Window {
-    let mut window = startup();
-    for flip in [WindowMessage::ToggleAtSignIn, WindowMessage::ToggleStartsIn, WindowMessage::ToggleAtSignIn] {
-        window.update(flip, moment());
-    }
-    window
-}
-
-/// About Chatkord with the design's notices and version, whatever runs, found up to date; `open` is the group folded
-/// open.
-fn about(open: Option<usize>) -> Window {
+/// `Fixture::OwlsBuilt`: Night Owls and Book club greeted with their releases, the build the design's, found up to date.
+fn built() -> Window {
     let mut window = both(in_lounge_reading).built_as(screens::harness::BUILD);
     greeted_builds(&mut window);
-    reach(&mut window, Reached::UpToDate);
+    reach(&mut window);
+    window
+}
+
+/// About Chatkord with the design's notices.
+fn licences(window: &mut Window) {
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
     window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
-    if let Some(group) = open {
-        window.update(WindowMessage::ToggleNotice(group), moment());
-    }
-    window
 }
 
 /// Each server greeted with its release: Night Owls 0.9.0, Book club 0.8.2.
@@ -3724,84 +1208,19 @@ fn greeted_builds(window: &mut Window) {
     }
 }
 
-/// About Chatkord outside a call, a newer version in place.
-fn about_update_ready() -> Window {
-    let mut window = both(books_signed_in).built_as(screens::harness::BUILD);
-    greeted_builds(&mut window);
-    reach(&mut window, Reached::Ready);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
-    window.update(WindowMessage::NoticesRead(Some(screens::harness::notices())), moment());
-    window
-}
-
-/// About Chatkord in a build with no package: no notices, and no update channel.
-fn about_absent() -> Window {
-    let mut window = both(in_lounge_reading).built_as(screens::harness::BUILD);
-    greeted_builds(&mut window);
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Licences), moment());
-    window.update(WindowMessage::NoticesRead(None), moment());
-    window
-}
-
-/// How far the canvas's update has got.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reached {
-    UpToDate,
-    Downloading,
-    Ready,
-}
-
-/// `window` told its build offers updates, then checked by itself after its first wait, as far as `reached`.
-fn reach(window: &mut Window, reached: Reached) {
+/// `window` told its build offers updates, then checked by itself after its first wait and found up to date.
+fn reach(window: &mut Window) {
     use screens::{UpdateFound, UpdateMessage};
     let start = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
     let checked = start + screens::FIRST_CHECK;
-    let found = match reached {
-        Reached::UpToDate => UpdateFound::Nothing,
-        Reached::Downloading | Reached::Ready => UpdateFound::Newer("0.9.1".into()),
-    };
-    let mut told = vec![
+    let told = [
         UpdateMessage::Offered(start),
         UpdateMessage::Clock(checked),
-        UpdateMessage::Checked { at: checked, found },
+        UpdateMessage::Checked { at: checked, found: UpdateFound::Nothing },
     ];
-    told.extend(match reached {
-        Reached::UpToDate => None,
-        Reached::Downloading => Some(UpdateMessage::Progress(screens::Percent::new(64))),
-        Reached::Ready => Some(UpdateMessage::Placed),
-    });
     for message in told {
         window.update(WindowMessage::Update(message), moment());
     }
-}
-
-/// The general channel open with the side pane's notice of an update as far as `reached`, in the call in Lounge when
-/// `in_voice`.
-fn updating(reached: Reached, in_voice: bool) -> Window {
-    let mut window = if in_voice {
-        in_general(|window, owls| {
-            in_call(window);
-            let open = screens::DiscussionMessage::Open(screens::harness::channel_id("general"));
-            at(window, owls, PlaceMessage::Discussion(open));
-            let page = screens::chat::Page { messages: tonight_three(), older: false, newer: false, revision: 100 };
-            let timeline = screens::harness::general_timeline();
-            let read = screens::DiscussionMessage::Page { timeline, end: None, page: Ok(page) };
-            at(window, owls, PlaceMessage::Discussion(read));
-        })
-    } else {
-        in_channel("general", tonight_three(), |_, _| {})
-    };
-    reach(&mut window, reached);
-    window
-}
-
-/// The Appearance page after `steps` presses of +; the canvas draws its page unzoomed, so this is drawn so too.
-fn zoomed(steps: usize) -> Window {
-    let mut window = appearance();
-    for _ in 0..steps {
-        window.update(WindowMessage::Look(choices::LookPick::Zoom(choices::ZoomPick::In)), moment());
-    }
-    window
 }
 
 /// The sound devices as the canvas lists them: the default in use for the microphone, the headset for the speaker.
@@ -3825,14 +1244,16 @@ fn sound_listed() -> screens::ProbeHeard {
     screens::ProbeHeard::Sound(sound)
 }
 
-/// Settings › Voice and video as the canvas draws it: the default in use for a microphone whose saved choice is
-/// unplugged, the headset for the speaker, and the microphone's level at 58.
-fn voice_settings() -> Window {
-    voice_settings_with(in_lounge_reading)
+/// Settings › Voice and video as the canvas draws it: the microphone's level at 58.
+fn voice_settings(window: &mut Window) {
+    window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), moment());
+    window.update(WindowMessage::Probed(sound_listed()), moment());
+    window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), moment());
 }
 
-/// The same, with `then` done first.
-fn voice_settings_with(then: fn(&mut Window)) -> Window {
+/// `Fixture::OwlsDevices`: the default in use for a microphone whose saved choice is unplugged, the headset for the
+/// speaker, and the computer's encoders.
+fn devices() -> Window {
     let remembered = choices::Remembered {
         startup: Some(choices::Startup::default()),
         microphone: Some(choices::Picked { id: DESK_MIC.into(), label: DESK_MIC.into() }),
@@ -3849,11 +1270,8 @@ fn voice_settings_with(then: fn(&mut Window)) -> Window {
         auto_update: choices::AutoUpdate::On,
         emoji: choices::EmojiPicks::default(),
     };
-    let mut window = both(then).remembering(remembered, std::collections::BTreeMap::new());
+    let mut window = both(in_lounge_reading).remembering(remembered, std::collections::BTreeMap::new());
     window.update(WindowMessage::Encoders(encoders()), moment());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), moment());
-    window.update(WindowMessage::Probed(sound_listed()), moment());
-    window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), moment());
     window
 }
 
@@ -3865,142 +1283,6 @@ fn cameras_listed() -> screens::ProbeHeard {
     };
     let fast = vec![choices::CameraResolution::P720, choices::CameraResolution::P480];
     screens::ProbeHeard::Cameras(Ok(vec![listed(BUILT_IN_CAMERA, Vec::new()), listed(USB_CAMERA, fast)]))
-}
-
-/// Voice and video with `chosen` kept and the cameras listed, and the test as `test` says: none asked, asked and not
-/// answered, or answered.
-fn camera_settings(chosen: &str, test: Option<Option<Result<(), words::Failure>>>) -> Window {
-    let mut window = voice_settings();
-    let camera = choices::CameraSettings {
-        device: Some(choices::Picked { id: chosen.into(), label: chosen.into() }),
-        ..Default::default()
-    };
-    window.update(WindowMessage::PickCamera(camera.device), moment());
-    window.update(WindowMessage::Probed(cameras_listed()), moment());
-    if let Some(answer) = test {
-        window.update(WindowMessage::TestCamera, moment());
-        if let Some(answer) = answer {
-            window.update(WindowMessage::Probed(screens::ProbeHeard::CameraTest(answer)), moment());
-        }
-    }
-    window
-}
-
-/// Voice and video while the call sends this account's camera: the preview is the call's picture.
-fn camera_live_settings() -> Window {
-    let mut window = sharer(cameras_on);
-    let picked = choices::Picked { id: USB_CAMERA.into(), label: USB_CAMERA.into() };
-    window.update(WindowMessage::PickCamera(Some(picked)), moment());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), moment());
-    window.update(WindowMessage::Probed(sound_listed()), moment());
-    window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), moment());
-    window.update(WindowMessage::Probed(cameras_listed()), moment());
-    window
-}
-
-/// The call with the connection popover open over its panel, `health` as the call last looked.
-fn connection(health: screens::Health, alone_in_room: bool) -> Window {
-    let mut window = if alone_in_room { alone() } else { both(in_lounge) };
-    let owls = window.places()[0].id();
-    looks(&mut window, owls, health);
-    at(&mut window, owls, PlaceMessage::Call(screens::CallMessage::Stats));
-    window
-}
-
-/// The call's looks at its connection up to `health`: the canvas's three minutes of round trips once there is a
-/// verdict, each look as `health` but for its round trip, the last `health` itself (the canvas ends at its figure).
-fn looks(window: &mut Window, owls: PlaceId, health: screens::Health) {
-    let trips = health.quality.map(canvas_round_trips).unwrap_or_default();
-    for trip in trips.iter().copied().take(trips.len().saturating_sub(1)) {
-        let look = screens::Health { round_trip: Some(trip), ..health };
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::Health(look)));
-    }
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Health(health)));
-}
-
-/// What the canvas's Good connection shows.
-fn good() -> screens::Health {
-    looked(screens::Quality::Good, 38, ((48_000, 12_408), (96_000, 24_117)), 0, (12_400_000, 48_100_000))
-}
-
-/// What the canvas's Poor connection shows.
-fn poor() -> screens::Health {
-    looked(screens::Quality::Poor, 268, ((31_000, 9_872), (52_000, 17_305)), 126, (9_700_000, 31_200_000))
-}
-
-/// What the canvas's Fair connection shows.
-fn fair() -> screens::Health {
-    looked(screens::Quality::Fair, 172, ((44_000, 11_902), (81_000, 22_540)), 9, (12_100_000, 46_700_000))
-}
-
-/// A look at a connection: its verdict and round trip, what was sent and heard as (rate, packets), what was lost, and
-/// what the call carried up and down.
-fn looked(
-    quality: screens::Quality,
-    millis: u64,
-    ((sent, packets), (heard, received)): ((u64, u64), (u64, u64)),
-    lost: u64,
-    (up_bytes, down_bytes): (u64, u64),
-) -> screens::Health {
-    let flow = |bits_per_second, packets| screens::Flow { bits_per_second, packets };
-    screens::Health {
-        round_trip: Some(screens::RoundTrip {
-            took: std::time::Duration::from_millis(millis),
-            on: screens::MeasuredOn::Route,
-        }),
-        quality: Some(quality),
-        sending: flow(sent, packets),
-        receiving: flow(heard, received),
-        lost,
-        up_bytes,
-        down_bytes,
-    }
-}
-
-fn ended(reason: CloseReason) -> impl Fn(&mut Window, PlaceId) {
-    move |window, owls| {
-        at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(End::Closed(Some(reason))))));
-        if reason != CloseReason::ChannelDeleted {
-            lounge_seated(window, owls);
-        }
-    }
-}
-
-fn lost() -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Session(screens::SessionMessage::Disconnected(terms::Ended {
-            silent: true,
-            ..terms::Ended::default()
-        })),
-    );
-    window
-}
-
-fn back() -> Window {
-    let mut window = lost();
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Session(screens::SessionMessage::Reconnect(1)));
-    at(&mut window, owls, flow(token()));
-    at(
-        &mut window,
-        owls,
-        flow(Report::Accepted { token: None, named: None, standing: screens::harness::standing_as("ada") }),
-    );
-    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&night_owls())))));
-    window
-}
-
-/// Someone else gave this account a role above its highest: the toast says it is raised.
-fn raised() -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    let admin = proto::rules::Grant::ALL.into_iter().collect::<proto::rules::Grants>();
-    now_holding(&mut window, owls, screens::harness::ADMIN_PLACE, admin);
-    window
 }
 
 /// Night Owls open with both signed in and in a call in Lounge, as the canvas's window is.
@@ -4040,44 +1322,10 @@ fn reading_general(window: &mut Window) {
     at(window, owls, PlaceMessage::Discussion(first));
 }
 
-/// Night Owls's menu from the pane's header, with `standing` told first.
-fn menu(standing: Option<&Standing>) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    if let Some(Standing { place, grants, .. }) = standing {
-        now_holding(&mut window, owls, *place, *grants);
-    }
-    window.update(WindowMessage::Menu(owls, MenuFrom::Header), moment());
-    window
-}
-
-/// A confirmation of Night Owls's menu, as its owner when `owner`.
-/// The window's close asked during the call in Lounge.
-fn quit() -> Window {
-    let mut window = both(in_lounge_reading);
-    window.update(WindowMessage::CloseAsked, moment());
-    window
-}
-
-fn confirm(pick: Pick, owner: bool) -> Window {
-    asked(both(in_lounge_reading), pick, owner)
-}
-
 /// Night Owls's server settings as its owner opens them, over #general.
-fn settings_opened() -> Window {
-    asked(both(in_lounge_reading), Pick::Settings, true)
-}
-
-/// `window` with `pick` chosen from Night Owls's menu, as its owner when `owner`.
-fn asked(mut window: Window, pick: Pick, owner: bool) -> Window {
-    let owls = window.places()[0].id();
-    if owner {
-        now_holding(&mut window, owls, place_of(owner), every_word());
-        // The toast that standing brings is put away, as the canvas has none.
-        window.update(WindowMessage::Open(owls), moment());
-    }
-    window.update(WindowMessage::Pick(owls, pick), moment());
-    window
+fn settings_opened(window: &mut Window) {
+    let owls = owls_of(window);
+    window.update(WindowMessage::Pick(owls, Pick::Settings), moment());
 }
 
 /// What the owner role and the admin role hold.
@@ -4085,69 +1333,19 @@ fn every_word() -> proto::rules::Grants {
     proto::rules::Grant::ALL.into_iter().collect()
 }
 
-/// Night Owls's owner, just joined with an owner invite, who skipped naming it: the note that says so.
-fn owner_note() -> Window {
-    let mut window = owner_first(false);
-    window.update(WindowMessage::Dialog(DialogMessage::Cancel), moment());
-    window
-}
-
-/// Night Owls's owner, just joined with an owner invite: asked for a name and a colour, the picker open on green.
-fn owner_first(colour: bool) -> Window {
-    let mut window = previewed(link(CHAT, OWNER), night_owls(), works(true));
-    tell(&mut window, Message::Submit);
-    tell(&mut window, Message::Username(ADA.into()));
-    tell(&mut window, Message::Password(Secret::new(PASSWORD.into())));
-    tell(&mut window, Message::Again(Secret::new(PASSWORD.into())));
-    tell(&mut window, Message::Submit);
-    let standing =
-        Standing { place: proto::rules::Place::OWNER, grants: every_word(), ..screens::harness::standing_as("ada") };
-    let id = window.welcome_door().map(|adding| adding.id()).unwrap();
-    heard(&mut window, Heard::Registered(Ok(Admitted { token: None, named: Some(ADA.into()), standing })));
-    let text = screens::TextChannel {
-        id: screens::harness::channel_id("general"),
-        name: "General Text".into(),
-        timeline: screens::harness::general_timeline(),
-        revision: 0,
-        topic: None,
-    };
-    let fresh = in_first_categories(screens::ChannelList {
-        text: vec![text],
-        voice: vec![channel("voice", "General Voice")],
-        ..screens::ChannelList::default()
-    });
-    at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(fresh))));
-    if colour {
-        for picking in [Picking::Toggle, Picking::Typed("#2FA36B".into())] {
-            window.update(WindowMessage::Dialog(DialogMessage::SetUp(SetUpMessage::Colour(picking))), moment());
-        }
-    }
-    window
-}
-
-/// Night Owls's owner in Lounge, inviting people.
-fn invite_options() -> Window {
-    inviting_as(true, |_| {})
-}
-
-/// Night Owls's server roles read, and the invite dialog open for its owner, or for an administrator holding every word
-/// but the one that gives roles; `then` is what is done in it.
-fn inviting_as(owner: bool, then: fn(&mut Window)) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    let held = if owner {
-        every_word()
-    } else {
-        proto::rules::Grant::ALL.into_iter().filter(|word| *word != proto::rules::Grant::ManageRoles).collect()
-    };
-    now_holding(&mut window, owls, place_of(owner), held);
-    at(&mut window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
-    window.update(WindowMessage::Open(owls), moment());
+/// The invite dialog on its link, made with the defaults.
+fn invite_made(window: &mut Window) {
+    let owls = owls_of(window);
     window.update(WindowMessage::Pick(owls, Pick::Invite), moment());
-    link_made(&mut window, owls);
-    invite_said(&mut window, InviteMessage::Edit);
-    then(&mut window);
-    window
+    link_made(window, owls);
+}
+
+/// The invite dialog open for its options.
+fn invite_options(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    invite_made(window);
+    invite_said(window, InviteMessage::Edit);
 }
 
 /// The server's answer to the invite the dialog asked for on opening: the link it shows.
@@ -4157,37 +1355,8 @@ fn link_made(window: &mut Window, owls: PlaceId) {
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Invited(Ok(invited))));
 }
 
-/// The invite dialog on its link, the owner's, made with the defaults.
-fn invite_link(copied: bool) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, place_of(true), every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    window.update(WindowMessage::Pick(owls, Pick::Invite), moment());
-    link_made(&mut window, owls);
-    if copied {
-        invite_said(&mut window, InviteMessage::CopyLink);
-    }
-    window
-}
-
 fn invite_said(window: &mut Window, said: InviteMessage) {
     window.update(WindowMessage::Dialog(DialogMessage::Invite(said)), moment());
-}
-
-/// Custom picked, `typed` in its field.
-fn invite_custom(window: &mut Window, typed: &str) {
-    invite_said(window, InviteMessage::MostUses(screens::MostUses::Custom));
-    invite_said(window, InviteMessage::CustomUses(typed.into()));
-}
-
-/// The owner's invite made after the terms `chosen`, its link shown.
-fn invite_created(chosen: fn(&mut Window)) -> Window {
-    let mut window = inviting_as(true, chosen);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Dialog(DialogMessage::Confirm), moment());
-    link_made(&mut window, owls);
-    window
 }
 
 /// The invites the canvas lists: one for Grace with a role, one for Bo's brother ending tomorrow.
@@ -4213,62 +1382,13 @@ fn invite_rows() -> Vec<InviteSummary> {
 }
 
 /// Server settings › Invites, as the canvas lists them.
-fn server_invites() -> Window {
-    let mut window = settings_opened();
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
-    people(&mut window, owls, &[], false);
+fn server_invites(window: &mut Window) {
+    settings_opened(window);
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
+    people(window, owls, &[], false);
     let rows = invite_rows();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
-    window
-}
-
-/// Server settings › Webhooks, with two webhooks listed or none.
-fn server_webhooks(listed: bool) -> Window {
-    webhooks_page(listed)
-}
-
-/// Where the Webhooks page is in its dialogs.
-#[derive(Clone, Copy)]
-enum WebhookStage {
-    Making,
-    Made,
-    Regenerating,
-    Deleting,
-}
-
-/// The Webhooks page with two webhooks, and the dialog `stage` names open over it.
-fn webhooks_in(stage: WebhookStage) -> Window {
-    use screens::webhooks::{Message as Said, WebhookId};
-    let mut window = webhooks_page(true);
-    let owls = window.places()[0].id();
-    let mut page = |said: Said| at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Webhooks(said)));
-    let first = || WebhookId::parse("h1").expect("an id");
-    match stage {
-        WebhookStage::Making => {
-            page(Said::Make);
-            page(Said::Name("Uptime".into()));
-            page(Said::Channel(screens::harness::channel_id("staff")));
-        }
-        WebhookStage::Made => {
-            page(Said::Make);
-            page(Said::Name("Server alerts".into()));
-            page(Said::Submit);
-            let made = proto::chatkord_v1::Webhook {
-                webhook_id: "h1".into(),
-                channel_id: "staff".into(),
-                name: "Server alerts".into(),
-                made_by: Some("ada".into()),
-                created_at: UNTIL,
-                ..proto::chatkord_v1::Webhook::default()
-            };
-            let secret = Secret::new("example-secret".to_string());
-            at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::WebhookMade(Ok((made, secret)))));
-        }
-        WebhookStage::Regenerating => page(Said::Regenerate(first())),
-        WebhookStage::Deleting => page(Said::Delete(first())),
-    }
-    window
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
 }
 
 /// What the server says of its hosting: the defaults, at its public address.
@@ -4280,101 +1400,11 @@ fn hosting_told() -> proto::chatkord_v1::ServerHosting {
     proto::chatkord_v1::ServerHosting { hosting: Some(hosting), switched_off: Vec::new() }
 }
 
-/// Server settings › About with the hosting facts answered; `refused` types a largest file past its ceiling and a
-/// storage under its least.
-fn server_hosting(refused: bool) -> Window {
-    use screens::hosting::{Field, Message as Said};
-    let mut window = server_about();
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::ServerHostingListed(Ok(hosting_told()))));
-    if refused {
-        for (field, typed) in
-            [(proto::rules::HostingField::AttachmentMax, "8192"), (proto::rules::HostingField::AccountFilesMax, "0")]
-        {
-            let field = Field::Number(field);
-            for said in [Said::Typed(field, typed.into()), Said::Save(field)] {
-                let message = screens::PageMessage::About(screens::ServerAboutMessage::Hosting(said));
-                at(&mut window, owls, PlaceMessage::Page(message));
-            }
-        }
-    }
-    window
-}
-
-/// A post by an app in #game-night, as the canvas's chat.app has it: its name and the APP badge; `about` presses its
-/// name.
-fn chat_app(about: bool) -> Window {
-    let mut post = said(
-        3,
-        "ada",
-        tonight(20, 45),
-        "The projector is on and the living room is at 21 °C. Game night starts in 15 minutes.",
-    );
-    post.author =
-        screens::chat::Author::App { name: "Home Assistant".into(), webhook_name: "Game night reminders".into() };
-    let id = post.id.clone();
-    let messages = vec![
-        said(1, "grace", tonight(19, 58), "who’s bringing the projector tonight?"),
-        said(2, "bo", tonight(20, 1), "me, it’s in the car"),
-        post,
-    ];
-    in_channel("game-night", messages, move |window, owls| {
-        if about {
-            window.update(WindowMessage::AppAbout(owls, id), moment());
-        }
-    })
-}
-
 /// mira in Book club's Reading room, as the canvas has her.
 fn book_club_seated(window: &mut Window, id: PlaceId) {
     let reading = screens::harness::channel_id("reading");
     let people = occupants_placed(&["mira"]);
     at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Occupancy { channel_id: reading, people }));
-}
-
-/// Book club's #general open with the two messages the canvas has in it.
-fn book_club_reading(window: &mut Window, id: PlaceId) {
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    let general = screens::DiscussionMessage::Open(screens::harness::channel_id("general"));
-    at(window, id, PlaceMessage::Discussion(general));
-    let messages = vec![
-        said(1, "mira", tonight(19, 40), "chapter four on Thursday?"),
-        said(2, "grace", tonight(19, 44), "works for me"),
-    ];
-    let page = screens::chat::Page { messages, older: false, newer: false, revision: 100 };
-    let first =
-        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
-    at(window, id, PlaceMessage::Discussion(first));
-}
-
-/// Book club joined, with its welcome note switched off: a joining member is not greeted.
-fn joined_quiet() -> Window {
-    let mut window = working();
-    let admitted = Admitted { token: None, named: Some(ADA.into()), standing: screens::harness::standing_as("ada") };
-    let id = window.welcome_door().map(|adding| adding.id()).unwrap();
-    let offered = screens::Served::read(&[proto::rules::Switch::Welcome]);
-    at(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(offered)));
-    heard(&mut window, Heard::Registered(Ok(admitted)));
-    at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&book_club())))));
-    book_club_seated(&mut window, id);
-    book_club_reading(&mut window, id);
-    window
-}
-
-/// This account's own screen pinned, then #general opened in place of the call: it floats.
-fn floating_own(window: &mut Window, owls: PlaceId) {
-    own_pinned(window, owls);
-    let grants = member_words().union(proto::rules::Grants::of(proto::rules::Grant::ShareScreen));
-    now_holding(window, owls, proto::rules::Place::BOTTOM, grants);
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    let open = screens::DiscussionMessage::Open(screens::harness::channel_id("general"));
-    at(window, owls, PlaceMessage::Discussion(open));
-    let page = screens::chat::Page { messages: general(), older: false, newer: false, revision: 100 };
-    let first =
-        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
-    at(window, owls, PlaceMessage::Discussion(first));
 }
 
 /// The two webhooks the canvas lists, or none.
@@ -4399,46 +1429,27 @@ fn webhook_rows(listed: bool) -> Vec<proto::chatkord_v1::Webhook> {
     }
 }
 
-fn webhooks_page(listed: bool) -> Window {
-    let mut window = settings_opened();
-    let owls = window.places()[0].id();
-    serves(&mut window, owls);
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Webhooks)));
-    let rows = webhook_rows(listed);
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::WebhooksListed(Ok(rows))));
-    window
-}
-
-/// Server settings › Overview as the server's owner: the colour picker open, or a name typed.
-fn server_overview(picking: bool, typed: Option<&str>) -> Window {
-    let mut window = settings_opened();
-    let owls = window.places()[0].id();
-    greeted_builds(&mut window);
-    serves(&mut window, owls);
+/// Server settings › Overview as the server's owner, a name typed if given.
+fn server_overview(window: &mut Window, typed: Option<&str>) {
+    settings_opened(window);
+    let owls = owls_of(window);
+    greeted_builds(window);
+    serves(window, owls);
     if let Some(typed) = typed {
         let typed = OverviewMessage::Name(typed.into());
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Overview(typed)));
+        at(window, owls, PlaceMessage::Page(screens::PageMessage::Overview(typed)));
     }
-    if picking {
-        at(
-            &mut window,
-            owls,
-            PlaceMessage::Page(screens::PageMessage::Overview(OverviewMessage::Colour(Picking::Toggle))),
-        );
-    }
-    window
 }
 
 /// Server settings › Overview with a member picked to take the server over and the ask open.
-fn server_transfer() -> Window {
-    let mut window = server_overview(false, None);
-    let owls = window.places()[0].id();
-    channel_people(&mut window, owls);
+fn server_transfer(window: &mut Window) {
+    server_overview(window, None);
+    let owls = owls_of(window);
+    channel_people(window, owls);
     for message in [screens::TransferMessage::Pick(screens::harness::member("grace")), screens::TransferMessage::Ask] {
         let message = screens::PageMessage::Overview(OverviewMessage::Transfer(message));
-        at(&mut window, owls, PlaceMessage::Page(message));
+        at(window, owls, PlaceMessage::Page(message));
     }
-    window
 }
 
 /// What a channel's own window shows.
@@ -4453,151 +1464,41 @@ enum Tab {
     Deleting,
 }
 
-/// The owner's window for the channel or category `id`, open on `tab`, its people and overrides read.
-fn channel_window(id: &str, tab: Tab) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, proto::rules::Place::OWNER, every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    channel_window_people(&mut window, owls);
-    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&night_owls())))));
+/// The window for the channel or category `id`, open on `tab`, its people and overrides read.
+fn channel_window(window: &mut Window, id: &str, tab: Tab) {
+    let owls = owls_of(window);
+    channel_window_people(window, owls);
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&night_owls())))));
     let key = if id == "hangouts" { category_key(id) } else { channel_key(id) };
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key.clone())));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key.clone())));
     let page = match tab {
         Tab::Overview | Tab::Deleting => screens::ChannelPage::Overview,
         Tab::Permissions | Tab::Adding | Tab::Overrides => screens::ChannelPage::Permissions,
         Tab::Invites => screens::ChannelPage::Invites,
         Tab::Webhooks => screens::ChannelPage::Webhooks,
     };
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::ChannelPage(page)));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::ChannelPage(page)));
     if page == screens::ChannelPage::Invites {
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(invite_rows()))));
+        at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(invite_rows()))));
     }
     if page == screens::ChannelPage::Permissions {
-        overwrites(&mut window, owls, id, guest_marks());
+        overwrites(window, owls, id, guest_marks());
         let access = |message| at_access(message);
         let guests = screens::Whom::Role(screens::harness::role_id(GUESTS_ROLE));
-        at(&mut window, owls, PlaceMessage::Page(access(screens::AccessMessage::Choose(guests))));
+        at(window, owls, PlaceMessage::Page(access(screens::AccessMessage::Choose(guests))));
         match tab {
-            Tab::Adding => at(&mut window, owls, PlaceMessage::Page(access(screens::AccessMessage::AddOpen))),
-            Tab::Overrides => at(&mut window, owls, PlaceMessage::Page(access(screens::AccessMessage::Back))),
+            Tab::Adding => at(window, owls, PlaceMessage::Page(access(screens::AccessMessage::AddOpen))),
+            Tab::Overrides => at(window, owls, PlaceMessage::Page(access(screens::AccessMessage::Back))),
             _ => {}
         }
     }
     if tab == Tab::Deleting {
-        list_pick(&mut window, owls, key, screens::ListPick::DeleteChannel);
+        list_pick(window, owls, key, screens::ListPick::DeleteChannel);
     }
-    window
 }
 
 fn at_access(message: screens::AccessMessage) -> screens::PageMessage {
     screens::PageMessage::Access(message)
-}
-
-/// Server settings › About at a server that greeted with its release and protocol and offers its report.
-fn server_about() -> Window {
-    let mut window = server_overview(false, None);
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(screens::Page::About)));
-    window
-}
-
-/// How far the server's debug report has got on About.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ServerReportStage {
-    /// Download was pressed and the server has not answered.
-    Busy,
-    /// The server answered: the dialog lists the report.
-    Shown,
-    /// The file was saved: the dialog is gone and the card names it.
-    Saved,
-    /// The server refused for pace: the card says so as an alert.
-    Refused,
-}
-
-/// Server settings › About with the server's debug report asked for, as far as `stage`.
-fn server_report(stage: ServerReportStage) -> Window {
-    use screens::{ReportMessage, ServerAboutMessage};
-    let mut window = server_about();
-    let owls = window.places()[0].id();
-    let report = |window: &mut Window, message| {
-        at(window, owls, PlaceMessage::Page(screens::PageMessage::About(ServerAboutMessage::Report(message))));
-    };
-    report(&mut window, ReportMessage::Open);
-    let answer = match stage {
-        ServerReportStage::Busy => return window,
-        ServerReportStage::Refused => {
-            Err(terms::ReportError::Reach(terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::RateLimited)))
-        }
-        ServerReportStage::Shown | ServerReportStage::Saved => {
-            terms::ArrivedReport::read(screens::harness::SERVER_REPORT, screens::LISTED_LOG_LINES)
-        }
-    };
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::ServerReported(answer)));
-    if stage == ServerReportStage::Saved {
-        report(&mut window, ReportMessage::Download);
-        let file = screens::Saved::Written("chatkord-server-report-1794912180.txt".into());
-        report(&mut window, ReportMessage::Saved(file));
-    }
-    window
-}
-
-/// Who is in a voice room, by their names: the count a page shows is theirs.
-fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
-    names
-        .iter()
-        .map(|name| screens::Occupant {
-            user_id: screens::harness::member(&name.to_lowercase()),
-            colour: None,
-            name: (*name).into(),
-            state: choices::State::default(),
-            sharing: false,
-            camera: false,
-            held: false,
-            place: proto::rules::Place::BOTTOM,
-        })
-        .collect()
-}
-
-/// The server's owner over its channels, with four people in the Lounge's call.
-fn server_channels() -> Window {
-    let mut window = owning(|_, _| {});
-    let owls = window.places()[0].id();
-    channel_people(&mut window, owls);
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Lobby(screens::LobbyMessage::Occupancy {
-            channel_id: screens::harness::channel_id("lounge"),
-            people: occupants(&["Grace", "Bo", "Mira", "Cy"]),
-        }),
-    );
-    window
-}
-
-/// Every category deleted: the server lists no category, so no channel.
-fn no_categories(window: &mut Window, owls: PlaceId) {
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(screens::ChannelList::default()))));
-}
-
-/// Night Owls owned by Ada with no category, so no channel and no call in it; `then` does the rest.
-fn owning_no_categories(then: fn(&mut Window, PlaceId)) -> Window {
-    without_categories(proto::rules::Place::OWNER, every_word(), then)
-}
-
-/// Night Owls with no category, so no channel and no call in it, Ada holding `grants` at `place`; `then` does the rest.
-fn without_categories(
-    place: proto::rules::Place,
-    grants: proto::rules::Grants,
-    then: fn(&mut Window, PlaceId),
-) -> Window {
-    let mut window = both(books_signed_in);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, place, grants);
-    window.update(WindowMessage::Open(owls), moment());
-    no_categories(&mut window, owls);
-    then(&mut window, owls);
-    window
 }
 
 /// The canvas's roles and its people, as the channels page reads them: Ada, grace, Bo a regular and mira a moderator.
@@ -4671,145 +1572,23 @@ fn guest_marks() -> Vec<proto::chatkord_v1::ChannelOverwrite> {
     ]
 }
 
-/// Create channel asked from the channels page, then `then`.
-fn channel_create(then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = server_channels();
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::CreateChannel(owls), moment());
-    then(&mut window, owls);
-    window
-}
-
-fn named(window: &mut Window, name: &str) {
-    window.update(WindowMessage::Dialog(DialogMessage::Named(name.into())), moment());
-}
-
-fn making(window: &mut Window, message: screens::MakingMessage) {
-    window.update(WindowMessage::Dialog(DialogMessage::Making(message)), moment());
-}
-
-fn channel_create_voice(window: &mut Window, _: PlaceId) {
-    making(window, screens::MakingMessage::Kind(proto::rules::Kind::Voice));
-    named(window, "Movie night");
-}
-
-fn channel_create_private(window: &mut Window, _: PlaceId) {
-    named(window, "planning");
-    making(window, screens::MakingMessage::Category(terms::CategoryId::parse("projects").expect("an id")));
-    making(window, screens::MakingMessage::Switch(screens::Access::Private));
-    let mods = screens::Whom::Role(screens::harness::role_id(MODS_ROLE));
-    making(window, screens::MakingMessage::Allow(screens::Access::Private, mods));
-}
-
-fn channel_create_readonly(window: &mut Window, _: PlaceId) {
-    named(window, "news");
-    making(window, screens::MakingMessage::Switch(screens::Access::ReadOnly));
-    let mods = screens::Whom::Role(screens::harness::role_id(MODS_ROLE));
-    making(window, screens::MakingMessage::Allow(screens::Access::ReadOnly, mods));
-}
-
-/// Create channel from Hangouts's "+" in the side pane.
-fn channel_create_in(window: &mut Window, owls: PlaceId) {
-    channel_people(window, owls);
-    window.update(WindowMessage::CreateChannelIn(owls, terms::CategoryId::parse("hangouts").expect("an id")), moment());
-}
-
-/// Deleting #ideas asked from its menu in the side pane.
-fn ideas_deleted(window: &mut Window, owls: PlaceId) {
-    list_pick(window, owls, channel_key("ideas"), screens::ListPick::DeleteChannel);
-}
-
-/// Create channel with "Movie night" typed (`None`), a new name for the Quiet corner, or deleting the Lounge.
-fn channel_asked(action: Option<ChannelAction>) -> Window {
-    let mut window = server_channels();
-    let owls = window.places()[0].id();
-    let asked = match action {
-        None => {
-            window.update(WindowMessage::CreateChannel(owls), moment());
-            WindowMessage::Dialog(DialogMessage::Named("Movie night".into()))
-        }
-        Some(ChannelAction::Rename) => {
-            WindowMessage::Channel(owls, ChannelAction::Rename, screens::harness::channel_id("corner"))
-        }
-        Some(ChannelAction::Delete) => {
-            WindowMessage::Channel(owls, ChannelAction::Delete, screens::harness::channel_id("lounge"))
-        }
-    };
-    window.update(asked, moment());
-    window
-}
-
-/// What the account page's password form shows.
-enum Form {
-    Closed,
-    Empty,
-    /// Filled in and ready to save.
-    Ready,
-    /// Ready, and the server said the current password is not the account's.
-    Wrong,
+/// Ada's account page at Night Owls.
+fn profile(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
 }
 
 /// Ada's account page at Night Owls.
-fn profile() -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
-    window
-}
-
-/// The account page with its colour's picker open on a blue picked there, as the canvas has it.
-fn profile_picking() -> Window {
-    let mut window = profile();
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::ProfileColour(screens::colour::Message::Toggle)));
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Page(screens::PageMessage::ProfileColour(screens::colour::Message::Typed("#5AA9FF".into()))),
-    );
-    window
-}
-
-/// Ada's account page at Night Owls, with the password form as `form` says.
-fn account(form: &Form) -> Window {
-    use screens::{AccountMessage, Field};
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
-    if matches!(form, Form::Closed) {
-        return window;
-    }
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Account(AccountMessage::Change)));
-    if matches!(form, Form::Empty) {
-        return window;
-    }
-    let typed = |field, said: &str| {
-        PlaceMessage::Page(screens::PageMessage::Account(AccountMessage::Typed(field, Secret::new(said.into()))))
-    };
-    at(&mut window, owls, typed(Field::Current, "hunter2 and more"));
-    at(&mut window, owls, typed(Field::New, "a long enough new phrase"));
-    at(&mut window, owls, typed(Field::Again, "a long enough new phrase"));
-    if matches!(form, Form::Wrong) {
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Account(AccountMessage::Save)));
-        let wrong = terms::LinkError::Refused(ErrorCode::Unauthenticated);
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::PasswordChanged(Err(wrong))));
-    }
-    window
+fn account(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
 }
 
 /// Ada's account page with Sign out pressed in the settings' list: the dialog over it asks.
-fn account_signing_out() -> Window {
-    let mut window = account(&Form::Closed);
-    let owls = window.places()[0].id();
+fn account_signing_out(window: &mut Window) {
+    account(window);
+    let owls = owls_of(window);
     window.update(WindowMessage::Pick(owls, Pick::SignOut), moment());
-    window
-}
-
-fn confirm_delete() -> Window {
-    let mut window = server_invites();
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::DeleteInvite(owls, screens::harness::invite_id("1")), moment());
-    window
 }
 
 const OWNER_ROLE: &str = "11";
@@ -4901,96 +1680,29 @@ fn member(id: &str, name: &str, held: &[&str], banned: bool) -> MemberEntry {
     }
 }
 
-/// Server settings › Members, as the server's owner Ada with grace an admin, Bo a regular, mira a moderator and Cy
-/// banned; or as Ada an admin while mira owns it.
-fn server_members(owner: bool) -> Window {
-    members_in(Page::Members, owner)
+/// The members of Night Owls read, as its owner Ada with grace an admin, Bo a regular, mira a moderator and Cy banned,
+/// `page` of its settings open.
+fn members_in(window: &mut Window, page: Page) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(page)));
+    let rows = vec![
+        member(ME, ADA, &[OWNER_ROLE], false),
+        member("grace", "grace", &[ADMIN_ROLE], false),
+        member("bo", "Bo", &[REGULARS_ROLE], false),
+        member("mira", "mira", &[MODS_ROLE], false),
+        member("cy", "Cy", &[], true),
+    ];
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(rows))));
 }
 
-/// The members read as `server_members` has them, `page` open.
-fn members_in(page: Page, owner: bool) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, place_of(owner), every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(page)));
-    let rows = if owner {
-        vec![
-            member(ME, ADA, &[OWNER_ROLE], false),
-            member("grace", "grace", &[ADMIN_ROLE], false),
-            member("bo", "Bo", &[REGULARS_ROLE], false),
-            member("mira", "mira", &[MODS_ROLE], false),
-            member("cy", "Cy", &[], true),
-        ]
-    } else {
-        vec![
-            member(ME, ADA, &[ADMIN_ROLE], false),
-            member("grace", "grace", &[ADMIN_ROLE], false),
-            member("bo", "Bo", &[], false),
-            member("mira", "mira", &[OWNER_ROLE], false),
-        ]
-    };
-    at(&mut window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(rows))));
-    window
-}
-
-fn members_said(window: &mut Window, message: screens::MembersMessage) {
-    let owls = window.places()[0].id();
-    at(window, owls, PlaceMessage::Page(screens::PageMessage::Members(message)));
-}
-
-/// A menu open on Bo's row, as the server's owner.
-fn member_menu(menu: screens::MemberMenu) -> Window {
-    let mut window = server_members(true);
-    members_said(&mut window, screens::MembersMessage::Menu(screens::harness::member("bo"), menu));
-    window
-}
-
-/// The members searched for "gr".
-fn members_searched() -> Window {
-    let mut window = server_members(true);
-    members_said(&mut window, screens::MembersMessage::Search("gr".into()));
-    window
-}
-
-/// Server settings › Bans, Cy listed.
-fn members_banned() -> Window {
-    members_in(Page::Bans, true)
-}
-
-/// Kick, Ban or Unban asked of `who`, a ban answered with `answer` once its password is typed.
-fn banning(who: &str, action: MemberAction, answer: Option<Result<(), terms::LinkError>>) -> Window {
-    let mut window = if action == MemberAction::Unban { members_banned() } else { server_members(true) };
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Member(owls, action, screens::harness::member(who)), moment());
-    if let Some(answer) = answer {
-        window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new(PASSWORD.into()))), moment());
-        window.update(WindowMessage::Dialog(DialogMessage::Confirm), moment());
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::BanSet(answer)));
-    }
-    window
-}
-
-/// Server settings › Roles as the server's owner Ada, Moderators chosen; or as Ada an admin, Admin chosen.
-fn server_roles(owner: bool) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, place_of(owner), every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Roles)));
-    at(&mut window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
-    let chosen = if owner { MODS_ROLE } else { ADMIN_ROLE };
-    roles_said(&mut window, screens::RolesMessage::Choose(screens::harness::role_id(chosen)));
-    roles_said(&mut window, screens::RolesMessage::Back);
-    window
-}
-
-/// Moderators opened from the list: alone in a narrow window.
-fn role_opened() -> Window {
-    let mut window = server_roles(true);
-    roles_said(&mut window, screens::RolesMessage::Choose(screens::harness::role_id(MODS_ROLE)));
-    window
+/// Server settings › Roles as the server's owner Ada, Moderators chosen, then back to the list.
+fn server_roles(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Roles)));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    roles_said(window, screens::RolesMessage::Choose(screens::harness::role_id(MODS_ROLE)));
+    roles_said(window, screens::RolesMessage::Back);
 }
 
 fn roles_said(window: &mut Window, message: screens::RolesMessage) {
@@ -4998,118 +1710,23 @@ fn roles_said(window: &mut Window, message: screens::RolesMessage) {
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Roles(message)));
 }
 
-/// The roles page as the owner with the role `chosen`.
-fn role_chosen(chosen: &str) -> Window {
-    let mut window = server_roles(true);
-    roles_said(&mut window, screens::RolesMessage::Choose(screens::harness::role_id(chosen)));
-    window
+/// Moderators chosen from the list.
+fn role_chosen(window: &mut Window) {
+    server_roles(window);
+    roles_said(window, screens::RolesMessage::Choose(screens::harness::role_id(MODS_ROLE)));
 }
 
 /// The roles page with Moderators's colour picker open.
-fn role_colour() -> Window {
-    let mut window = server_roles(true);
-    roles_said(&mut window, screens::RolesMessage::ColourPicker(Picking::Toggle));
-    window
-}
-
-/// A change to Moderators refused: the page says so.
-fn roles_refused() -> Window {
-    let mut window = server_roles(true);
-    let owls = window.places()[0].id();
-    let refused = terms::LinkError::Refused(ErrorCode::NotAuthorized);
-    roles_said(&mut window, screens::RolesMessage::Name("Door staff".into()));
-    window.update(WindowMessage::Unsaved(screens::UnsavedMessage::Save), moment());
-    let saved = screens::PageMessage::Saved { form: screens::Form::Roles, answer: Err(refused) };
-    at(&mut window, owls, PlaceMessage::Page(saved));
-    window
-}
-
-/// Create role pressed, "Film club" typed.
-fn role_create() -> Window {
-    let mut window = server_roles(true);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::CreateRole(owls), moment());
-    window.update(WindowMessage::Dialog(DialogMessage::Named("Film club".into())), moment());
-    window
+fn role_colour(window: &mut Window) {
+    server_roles(window);
+    roles_said(window, screens::RolesMessage::ColourPicker(Picking::Toggle));
 }
 
 /// Delete role pressed under Moderators.
-fn role_delete() -> Window {
-    let mut window = server_roles(true);
-    let owls = window.places()[0].id();
+fn role_delete(window: &mut Window) {
+    server_roles(window);
+    let owls = owls_of(window);
     window.update(WindowMessage::DeleteRole(owls), moment());
-    window
-}
-
-/// Giving Bo a role was refused: the page says so above its list.
-fn members_refused() -> Window {
-    let mut window = server_members(true);
-    let owls = window.places()[0].id();
-    let refused = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::NotAuthorized);
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Page(screens::PageMessage::RoleSet { name: "Bo".into(), answer: Err(refused) }),
-    );
-    window
-}
-
-/// A button on grace's row that asks first, as the server's owner.
-fn member_asked(action: MemberAction) -> Window {
-    let mut window = server_members(true);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Member(owls, action, screens::harness::member("grace")), moment());
-    window
-}
-
-fn reset_done() -> Window {
-    let mut window = member_asked(MemberAction::ResetPassword);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Dialog(DialogMessage::Confirm), moment());
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Page(screens::PageMessage::PasswordReset(Ok(Secret::new("river-copper-lamp-42".into())))),
-    );
-    window
-}
-
-/// The add dialog from the rail's "+", with `typed` looked for.
-fn adding(typed: Option<&str>) -> Window {
-    let mut window = both(in_lounge_reading);
-    window.update(WindowMessage::Add, moment());
-    if let Some(typed) = typed {
-        add(&mut window, Message::Where(typed.into()));
-        add(&mut window, Message::Submit);
-    }
-    window
-}
-
-fn add(window: &mut Window, message: Message) {
-    let id = window.add_dialog().map(|adding| adding.id()).unwrap();
-    at(window, id, PlaceMessage::Session(screens::SessionMessage::Door(message)));
-}
-
-/// The add dialog at an address's sign-in step.
-fn add_sign_in() -> Window {
-    let mut window = adding(Some(GARDEN));
-    add(&mut window, Message::Reported(Heard::Found(Ok(Found { server: plant_swap(), invite: None }))));
-    add(&mut window, Message::Submit);
-    window
-}
-
-/// The canvas adds Book club from the rail's "+"; here it is the first server, from the welcome steps.
-fn joined() -> Window {
-    let mut window = working();
-    let admitted = Admitted { token: None, named: Some(ADA.into()), standing: screens::harness::standing_as("ada") };
-    let id = window.welcome_door().map(|adding| adding.id()).unwrap();
-    heard(&mut window, Heard::Registered(Ok(admitted)));
-    at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&book_club())))));
-    book_club_seated(&mut window, id);
-    now_holding(&mut window, id, proto::rules::Place::BOTTOM, member_words());
-    people(&mut window, id, &[ADMIN_ROLE], false);
-    book_club_reading(&mut window, id);
-    window
 }
 
 /// A text, field or control where it shows, in the window's logical pixels.
@@ -5303,18 +1920,6 @@ fn same(a: &Seen, b: &Seen) -> bool {
         && (a.h - b.h).abs() < 0.5
 }
 
-/// Where the canvas has scrolled a state's page: the text it brings up and the height it stands at then.
-fn scrolled_to(state: &str) -> Option<(&'static str, f32)> {
-    match state {
-        "server.overview.features" => Some(("Features", 9.0)),
-        "server.hosting" | "server.hosting.refused" => Some(("Hosting", 30.0)),
-        camera if camera == "settings.voice.camera" || camera.starts_with("settings.voice.camera.") => {
-            Some(("Camera", 85.0))
-        }
-        _ => None,
-    }
-}
-
 /// Lets the window and the model settle, as the host's loop does, and paints every picture the views name.
 fn settle(drawn: &mut headless::Drawn) {
     drawn.settle(moment);
@@ -5322,66 +1927,15 @@ fn settle(drawn: &mut headless::Drawn) {
         drawn.shown.picture(&painted, painting(&painted));
     }
     drawn.settle(moment);
-    // A screen's own window is laid out only once drawn: before it is, nothing in it has a place to point at.
-    if drawn.window.pop_out().is_some() {
-        In::Out.draw(drawn);
-    }
 }
 
-/// `screen` drawn in `scheme`, as the canvas draws it: the pointer where the canvas rests it, else the wheel over the
-/// text the canvas scrolls to, as far as brings it to the canvas's height.
-fn staged(screen: &Screen, which: In, scheme: Scheme) -> headless::Drawn {
-    let mut drawn = headless::Drawn::new(made(screen), scheme, In::Main.physical());
+/// `screen` drawn in `scheme` at the size of its canvas state, as the canvas draws it.
+fn staged(screen: &Screen, size: Size, scheme: Scheme) -> headless::Drawn {
+    let mut drawn = headless::Drawn::new(made(screen, size), scheme, size.physical());
     settle(&mut drawn);
-    if let Some(position) = pointer(screen.name) {
-        which.showing(&drawn).window(&drawn).dispatch_event(WindowEvent::PointerMoved { position });
-        settle(&mut drawn);
+    if let Some((label, nth)) = screen.press {
+        pressed_named(&mut drawn, size, label, nth);
     }
-    if let Some((row, sub)) = right_press(screen.name) {
-        pressed_menu(&mut drawn, which, row, sub);
-    }
-    if let Some((label, nth)) = named_press(screen.name) {
-        pressed_named(&mut drawn, which, label, nth);
-    }
-    if let Some((words, tool, section)) = tool_press(screen.name) {
-        pressed_tool(&mut drawn, which, words, tool);
-        if let Some(section) = section {
-            use screens::{DiscussionMessage::Picker, PickerMessage};
-            let owls = drawn.window.places()[0].id();
-            at(&mut drawn.window, owls, PlaceMessage::Discussion(Picker(PickerMessage::Section(section))));
-            drawn.shown.show(&drawn.window);
-            settle(&mut drawn);
-        }
-    }
-    if let Some(words) = right_pressed_message(screen.name) {
-        // A message's menu opened by a right press on its words, as the canvas opens it, so it hangs at the press.
-        if let Some(over) = survey(&drawn, which).texts.into_iter().find(|seen| seen.text == words) {
-            let window = which.showing(&drawn).window(&drawn);
-            let (position, button) = (over.centre(), PointerEventButton::Right);
-            window.dispatch_event(WindowEvent::PointerMoved { position });
-            window.dispatch_event(WindowEvent::PointerPressed { position, button });
-            window.dispatch_event(WindowEvent::PointerReleased { position, button });
-            settle(&mut drawn);
-        }
-    }
-    if screen.name == "chat.history" {
-        // The list keeps its own place, as a person's wheel moves it: wheeled back to its first message.
-        let size = which.showing(&drawn).size();
-        let position = LogicalPosition::new(size.width / 2.0, size.height / 2.0);
-        for _ in 0..4 {
-            let wheel = WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: size.height * 4.0 };
-            which.showing(&drawn).window(&drawn).dispatch_event(wheel);
-            settle(&mut drawn);
-        }
-    }
-    let Some((said, at)) = scrolled_to(screen.name) else { return drawn };
-    let Some(found) = walk(&drawn, which).texts.into_iter().find(|seen| seen.text == said) else { return drawn };
-    // The wheel turns over the page, though the text it brings up is below the fold.
-    let size = which.showing(&drawn).size();
-    let position = LogicalPosition::new(found.centre().x.clamp(0.0, size.width - 1.0), size.height / 2.0);
-    let wheel = WindowEvent::PointerScrolled { position, delta_x: 0.0, delta_y: at - found.y };
-    which.showing(&drawn).window(&drawn).dispatch_event(wheel);
-    settle(&mut drawn);
     drawn
 }
 
@@ -5396,9 +1950,8 @@ fn modal(element: &ElementHandle) -> bool {
 
 /// What the window that shows `drawn` lists now, where it shows or not. A modal popup alone is listed, as what lies
 /// under it is inert; a popover is listed with the page under it.
-fn walk(drawn: &headless::Drawn, which: In) -> Survey {
-    let showing = which.showing(drawn);
-    let laid = showing.laid(drawn);
+fn walk(drawn: &headless::Drawn) -> Survey {
+    let laid = headless::laid(drawn.shown.component());
     let alone = laid.iter().any(|(element, at)| at.is_some() && modal(element));
     let mut survey = Survey::new();
     for (element, at) in laid.iter().filter(|(_, at)| !alone || at.is_some()) {
@@ -5408,12 +1961,11 @@ fn walk(drawn: &headless::Drawn, which: In) -> Survey {
 }
 
 /// What the window that shows `drawn` lists now: only what shows in it, as the canvas lists it.
-fn survey(drawn: &headless::Drawn, which: In) -> Survey {
-    let size = which.showing(drawn).size();
-    let mut survey = walk(drawn, which);
-    let inside = |seen: &Seen| {
-        seen.w > 0.0 && seen.h > 0.0 && seen.y + seen.h > 0.0 && seen.x < size.width && seen.y < size.height
-    };
+fn survey(drawn: &headless::Drawn, size: Size) -> Survey {
+    let (width, height) = (f32::from(size.width), f32::from(size.height));
+    let mut survey = walk(drawn);
+    let inside =
+        |seen: &Seen| seen.w > 0.0 && seen.h > 0.0 && seen.y + seen.h > 0.0 && seen.x < width && seen.y < height;
     survey.texts.retain(inside);
     survey.controls.retain(inside);
     survey
@@ -5543,7 +2095,7 @@ fn answer_loads(window: &mut Window) {
 }
 
 /// Where `control` leads from `screen`: the screen of the table whose words the result shares most.
-fn follow(screen: &Screen, which: In, control: &str, before: &Survey, prints: &Prints) -> String {
+fn follow(screen: &Screen, size: Size, control: &str, before: &Survey, prints: &Prints) -> String {
     let position = match control.strip_prefix("key ") {
         Some(_) => None,
         // At the control's own centre, as the canvas clicks it.
@@ -5552,9 +2104,9 @@ fn follow(screen: &Screen, which: In, control: &str, before: &Survey, prints: &P
             None => return "missing".into(),
         },
     };
-    let mut drawn = staged(screen, which, Scheme::Dark);
+    let mut drawn = staged(screen, size, Scheme::Dark);
     {
-        let window = which.showing(&drawn).window(&drawn);
+        let window = drawn.shown.window();
         if let Some(position) = position {
             let button = PointerEventButton::Left;
             window.dispatch_event(WindowEvent::PointerMoved { position });
@@ -5570,7 +2122,7 @@ fn follow(screen: &Screen, which: In, control: &str, before: &Survey, prints: &P
     answer_loads(&mut drawn.window);
     drawn.shown.show(&drawn.window);
     settle(&mut drawn);
-    let after = words(&survey(&drawn, which));
+    let after = words(&survey(&drawn, size));
     match prints.name(&after) {
         Some(name) => name,
         // An unnamed screen by all its words, so the canvas's heading for it can be found among them.
@@ -5587,39 +2139,53 @@ fn panicked(panic: &(dyn std::any::Any + Send)) -> String {
         .unwrap_or_default()
 }
 
-fn main() {
+fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some(out) = args.first().map(PathBuf::from) else {
-        panic!("usage: design OUT [--states a,b] [--size WxH] [--flows CANVAS_OUT/flows.json]");
-    };
     let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|at| args.get(at + 1)).cloned();
-    let chosen: Option<Vec<String>> = flag("--states").map(|list| list.split(',').map(str::to_string).collect());
-    // `chat.*` names every state whose name starts `chat.`.
-    let wanted = |name: &str| {
-        chosen.as_ref().is_none_or(|list| {
-            list.iter().any(|each| each.strip_suffix('*').map_or(each == name, |start| name.starts_with(start)))
-        })
+    let (Some(out), Some(canvas)) = (args.first().filter(|out| !out.starts_with("--")), flag("--canvas")) else {
+        println!("usage: design OUT --canvas CANVAS_OUT [--states a,b] [--flows FILE]");
+        return ExitCode::from(2);
     };
+    let out = PathBuf::from(out);
+    let states = canvas_states(&Path::new(&canvas).join("states.tsv"));
+    let problems = disagreements(&states);
+    if !problems.is_empty() {
+        for problem in &problems {
+            println!("{problem}");
+        }
+        return ExitCode::FAILURE;
+    }
+    let sizes: BTreeMap<&str, Size> = states.iter().map(|state| (state.name.as_str(), state.size)).collect();
+    let chosen: Option<Vec<String>> = flag("--states").map(|list| list.split(',').map(str::to_string).collect());
+    // `settings.*` names every state whose name starts `settings.`.
+    let takes = |each: &str, name: &str| each.strip_suffix('*').map_or(each == name, |start| name.starts_with(start));
+    let wanted = |name: &str| chosen.as_ref().is_none_or(|list| list.iter().any(|each| takes(each, name)));
+    let unknown: Vec<&String> =
+        chosen.iter().flatten().filter(|each| !SCREENS.iter().any(|s| takes(each, s.name))).collect();
+    if !unknown.is_empty() {
+        println!("--states names no state: {unknown:?}");
+        return ExitCode::from(2);
+    }
     std::fs::create_dir_all(&out).unwrap();
     let mut failed: Vec<(&str, String)> = Vec::new();
     for (scheme, word) in [(Scheme::Dark, "dark"), (Scheme::Light, "light")] {
-        for (screen, which) in every().filter(|(screen, _)| wanted(screen.name)) {
+        for screen in SCREENS.iter().filter(|screen| wanted(screen.name)) {
             if failed.iter().any(|(name, _)| *name == screen.name) {
                 continue;
             }
+            let size = sizes[screen.name];
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let drawn = staged(screen, which, scheme);
-                let showing = which.showing(&drawn);
-                (showing.draw(&drawn), showing.physical(), survey(&drawn, which))
+                let drawn = staged(screen, size, scheme);
+                (drawn.draw(), survey(&drawn, size))
             }));
-            let (pixels, size, found) = match drawn {
+            let (pixels, found) = match drawn {
                 Ok(drawn) => drawn,
                 Err(panic) => {
                     failed.push((screen.name, panicked(panic.as_ref())));
                     continue;
                 }
             };
-            headless::write(&out.join(format!("{}-{word}.png", screen.name)), &pixels, size);
+            headless::write(&out.join(format!("{}-{word}.png", screen.name)), &pixels, size.physical());
             std::fs::write(out.join(format!("{}-{word}.json", screen.name)), json(screen.name, word, &found)).unwrap();
             println!("{} {word}: {} texts, {} controls", screen.name, found.texts.len(), found.controls.len());
         }
@@ -5632,11 +2198,13 @@ fn main() {
         .map(|(state, phase)| format!("{{\"state\":\"{}\",\"phase\":\"{}\"}}", escape(state), escape(&phase)))
         .collect();
     std::fs::write(out.join("not-built.json"), format!("[{}]\n", not_built.join(",\n"))).unwrap();
-    let Some(file) = flag("--flows") else { return };
-    let surveys: BTreeMap<&str, Survey> = every()
-        .filter_map(|(screen, which)| {
+    let Some(file) = flag("--flows") else { return ExitCode::SUCCESS };
+    let surveys: BTreeMap<&str, Survey> = SCREENS
+        .iter()
+        .filter_map(|screen| {
+            let size = sizes[screen.name];
             let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                survey(&staged(screen, which, Scheme::Dark), which)
+                survey(&staged(screen, size, Scheme::Dark), size)
             }));
             Some((screen.name, found.ok()?))
         })
@@ -5645,10 +2213,11 @@ fn main() {
     let edges = edges(Path::new(&file));
     let mut lines = Vec::new();
     for (at, (from, control)) in edges.iter().enumerate() {
-        let Some((screen, which)) = every().find(|(screen, _)| screen.name == from) else { continue };
+        let Some(screen) = SCREENS.iter().find(|screen| screen.name == from) else { continue };
         let Some(before) = surveys.get(screen.name) else { continue };
+        let size = sizes[screen.name];
         let to =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| follow(screen, which, control, before, &prints)))
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| follow(screen, size, control, before, &prints)))
                 .unwrap_or_else(|panic| format!("? failed: {}", panicked(panic.as_ref())));
         println!("flow {}/{}: {from} › {control} → {to}", at + 1, edges.len());
         lines.push(format!(
@@ -5659,72 +2228,19 @@ fn main() {
         ));
     }
     std::fs::write(out.join("flows.json"), format!("[\n{}\n]\n", lines.join(",\n"))).unwrap();
+    ExitCode::SUCCESS
 }
 
 /// The picture the host holds for Night Owls.
 const OWL: proto::files::FileId = proto::files::FileId::from_bytes([7; proto::files::FileId::LEN]);
 
-/// How far Overview's picture has gone.
-enum PictureStage {
-    Held,
-    Uploading,
-}
-
 /// `window` with Night Owls's picture said and held by the host.
-fn pictured(mut window: Window) -> Window {
-    let owls = window.places()[0].id();
+fn pictured(window: &mut Window) {
+    let owls = owls_of(window);
     let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: Some(OWL) };
     let offers = screens::Offers { served: screens::Served::read(&[]), limits: window.places()[0].file_limits() };
-    at(
-        &mut window,
-        owls,
-        PlaceMessage::Server(screens::ServerMessage::ServerChanged { identity, offers, banner: None }),
-    );
-    at(&mut window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));
-    window
-}
-
-/// Server settings › Overview: the picture held, a new one going up, or (`None`) no picture and one refused as too big.
-fn overview_picture(stage: Option<&PictureStage>) -> Window {
-    use screens::picture_row::{Message as Row, Picked};
-    let window = settings_opened();
-    let mut window = if stage.is_some() { pictured(window) } else { window };
-    let owls = window.places()[0].id();
-    greeted_builds(&mut window);
-    serves(&mut window, owls);
-    if matches!(stage, Some(PictureStage::Held)) {
-        return window;
-    }
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Choose)));
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
-    if stage.is_none() {
-        let refusal = proto::files::FileRefusal::TooLarge;
-        let big = terms::FileError::Refused { kind: proto::files::FileKind::ServerPicture, refusal };
-        at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Uploaded(Err(big)))));
-    }
-    window
-}
-
-/// Night Owls's owner asked to set it up, with a picture chosen and sent, kept until Save.
-fn owner_first_picture() -> Window {
-    use screens::picture_row::{Message as Row, Picked};
-    let mut window = owner_first(false);
-    for row in [Row::Choose, Row::Picked(Picked::File(vec![0; 16])), Row::Uploaded(Ok(OWL))] {
-        window.update(WindowMessage::Dialog(DialogMessage::SetUp(SetUpMessage::Picture(row))), moment());
-    }
-    window
-}
-
-/// Where Ada stands as the owner, else as an administrator.
-/// Night Owls owned by Ada, in Lounge, and `then` done.
-fn owning(then: fn(&mut Window, PlaceId)) -> Window {
-    let mut window = both(in_lounge_reading);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, proto::rules::Place::OWNER, every_word());
-    // Becoming the owner says so in a toast; opening the server puts it away.
-    window.update(WindowMessage::Open(owls), moment());
-    then(&mut window, owls);
-    window
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::ServerChanged { identity, offers, banner: None }));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));
 }
 
 fn channel_key(id: &str) -> screens::ListKey {
@@ -5733,25 +2249,6 @@ fn channel_key(id: &str) -> screens::ListKey {
 
 fn category_key(id: &str) -> screens::ListKey {
     screens::ListKey::Category(terms::CategoryId::parse(id).expect("an id"))
-}
-
-/// Projects folded with #game-night open: it stays under its header.
-fn folded(window: &mut Window, owls: PlaceId) {
-    let projects = terms::CategoryId::parse("projects").expect("an id");
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Fold(projects)));
-    let open = screens::DiscussionMessage::Open(screens::harness::channel_id("game-night"));
-    at(window, owls, PlaceMessage::Discussion(open));
-}
-
-/// The Quiet corner dragged into Projects, refused twice as the list changed meanwhile.
-fn move_refused(window: &mut Window, owls: PlaceId) {
-    let moved = screens::Moved { key: channel_key("corner"), before: Some(channel_key("game-night")) };
-    let changed = || Err(terms::LinkError::Refused(ErrorCode::ListChanged));
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Move(moved)));
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Moved(changed())));
-    // The owner's list, read again: #staff with the rest.
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(with_staff(channels_of(&night_owls()))))));
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Moved(changed())));
 }
 
 fn list_menu(window: &mut Window, owls: PlaceId, key: screens::ListKey) {
@@ -5764,77 +2261,9 @@ fn list_pick(window: &mut Window, owls: PlaceId, key: screens::ListKey, pick: sc
     window.update(WindowMessage::ListPick(owls, key, pick), moment());
 }
 
-/// Create category from the server's menu, "Events" typed.
-fn category_create(window: &mut Window, owls: PlaceId) {
-    window.update(WindowMessage::CreateCategory(owls), moment());
-    window.update(WindowMessage::Dialog(DialogMessage::Named("Events".into())), moment());
-}
-
-/// An empty category, Archive, made; then deleting it asked.
-fn archive_deleted(window: &mut Window, owls: PlaceId) {
-    let mut listed = channels_of(&night_owls());
-    listed.categories.push(screens::Category {
-        id: terms::CategoryId::parse("archive").expect("an id"),
-        name: "Archive".into(),
-        position: 2,
-    });
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
-    list_pick(window, owls, category_key("archive"), screens::ListPick::DeleteCategory);
-}
-
-/// #staff, private and holding no message yet, open by its owner outside a call.
-fn chat_private_empty() -> Window {
-    in_channel("staff", Vec::new(), |window, owls| {
-        now_holding(window, owls, proto::rules::Place::OWNER, every_word());
-        window.update(WindowMessage::Open(owls), moment());
-    })
-}
-
-fn toggle_members(window: &mut Window) {
-    told_the_room(window);
-    window.update(WindowMessage::ToggleMembers, moment());
-}
-
-/// The members column shown, as the canvas has it open: docked where the window has room for it, else over the content.
-fn members_shown(window: &mut Window, _owls: PlaceId) {
-    let room = told_the_room(window);
-    if window.frame(room).members.is_none() {
-        window.update(WindowMessage::ToggleMembers, moment());
-    }
-}
-
-/// `window` told the room the canvas's window gives it, which a toggle needs to know whether the column docks.
-fn told_the_room(window: &mut Window) -> Room {
-    let size = window_size();
-    let room = Room { width: size.width, height: size.height };
-    window.set_room(room);
-    room
-}
-
-/// The members column dragged to its widest and let go.
-fn members_widest(window: &mut Window) {
-    window.update(WindowMessage::MembersWidth(PanePick::To(design::MEMBERS_MOST)), moment());
-    window.update(WindowMessage::MembersWidth(PanePick::Let), moment());
-}
-
-/// `who`'s popover opened from `from`, grace holding Admin, Game hosts and Helpers.
-fn person(window: &mut Window, owls: PlaceId, who: &str, from: screens::PersonFrom) {
-    people(window, owls, &[ADMIN_ROLE, HOSTS_ROLE, HELPERS_ROLE], false);
-    window.update(WindowMessage::Person(owls, screens::harness::member(who), from), moment());
-}
-
-/// Cy, offline and a helper, opened from the members column.
-fn cy_opened(window: &mut Window, owls: PlaceId) {
-    people(window, owls, &[HOSTS_ROLE, HELPERS_ROLE], true);
-    window.update(WindowMessage::Person(owls, screens::harness::member("cy"), screens::PersonFrom::Members), moment());
-}
-
-/// Bo holding no role but the default one, opened from the members column.
-fn member_opened(window: &mut Window, owls: PlaceId) {
-    people(window, owls, &[], false);
-    let held = screens::PeopleMessage::Roles { user_id: screens::harness::member("bo"), roles: Vec::new() };
-    at(window, owls, PlaceMessage::People(held));
-    window.update(WindowMessage::Person(owls, screens::harness::member("bo"), screens::PersonFrom::Members), moment());
+/// `window` told the room the state's frame gives it, which a toggle needs to know whether the column docks.
+fn told_the_room(window: &mut Window, size: Size) {
+    window.set_room(Room { width: f32::from(size.width), height: f32::from(size.height) });
 }
 
 /// A profile as the server answers it for `who`: pronouns where given, a bio, the day they joined (seconds since the
@@ -5878,7 +2307,8 @@ fn grace_read(window: &mut Window, owls: PlaceId) {
 }
 
 /// grace's card opened from the members column, her profile read.
-fn grace_card(window: &mut Window, owls: PlaceId) {
+fn grace_card(window: &mut Window) {
+    let owls = owls_of(window);
     grace_out(window, owls);
     window
         .update(WindowMessage::Person(owls, screens::harness::member("grace"), screens::PersonFrom::Members), moment());
@@ -5886,7 +2316,8 @@ fn grace_card(window: &mut Window, owls: PlaceId) {
 }
 
 /// Bo's card, with no banner: the header is his colour; they/them, a member since 2 June 2026.
-fn bo_card_bare(window: &mut Window, owls: PlaceId) {
+fn bo_card_bare(window: &mut Window) {
+    let owls = owls_of(window);
     people(window, owls, &[HOSTS_ROLE], false);
     window.update(WindowMessage::Person(owls, screens::harness::member("bo"), screens::PersonFrom::Members), moment());
     let bio = "Board games every Friday. Bring snacks.";
@@ -5894,7 +2325,8 @@ fn bo_card_bare(window: &mut Window, owls: PlaceId) {
 }
 
 /// Ada's own card, opened from the members column: a moderator writing release notes, a member since 9 January 2026.
-fn own_card(window: &mut Window, owls: PlaceId) {
+fn own_card(window: &mut Window) {
+    let owls = owls_of(window);
     people(window, owls, &[HOSTS_ROLE], false);
     let held = screens::PeopleMessage::Roles {
         user_id: screens::harness::member(ME),
@@ -5909,7 +2341,8 @@ fn own_card(window: &mut Window, owls: PlaceId) {
 
 /// Sam, offline and holding no role but the default one, opened from the members column: a member since 21 September
 /// 2026.
-fn sam_card(window: &mut Window, owls: PlaceId) {
+fn sam_card(window: &mut Window) {
+    let owls = owls_of(window);
     people(window, owls, &[HOSTS_ROLE], false);
     let sam = screens::harness::member("sam");
     let person = screens::Named { name: "Sam".into(), colour: None, roles: Vec::new(), picture: None };
@@ -5919,53 +2352,53 @@ fn sam_card(window: &mut Window, owls: PlaceId) {
 }
 
 /// grace's profile dialog, her profile read.
-fn grace_profile(window: &mut Window, owls: PlaceId) {
+fn grace_profile(window: &mut Window) {
+    let owls = owls_of(window);
     grace_out(window, owls);
     window.update(WindowMessage::Profile(owls, screens::harness::member("grace")), moment());
     grace_read(window, owls);
 }
 
 /// grace's profile dialog with a note typed in its field.
-fn grace_profile_noted(window: &mut Window, owls: PlaceId) {
-    grace_profile(window, owls);
+fn grace_profile_noted(window: &mut Window) {
+    grace_profile(window);
     let typed = screens::ProfileDialogMessage::Typed("Met at the spring star party.".into());
     window.update(WindowMessage::Dialog(screens::DialogMessage::Profile(typed)), moment());
 }
 
 /// grace's profile dialog with its More menu open.
-fn grace_profile_more(window: &mut Window, owls: PlaceId) {
-    grace_profile(window, owls);
+fn grace_profile_more(window: &mut Window) {
+    grace_profile(window);
     let more = screens::DialogMessage::Profile(screens::ProfileDialogMessage::More);
     window.update(WindowMessage::Dialog(more), moment());
 }
 
 /// A picture picked and read at 1200 by 800 on the account's profile page, for its avatar or its banner.
-fn cropping_profile(banner: bool) -> Window {
+fn cropping_profile(window: &mut Window, banner: bool) {
     use screens::picture_row::{Message as Row, Picked};
-    let mut window = profile();
-    let owls = window.places()[0].id();
+    profile(window);
+    let owls = owls_of(window);
     let choose = if banner {
         screens::PageMessage::Profile(screens::ProfileMessage::Banner(Row::Choose))
     } else {
         screens::PageMessage::Avatar(Row::Choose)
     };
-    at(&mut window, owls, PlaceMessage::Page(choose));
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok((1200, 800))))));
-    window
+    at(window, owls, PlaceMessage::Page(choose));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok((1200, 800))))));
 }
 
 /// A picture picked for the server's banner on Overview, read at 1920 by 1080 so it may go uncropped, or for its icon
 /// at 1200 by 800.
-fn cropping_server(banner: bool) -> Window {
+fn cropping_server(window: &mut Window, banner: bool) {
     use screens::picture_row::{Message as Row, Picked};
-    let mut window = server_overview(false, None);
-    let owls = window.places()[0].id();
+    server_overview(window, None);
+    let owls = owls_of(window);
     let which = if banner { OverviewMessage::Banner(Row::Choose) } else { OverviewMessage::Picture(Row::Choose) };
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Overview(which)));
-    at(&mut window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Overview(which)));
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
     at(
-        &mut window,
+        window,
         owls,
         PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok(if banner {
             (1920, 1080)
@@ -5973,36 +2406,6 @@ fn cropping_server(banner: bool) -> Window {
             (1200, 800)
         })))),
     );
-    window
-}
-
-/// Ada an administrator outside the call, grace a moderator in Lounge: her popover from her seat in the pane.
-fn mod_pane() -> Window {
-    let mut window = both(books_signed_in);
-    let owls = window.places()[0].id();
-    now_holding(&mut window, owls, screens::harness::ADMIN_PLACE, every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    people(&mut window, owls, &[MODS_ROLE, HOSTS_ROLE, HELPERS_ROLE], false);
-    let people = occupants_placed(&["grace", "Bo", "mira"]);
-    let lounge = screens::harness::channel_id("lounge");
-    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Occupancy { channel_id: lounge, people }));
-    window.update(WindowMessage::Person(owls, screens::harness::member("grace"), screens::PersonFrom::Seat), moment());
-    window
-}
-
-/// Taking grace out refused: she left the call first.
-fn mod_refused(window: &mut Window, owls: PlaceId) {
-    now_holding(window, owls, screens::harness::ADMIN_PLACE, every_word());
-    window.update(WindowMessage::Open(owls), moment());
-    let left = RoomEvent::MemberLeft { user_id: screens::harness::member("grace") };
-    at(window, owls, PlaceMessage::Call(screens::CallMessage::Room(left)));
-    let refused = Err(terms::LinkError::Refused(ErrorCode::NotFound));
-    let told = screens::ServerMessage::Moderated {
-        user_id: screens::harness::member("grace"),
-        act: screens::Moderation::TakeOut,
-        answer: refused,
-    };
-    at(window, owls, PlaceMessage::Server(told));
 }
 
 /// The people in a voice channel this account is not in, each at the bottom of the roles' order.
@@ -6038,331 +2441,8 @@ fn lounge_seated(window: &mut Window, owls: PlaceId) {
     at(window, owls, PlaceMessage::Lobby(told));
 }
 
-fn place_of(owner: bool) -> proto::rules::Place {
-    if owner { proto::rules::Place::OWNER } else { screens::harness::ADMIN_PLACE }
-}
-
 /// The server greeting with every switch on.
 fn serves(window: &mut Window, owls: PlaceId) {
     let served = screens::Served::read(&[]);
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::Serves(served)));
-}
-
-fn talk(window: &mut Window, owls: PlaceId, message: screens::TalkMessage) {
-    at(window, owls, PlaceMessage::Talk(message));
-}
-
-/// Ada, grace and mira shown online and Bo offline, as a presence change tells them.
-fn grace_online_bo_not() -> Vec<(terms::MemberId, screens::PresenceSeen)> {
-    use proto::status::Shown;
-    let online = ["ada", "grace", "mira"].map(|id| (screens::harness::member(id), Shown::Online.into()));
-    online.into_iter().chain([(screens::harness::member("bo"), Shown::Offline.into())]).collect()
-}
-
-/// The people of the canvas's conversations, grace online and Bo not.
-fn talkers(window: &mut Window, owls: PlaceId) {
-    people(window, owls, &[ADMIN_ROLE, HOSTS_ROLE, HELPERS_ROLE], false);
-    let presence = screens::PeopleMessage::Presence { generation: 5, shown: grace_online_bo_not() };
-    at(window, owls, PlaceMessage::People(presence));
-    let lounge = screens::harness::channel_id("lounge");
-    let mut people = occupants_placed(&["grace", "mira"]);
-    people[1].state = choices::State { mic_muted: true, deafened: true };
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Occupancy { channel_id: lounge, people }));
-}
-
-/// A conversation with `with` (none for one whose other member is gone), `unread` of it unread, and its newest message
-/// as `last` says: who wrote it, its text and when.
-fn conversation_of(
-    id: &str,
-    with: Option<&str>,
-    unread: u32,
-    last: Option<(&str, &str, i64)>,
-) -> proto::chatkord_v1::Conversation {
-    let timeline = format!("t-{id}");
-    let mut user_ids = vec![ME.to_owned()];
-    user_ids.extend(with.map(str::to_owned));
-    proto::chatkord_v1::Conversation {
-        conversation_id: id.into(),
-        timeline_id: timeline.clone(),
-        user_ids,
-        revision: 1,
-        standing: Some(proto::chatkord_v1::TimelineStanding {
-            timeline_id: timeline,
-            read: 1,
-            unread,
-            mentions: unread,
-            followed: false,
-        }),
-        last: last.map(|(from, text, at)| proto::chatkord_v1::Preview {
-            user_id: Some(from.to_owned()),
-            text: text.into(),
-            created_at: at,
-        }),
-        sendable: true,
-    }
-}
-
-fn conversations_listed(window: &mut Window, owls: PlaceId, listed: Vec<proto::chatkord_v1::Conversation>) {
-    let told = proto::chatkord_v1::Conversations { conversations: listed, more: false };
-    talk(window, owls, screens::TalkMessage::Conversations(Ok(told)));
-    talk(window, owls, screens::TalkMessage::Followed(Ok(proto::chatkord_v1::FollowedThreads::default())));
-}
-
-/// Conversations with grace (two unread) and with Bo (the last words Ada's), listed and shown.
-fn dm_list(window: &mut Window, owls: PlaceId) {
-    serves(window, owls);
-    talkers(window, owls);
-    let listed = vec![
-        conversation_of("c-grace", Some("grace"), 2, Some(("grace", "are you still up for tonight?", tonight(21, 12)))),
-        conversation_of("c-bo", Some("bo"), 0, Some((ME, "see you at the table", tonight(20, 15)))),
-    ];
-    conversations_listed(window, owls, listed);
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Conversations));
-}
-
-fn dm_list_empty(window: &mut Window, owls: PlaceId) {
-    serves(window, owls);
-    conversations_listed(window, owls, Vec::new());
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Conversations));
-}
-
-/// The conversation with `who` opened from the list, its messages read.
-fn dm_open(window: &mut Window, owls: PlaceId, who: &str) {
-    dm_open_with(window, owls, who, Vec::new());
-}
-
-/// grace's conversation with her last message marking #game-night, which Ada sees, and #staff, which she does not:
-/// a link and its text alone.
-fn dm_marks(window: &mut Window, owls: PlaceId) {
-    let text = "rules are in #game-night, the seating plan in #staff";
-    let marks = [
-        ("#game-night", screens::chat::MarkKind::Channel(screens::harness::channel_id("game-night"))),
-        ("#staff", screens::chat::MarkKind::Channel(screens::harness::channel_id("staff"))),
-    ];
-    dm_open_with(window, owls, "grace", vec![marked(5, "grace", tonight(21, 14), text, &marks)]);
-}
-
-/// grace's conversation, a `#` typed: the channels Ada sees.
-fn dm_channels(window: &mut Window, owls: PlaceId) {
-    status(window, owls, proto::status::Choice::Online, None);
-    dm_open(window, owls, "grace");
-    let typed = screens::DiscussionMessage::Draft("the rules are in #".into());
-    at(window, owls, PlaceMessage::Discussion(typed));
-}
-
-/// The conversation with `who` opened from the list, its messages read, `more` after grace's.
-fn dm_open_with(window: &mut Window, owls: PlaceId, who: &str, more: Vec<screens::chat::Message>) {
-    serves(window, owls);
-    talkers(window, owls);
-    let id = format!("c-{who}");
-    let timeline = screens::harness::timeline_id(&format!("t-{id}"));
-    conversations_listed(window, owls, vec![conversation_of(&id, Some(who), 0, None)]);
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Conversations));
-    talk(window, owls, screens::TalkMessage::OpenConversation(terms::ConversationId::parse(&id).unwrap()));
-    let messages = if who == "grace" {
-        vec![
-            said(1, "grace", tonight(18, 20) - 24 * 3_600, "did you get the map I sent?"),
-            said(2, ME, tonight(18, 24) - 24 * 3_600, "yes, printing it tonight"),
-            said(3, "grace", tonight(21, 10), "sent you the map"),
-            said(4, "grace", tonight(21, 10) + 30, "are you still up for tonight?"),
-        ]
-    } else {
-        Vec::new()
-    };
-    let messages: Vec<_> = messages.into_iter().chain(more).collect();
-    let revision = messages.iter().map(|message| message.revision).max().unwrap_or(4);
-    let page = screens::chat::Page { messages, older: false, newer: false, revision };
-    at(
-        window,
-        owls,
-        PlaceMessage::Discussion(screens::DiscussionMessage::Page { timeline, end: None, page: Ok(page) }),
-    );
-}
-
-/// Cy left the server: their conversation stays readable and takes no more messages.
-fn dm_gone(window: &mut Window, owls: PlaceId) {
-    serves(window, owls);
-    talkers(window, owls);
-    let timeline = screens::harness::timeline_id("t-c-cy");
-    conversations_listed(window, owls, vec![conversation_of("c-cy", Some("cy"), 0, None)]);
-    at(window, owls, PlaceMessage::People(screens::PeopleMessage::Left(screens::harness::member("cy"))));
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Conversations));
-    talk(window, owls, screens::TalkMessage::OpenConversation(terms::ConversationId::parse("c-cy").unwrap()));
-    let messages = vec![
-        said(1, "cy", tonight(17, 2) - 3 * 24 * 3_600, "thanks for the invite"),
-        said(2, ME, tonight(17, 5) - 3 * 24 * 3_600, "any time"),
-    ];
-    // Older messages are still to read, as the canvas has this conversation: its start is not shown yet.
-    let page = screens::chat::Page { messages, older: true, newer: false, revision: 2 };
-    at(
-        window,
-        owls,
-        PlaceMessage::Discussion(screens::DiscussionMessage::Page { timeline, end: None, page: Ok(page) }),
-    );
-}
-
-/// grace's message at 21:02 has a thread of three replies, the last at 21:14, which this account follows with two unread.
-fn threaded(window: &mut Window, owls: PlaceId) {
-    let mut root = general().into_iter().find(|message| message.place == 9).expect("grace's question");
-    root.revision = 40;
-    root.thread = Some(screens::chat::ThreadSummary {
-        timeline: screens::harness::timeline_id("t-thread"),
-        replies: 3,
-        last_reply_at: Some(tonight(21, 14)),
-    });
-    at(window, owls, screens::harness::told(root));
-    let followed = proto::chatkord_v1::FollowedThread {
-        standing: Some(proto::chatkord_v1::TimelineStanding {
-            timeline_id: "t-thread".into(),
-            read: 1,
-            unread: 2,
-            mentions: 0,
-            followed: true,
-        }),
-        channel_id: "general".into(),
-        root_message_id: "m9".into(),
-        root: Some(proto::chatkord_v1::Preview {
-            user_id: Some("grace".into()),
-            text: "anyone up for a game later?".into(),
-            created_at: tonight(21, 2),
-        }),
-        last_reply_at: Some(tonight(21, 14)),
-        replies: 3,
-    };
-    let told = proto::chatkord_v1::FollowedThreads { threads: vec![followed] };
-    talk(window, owls, screens::TalkMessage::Followed(Ok(told)));
-}
-
-fn thread_chip(window: &mut Window, owls: PlaceId) {
-    threaded(window, owls);
-}
-
-/// The thread opened from its chip, its replies read, and followed.
-fn thread_open(window: &mut Window, owls: PlaceId) {
-    threaded(window, owls);
-    let read = screens::TalkMessage::Standing {
-        timeline: screens::harness::timeline_id("t-thread"),
-        standing: screens::TimelineStanding { read: 3, unread: 0, mentions: 0, followed: true },
-    };
-    talk(window, owls, read);
-    talk(window, owls, screens::TalkMessage::OpenThread(message_id(9)));
-    let replies = vec![
-        said(1, "bo", tonight(21, 4), "I can host."),
-        said(2, "mira", tonight(21, 9), "I’ll bring the map pack"),
-        said(3, "bo", tonight(21, 14), "door’s open from eight"),
-    ];
-    let page = screens::chat::Page { messages: replies, older: false, newer: false, revision: 3 };
-    let timeline = screens::harness::timeline_id("t-thread");
-    at(window, owls, PlaceMessage::Thread(screens::DiscussionMessage::Page { timeline, end: None, page: Ok(page) }));
-}
-
-/// "Reply in thread" on grace's last message, which has none, beside the channel whose question has one: the pane
-/// opens on it with its composer, nothing sent.
-fn thread_new(window: &mut Window, owls: PlaceId) {
-    threaded(window, owls);
-    talk(window, owls, screens::TalkMessage::StartThread(message_id(16)));
-}
-
-fn thread_list(window: &mut Window, owls: PlaceId) {
-    threaded(window, owls);
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Threads));
-}
-
-fn thread_list_empty(window: &mut Window, owls: PlaceId) {
-    serves(window, owls);
-    conversations_listed(window, owls, Vec::new());
-    talk(window, owls, screens::TalkMessage::Show(screens::Roll::Threads));
-}
-
-/// Settings › Notifications on the voice settings' window; `quiet` has the account's status Do not disturb for an hour
-/// from 21:30.
-fn notifications_quiet(quiet: bool) -> Window {
-    let mut window = both(in_lounge);
-    let owls = window.places()[0].id();
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    window.update(WindowMessage::OpenDevice(screens::DevicePage::Notifications), moment());
-    if quiet {
-        status(&mut window, owls, proto::status::Choice::DoNotDisturb, Some(tonight(22, 30)));
-    }
-    window
-}
-
-/// The account's status `choice` until `until`.
-fn status(window: &mut Window, owls: PlaceId, choice: proto::status::Choice, until: Option<i64>) {
-    let chosen = proto::status::Chosen { choice, until };
-    at(window, owls, PlaceMessage::Talk(screens::TalkMessage::StatusChosen(chosen)));
-}
-
-/// The account's own popover opened from its bar, its status `choice` until `until`.
-fn own_status(window: &mut Window, owls: PlaceId, choice: proto::status::Choice, until: Option<i64>) {
-    status(window, owls, choice, until);
-    person(window, owls, ME, screens::PersonFrom::AccountBar);
-}
-
-/// grace away and Bo not to be disturbed, as everyone is shown them.
-fn members_status(window: &mut Window, owls: PlaceId) {
-    status(window, owls, proto::status::Choice::Online, None);
-    shown(window, owls, &[("grace", proto::status::Shown::Away), ("bo", proto::status::Shown::DoNotDisturb)]);
-}
-
-/// The server telling each member's status as everyone is shown it.
-fn shown(window: &mut Window, owls: PlaceId, statuses: &[(&str, proto::status::Shown)]) {
-    let shown = statuses.iter().map(|(who, shown)| (screens::harness::member(who), (*shown).into())).collect();
-    let told = screens::PeopleMessage::Presence { generation: 6, shown };
-    at(window, owls, PlaceMessage::People(told));
-}
-
-/// Three servers on the rail: three unread that mention Ada on the first, some that do not alert on the second, and the
-/// third open and read.
-fn badges() -> Window {
-    let rows = vec![
-        Opening::Account(night_owls(), ADA.into()),
-        Opening::Account(book_club(), ADA.into()),
-        Opening::Account(plant_swap(), ADA.into()),
-    ];
-    let (mut window, _) = Window::launch(rows, None, Instant::now());
-    let ids: Vec<PlaceId> = window.places().iter().map(screens::Place::id).collect();
-    for (id, server) in ids.iter().zip([night_owls(), book_club(), plant_swap()]) {
-        at(&mut window, *id, flow(token()));
-        let standing = screens::harness::standing_as(ME);
-        at(&mut window, *id, flow(Report::Accepted { token: None, named: None, standing }));
-        at(&mut window, *id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&server)))));
-    }
-    for (id, channel, unread, mentions) in [(ids[0], "game-night", 3, 3), (ids[1], "reading", 1, 0)] {
-        let standing = screens::ChannelStanding { grants: member_words(), read: 0, unread, mentions };
-        let told = screens::LobbyMessage::Standing { channel_id: screens::harness::channel_id(channel), standing };
-        at(&mut window, id, PlaceMessage::Lobby(told));
-    }
-    for id in &ids {
-        serves(&mut window, *id);
-    }
-    let plants = ids[2];
-    window.update(WindowMessage::Open(plants), moment());
-    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
-    let named = |name: &str| screens::Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
-    let (here, away) = (proto::status::Shown::Online, proto::status::Shown::Offline);
-    let entries = [(ME, ADA, here), ("bo", "Bo", here), ("grace", "grace", here), ("mira", "mira", away)]
-        .map(|(id, name, state)| (screens::harness::member(id), named(name), state.into()))
-        .into();
-    let page = screens::PeoplePage { entries, next: None, presence: 1 };
-    at(&mut window, plants, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
-    let mut bo = occupants_placed(&["Bo"]);
-    bo[0].state = choices::State { mic_muted: true, deafened: false };
-    let shed = screens::harness::channel_id("shed");
-    at(&mut window, plants, PlaceMessage::Lobby(screens::LobbyMessage::Occupancy { channel_id: shed, people: bo }));
-    for channel in ["general", "swaps"] {
-        let standing = screens::ChannelStanding { grants: member_words(), read: 1, unread: 0, mentions: 0 };
-        let told = screens::LobbyMessage::Standing { channel_id: screens::harness::channel_id(channel), standing };
-        at(&mut window, plants, PlaceMessage::Lobby(told));
-    }
-    let general = screens::harness::channel_id("general");
-    at(&mut window, plants, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
-    let messages = vec![said(1, "bo", tonight(10, 2), "anyone want tomato seedlings?")];
-    let page = screens::chat::Page { messages, older: false, newer: false, revision: 1 };
-    let first =
-        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
-    at(&mut window, plants, PlaceMessage::Discussion(first));
-    window
 }

@@ -20,6 +20,10 @@ pub const DESKTOP_LEAST: (f32, f32) = (800.0, 600.0);
 /// The window's least: a test build's narrows to [`NARROWEST`] so the mobile shape can be drawn and driven.
 pub const WINDOW_LEAST: (f32, f32) = if cfg!(debug_assertions) { NARROWEST } else { DESKTOP_LEAST };
 
+/// Room kept round a part a reference image checks, in logical pixels, so the part's edge and its shadow are in the
+/// picture.
+pub const REF_MARGIN: f32 = 8.0;
+
 /// The colour picker's area of saturation and brightness.
 pub const COLOUR_PICKER_AREA: (f32, f32) = (240.0, 150.0);
 
@@ -1496,6 +1500,10 @@ crate::sized! {
     pub const TRANSFER_COUNTDOWN: std::time::Duration = std::time::Duration::from_secs(10);
     /// How long a channel's override panel takes to fade in: Fluxer's.
     pub const OVERRIDE_PANEL_FADE: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long a button's look takes to change under the pointer: Fluxer's.
+    pub const BUTTON_CHANGE: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long a text field's edge and fill take to change: Fluxer's.
+    pub const FIELD_CHANGE: std::time::Duration = std::time::Duration::from_millis(150);
     /// How long a dialog takes to open: Fluxer's.
     pub const DIALOG_OPEN: std::time::Duration = std::time::Duration::from_millis(120);
     /// How long a person card's actions take to show under the pointer, or to go: Fluxer's.

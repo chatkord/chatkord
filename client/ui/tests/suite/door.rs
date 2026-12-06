@@ -14,7 +14,7 @@ use screens::{
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, PhysicalSize};
 use terms::{LinkError, Secret, ServerUrl};
-use ui::headless::{self, Drawn};
+use ui::headless::{self, Drawn, Part};
 use words::Phrase;
 
 use crate::common::{all, chord, click, control, key, labels, now, said, settle, shown, shows, texts, typed};
@@ -420,7 +420,7 @@ fn paste_reads_the_clipboard_into_the_field() {
 fn a_form_taller_than_its_window_scrolls_instead_of_being_cut() {
     let size = (800.0, 360.0);
     let mut drawn = at_size(creating("Ada Lovelace", "evening games", "evening game"), size);
-    drawn.matches("door-short-dark");
+    drawn.matches_window("door-short-dark");
     let create = WORDS.phrase(Phrase::CreateAction);
     // What is scrolled out of view is not drawn, so the walk does not list it.
     assert!(!shows(&drawn, AccessibleRole::Button, &create), "the form is taller than the window");
@@ -452,7 +452,7 @@ fn every_step_fits_the_least_window_and_the_first_one_on_windows_with_its_foot()
             assert!(shows(&drawn, AccessibleRole::Button, &link), "{name} at {size:?}: the report link");
         }
     }
-    at_size(previewed(works()), design::NARROWEST).matches("door-preview-narrow-dark");
+    at_size(previewed(works()), design::NARROWEST).matches_window("door-preview-narrow-dark");
 }
 
 #[test]
@@ -495,7 +495,12 @@ fn every_step_is_the_reference_in_both_schemes() {
         for (name, window) in steps().into_iter().chain([("opening", opening())]) {
             let mut drawn = Drawn::new(window, scheme, DOOR_WINDOW);
             settle(&mut drawn);
-            drawn.matches(&format!("door-{name}-{}", word(scheme)));
+            let reference = format!("door-{name}-{}", word(scheme));
+            match name {
+                "sign-in-wrong" => drawn.matches_window(&reference),
+                "opening" => drawn.matches_part(&Part::component("CentreCard"), &reference),
+                _ => drawn.matches_part(&Part::component("DoorSteps"), &reference),
+            }
         }
     }
 }
@@ -507,7 +512,7 @@ fn the_door_with_its_language_menu_open_is_the_reference_in_both_schemes() {
         window.update(WindowMessage::LanguageMenu, now());
         let mut drawn = Drawn::new(window, scheme, DOOR_WINDOW);
         settle(&mut drawn);
-        drawn.matches(&format!("door-language-open-{}", word(scheme)));
+        drawn.matches_part(&Part::component("MenuCard"), &format!("door-language-open-{}", word(scheme)));
     }
 }
 

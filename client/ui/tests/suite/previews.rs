@@ -110,12 +110,11 @@ fn the_link_preview_card_is_the_reference_with_a_picture_and_without() {
             }
         }
         let card = WORDS.say(&Sentence::OpenPreview { title: TITLE.into(), host: HOST.into() });
-        crate::common::pointer_gone(&mut drawn);
-        crate::common::in_each_scheme(&drawn, |drawn, scheme| {
-            let found = crate::common::control(drawn, BUTTON, &card);
-            let frame = crate::common::cropped(drawn, &found, design::Space::S.px());
-            ui::refs::assert(&format!("chat-preview{state}-{scheme}"), &frame);
-        });
+        crate::common::part_both(
+            &mut drawn,
+            &ui::headless::Part::control(BUTTON, &card),
+            &format!("chat-preview{state}"),
+        );
     }
 }
 
@@ -125,11 +124,7 @@ fn the_bar_over_the_composer_is_the_reference_while_the_link_is_read_and_once_it
     for (state, made) in [("", true), ("-loading", false)] {
         let mut drawn = shown(composing(made));
         let bar = if made { format!("{HOST} · {TITLE}") } else { WORDS.say(&Sentence::PreviewWaiting(HOST.into())) };
-        crate::common::pointer_gone(&mut drawn);
-        crate::common::in_each_scheme(&drawn, |drawn, scheme| {
-            let found = crate::common::control(drawn, AccessibleRole::ListItem, &bar);
-            let frame = crate::common::cropped(drawn, &found, design::Space::S.px());
-            ui::refs::assert(&format!("chat-compose-preview{state}-{scheme}"), &frame);
-        });
+        let part = ui::headless::Part::control(AccessibleRole::ListItem, &bar);
+        crate::common::part_both(&mut drawn, &part, &format!("chat-compose-preview{state}"));
     }
 }

@@ -12,13 +12,15 @@ use screens::{
     DialogMessage, PeopleMessage, PersonFrom, PersonMenuPick, PlaceId, PlaceMessage, PresenceSeen,
     ProfileDialogMessage, Window, WindowMessage,
 };
-use slint::PhysicalSize;
 use slint::platform::Key;
+use slint::{LogicalPosition, PhysicalSize};
 use ui::headless::Drawn;
+use words::Phrase;
 
 use crate::common::{
     all, all_of, click, control, drawn_in, go, key, pressed, said, settle, shown, shows, texts, typed,
 };
+use crate::fixtures::WORDS;
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
 const ITEM: AccessibleRole = AccessibleRole::ListItem;
@@ -240,4 +242,100 @@ fn the_profile_dialog_keeps_ten_by_thirteen_with_the_bio_bare() {
     let found = read_out(&drawn);
     assert!(found.iter().any(|said| said.contains("loud")), "the bio: {found:?}");
     assert!(!texts(&drawn).iter().any(|said| said == "About me"), "no heading over it, as Fluxer's");
+}
+
+/// Bo's profile dialog open, his profile read.
+fn profile_open() -> (Drawn, PlaceId) {
+    let (window, owls) = populated();
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Profile(owls, harness::member("bo")));
+    told(&mut drawn, owls, read(Some(harness::WALL - DAY)));
+    (drawn, owls)
+}
+
+#[test]
+fn escape_closes_the_profile_dialog() {
+    let (mut drawn, _) = profile_open();
+    assert!(drawn.window.profile_dialog().is_some(), "the dialog is open");
+    key(&drawn, Key::Escape);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Cancel)]), "{sent:?}");
+    for message in sent {
+        go(&mut drawn, message);
+    }
+    assert!(drawn.window.profile_dialog().is_none(), "Escape closed it");
+}
+
+#[test]
+fn a_press_on_the_scrim_closes_the_profile_dialog() {
+    let (mut drawn, _) = profile_open();
+    click(&drawn, LogicalPosition::new(5.0, 5.0));
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::Dialog(DialogMessage::Outside)]), "{sent:?}");
+    for message in sent {
+        go(&mut drawn, message);
+    }
+    assert!(drawn.window.profile_dialog().is_none(), "the press closed it");
+}
+
+#[test]
+fn the_notes_placeholder_shows_at_rest_and_goes_while_the_field_is_focused() {
+    let (mut drawn, _) = profile_open();
+    let placeholder = WORDS.phrase(Phrase::NotePlaceholder).to_string();
+    assert!(texts(&drawn).contains(&placeholder), "at rest: {:?}", texts(&drawn));
+    click(&drawn, control(&drawn, FIELD, "Note").centre);
+    settle(&mut drawn);
+    assert!(!texts(&drawn).contains(&placeholder), "while focused: {:?}", texts(&drawn));
+    key(&drawn, Key::Tab);
+    settle(&mut drawn);
+    assert!(texts(&drawn).contains(&placeholder), "after the focus left: {:?}", texts(&drawn));
+}
+
+/// The volume the slider asked for in `sent`, the last of them.
+fn volume_asked(sent: &[WindowMessage]) -> Option<u16> {
+    sent.iter().rev().find_map(|message| match message {
+        WindowMessage::At(_, PlaceMessage::Call(screens::CallMessage::Volume(_, _, percent))) => Some(*percent),
+        _ => None,
+    })
+}
+
+/// `pressed` typed, what the window said given to the model, and the volume it asked for.
+fn slid_by(drawn: &mut Drawn, pressed: Key) -> Option<u16> {
+    key(drawn, pressed);
+    let sent = said(drawn);
+    let asked = volume_asked(&sent);
+    for message in sent {
+        go(drawn, message);
+    }
+    asked
+}
+
+#[test]
+fn the_member_menus_volume_slider_steps_by_one_and_ten_and_goes_to_its_ends() {
+    let (mut window, owls) =
+        harness::moderator_in_call(&clock(), harness::ADMIN_PLACE, proto::rules::Grants::default());
+    every_switch_on(&mut window, &clock(), owls);
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::PersonMenu(owls, harness::member("bo")));
+    let mut reached = false;
+    for _ in 0..12 {
+        key(&drawn, Key::Tab);
+        if slid_by(&mut drawn, Key::Home) == Some(0) {
+            reached = true;
+            break;
+        }
+    }
+    assert!(reached, "Tab reaches the slider, which Home takes to the least");
+    let steps = [
+        (Key::RightArrow, 1),
+        (Key::PageUp, 11),
+        (Key::LeftArrow, 10),
+        (Key::PageDown, 0),
+        (Key::End, 200),
+        (Key::LeftArrow, 199),
+        (Key::PageDown, 189),
+    ];
+    for (pressed, wanted) in steps {
+        assert_eq!(slid_by(&mut drawn, pressed), Some(wanted), "{pressed:?}");
+    }
 }

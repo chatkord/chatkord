@@ -8,8 +8,8 @@ PKG_CONFIG_PATH = { value = "../build/deps/lib/pkgconfig", relative = true, forc
 LIBVA_DRIVERS_PATH = { value = "../build/deps/lib/dri", relative = true, force = true }
 # The engine scripts/deps/webrtc.sh fetched and checked; the patched build script fetches none.
 LK_CUSTOM_WEBRTC = { value = "../build/deps-src/webrtc/prebuilt", relative = true, force = true }
-# `@testable` (experimental in Slint 1.19) lets the design check read a text's colour, not sample it; only `ui`'s
-# `design-check` feature declares one.
+# `@testable` (experimental in Slint 1.19) lets the design check read a text's colour, not sample it; Slint keeps it
+# only with debug info, which `ui`'s `testing` feature turns on.
 SLINT_ENABLE_EXPERIMENTAL_FEATURES = { value = "testable", force = true }
 
 # lld links the test binaries (a static engine and FFmpeg, ~500 MB each) in under 1 GB where GNU ld

@@ -319,8 +319,7 @@ export component PersonFacts inherits VerticalLayout {
 }
 
 /// An action of the group on one's own card: its glyph, centred in its box (the status's dot where `mark` is given,
-/// else `icon`), its words, and a chevron where it opens a menu beside the card. It takes no children, so it is
-/// generated once for both its uses.
+/// else `icon`), its words, and a chevron where it opens a menu beside the card.
 component OwnAction inherits ListRow {
     /// Its glyph, where it shows no dot.
     in property <image> icon;
@@ -342,16 +341,14 @@ component OwnAction inherits ListRow {
             alignment: center;
             HorizontalLayout {
                 alignment: center;
-                // Each glyph is sized to nothing where unused rather than put under an `if`, which Slint generates
-                // as a part of its own at every use.
-                StatusDot {
+                if root.dot: StatusDot {
                     mark: root.mark;
-                    size: root.dot ? Size.own-card-status-dot : 0;
+                    size: Size.own-card-status-dot;
                     ground: Colors.surface-well;
                 }
-                Icon {
+                if !root.dot: Icon {
                     source: root.icon;
-                    size: root.dot ? 0 : Size.icon-s;
+                    size: Size.icon-s;
                     tint: Colors.content-secondary;
                 }
             }
@@ -364,9 +361,9 @@ component OwnAction inherits ListRow {
             overflow: elide;
             accessible-role: none;
         }
-        Icon {
+        if root.opens != Opens.none: Icon {
             source: Icons.caret-right-bold;
-            size: root.opens != Opens.none ? Size.icon-line : 0;
+            size: Size.icon-line;
             tint: Colors.content-tertiary;
         }
     }

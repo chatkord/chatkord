@@ -1,10 +1,9 @@
 // Text in one of `design`'s type styles.
 
 import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
-import { InkText } from "@tokens/ink.slint";
 
 /// A run of text set in `look` and drawn in `color`, a colour role of `Colors`; it wraps unless told otherwise.
-export component Label inherits InkText {
+export component Label inherits Text {
     /// The type style, one of `Type`'s.
     in property <TypeLook> look: Type.body;
     font-size: look.size;
@@ -15,6 +14,8 @@ export component Label inherits InkText {
     property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
     line-height-factor: natural > 0 ? look.line-height / natural : 1;
     color: Colors.content-primary;
+    // The design check reads the colour each text declares: the software renderer draws small glyphs too faint to sample.
+    @testable private property <brush> ink: self.color;
     wrap: word-wrap;
     vertical-alignment: center;
     accessible-role: AccessibleRole.text;

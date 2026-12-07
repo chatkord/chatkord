@@ -8,8 +8,6 @@ description = "The window every system shows, on Slint: its tokens from `design`
 [features]
 # The harness: Slint's testing backend, a headless render to pixels and the reference-image comparator.
 testing = ["dep:png", "dep:i-slint-backend-testing", "dep:i-slint-core", "slint/renderer-software"]
-# The design check: each text also keeps the colour it declares, for the check to read.
-design-check = ["testing"]
 
 [dependencies]
 # Skia, the renderer on every system (Android has only Skia), so a screen is drawn the same everywhere; each host
@@ -50,7 +48,7 @@ i-slint-backend-testing.workspace = true
 # Our side of the design check: each state of the canvas drawn and listed, with the harness the tests use.
 [[example]]
 name = "design"
-required-features = ["design-check"]
+required-features = ["testing"]
 
 [lints]
 workspace = true

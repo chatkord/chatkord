@@ -209,7 +209,11 @@ fn the_mobile_sheet_stands_the_names_under_the_picture_and_each_card_round_what_
     let sheet = control(&drawn, AccessibleRole::Groupbox, "Bo");
     let tall = design::PROFILE_SHEET_HEIGHT_SHARE * f32::from(u16::try_from(PHONE.height).expect("a phone's height"));
     assert!((sheet.size.height - tall).abs() < 1.0, "Fluxer's snap point: {:?}", sheet.size);
-    let picture = control(&drawn, BUTTON, "Bo");
+    let picture = all(&drawn, AccessibleRole::Image, "Bo")
+        .into_iter()
+        .filter(|found| found.at.y > sheet.at.y)
+        .max_by(|a, b| a.size.width.total_cmp(&b.size.width))
+        .expect("the picture on the sheet");
     let name = all(&drawn, AccessibleRole::Text, "Bo")
         .into_iter()
         .find(|found| found.at.y > sheet.at.y && found.at.x < sheet.at.x + sheet.size.width / 2.0)
@@ -225,9 +229,9 @@ fn the_mobile_sheet_stands_the_names_under_the_picture_and_each_card_round_what_
         message.size
     );
     let roles = control(&drawn, AccessibleRole::Text, "This user has no roles in this server.");
-    let note = control(&drawn, AccessibleRole::Text, "Note");
+    let note = control(&drawn, BUTTON, "Note");
     let between = note.at.y - (roles.at.y + roles.size.height);
-    assert!(between >= 3.0 * side - 1.0, "each card holds its own, 16 in and 16 apart: {between}");
+    assert!(between >= 2.0 * side - 1.0, "each card holds its own, 16 in and 16 apart: {between}");
 }
 
 #[test]

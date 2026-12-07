@@ -113,11 +113,9 @@ component CardHeader inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 Icon {
-                    source: Icons.caret-right-bold;
+                    source: card.open ? Icons.caret-down-bold : Icons.caret-right-bold;
                     size: Size.icon-s;
                     tint: Colors.content-disabled;
-                    transform-origin: { x: self.width / 2, y: self.height / 2 };
-                    transform-rotation: card.open ? 90deg : 0deg;
                 }
             }
         }
@@ -183,6 +181,8 @@ export component SearchResults inherits VerticalLayout {
 
     if view.cards.length == 0: VerticalLayout {
         alignment: center;
+        padding-top: Size.space-l;
+        padding-bottom: Size.space-l;
         min-height: Size.settings-empty-height;
         HorizontalLayout {
             alignment: center;
@@ -197,7 +197,7 @@ export component SearchResults inherits VerticalLayout {
                 Label {
                     text: view.empty-hint;
                     look: Type.row-note;
-                    color: Colors.content-muted;
+                    color: Colors.content-secondary;
                     horizontal-alignment: center;
                 }
             }
@@ -213,7 +213,7 @@ export component SearchResults inherits VerticalLayout {
                 Label {
                     text: view.line;
                     look: Type.row-note;
-                    color: Colors.content-muted;
+                    color: Colors.content-secondary;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
             }

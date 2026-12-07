@@ -162,6 +162,35 @@ const NAMES: [&str; 20] = [
     "messages-rows-24",
 ];
 
+/// One's own card's statuses opened beside it by a press on its status row, the one row on the card that opens a
+/// menu, and the window drawn again.
+fn statuses_opened(drawn: &mut headless::Drawn) -> Vec<slint::Rgb8Pixel> {
+    use i_slint_backend_testing::AccessibleRole;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let shown = ui::headless::shown_elements(drawn);
+    let wide = design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE;
+    let card = shown
+        .iter()
+        .find(|found| {
+            found.element.accessible_role() == Some(AccessibleRole::Groupbox) && (found.size.width - wide).abs() < 0.5
+        })
+        .expect("the card");
+    let row = shown
+        .iter()
+        .find(|found| {
+            found.element.accessible_role() == Some(AccessibleRole::ListItem)
+                && found.element.accessible_expandable() == Some(true)
+                && found.inside(card)
+        })
+        .expect("its status row");
+    let (position, button) = (row.centre, PointerEventButton::Left);
+    let window = slint::ComponentHandle::window(drawn.shown.component());
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed { position, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    drawn.settle(|| clock().at())
+}
+
 /// The window in the state the reference `name` holds, and the size it is drawn at.
 fn state(name: &str) -> (Window, PhysicalSize) {
     let both = |window| (window, WINDOW);
@@ -278,7 +307,10 @@ fn every_conversation_state_renders() {
         for name in NAMES {
             let (window, size) = state(name);
             let mut drawn = headless::Drawn::new(window, scheme, size);
-            let pixels = drawn.settle(|| clock().at());
+            let mut pixels = drawn.settle(|| clock().at());
+            if matches!(name, "talk-status-menu" | "talk-status-pick") {
+                pixels = statuses_opened(&mut drawn);
+            }
             assert!(pixels.windows(2).any(|pair| pair[0] != pair[1]), "{name} is one flat colour");
             if let Some(out) = &out {
                 headless::write(&out.join(format!("{name}-{scheme_name}.png")), &pixels, size);

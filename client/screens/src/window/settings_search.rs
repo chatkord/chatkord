@@ -267,10 +267,12 @@ mod tests {
         let list = window.settings_list().expect("open");
         assert!(list.groups.is_empty());
         assert_eq!(list.searching, Searching::NoneFound);
+        assert!(!list.sign_out, "Sign out goes with the pages it ends");
         typed(&mut window, &clock, 0, "sounds");
         tick(&mut window, &clock, 300);
         let list = window.settings_list().expect("open");
         assert_eq!(list.searching, Searching::Found);
+        assert!(list.sign_out);
         assert!(
             list.groups
                 .iter()

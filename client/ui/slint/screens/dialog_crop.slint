@@ -232,7 +232,8 @@ component ZoomRow inherits VerticalLayout {
     callback moved(value: float);
     spacing: Size.crop-slider-label-gap;
     horizontal-stretch: 1;
-    // Both rows start from no width, so the stretch alone shares the room and they come out equal.
+    // Both rows start from no width and no least one, so the stretch alone shares the room and they come out equal.
+    min-width: 0;
     preferred-width: 0;
     Label {
         text: view.zoom-label;
@@ -278,7 +279,8 @@ component HeightRow inherits VerticalLayout {
     callback moved(value: float);
     spacing: Size.crop-slider-label-gap;
     horizontal-stretch: 1;
-    // Both rows start from no width, so the stretch alone shares the room and they come out equal.
+    // Both rows start from no width and no least one, so the stretch alone shares the room and they come out equal.
+    min-width: 0;
     preferred-width: 0;
     Label {
         text: view.height-label;

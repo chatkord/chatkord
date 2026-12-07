@@ -8,6 +8,8 @@ import { Button, ButtonHeight } from "../components/button.slint";
 import { Callout, Tone } from "../components/callout.slint";
 import { ActionRow, Dialog, DialogBody } from "../components/dialog.slint";
 import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
+import { Icon } from "../components/icon.slint";
+import { Icons } from "@tokens/icons.slint";
 import { Label } from "../components/label.slint";
 import { MenuChoice } from "../components/menu.slint";
 import { Select } from "../components/select.slint";
@@ -16,6 +18,7 @@ import { Confirmation } from "../components/confirmation.slint";
 import { CopyField } from "../components/forms/copy_field.slint";
 import { NamedField } from "../components/forms/named_field.slint";
 import { Loads } from "../components/forms/section.slint";
+import { TabHead } from "../components/forms/tab_head.slint";
 import { SettingCard, SwitchRow } from "../components/forms/setting_card.slint";
 import { HeadCell, TableCard, TableEmpty, TableHead, TableLoading, TableRow } from "../components/forms/table.slint";
 
@@ -135,19 +138,10 @@ export global WebhooksSheet {
 export component WebhooksPage inherits VerticalLayout {
     spacing: WebhooksSheet.view.scoped ? Size.space-l : 0;
     if WebhooksSheet.view.scoped: VerticalLayout {
-        spacing: Size.space-m;
-        VerticalLayout {
-            spacing: Size.space-xs;
-            Label {
-                text: WebhooksSheet.view.heading;
-                look: Type.page-header;
-                accessible-role: AccessibleRole.text;
-            }
-            Label {
-                text: WebhooksSheet.view.description;
-                look: Type.row-note;
-                color: Colors.content-muted;
-            }
+        spacing: Size.space-l;
+        TabHead {
+            title: WebhooksSheet.view.heading;
+            note: WebhooksSheet.view.description;
         }
         HorizontalLayout {
             alignment: start;
@@ -165,18 +159,30 @@ export component WebhooksPage inherits VerticalLayout {
     if WebhooksSheet.view.scoped && WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0: VerticalLayout {
         padding-top: Size.space-xxl;
         padding-bottom: Size.space-xxl;
-        spacing: Size.space-s;
+        spacing: Size.space-m;
         alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.robot-bold;
+                size: Size.slate-icon;
+                tint: Colors.content-muted;
+            }
+        }
         Label {
             text: WebhooksSheet.view.none;
             look: Type.page-header;
             horizontal-alignment: center;
         }
-        Label {
-            text: WebhooksSheet.view.none-note;
-            look: Type.row-note;
-            color: Colors.content-muted;
-            horizontal-alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Label {
+                text: WebhooksSheet.view.none-note;
+                look: Type.row-note;
+                color: Colors.content-muted;
+                horizontal-alignment: center;
+                max-width: Size.slate-text;
+            }
         }
         HorizontalLayout {
             padding-top: Size.space-s;

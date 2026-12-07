@@ -240,6 +240,8 @@ pub enum Needs {
     Updates,
     /// The probe has heard the room.
     Room,
+    /// Settings stand beside their list, as at the desktop shape.
+    Beside,
 }
 
 /// The words under a heading or a row.

@@ -119,8 +119,6 @@ pub enum Message {
     ToggleMembers,
     /// A press outside the members column over the content, or Escape there.
     CloseMembers,
-    /// The splitter on the members column's edge.
-    MembersWidth(PanePick),
     /// A button of a channel's settings window or menu, by the channel's id.
     Channel(PlaceId, ChannelAction, ChannelId),
     /// A button of a category's settings window or menu, by the category's id.

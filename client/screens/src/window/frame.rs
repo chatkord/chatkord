@@ -242,8 +242,7 @@ impl Window {
 
     /// Whether the members column, opened, docks in `room`.
     fn members_dock(&self, room: Room) -> bool {
-        let docked =
-            self.members_ask().map(|ask| MembersAsk { kept: Members { shown: MembersShown::Open, ..ask.kept }, ..ask });
+        let docked = self.members_ask().map(|ask| MembersAsk { kept: Members { shown: MembersShown::Open }, ..ask });
         let pane = self.open().filter(|place| place.shows_pane()).map(|_| self.voice.look.pane);
         Frame::of(self.viewport(room), pane, self.layout.drawer, docked).members_dock()
     }
@@ -269,23 +268,6 @@ impl Window {
         }
         self.layout.members_over = MembersOver::Shut;
         self.voice.look.members.shown = MembersShown::Closed;
-        vec![Ask::Keep(Keep::Look(self.voice.look))]
-    }
-
-    /// The members column's splitter moved, by a drag or a key: kept once a drag is let go.
-    pub(super) fn members_width(&mut self, pick: PanePick) -> Vec<Ask> {
-        let now = self.voice.look.members.width.px();
-        let width = match pick {
-            PanePick::To(px) => {
-                self.voice.look.members.width = MembersWidth::new(px);
-                return Vec::new();
-            }
-            PanePick::Let => self.voice.look.members.width,
-            PanePick::Narrower => MembersWidth::new(now - PANE_STEP),
-            PanePick::Wider => MembersWidth::new(now + PANE_STEP),
-            PanePick::Reset => MembersWidth::START,
-        };
-        self.voice.look.members.width = width;
         vec![Ask::Keep(Keep::Look(self.voice.look))]
     }
 
@@ -601,14 +583,6 @@ mod tests {
         assert_eq!(window.look().members.shown, MembersShown::Closed, "put away, kept closed");
         assert!(window.update(Message::CloseMembers, clock.at()).is_empty(), "shut already, nothing to keep");
         window.set_room(WIDE);
-        assert!(window.update(Message::MembersWidth(PanePick::To(500.0)), clock.at()).is_empty(), "kept once let go");
-        assert_eq!(window.look().members.width.px(), design::MEMBERS_MOST);
-        let kept = window.update(Message::MembersWidth(PanePick::Let), clock.at());
-        assert!(matches!(&kept[..], [Ask::Keep(Keep::Look(_))]), "{kept:?}");
-        window.update(Message::MembersWidth(PanePick::Narrower), clock.at());
-        assert_eq!(window.look().members.width.px(), design::MEMBERS_MOST - PANE_STEP);
-        window.update(Message::MembersWidth(PanePick::Reset), clock.at());
-        assert_eq!(window.look().members.width, MembersWidth::START);
         let owls = id(&window, 0);
         tell(
             &mut window,

@@ -204,7 +204,7 @@ add-title = Add a server
 add-body = Paste the invite link you were sent, or type the address of a server you already use.
 where-label = Invite link or server address
 # The empty field's example: a server address.
-where-placeholder = chat.example.org
+where-placeholder = chat.example.invalid
 paste = Paste
 continue = Continue
 preview-title = Is this the right server?
@@ -279,7 +279,7 @@ pick-channel = Pick a channel to read or join.
 show-channels-button = Channels
 show-channels = Show channels
 # The grip on the edge of the server pane that resizes it.
-pane-width = Channels width
+pane-width = Resize sidebar
 pane-not-answering = Not answering right now.
 pane-connecting = Connecting…
 pane-signed-out = Not signed in on this device.
@@ -1304,8 +1304,6 @@ members-offline = Offline — { $count }
 # The channel header's toggle of the members column.
 show-members = Show members
 hide-members = Hide members
-# The grip on the edge of the members column that resizes it.
-members-width = Members width
 # The call header's button that shows the call's channel's messages beside it, or hides them.
 show-call-chat = Show chat
 hide-call-chat = Hide chat
@@ -1829,6 +1827,7 @@ reduce-motion-note = Disable animations and transitions throughout the app.
 reduce-motion-synced = Disable animations and transitions. Currently controlled by your system setting.
 # Language.
 interface-language = Interface language
+interface-language-select = Select interface language
 # Linux app / Windows app.
 desktop-window = Desktop window
 launch-at-login = Launch Chatkord at login

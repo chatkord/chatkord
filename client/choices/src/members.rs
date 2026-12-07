@@ -1,7 +1,4 @@
-//! The members column beside a server's content, as this device keeps it: open or closed by its toggle, and as wide as
-//! its splitter left it.
-
-use design::{MEMBERS_LEAST, MEMBERS_MOST, MEMBERS_WIDTH};
+//! The members column beside a server's content, as this device keeps it: open or closed by its toggle.
 
 /// Whether the members column shows: beside the content where it docks; where it cannot, it goes, and its toggle opens
 /// it over the content, which keeps the same choice.
@@ -23,20 +20,6 @@ impl MembersShown {
             MembersShown::Closed => MembersShown::Open,
         }
     }
-}
-
-/// The members column's width as this device keeps it: whole pixels, never outside [`MEMBERS_LEAST`] to
-/// [`MEMBERS_MOST`].
-pub type MembersWidth = ColumnWidth<MembersSpan>;
-
-/// The members column's range.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct MembersSpan;
-
-impl Span for MembersSpan {
-    const START: f32 = MEMBERS_WIDTH;
-    const LEAST: f32 = MEMBERS_LEAST;
-    const MOST: f32 = MEMBERS_MOST;
 }
 
 /// A column's range of widths: where it starts and how far its splitter drags it.
@@ -95,8 +78,6 @@ impl<S: Span> Default for ColumnWidth<S> {
 pub struct Members {
     /// Open or closed where it docks.
     pub shown: MembersShown,
-    /// Its width, as its splitter left it.
-    pub width: MembersWidth,
 }
 
 #[cfg(test)]
@@ -104,12 +85,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_members_width_is_whole_within_its_range_and_starts_open() {
-        assert_eq!(MembersWidth::new(100.0).px(), MEMBERS_LEAST);
-        assert_eq!(MembersWidth::new(9000.0).px(), MEMBERS_MOST);
-        assert_eq!(MembersWidth::new(f32::NAN), MembersWidth::START);
-        assert_eq!(MembersWidth::new(300.4).whole(), 300);
-        assert_eq!(Members::default(), Members { shown: MembersShown::Open, width: MembersWidth::START });
+    fn the_members_column_starts_open_and_its_toggle_flips_it() {
+        assert_eq!(Members::default(), Members { shown: MembersShown::Open });
         assert_eq!(MembersShown::Open.toggled().toggled(), MembersShown::Open);
     }
 }

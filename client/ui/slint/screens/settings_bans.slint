@@ -1,7 +1,7 @@
 // Server settings › Bans: the banned, found by a search, each with a More options menu holding Revoke ban.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { AvatarSize } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
 import { Avatar, AvatarView } from "../components/avatar.slint";
 import { ButtonHeight } from "../components/button.slint";
 import { MenuButton } from "../components/forms/menu_button.slint";
@@ -9,7 +9,8 @@ import { Icons } from "@tokens/icons.slint";
 import { Callout, Tone } from "../components/callout.slint";
 import { Divider } from "../components/divider.slint";
 import { Label } from "../components/label.slint";
-import { Loads, QuietLine, Section } from "../components/forms/section.slint";
+import { Loads, QuietLine } from "../components/forms/section.slint";
+import { TabHead } from "../components/forms/tab_head.slint";
 import { SearchField } from "../components/forms/search_field.slint";
 import { TableCard, TableEmpty, TableLoading } from "../components/forms/table.slint";
 
@@ -78,21 +79,21 @@ component BanRow inherits Rectangle {
             alignment: stretch;
             Avatar {
                 view: ban.avatar;
-                size: AvatarSize.row;
+                size: AvatarSize.author;
             }
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
                 Label {
                     text: ban.name;
-                    look: Type.body-strong;
+                    look: Type.member-name;
                     wrap: no-wrap;
                     overflow: elide;
                 }
                 Label {
                     text: ban.handle;
-                    look: Type.caption;
-                    color: Colors.content-muted;
+                    look: Type.small;
+                    color: Colors.content-tertiary;
                     wrap: no-wrap;
                     overflow: elide;
                 }
@@ -103,9 +104,11 @@ component BanRow inherits Rectangle {
                 MenuButton {
                     text: BansSheet.view.more-label;
                     menu-title: ban.name;
-                    icon: Icons.dots-three-bold;
+                    icon: Icons.dots-three-vertical-bold;
                     icon-only: true;
-                    size: ButtonHeight.compact;
+                    size: ButtonHeight.more;
+                    variant: ButtonVariant.faint;
+                    glyph-size: Size.icon-m;
                     end-aligned: true;
                     choices: [{ label: BansSheet.view.revoke }];
                     open: root.menu-open;
@@ -127,14 +130,13 @@ component BanRow inherits Rectangle {
 
 /// The page: its heading and the line under it, the search, and the banned in a table.
 export component BansPage inherits VerticalLayout {
-    spacing: Size.space-m;
+    spacing: Size.space-l;
     if BansSheet.view.loads == Loads.failed: Callout {
         view: { shown: true, tone: Tone.danger, title: "", said: BansSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
     }
-    if BansSheet.view.loads != Loads.failed: Section {
-        first: true;
-        heading: BansSheet.view.list-label;
-        description: BansSheet.view.note;
+    if BansSheet.view.loads != Loads.failed: TabHead {
+        title: BansSheet.view.list-label;
+        note: BansSheet.view.note;
     }
     if BansSheet.view.loads == Loads.ready: SearchField {
         text: BansSheet.view.search;

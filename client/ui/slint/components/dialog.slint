@@ -216,8 +216,10 @@ export component Dialog inherits Rectangle {
     in property <length> wide: DialogLooks.dialog(size).width;
     /// Whether it ends in a row of buttons, which a small one then holds up to a least height for.
     in property <bool> footed;
-    /// Whether its content draws its own frame to the panel's edge: no title, close mark or padding here.
+    /// Whether its content draws its own frame: no title or close mark here, and only `bare-inset` round it.
     in property <bool> bare;
+    /// How far bare content stands in from the panel's edge.
+    in property <length> bare-inset;
     /// The colour of its panel's edge.
     in property <color> edge-colour: Colors.border-dialog;
     /// The width of its panel's edge.
@@ -307,7 +309,7 @@ export component Dialog inherits Rectangle {
                         // The dialog's own parts carry their conditions inside them: this component is copied
                         // into each dialog for its children, and a condition here with it.
                         VerticalLayout {
-                            padding: root.bare ? 0px : Size.space-l;
+                            padding: root.bare ? root.bare-inset : Size.space-l;
                             DialogHead {
                                 shown: root.headed && !root.bare;
                                 title: root.title;

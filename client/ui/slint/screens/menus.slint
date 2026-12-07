@@ -8,7 +8,7 @@ import { Icons } from "@tokens/icons.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { ListRow } from "../components/list_row.slint";
-import { Flyout, MenuChoice, MenuEntryRow, MenuRow, MenuSliderItem, PopupMenu, Submenu } from "../components/menu.slint";
+import { Flyout, Hang, MenuChoice, MenuEntryRow, MenuRow, MenuSliderItem, PopupMenu, Submenu } from "../components/menu.slint";
 import { Popover } from "../components/popover.slint";
 import { StatusDot } from "../components/status_dot.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
@@ -149,6 +149,9 @@ export struct PersonView {
     admin-take: string,
     /// The mobile sheet's more button's name.
     more-label: string,
+    /// The status held now, said, and its mark, for the own card's status row.
+    status-now: string,
+    status-mark: StatusMark,
 }
 
 /// A member's menu as Rust says it: their profile, how loud this device plays them while heard, their id.
@@ -283,16 +286,16 @@ export global Menus {
             : origin == MenuOrigin.rail || origin == MenuOrigin.seat ? MenuSide.right : MenuSide.below
     }
 
-    // Slint moves a popup that would cross the window's edge back inside it, so a side is all a menu says.
-    /// Where a menu `width` wide stands across from where it hangs: on `side` of it, a gap out when beside it, wider
-    /// on the left to clear the column it opens from.
-    public pure function across(side: MenuSide, width: length) -> length {
-        side == MenuSide.left ? -width - Size.space-xl : side == MenuSide.right ? Size.space-s : 0px
+    /// Where a menu `width` wide stands across from where it hangs, `host` from the window's left: on `side` of it, a
+    /// gap out when beside it, wider on the left to clear the column it opens from, kept inside the window's edge.
+    public pure function across(side: MenuSide, width: length, host: length) -> length {
+        Hang.within(host + (side == MenuSide.left ? -width - Size.space-xl : side == MenuSide.right ? Size.space-s : 0px), width, Hang.wide) - host
     }
 
-    /// Where a menu `height` tall stands down from where it hangs: on `side` of it, a gap clear when above it.
-    public pure function down(side: MenuSide, height: length) -> length {
-        side == MenuSide.above ? -height - Size.space-xs - Size.space-xxs : 0px
+    /// Where a menu `height` tall stands down from where it hangs, `host` from the window's top: on `side` of it, a
+    /// gap clear when above it, kept inside the window's edge.
+    public pure function down(side: MenuSide, height: length, host: length) -> length {
+        Hang.within(host + (side == MenuSide.above ? -height - Size.space-xs - Size.space-xxs : 0px), height, Hang.room) - host
     }
 }
 
@@ -324,8 +327,8 @@ component SheetPopup inherits Rectangle {
         }
     }
     menu := PopupMenu {
-        x: Menus.across(root.side, self.width);
-        y: Menus.down(root.side, self.height);
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.sheet.title;
         headed: true;
         count: Menus.sheet.places;
@@ -375,18 +378,25 @@ component Quiet inherits Label {
     color: Colors.content-muted;
 }
 
-/// A person's popover: their card, and under it the status menu of the account's own or an administrator's part.
+/// A person's popover: their card, under it an administrator's part, and beside it the statuses one's own card's
+/// status row opens, the durations under the one being chosen.
 component PersonPopup inherits Rectangle {
     /// Which side of where it hangs it opens on.
     in property <MenuSide> side;
     /// Whether the model has it open here.
     in property <bool> open;
     property <bool> showing: popup.is-open;
+    property <bool> flying: fly.is-open;
+    // Where the statuses stand, from where the card stood when its status row was pressed: beside the card at the
+    // row's top, on its left where its right has no room.
+    property <length> fly-x;
+    property <length> fly-y;
     width: 0;
     height: 0;
     /// Closed, unless it is open.
     public function shut() {
         if !open {
+            fly.close();
             popup.close();
         }
     }
@@ -402,30 +412,24 @@ component PersonPopup inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: Menus.across(root.side, self.width);
-        y: Menus.down(root.side, self.height);
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
         close-policy: close-on-click-outside;
         width: Size.person-card-width + 2 * Size.person-card-edge;
         forward-focus: keys;
-        // It keeps the focus, as a menu does: its arrows walk its rows, the status rows with the durations under the
-        // one being chosen, then the administrator's; Tab reaches the card's buttons.
+        // It keeps the focus, as a menu does: its arrows walk the administrator's rows; Tab reaches the card's buttons
+        // and its status row.
         keys := FocusScope {
             focus-on-click: false;
             focus-on-tab-navigation: false;
             accessible-role: groupbox;
             accessible-label: Menus.person.card.name;
             accessible-delegate-focus: current;
-            property <int> statuses: Menus.person.has-status ? Menus.person.status.length : 0;
-            property <int> durations: Menus.person.durations.length;
-            property <int> picked: Menus.person.picking;
             property <bool> mutes: Menus.person.as-admin != "" && Menus.person.admin-mute != "";
             property <bool> takes: Menus.person.as-admin != "" && Menus.person.admin-take != "";
-            property <int> count: statuses + durations + (mutes ? 1 : 0) + (takes ? 1 : 0);
+            property <int> count: (mutes ? 1 : 0) + (takes ? 1 : 0);
             // -1 for none, as Slint's own menus take it.
             property <int> current: -1;
-            pure function status-place(index: int) -> int {
-                index + (durations > 0 && index > picked ? durations : 0)
-            }
             function hovered(place: int, over: bool) {
                 if over {
                     current = place;
@@ -434,13 +438,7 @@ component PersonPopup inherits Rectangle {
                 }
             }
             function activate(place: int) {
-                if place < statuses + durations {
-                    if durations > 0 && place > picked && place <= picked + durations {
-                        Menus.status-for(place - picked - 1);
-                    } else {
-                        Menus.status-picked(place - (durations > 0 && place > picked + durations ? durations : 0));
-                    }
-                } else if mutes && place == statuses + durations {
+                if mutes && place == 0 {
                     Menus.person-mute();
                 } else {
                     Menus.person-take();
@@ -469,7 +467,7 @@ component PersonPopup inherits Rectangle {
             }
             VerticalLayout {
                 spacing: Size.space-xs;
-                PersonCard {
+                card := PersonCard {
                     view: Menus.person.card;
                     // The focus scope round it is the popover a screen reader is told of.
                     accessible-role: none;
@@ -485,11 +483,123 @@ component PersonPopup inherits Rectangle {
                     bio-linked(at) => {
                         Menus.bio-linked(Menus.person.card.bio-key, at);
                     }
+                    status-label: Menus.person.has-status ? Menus.person.status-now : "";
+                    status-mark: Menus.person.status-mark;
+                    status-open: root.flying;
+                    status-opens(top) => {
+                        let right = popup.x + popup.width + Size.space-s;
+                        root.fly-x = root.absolute-position.x + right + Size.status-menu-width > Hang.wide - Hang.edge
+                            ? popup.x - Size.space-s - Size.status-menu-width : right;
+                        root.fly-y = popup.y + top;
+                        fly.show();
+                    }
                 }
-                if Menus.person.has-status || Menus.person.as-admin != "": Popover {
+                if Menus.person.as-admin != "": Popover {
                     title: Menus.person.card.name;
                     accessible-role: none;
-                    if Menus.person.has-status: VerticalLayout {
+                    VerticalLayout {
+                        spacing: Size.space-xs;
+                        SectionHeading {
+                            text: Menus.person.as-admin;
+                        }
+                        VerticalLayout {
+                            if Menus.person.admin-mute != "": MenuRow {
+                                choice: { label: Menus.person.admin-mute, note: "", chosen: false, danger: false };
+                                icon: Icons.microphone-slash-fill;
+                                icon-tone: Colors.status-danger-text;
+                                place: 0;
+                                highlighted: keys.current == 0;
+                                changed hovered => {
+                                    keys.hovered(0, self.hovered);
+                                }
+                                clicked => {
+                                    Menus.person-mute();
+                                }
+                            }
+                            if Menus.person.admin-take != "": MenuRow {
+                                choice: { label: Menus.person.admin-take, note: "", chosen: false, danger: true };
+                                icon: Icons.phone-x-fill;
+                                icon-tone: Colors.status-danger-text;
+                                place: keys.count - 1;
+                                highlighted: keys.current == keys.count - 1;
+                                changed hovered => {
+                                    keys.hovered(keys.count - 1, self.hovered);
+                                }
+                                clicked => {
+                                    Menus.person-take();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The statuses to choose from, opened from the own card's status row, beside the card. Not the card popup's
+    // sibling: Slint closes a popup's siblings when it opens.
+    Rectangle {
+        fly := PopupWindow {
+            x: root.fly-x;
+            y: Hang.within(root.absolute-position.y + root.fly-y, self.height, Hang.room) - root.absolute-position.y;
+            close-policy: close-on-click-outside;
+            width: Size.status-menu-width;
+            forward-focus: fkeys;
+            fkeys := FocusScope {
+                focus-on-click: false;
+                focus-on-tab-navigation: false;
+                accessible-role: groupbox;
+                accessible-label: Menus.person.card.name;
+                accessible-delegate-focus: current;
+                property <int> statuses: Menus.person.status.length;
+                property <int> durations: Menus.person.durations.length;
+                property <int> picked: Menus.person.picking;
+                property <int> count: statuses + durations;
+                // -1 for none, as Slint's own menus take it.
+                property <int> current: -1;
+                pure function status-place(index: int) -> int {
+                    index + (durations > 0 && index > picked ? durations : 0)
+                }
+                function hovered(place: int, over: bool) {
+                    if over {
+                        current = place;
+                    } else if current == place {
+                        current = -1;
+                    }
+                }
+                function activate(place: int) {
+                    if durations > 0 && place > picked && place <= picked + durations {
+                        Menus.status-for(place - picked - 1);
+                    } else {
+                        Menus.status-picked(place - (durations > 0 && place > picked + durations ? durations : 0));
+                    }
+                }
+                init => {
+                    current = Opening.take(count);
+                }
+                key-pressed(event) => {
+                    if count == 0 {
+                        return reject;
+                    }
+                    if event.text == Key.DownArrow {
+                        current = current < 0 || current >= count - 1 ? 0 : current + 1;
+                        return accept;
+                    }
+                    if event.text == Key.UpArrow {
+                        current = current <= 0 ? count - 1 : current - 1;
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") && current >= 0 {
+                        activate(current);
+                        return accept;
+                    }
+                    reject
+                }
+                Popover {
+                    title: Menus.person.card.name;
+                    accessible-role: none;
+                    inset: Size.space-xs;
+                    VerticalLayout {
                         spacing: Size.space-xxs;
                         // No node of its own: a reader reaches the rows from the popover, where the arrows walk them.
                         for row[index] in Menus.person.status: VerticalLayout {
@@ -497,10 +607,10 @@ component PersonPopup inherits Rectangle {
                             ListRow {
                                 kind: RowKind.plain;
                                 in-menu: true;
-                                place: keys.status-place(index);
-                                highlighted: keys.current == keys.status-place(index);
+                                place: fkeys.status-place(index);
+                                highlighted: fkeys.current == fkeys.status-place(index);
                                 changed hovered => {
-                                    keys.hovered(keys.status-place(index), self.hovered);
+                                    fkeys.hovered(fkeys.status-place(index), self.hovered);
                                 }
                                 selected: row.chosen || row.picking;
                                 label: row.until != "" ? row.label + " " + row.until : row.label;
@@ -547,48 +657,14 @@ component PersonPopup inherits Rectangle {
                                 spacing: Size.space-xxs;
                                 for duration[at] in Menus.person.durations: MenuRow {
                                     choice: { label: duration, note: "", chosen: false, danger: false };
-                                    place: keys.picked + 1 + at;
-                                    highlighted: keys.current == keys.picked + 1 + at;
+                                    place: fkeys.picked + 1 + at;
+                                    highlighted: fkeys.current == fkeys.picked + 1 + at;
                                     changed hovered => {
-                                        keys.hovered(keys.picked + 1 + at, self.hovered);
+                                        fkeys.hovered(fkeys.picked + 1 + at, self.hovered);
                                     }
                                     clicked => {
                                         Menus.status-for(at);
                                     }
-                                }
-                            }
-                        }
-                    }
-                    if Menus.person.as-admin != "": VerticalLayout {
-                        spacing: Size.space-xs;
-                        SectionHeading {
-                            text: Menus.person.as-admin;
-                        }
-                        VerticalLayout {
-                            if Menus.person.admin-mute != "": MenuRow {
-                                choice: { label: Menus.person.admin-mute, note: "", chosen: false, danger: false };
-                                icon: Icons.microphone-slash-fill;
-                                icon-tone: Colors.status-danger-text;
-                                place: keys.statuses + keys.durations;
-                                highlighted: keys.current == keys.statuses + keys.durations;
-                                changed hovered => {
-                                    keys.hovered(keys.statuses + keys.durations, self.hovered);
-                                }
-                                clicked => {
-                                    Menus.person-mute();
-                                }
-                            }
-                            if Menus.person.admin-take != "": MenuRow {
-                                choice: { label: Menus.person.admin-take, note: "", chosen: false, danger: true };
-                                icon: Icons.phone-x-fill;
-                                icon-tone: Colors.status-danger-text;
-                                place: keys.count - 1;
-                                highlighted: keys.current == keys.count - 1;
-                                changed hovered => {
-                                    keys.hovered(keys.count - 1, self.hovered);
-                                }
-                                clicked => {
-                                    Menus.person-take();
                                 }
                             }
                         }
@@ -627,8 +703,8 @@ component PersonMenuPopup inherits Rectangle {
         }
     }
     menu := PopupMenu {
-        x: Menus.across(root.side, self.width);
-        y: Menus.down(root.side, self.height);
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.person-menu.name;
         headed: true;
         // Profile, Mute for me while heard, Copy user ID: the slider takes the arrows left and right, not up and down.
@@ -712,8 +788,8 @@ component AppPopup inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: Menus.across(root.side, self.width);
-        y: Menus.down(root.side, self.height);
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
         close-policy: close-on-click-outside;
         width: Size.info-panel-width;
         Popover {
@@ -778,8 +854,8 @@ component RolePopup inherits Rectangle {
         }
     }
     popup := PopupWindow {
-        x: Menus.across(root.side, self.width);
-        y: Menus.down(root.side, self.height);
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
         close-policy: close-on-click-outside;
         width: Size.info-panel-width;
         Popover {

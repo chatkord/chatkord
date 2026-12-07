@@ -12,6 +12,7 @@ import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { Spinner } from "../components/spinner.slint";
 import { Loads } from "../components/forms/section.slint";
+import { TabHead } from "../components/forms/tab_head.slint";
 
 /// An invite of the list.
 export struct InviteRowView {
@@ -346,28 +347,18 @@ component Head inherits Label {
 /// invites. Where the list is narrower than its columns, each card folds.
 export component InvitesPage inherits VerticalLayout {
     spacing: Size.space-l;
-    HorizontalLayout {
-        spacing: Size.space-m;
-        cross-axis-alignment: center;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            Label {
-                text: InvitesSheet.view.table;
-                look: Type.page-header;
-                accessible-role: AccessibleRole.text;
-            }
-            if InvitesSheet.view.description != "": Label {
-                text: InvitesSheet.view.description;
-                look: Type.row-note;
-                color: Colors.content-muted;
-            }
-        }
-        if InvitesSheet.view.create != "": Button {
-            text: InvitesSheet.view.create;
-            variant: ButtonVariant.primary;
-            size: ButtonHeight.compact;
-            clicked => {
-                InvitesSheet.create-invite();
+    TabHead {
+        title: InvitesSheet.view.table;
+        note: InvitesSheet.view.description;
+        if InvitesSheet.view.create != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: InvitesSheet.view.create;
+                variant: ButtonVariant.primary;
+                size: ButtonHeight.compact;
+                clicked => {
+                    InvitesSheet.create-invite();
+                }
             }
         }
     }

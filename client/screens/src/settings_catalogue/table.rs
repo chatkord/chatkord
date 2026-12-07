@@ -72,7 +72,9 @@ pub static CATALOGUE: [PageEntry; 12] = [
             SectionEntry::new(
                 SectionId::Preview,
                 None,
-                &[bare(&[RowEntry::new(RowId::MessagesPreview, Phrase::PreviewLabel, Kind::Part).untitled()])],
+                &[bare(&[RowEntry::new(RowId::MessagesPreview, Phrase::PreviewLabel, Kind::Part)
+                    .untitled()
+                    .needing(Needs::Beside)])],
             ),
             SectionEntry::new(
                 SectionId::Theme,
@@ -247,7 +249,7 @@ pub static CATALOGUE: [PageEntry; 12] = [
             Some(Phrase::InterfaceLanguage),
             &[bare(&[RowEntry::new(
                 RowId::InterfaceLanguage,
-                Phrase::InterfaceLanguage,
+                Phrase::InterfaceLanguageSelect,
                 Kind::Select(SelectWidth::Full),
             )
             .untitled()])],

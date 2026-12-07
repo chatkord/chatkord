@@ -3,7 +3,7 @@
 import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
 import { AvatarSize, ButtonLook, ButtonLooks, ButtonVariant, Interaction, PillKind, PillLook, PillLooks } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
-import { Avatar } from "../components/avatar.slint";
+import { Face } from "../components/place/person_face.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Divider } from "../components/divider.slint";
 import { OverrideList } from "../components/override_list.slint";
@@ -184,9 +184,10 @@ component ProfileCard {
         padding-top: Size.space-xs + Size.space-xxs + Size.border-width;
         padding-bottom: Size.space-xs + Size.space-xxs + Size.border-width;
         spacing: Size.space-s + Size.space-xxs;
-        Avatar {
-            view: Settings.view.profile.avatar;
+        Face {
+            view: Settings.view.profile.face;
             size: AvatarSize.author;
+            ground: Colors.surface-overlay;
         }
         VerticalLayout {
             alignment: center;
@@ -207,13 +208,13 @@ component ProfileCard {
                     Icon {
                         source: Icons.pencil-bold;
                         size: Size.icon-field;
-                        tint: touch.has-hover || Settings.view.profile.chosen ? Colors.content-primary : Colors.content-tertiary;
+                        tint: touch.has-hover || Settings.view.profile.chosen ? Colors.content-secondary : Colors.content-tertiary;
                     }
                 }
                 Label {
                     text: Settings.view.profile.hint;
                     look: Type.caption-strong;
-                    color: touch.has-hover || Settings.view.profile.chosen ? Colors.content-primary : Colors.content-tertiary;
+                    color: touch.has-hover || Settings.view.profile.chosen ? Colors.content-secondary : Colors.content-tertiary;
                     wrap: no-wrap;
                     overflow: elide;
                     accessible-role: none;
@@ -245,14 +246,16 @@ component ProfileCard {
 
 /// What this build is: its lines, which copy to the clipboard when pressed, and the link to the licenses.
 component ClientInfo inherits VerticalLayout {
+    in property <length> inset: Size.space-m + Size.space-m;
     padding-top: Size.space-l;
-    padding-bottom: Size.space-l;
-    // Fluxer's footer stands 12 in from the list's own 12.
-    padding-left: Size.space-m + Size.space-m;
+    // The link's box is a target taller than its words, so the bottom pad gives that back.
+    padding-bottom: Size.space-l - (Size.small-target - Type.footnote.line-height) / 2;
+    padding-left: root.inset;
     padding-right: Size.space-m;
     // Fluxer's 12 from the lines to the link's words, whose box is a target taller than they are.
     spacing: Size.space-m - (Size.small-target - Type.footnote.line-height) / 2;
     HorizontalLayout {
+        alignment: start;
         Rectangle {
             min-height: lines.min-height;
             preferred-height: lines.preferred-height;
@@ -503,14 +506,15 @@ export component Sidebar inherits Rectangle {
                         }
                     }
                     if Settings.view.searching && Settings.view.nav.length == 0: VerticalLayout {
-                        padding-left: Size.space-s + Size.space-xxs;
-                        padding-right: Size.space-s + Size.space-xxs;
-                        padding-top: Size.space-xs;
-                        padding-bottom: Size.space-xs;
+                        padding-left: Size.space-s;
+                        padding-right: Size.space-s;
+                        padding-top: Size.space-l;
+                        padding-bottom: Size.space-l;
                         Label {
                             text: Settings.view.none-found;
-                            look: Type.label;
-                            color: Colors.content-muted;
+                            look: Type.body;
+                            horizontal-alignment: center;
+                            color: Colors.content-tertiary;
                         }
                     }
                     if Settings.view.links.length > 0: VerticalLayout {
@@ -726,13 +730,13 @@ component ListPage {
             Icon {
                 source: root.icon;
                 size: Size.icon-s;
-                tint: root.danger ? Colors.status-danger-text : Colors.content-muted;
+                tint: root.danger ? Colors.status-danger-text : Colors.content-secondary;
             }
         }
         Label {
             text: root.text;
             look: Type.label;
-            color: root.danger ? Colors.status-danger-text : Colors.content-muted;
+            color: root.danger ? Colors.status-danger-text : Colors.content-secondary;
             wrap: no-wrap;
             overflow: elide;
             horizontal-stretch: 1;
@@ -743,7 +747,7 @@ component ListPage {
             Icon {
                 source: root.external ? Icons.arrow-square-out-bold : Icons.arrow-right;
                 size: Size.icon-s;
-                tint: root.external ? Colors.content-tertiary : Colors.content-disabled;
+                tint: Colors.content-tertiary;
             }
         }
     }
@@ -769,7 +773,6 @@ component ListPage {
     }
 }
 
-/// A card of the narrow list, 1 px edged: what `@children` holds, one under another.
 /// Sign out in the list alone: as [`NavAction`] is beside the page.
 component ListAction inherits ListPage {
     danger: true;
@@ -784,6 +787,7 @@ component ListLink inherits ListPage {
     accessible-checkable: false;
 }
 
+/// A card of the narrow list, 1 px edged: what `@children` holds, one under another.
 component ListCard inherits Rectangle {
     background: Colors.surface-overlay;
     border-radius: Size.radius-l;
@@ -791,6 +795,7 @@ component ListCard inherits Rectangle {
     border-color: Colors.border-subtle;
     clip: true;
     VerticalLayout {
+        padding: Size.border-width;
         @children
     }
 }
@@ -812,12 +817,13 @@ component ListPageProfile inherits Rectangle {
     HorizontalLayout {
         padding-left: Size.space-m;
         padding-right: Size.space-m;
-        padding-top: Size.space-s;
-        padding-bottom: Size.space-s;
+        padding-top: Size.space-s + Size.space-xxs;
+        padding-bottom: Size.space-s + Size.space-xxs;
         spacing: Size.space-m;
-        Avatar {
-            view: Settings.view.profile.avatar;
+        Face {
+            view: Settings.view.profile.face;
             size: AvatarSize.m;
+            ground: Colors.surface-overlay;
         }
         VerticalLayout {
             alignment: center;
@@ -835,7 +841,7 @@ component ListPageProfile inherits Rectangle {
             Icon {
                 source: Icons.arrow-right;
                 size: Size.icon-s;
-                tint: Colors.content-disabled;
+                tint: Colors.content-tertiary;
             }
         }
     }
@@ -944,7 +950,9 @@ export component MobileList inherits VerticalLayout {
                     }
                 }
             }
-            if Settings.view.owner == SettingsOwner.own: ClientInfo { }
+            if Settings.view.owner == SettingsOwner.own: ClientInfo {
+                inset: Size.space-m;
+            }
         }
     }
 }

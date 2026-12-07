@@ -1,6 +1,7 @@
 //! How the window looks on this device, kept for the next run: the theme and the zoom picked in Settings ›
-//! Appearance, the server pane's width as its splitter left it, the members column (closed by its toggle, its
-//! width as its splitter left it), a call's chat column (the same), how a call is drawn (its Voice options), and a message's text size and the space
+//! Appearance, the server pane's width as its splitter left it, the members column (closed by its toggle), a call's
+//! chat column (open or closed, and its width as its splitter left it), how a call is drawn (its Voice options), and a
+//! message's text size and the space
 //! between runs. A file of its own; each field is a word read alone, so a word this build does not know is
 //! that field's default, never the whole file lost.
 
@@ -9,7 +10,7 @@ use crate::{Platform, Unavailable};
 use choices::PaneWidth;
 use choices::{CallChat, CallChatShown, CallChatWidth};
 use choices::{CallView, Controls, Look, OwnShare, People};
-use choices::{Members, MembersShown, MembersWidth, Motion, Previews};
+use choices::{Members, MembersShown, Motion, Previews};
 use design::{MessageScale, MessageSize, MotionPreference, Preference, RunGap, Zoom};
 use serde::{Deserialize, Serialize};
 
@@ -41,9 +42,6 @@ struct Held {
     /// The members column, `closed` when its toggle put it away.
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
     members: Option<String>,
-    /// The members column's width in whole pixels, held to its range when read.
-    #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
-    members_width: Option<String>,
     /// A message's text size in pixels, a step of its ladder.
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
     text_size: Option<String>,
@@ -105,10 +103,6 @@ const fn members_word(shown: MembersShown) -> Option<&'static str> {
     }
 }
 
-fn members_width_word(width: MembersWidth) -> Option<String> {
-    (width != MembersWidth::default()).then(|| width.whole().to_string())
-}
-
 const fn call_chat_word(shown: CallChatShown) -> Option<&'static str> {
     match shown {
         CallChatShown::Closed => None,
@@ -156,8 +150,6 @@ impl Held {
             .find(|motion| motion_word(*motion) == self.motion.as_deref());
         let zoom = self.zoom.as_deref().and_then(|word| word.parse().ok()).and_then(Zoom::of_percent);
         let pane = self.pane.as_deref().and_then(|word| word.parse::<f32>().ok()).map(PaneWidth::new);
-        let members_width =
-            self.members_width.as_deref().and_then(|word| word.parse::<f32>().ok()).map(MembersWidth::new);
         let call_chat_width =
             self.call_chat_width.as_deref().and_then(|word| word.parse::<f32>().ok()).map(CallChatWidth::new);
         let text_size = self.text_size.as_deref().and_then(|word| word.parse().ok()).and_then(MessageSize::of_px);
@@ -186,7 +178,6 @@ impl Held {
                     .into_iter()
                     .find(|shown| members_word(*shown) == self.members.as_deref())
                     .unwrap_or_default(),
-                width: members_width.unwrap_or_default(),
             },
             messages: MessageScale { size: text_size.unwrap_or_default(), gap: run_gap.unwrap_or_default() },
             call_chat: CallChat {
@@ -214,7 +205,6 @@ impl Held {
             controls: word(controls_word(look.call.controls)),
             own_share: word(own_share_word(look.call.own_share)),
             members: word(members_word(look.members.shown)),
-            members_width: members_width_word(look.members.width),
             text_size: text_size_word(look.messages.size),
             run_gap: run_gap_word(look.messages.gap),
             call_chat: word(call_chat_word(look.call_chat.shown)),
@@ -261,7 +251,7 @@ mod tests {
             }
         }
         for shown in [MembersShown::Open, MembersShown::Closed] {
-            let look = Look { members: Members { shown, width: MembersWidth::new(300.0) }, ..Look::default() };
+            let look = Look { members: Members { shown }, ..Look::default() };
             write_kept_in(&folder, &Held::of(look)).unwrap();
             assert_eq!(read_kept_in::<Held>(&folder).look(), look);
         }
@@ -305,17 +295,18 @@ mod tests {
     }
 
     #[test]
-    fn a_members_width_out_of_its_range_is_held_to_it_and_an_unknown_word_leaves_the_column_open() {
+    fn an_unknown_word_leaves_the_members_column_open() {
         let folder = Scratch::new("look-members");
-        let (least, most, start) =
-            (MembersWidth::LEAST.whole(), MembersWidth::MOST.whole(), MembersWidth::START.whole());
-        for (word, kept) in [("300", 300), ("9000", most), ("12", least), ("wide", start)] {
-            raw_kept_in::<Held>(&folder, format!(r#"{{"members":"closed","members_width":"{word}"}}"#)).unwrap();
-            let read = read_kept_in::<Held>(&folder).look().members;
-            assert_eq!((read.shown, read.width.whole()), (MembersShown::Closed, kept), "{word}");
-        }
         raw_kept_in::<Held>(&folder, r#"{"members":"sideways"}"#).unwrap();
         assert_eq!(read_kept_in::<Held>(&folder).look().members, Members::default());
+    }
+
+    #[test]
+    fn a_file_still_holding_a_members_width_loads_with_its_other_choices() {
+        let folder = Scratch::new("look-members-width");
+        raw_kept_in::<Held>(&folder, r#"{"theme":"dark","members":"closed","members_width":"300"}"#).unwrap();
+        let members = Members { shown: MembersShown::Closed };
+        assert_eq!(read_kept_in::<Held>(&folder).look(), Look { theme: Preference::Dark, members, ..Look::default() });
     }
 
     #[test]

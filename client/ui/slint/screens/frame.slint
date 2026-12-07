@@ -76,8 +76,6 @@ export struct FrameView {
     members: Column,
     /// Its width.
     members-width: length,
-    /// What a screen reader names its splitter.
-    members-splitter: string,
     /// Where a call's chat column shows.
     call-chat: Column,
     /// Its width.
@@ -90,8 +88,6 @@ export struct FrameView {
 export enum Split {
     /// The pane, its splitter between it and the content.
     pane,
-    /// The members column, its splitter on its edge.
-    members,
     /// A call's chat column, its splitter on its edge.
     call-chat,
 }

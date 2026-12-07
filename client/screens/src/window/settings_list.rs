@@ -224,6 +224,7 @@ impl Window {
             Needs::SignedIn => self.open().is_some_and(Place::signed_in),
             Needs::Startup => self.startup().is_some(),
             Needs::Updates => self.update_card().automatic.is_some(),
+            Needs::Beside => self.settings_beside(),
             Needs::Room => self.voice_probe().and_then(VoiceProbe::room).is_some(),
         }
     }
@@ -353,7 +354,7 @@ impl Window {
             title: SettingsTitle::Settings,
             groups,
             links: self.project_links(),
-            sign_out: signed.is_some(),
+            sign_out: signed.is_some() && searching != Searching::NoneFound,
             profile,
             searching,
             overrides: Overrides::None,

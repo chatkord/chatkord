@@ -40,7 +40,7 @@ pub use facts::debug_section;
 pub use hearing::State;
 pub use language::LanguageTag;
 pub use look::{Look, LookPick, ZoomPick};
-pub use members::{ColumnWidth, Members, MembersShown, MembersSpan, MembersWidth, Span};
+pub use members::{ColumnWidth, Members, MembersShown, Span};
 pub use message_sounds::MessageSounds;
 pub use motion::Motion;
 pub use pane::{PaneSpan, PaneWidth};

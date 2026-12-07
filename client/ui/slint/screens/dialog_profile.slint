@@ -49,7 +49,7 @@ component NoteField inherits Rectangle {
     property <string> held: root.text;
     property <bool> focused: input.has-focus;
 
-    height: clamp(input.preferred-height + 2 * Size.note-pad, Size.note-least-height, Size.note-most-height);
+    height: clamp(input.preferred-height + 2 * Size.note-pad + 2 * Size.border-width, Size.note-least-height, Size.note-most-height);
     border-radius: Size.radius-m;
     border-width: Size.border-width;
     border-color: focused ? Colors.border-dialog : transparent;
@@ -66,9 +66,9 @@ component NoteField inherits Rectangle {
     forward-focus: input;
 
     if input.text == "" && !focused: Label {
-        x: Size.note-pad;
-        y: Size.note-pad;
-        width: parent.width - 2 * Size.note-pad;
+        x: Size.note-pad + Size.border-width;
+        y: Size.note-pad + Size.border-width;
+        width: parent.width - 2 * (Size.note-pad + Size.border-width);
         text: root.placeholder;
         look: Type.row-note;
         color: Colors.content-tertiary;
@@ -76,9 +76,9 @@ component NoteField inherits Rectangle {
         accessible-role: none;
     }
     input := TextInput {
-        x: Size.note-pad;
-        y: Size.note-pad;
-        width: parent.width - 2 * Size.note-pad;
+        x: Size.note-pad + Size.border-width;
+        y: Size.note-pad + Size.border-width;
+        width: parent.width - 2 * (Size.note-pad + Size.border-width);
         color: Colors.content-primary;
         font-size: Type.row-note.size;
         font-weight: Type.row-note.weight;
@@ -153,6 +153,7 @@ component MoreMenu inherits Rectangle {
         }
         MenuRow {
             choice: { label: root.copy-label };
+            icon: Icons.identification-card;
             place: 0;
             highlighted: menu.current == 0;
             changed hovered => {
@@ -182,9 +183,10 @@ export component ProfileDialog inherits Dialog {
 
     property <float> scale: view.scale;
     property <length> picture: Size.profile-picture * scale;
-    property <length> banner: view.width * Size.profile-banner-aspect-share;
+    property <length> banner: (view.width - 2 * Size.profile-dialog-edge) * Size.profile-banner-aspect-share;
 
     bare: true;
+    bare-inset: Size.profile-dialog-edge;
     wide: view.width;
     edge-colour: view.card.accent;
     edge-width: Size.profile-dialog-edge;
@@ -196,8 +198,8 @@ export component ProfileDialog inherits Dialog {
         // The panel's own corners, so the banner is cut as the edge round it is.
         border-radius: Size.radius-l;
         clip: true;
-        // Fluxer's dialog keeps its shape; what is under the name scrolls inside it.
-        preferred-height: root.wide * Size.profile-height-share;
+        // Fluxer's dialog keeps its shape, its edge included; what is under the name scrolls inside it.
+        preferred-height: root.wide * Size.profile-height-share - 2 * Size.profile-dialog-edge;
 
         column := VerticalLayout {
             Rectangle {
@@ -212,8 +214,7 @@ export component ProfileDialog inherits Dialog {
                 }
             }
             header := Rectangle {
-                height: max(root.picture / 2 + Size.profile-header-pad * root.scale,
-                    Size.profile-header-least * root.scale + 2 * Size.profile-header-pad * root.scale);
+                height: Size.profile-header-least * root.scale + 2 * Size.profile-header-pad * root.scale;
                 // The picture straddles the banner's foot, its ring the dialog's ground.
                 Rectangle {
                     x: Size.profile-header-pad * root.scale - Size.profile-ring * root.scale;
@@ -224,12 +225,12 @@ export component ProfileDialog inherits Dialog {
                     background: Colors.surface-toast;
                 }
                 Face {
-                    x: Size.profile-header-pad * root.scale + (root.picture - Size.avatar-brand) / 2;
-                    y: -root.picture / 2 + (root.picture - Size.avatar-brand) / 2;
+                    x: Size.profile-header-pad * root.scale;
+                    y: -root.picture / 2;
                     size: AvatarSize.brand;
+                    side: root.picture;
                     view: view.card.face;
                     ground: Colors.surface-toast;
-                    transform-scale: root.picture / Size.avatar-brand;
                     accessible-role: none;
                 }
                 HorizontalLayout {
@@ -264,7 +265,7 @@ export component ProfileDialog inherits Dialog {
             VerticalLayout {
                 padding-left: Size.profile-header-pad * root.scale + Size.space-m;
                 padding-right: Size.profile-header-pad * root.scale;
-                padding-bottom: Size.profile-section-gap * root.scale;
+                padding-bottom: Size.profile-content-gap * root.scale;
                 ProfileLines {
                     view: root.view.card;
                 }

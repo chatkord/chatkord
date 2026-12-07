@@ -330,7 +330,12 @@ const SCREENS: &[Screen] = &[
         then: |window| device_page(window, screens::DevicePage::Chat),
         press: None,
     },
-    Screen { name: "settings.voice.video", fixture: Fixture::OwlsDevices, then: voice_video, press: None },
+    Screen {
+        name: "settings.voice.video",
+        fixture: Fixture::OwlsDevices,
+        then: voice_video,
+        press: Some(("Video", 0)),
+    },
     Screen {
         name: "settings.accessibility",
         fixture: Fixture::OwlsLounge,
@@ -593,7 +598,7 @@ fn both(books: fn(&mut Window)) -> Window {
 
 /// Both servers, Night Owls listing `listed`, after `books`.
 fn both_listing(books: fn(&mut Window), listed: screens::ChannelList) -> Window {
-    let rows = vec![Opening::Account(night_owls(), ADA.into()), Opening::Account(book_club(), ADA.into())];
+    let rows = vec![Opening::Account(night_owls(), ME.into()), Opening::Account(book_club(), ME.into())];
     let (window, _) = Window::launch(rows, None, Instant::now());
     // The emoji this device picked lately, as the canvas's picker lists them.
     let owl = screens::chat::ReactionEmoji::Custom(emoji_id("owlwave"));
@@ -645,10 +650,29 @@ fn people(window: &mut Window, owls: PlaceId, grace: &[&str]) {
             };
             at(window, owls, PlaceMessage::People(screens::PeopleMessage::Arrived { user_id, person }));
         }
+        let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member(ME), person: ada() };
+        at(window, owls, PlaceMessage::People(arrived));
     }
     let roles = grace.iter().map(|role| screens::harness::role_id(role)).collect();
     let held = screens::PeopleMessage::Roles { user_id: screens::harness::member("grace"), roles };
     at(window, owls, PlaceMessage::People(held));
+}
+
+/// Ada as every fixture names her: her picked colour, no roles and no picture.
+fn ada() -> screens::Named {
+    let colour = proto::rules::Colour::parse(ADA_ACCENT).ok();
+    screens::Named { name: ADA.into(), colour, roles: Vec::new(), picture: None }
+}
+
+/// Each of `who` named and shown online, as the server tells of members who joined after the listing was read.
+fn arrive(window: &mut Window, owls: PlaceId, who: Vec<(&str, screens::Named)>) {
+    let mut shown = Vec::with_capacity(who.len());
+    for (user_id, person) in who {
+        let user_id = screens::harness::member(user_id);
+        shown.push((user_id.clone(), proto::status::Shown::Online.into()));
+        at(window, owls, PlaceMessage::People(screens::PeopleMessage::Arrived { user_id, person }));
+    }
+    at(window, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
 }
 
 /// Today on the canvas, 12 November 2026, at its midnight in UTC.
@@ -1138,6 +1162,7 @@ fn device_page(window: &mut Window, page: screens::DevicePage) {
 /// Notifications with `typed` in the settings search.
 fn settings_searched(window: &mut Window, typed: &str) {
     notifications(window);
+    window.update(WindowMessage::Probed(sound_listed()), moment());
     window.update(WindowMessage::SettingsSearch(screens::SettingsSearchMessage::Typed(typed.into())), moment());
     let applied = Moment { now: moment().now + design::SETTINGS_SEARCH_DEBOUNCE, ..moment() };
     window.update(WindowMessage::Tick, applied);
@@ -1244,11 +1269,10 @@ fn voice_settings(window: &mut Window) {
     window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), moment());
 }
 
-/// Voice and video with the computer's one camera listed and the Video section in view.
+/// Voice and video with the computer's one camera listed.
 fn voice_video(window: &mut Window) {
     voice_settings(window);
     window.update(WindowMessage::Probed(cameras_listed()), moment());
-    window.update(WindowMessage::Spy(screens::SpyMessage::Section(screens::SectionId::Video)), moment());
 }
 
 /// `Fixture::OwlsDevices`: the default in use for a microphone whose saved choice is unplugged, the headset for the
@@ -1380,12 +1404,40 @@ fn invite_rows() -> Vec<InviteSummary> {
     ]
 }
 
+/// Brook and Cyd, who made invites, known to the directory.
+fn inviters_known(window: &mut Window, owls: PlaceId) {
+    let named = |name: &str, colour| screens::Named { name: name.into(), colour, roles: Vec::new(), picture: None };
+    let cyd = proto::rules::Colour::parse("#A43BF5").ok();
+    arrive(window, owls, vec![("brook", named("Brook", None)), (CYD, named("Cyd", cyd))]);
+}
+
+/// `list` with #reading, the channel the canvas's invite for the reading group leads to, last in Hangouts.
+fn with_reading(mut list: screens::ChannelList) -> screens::ChannelList {
+    let id = screens::harness::channel_id("reading");
+    list.text.push(screens::TextChannel {
+        id: id.clone(),
+        name: "reading".into(),
+        timeline: screens::harness::general_timeline(),
+        revision: 0,
+        topic: None,
+    });
+    let category = terms::CategoryId::parse("hangouts").expect("an id");
+    list.placed.insert(id, screens::Placement { category, position: 5 });
+    list
+}
+
 /// Server settings › Invites, as the canvas lists them.
 fn server_invites(window: &mut Window) {
     settings_opened(window);
     let owls = owls_of(window);
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
     people(window, owls, &[]);
+    inviters_known(window, owls);
+    at(
+        window,
+        owls,
+        PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(with_reading(channels_of(&night_owls()))))),
+    );
     let rows = invite_rows();
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
 }
@@ -1467,7 +1519,9 @@ enum Tab {
 fn channel_window(window: &mut Window, id: &str, tab: Tab) {
     let owls = owls_of(window);
     channel_window_people(window, owls);
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&night_owls())))));
+    let listed = channels_of(&night_owls());
+    let listed = if tab == Tab::Invites { with_reading(listed) } else { listed };
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
     let key = if id == "hangouts" { category_key(id) } else { channel_key(id) };
     at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key.clone())));
     let page = match tab {
@@ -1503,24 +1557,11 @@ fn at_access(message: screens::AccessMessage) -> screens::PageMessage {
     screens::PageMessage::Access(message)
 }
 
-/// The canvas's roles and its people, as the channels page reads them: Ada, grace, Bo a regular and mira a moderator.
+/// The canvas's roles, and Ada and Brook told online, as members told of after the listing was read are.
 fn channel_people(window: &mut Window, owls: PlaceId) {
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
-    let named = |name: &str, roles: &[&str]| screens::Named {
-        name: name.into(),
-        colour: None,
-        roles: roles.iter().map(|role| screens::harness::role_id(role)).collect(),
-        picture: None,
-    };
-    let entries = vec![
-        (screens::harness::member(ME), named(ADA, &[]), proto::status::Shown::Online.into()),
-        (screens::harness::member("grace"), named("grace", &[]), proto::status::Shown::Online.into()),
-        (screens::harness::member("bo"), named("Bo", &[REGULARS_ROLE]), proto::status::Shown::Online.into()),
-        (screens::harness::member("mira"), named("mira", &[MODS_ROLE]), proto::status::Shown::Online.into()),
-        (screens::harness::member("brook"), named("Brook", &[]), proto::status::Shown::Online.into()),
-    ];
-    let page = screens::PeoplePage { entries, next: None, presence: 1 };
-    at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
+    let brook = screens::Named { name: "Brook".into(), colour: None, roles: Vec::new(), picture: None };
+    arrive(window, owls, vec![(ME, ada()), ("brook", brook)]);
 }
 
 /// The server's answer listing the overwrites of the channel `id`.
@@ -1532,18 +1573,20 @@ fn overwrites(window: &mut Window, owls: PlaceId, id: &str, listed: Vec<proto::c
 /// The channel window's people on the canvas, with the canvas's roles: Ada, Cyd, Brook, Sam and Lin.
 fn channel_window_people(window: &mut Window, owls: PlaceId) {
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
-    let cyd = proto::rules::Colour::parse("#A43BF5").unwrap();
+    let cyd = proto::rules::Colour::parse("#A43BF5").ok();
     let named = |name: &str, colour| screens::Named { name: name.into(), colour, roles: Vec::new(), picture: None };
-    let online = |who: &str, person| (screens::harness::member(who), person, proto::status::Shown::Online.into());
-    let entries = vec![
-        online(ME, named(ADA, None)),
-        online(CYD, named("Cyd", Some(cyd))),
-        online("brook", named("Brook", None)),
-        online("sam", named("Sam", None)),
-        online("lin", named("Lin", None)),
+    let who = vec![
+        (ME, ada()),
+        (CYD, named("Cyd", cyd)),
+        ("brook", named("Brook", None)),
+        ("sam", named("Sam", None)),
+        ("lin", named("Lin", None)),
     ];
-    let page = screens::PeoplePage { entries, next: None, presence: 1 };
-    at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
+    arrive(window, owls, who);
+    for gone in ["grace", "bo", "mira"] {
+        let left = screens::PeopleMessage::Left(screens::harness::member(gone));
+        at(window, owls, PlaceMessage::People(left));
+    }
 }
 
 /// #general's overrides on the canvas: Guests may see it and not send, Hosts may pin, and Cyd may attach files.
@@ -1570,12 +1613,7 @@ const ADA_ACCENT: &str = "#4641D9";
 /// January 2026, writing release notes.
 fn profile(window: &mut Window) {
     let owls = owls_of(window);
-    let ada = screens::Named {
-        name: ADA.into(),
-        colour: proto::rules::Colour::parse(ADA_ACCENT).ok(),
-        roles: vec![screens::harness::role_id(MODS_ROLE)],
-        picture: Some(OWL),
-    };
+    let ada = screens::Named { roles: vec![screens::harness::role_id(MODS_ROLE)], picture: Some(OWL), ..ada() };
     let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member(ME), person: ada };
     at(window, owls, PlaceMessage::People(arrived));
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));

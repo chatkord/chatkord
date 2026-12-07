@@ -3,7 +3,10 @@
 
 use std::time::Duration;
 
-use design::{LONG_PRESS_CLICK_IGNORED, LONG_PRESS_HOLD, LONG_PRESS_LIT, LONG_PRESS_SLOP};
+use design::{
+    LONG_PRESS_CLICK_IGNORED, LONG_PRESS_HOLD, LONG_PRESS_LIT, LONG_PRESS_SLOP, OVERLAY_EDGE_4, OVERLAY_EDGE_8,
+    OVERLAY_EDGE_12, OVERLAY_EDGE_16, OVERLAY_EDGE_BELOW_4, OVERLAY_EDGE_BELOW_8, OVERLAY_EDGE_BELOW_12,
+};
 
 use crate::frame::Room;
 
@@ -160,6 +163,22 @@ impl Viewport {
         }
     }
 
+    /// How far an anchored overlay keeps from the window's edges, as Fluxer's adaptive padding: tighter in a small
+    /// window, by the window's lesser side.
+    #[must_use]
+    pub fn overlay_edge(&self) -> f32 {
+        let side = self.room.width.min(self.room.height);
+        if side < OVERLAY_EDGE_BELOW_4 {
+            OVERLAY_EDGE_4
+        } else if side < OVERLAY_EDGE_BELOW_8 {
+            OVERLAY_EDGE_8
+        } else if side < OVERLAY_EDGE_BELOW_12 {
+            OVERLAY_EDGE_12
+        } else {
+            OVERLAY_EDGE_16
+        }
+    }
+
     /// Whether resting the pointer on something opens what it shows on hover: only at the desktop shape.
     #[must_use]
     pub fn hover_opens(&self) -> bool {
@@ -245,6 +264,18 @@ mod tests {
         }
         assert_eq!(desktop.overlay(Overlay::Dialog), OverlayForm::Centred);
         assert_eq!(mobile.overlay(Overlay::Dialog), OverlayForm::Narrow);
+    }
+
+    #[test]
+    fn an_overlay_keeps_fluxers_edge_by_the_windows_lesser_side() {
+        let edge = |width, height| Viewport::first(Room { width, height }, Input::Pointer).overlay_edge();
+        assert_eq!(edge(1280.0, 399.0), OVERLAY_EDGE_4);
+        assert_eq!(edge(1280.0, 400.0), OVERLAY_EDGE_8);
+        assert_eq!(edge(767.0, 1000.0), OVERLAY_EDGE_8);
+        assert_eq!(edge(1280.0, 768.0), OVERLAY_EDGE_12);
+        assert_eq!(edge(1023.0, 1000.0), OVERLAY_EDGE_12);
+        assert_eq!(edge(1280.0, 1024.0), OVERLAY_EDGE_16);
+        assert_eq!(edge(300.0, 1200.0), OVERLAY_EDGE_4);
     }
 
     #[test]

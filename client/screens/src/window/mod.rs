@@ -33,7 +33,7 @@ use choices::State;
 use choices::Volumes;
 use choices::{EncoderOption, ShareQuality};
 use choices::{Look, LookPick};
-use choices::{Members, MembersShown, MembersWidth};
+use choices::{Members, MembersShown};
 use choices::{NoiseGate, VoiceProcessing};
 use choices::{Picked, Remembered};
 use choices::{Startup, Tray};
@@ -379,7 +379,6 @@ impl Window {
             Message::Status(message) => self.on_status(message),
             Message::ToggleMembers => self.toggle_members(),
             Message::CloseMembers => self.close_members(),
-            Message::MembersWidth(pick) => self.members_width(pick),
             Message::Channel(id, action, channel) => self.channel(id, action, &channel),
             Message::Category(id, action, category) => self.category(id, action, &category),
             Message::CreateRole(id) => self.create_role(id),

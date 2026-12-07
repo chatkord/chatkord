@@ -315,14 +315,19 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
     let mut rows = Vec::new();
     let mut length = Vec::new();
     let mut picking = 0;
+    let mut now = (SharedString::default(), StatusMark::Online);
     if let Some(menu) = card.status.as_ref() {
         has_status = true;
         for (place, row) in menu.rows.iter().enumerate() {
             choices.push(row.choice);
+            let mark = row.word.dot().map_or(StatusMark::Online, super::place_held::mark);
+            if row.chosen {
+                now = (phrase(words, row.word.phrase()), mark);
+            }
             rows.push(StatusRowView {
                 label: phrase(words, row.word.phrase()),
                 dot: row.word.dot().is_some(),
-                mark: row.word.dot().map_or(StatusMark::Online, super::place_held::mark),
+                mark,
                 chosen: row.chosen,
                 until: row.until.as_ref().map(|until| said(words.say(until))).unwrap_or_default(),
                 picking: row.picking,
@@ -347,6 +352,8 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
         sheet: card.form == CardForm::Sheet,
         card: shown,
         has_status,
+        status_now: now.0,
+        status_mark: now.1,
         status: ModelRc::from(kept.status.clone()),
         durations: ModelRc::from(kept.duration_rows.clone()),
         picking,

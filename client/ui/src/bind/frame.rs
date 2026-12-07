@@ -3,8 +3,8 @@
 use super::Held;
 use super::said::phrase;
 use crate::{
-    AppWindow, Column, ContentShows, DialogShape, Frame, FrameShape, FrameView, Send, Showing, Split, SplitterPick,
-    ZoomKey,
+    AppWindow, Column, ContentShows, DialogShape, Frame, FrameShape, FrameView, Hang, Send, Showing, Split,
+    SplitterPick, ZoomKey,
 };
 use choices::{LookPick, ZoomPick};
 use screens::frame::{Fold, MembersColumn, PanePick, Room};
@@ -83,7 +83,6 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
         content,
         members,
         members_width,
-        members_splitter: phrase(words, Phrase::MembersWidth),
         call_chat,
         call_chat_width,
         call_chat_splitter: phrase(words, Phrase::CallChatWidth),
@@ -94,18 +93,20 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
 pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     let global = ui.global::<Frame<'_>>();
     super::update(&global.get_view(), view(window, room, held.zoom.get()), |now| global.set_view(now));
+    let viewport = window.viewport(room);
     let dialogs = ui.global::<DialogShape<'_>>();
-    let narrow = window.viewport(room).overlay(Overlay::Dialog) == OverlayForm::Narrow;
+    let narrow = viewport.overlay(Overlay::Dialog) == OverlayForm::Narrow;
     if dialogs.get_narrow() != narrow {
         dialogs.set_narrow(narrow);
     }
+    let hang = ui.global::<Hang<'_>>();
+    super::update(&hang.get_edge(), viewport.overlay_edge() * held.zoom.get(), |edge| hang.set_edge(edge));
 }
 
 /// The message a splitter of `column` sends.
 fn split(column: Split, pick: PanePick) -> WindowMessage {
     match column {
         Split::Pane => WindowMessage::Pane(pick),
-        Split::Members => WindowMessage::MembersWidth(pick),
         Split::CallChat => WindowMessage::CallChatWidth(pick),
     }
 }

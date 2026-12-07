@@ -2,16 +2,20 @@
 // button under them. One component for the popover a press opens and for the preview Settings shows of one's own.
 
 import { Colors, Motion, Size, Time, Type, Zoom } from "@tokens/tokens.slint";
-import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant, RowKind, StatusMark } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Pictures } from "../components/avatar.slint";
 import { BodyFlow } from "../components/body_flow.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { ColourDot } from "../components/colour_dot.slint";
+import { Icon } from "../components/icon.slint";
+import { ListRow } from "../components/list_row.slint";
 import { IconButton } from "../components/icon_button.slint";
 import { Label } from "../components/label.slint";
 import { Lift, Surface, Elevation } from "../components/panel.slint";
+import { Opens } from "../components/opens.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
+import { StatusDot } from "../components/status_dot.slint";
 import { Tabbing } from "../components/tabbing.slint";
 
 /// A role a person holds, as Rust says it.
@@ -167,6 +171,8 @@ export component RoleBadges {
 /// A person's custom status: its emoji and its words, quiet.
 export component CustomLine inherits HorizontalLayout {
     in property <PersonCardView> view;
+    /// It is the mobile sheet's: 14 pixels, in the secondary ink.
+    in property <bool> sheet;
     spacing: Size.space-xs + Size.space-xxs;
     alignment: start;
     if view.custom-pictured: Image {
@@ -185,8 +191,8 @@ export component CustomLine inherits HorizontalLayout {
     }
     if view.custom != "": Label {
         text: view.custom;
-        look: Type.caption;
-        color: Colors.content-muted;
+        look: root.sheet ? Type.row-note : Type.caption;
+        color: root.sheet ? Colors.content-secondary : Colors.content-muted;
         wrap: no-wrap;
         overflow: elide;
         horizontal-stretch: 1;
@@ -197,14 +203,16 @@ export component CustomLine inherits HorizontalLayout {
 export component ProfileLines inherits VerticalLayout {
     /// What it shows.
     in property <PersonCardView> view;
+    /// It is the mobile sheet's: its own name's type, and no pronouns.
+    in property <bool> sheet;
     spacing: Size.person-card-pronouns-above;
     Label {
         text: view.name;
-        look: Type.profile-name;
+        look: root.sheet ? Type.sheet-name : Type.profile-name;
         wrap: no-wrap;
         overflow: elide;
     }
-    if !view.loading && view.pronouns != "": Label {
+    if !root.sheet && !view.loading && view.pronouns != "": Label {
         text: view.pronouns;
         look: Type.small;
         color: Colors.content-tertiary;
@@ -213,6 +221,7 @@ export component ProfileLines inherits VerticalLayout {
     }
     if view.custom != "" || view.custom-glyph != "" || view.custom-pictured: CustomLine {
         view: root.view;
+        sheet: root.sheet;
     }
     if view.failed != "": Label {
         text: view.failed;
@@ -309,6 +318,107 @@ export component PersonFacts inherits VerticalLayout {
     }
 }
 
+/// An action of the group on one's own card: its glyph, centred in its box (the status's dot where `mark` is given,
+/// else `icon`), its words, and a chevron where it opens a menu beside the card. It takes no children, so it is
+/// generated once for both its uses.
+component OwnAction inherits ListRow {
+    /// Its glyph, where it shows no dot.
+    in property <image> icon;
+    /// Whether its glyph is the status's dot.
+    in property <bool> dot;
+    /// The status the dot shows.
+    in property <StatusMark> mark;
+    kind: RowKind.plain;
+    radius: Size.radius-none;
+    inset: Size.own-card-action-pad-x;
+    row-height: Size.own-card-action-icon + 2 * Size.own-card-action-pad-y;
+    HorizontalLayout {
+        spacing: Size.own-card-action-gap;
+        cross-axis-alignment: center;
+        horizontal-stretch: 1;
+        VerticalLayout {
+            width: Size.own-card-action-icon;
+            height: Size.own-card-action-icon;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                // Each glyph is sized to nothing where unused rather than put under an `if`, which Slint generates
+                // as a part of its own at every use.
+                StatusDot {
+                    mark: root.mark;
+                    size: root.dot ? Size.own-card-status-dot : 0;
+                    ground: Colors.surface-well;
+                }
+                Icon {
+                    source: root.icon;
+                    size: root.dot ? 0 : Size.icon-s;
+                    tint: Colors.content-secondary;
+                }
+            }
+        }
+        Label {
+            text: root.label;
+            look: Type.card-action;
+            horizontal-stretch: 1;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Icon {
+            source: Icons.caret-right-bold;
+            size: root.opens != Opens.none ? Size.icon-line : 0;
+            tint: Colors.content-tertiary;
+        }
+    }
+}
+
+/// The group of actions on one's own card: the status, opening the statuses beside the card, and Copy user ID.
+component OwnActions inherits Rectangle {
+    /// The status the account holds, said.
+    in property <string> status-label;
+    /// The mark of that status.
+    in property <StatusMark> status-mark;
+    /// Whether the statuses are open beside the card.
+    in property <bool> status-open;
+    /// Copy user ID's words.
+    in property <string> copy-label;
+    /// The status row pressed, `top` how far down the group it begins.
+    callback status-opens(top: length);
+    /// Copy user ID pressed.
+    callback copy-id();
+    height: group.preferred-height;
+    background: Colors.surface-well;
+    border-radius: Size.radius-xl;
+    clip: true;
+    group := VerticalLayout {
+        status := OwnAction {
+            label: root.status-label;
+            dot: true;
+            mark: root.status-mark;
+            opens: root.status-open ? Opens.open : Opens.shut;
+            clicked => {
+                root.status-opens(status.absolute-position.y - root.absolute-position.y);
+            }
+        }
+        Rectangle {
+            height: Size.border-width;
+            Rectangle {
+                x: Size.own-card-action-pad-x;
+                width: parent.width - 2 * Size.own-card-action-pad-x;
+                background: Colors.border-dialog;
+                opacity: Size.own-card-rule-dim;
+            }
+        }
+        OwnAction {
+            label: root.copy-label;
+            icon: Icons.identification-badge-bold;
+            clicked => {
+                root.copy-id();
+            }
+        }
+    }
+}
+
 /// The card: `view` laid out down a column `Size.person-card-width` wide inside its edge in the person's accent.
 export component PersonCard inherits Surface {
     /// What it shows.
@@ -322,6 +432,14 @@ export component PersonCard inherits Surface {
     callback act();
     /// A link in the bio pressed.
     callback bio-linked(at: int);
+    /// The status the account holds, said, for the own card's status row; empty for no such row.
+    in property <string> status-label;
+    /// The mark of that status.
+    in property <StatusMark> status-mark;
+    /// The status row pressed, `top` how far down the card it begins: the statuses to choose from open beside it.
+    callback status-opens(top: length);
+    /// Whether those statuses are open.
+    in property <bool> status-open;
 
     property <bool> actions: hover.has-hover || Tabbing.on;
     property <length> ring: Size.person-card-ring;
@@ -370,14 +488,12 @@ export component PersonCard inherits Surface {
                     background: Colors.surface-toast;
                 }
                 Face {
-                    // The picture is the card's own size by scaling the shared face, centred where the ring is.
-                    property <float> scale: root.picture / Size.avatar-brand;
-                    x: Size.person-card-picture-x + (root.picture - Size.avatar-brand) / 2;
-                    y: Size.person-card-picture-y + (root.picture - Size.avatar-brand) / 2;
+                    x: Size.person-card-picture-x;
+                    y: Size.person-card-picture-y;
                     size: AvatarSize.brand;
+                    side: root.picture;
                     view: view.face;
                     ground: Colors.surface-toast;
-                    transform-scale: self.scale;
                     accessible-role: none;
                 }
                 if !root.preview: TouchArea {
@@ -495,6 +611,19 @@ export component PersonCard inherits Surface {
                 padding-left: Size.person-card-foot-side;
                 padding-right: Size.person-card-foot-side;
                 padding-bottom: Size.person-card-foot-side;
+                spacing: Size.own-card-foot-gap;
+                if view.own && !root.preview && root.status-label != "": own := OwnActions {
+                    status-label: root.status-label;
+                    status-mark: root.status-mark;
+                    status-open: root.status-open;
+                    copy-label: view.copy-id-label;
+                    status-opens(top) => {
+                        root.status-opens(own.absolute-position.y - root.absolute-position.y + top);
+                    }
+                    copy-id => {
+                        root.copy-id();
+                    }
+                }
                 Button {
                     size: ButtonHeight.compact;
                     variant: ButtonVariant.primary;

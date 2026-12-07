@@ -23,6 +23,9 @@ listed! {
         Ghost,
         /// A lesser action beside a stronger one, in muted text until a pointer is on it: a picture's Remove.
         Quiet,
+        /// A glyph at the end of a field or a row, in tertiary ink until a pointer is on it: Show password, a
+        /// banned member's More.
+        Faint,
         /// An action inside a line of text, in the accent's text colour, underlined under the pointer.
         Link,
         /// A glyph on the scrim over a picture: a card's bar of controls, light in both schemes.
@@ -132,6 +135,11 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
         ButtonVariant::Quiet => ButtonLook {
             fill: ghost_fill(interaction),
             text: Role::Content(if hover || pressed { Content::Primary } else { Content::Muted }),
+            border: None,
+        },
+        ButtonVariant::Faint => ButtonLook {
+            fill: ghost_fill(interaction),
+            text: Role::Content(if hover || pressed { Content::Primary } else { Content::Tertiary }),
             border: None,
         },
         ButtonVariant::Link => ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None },

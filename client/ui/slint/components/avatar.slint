@@ -36,10 +36,12 @@ export component Avatar {
     in property <AvatarView> view;
     /// How big it is.
     in property <AvatarSize> size: AvatarSize.m;
+    /// Its side, where it is not the size's own.
+    in property <length> side: look.side;
     property <AvatarLook> look: AvatarLooks.size(size);
     property <image> painted: view.pictured ? Pictures.slots[view.picture] : @image-url("");
-    width: look.side;
-    height: look.side;
+    width: root.side;
+    height: root.side;
     accessible-role: image;
     accessible-label: view.name;
 

@@ -779,12 +779,22 @@ fn statuses() -> Window {
 #[test]
 fn every_status_dot_is_the_reference() {
     row_of("status-dots", |scheme| {
-        let drawn = drawn_in(statuses(), scheme);
+        let mut drawn = drawn_in(statuses(), scheme);
         let card = control(&drawn, AccessibleRole::Groupbox, "Ada");
+        let row = all_of(&drawn, AccessibleRole::ListItem)
+            .into_iter()
+            .find(|row| row.inside(&card) && row.element.accessible_expandable() == Some(true))
+            .expect("the card's status row");
+        click(&drawn, row.centre);
+        settle(&mut drawn);
+        let menu = all(&drawn, AccessibleRole::Groupbox, "Ada")
+            .into_iter()
+            .find(|found| (found.size.width - design::STATUS_MENU_WIDTH).abs() < 0.5)
+            .expect("the statuses beside the card");
         let members = control(&drawn, AccessibleRole::List, "Members");
         let mut cells: Vec<_> = ["Online", "Away", "Do not disturb", "Invisible"]
             .iter()
-            .map(|word| cropped(&drawn, &control_in(&drawn, &card, AccessibleRole::ListItem, word), 0.0))
+            .map(|word| cropped(&drawn, &control_in(&drawn, &menu, AccessibleRole::ListItem, word), 0.0))
             .collect();
         for name in ["Ada", "Bo", "grace", "mira"] {
             cells.push(cropped(&drawn, &control_in(&drawn, &members, AccessibleRole::Image, name), 4.0));

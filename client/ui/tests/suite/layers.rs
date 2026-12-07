@@ -341,7 +341,7 @@ fn a_layer_taller_than_the_window_scrolls_inside_it() {
 
 #[test]
 fn a_fields_menu_hangs_under_it_or_over_it_held_to_the_room_the_window_has() {
-    let language = WORDS.phrase(Phrase::InterfaceLanguage);
+    let language = WORDS.phrase(Phrase::InterfaceLanguageSelect);
     let mut window = listed(voices());
     let _ = window.update(WindowMessage::OpenDevice(screens::DevicePage::Language), now());
     let _ = window.update(WindowMessage::LanguageMenu, now());
@@ -365,7 +365,7 @@ fn a_fields_menu_hangs_under_it_or_over_it_held_to_the_room_the_window_has() {
 /// the last.
 #[test]
 fn a_fields_menu_opened_by_the_keyboard_starts_on_its_first_choice_or_by_up_on_its_last() {
-    let language = WORDS.phrase(Phrase::InterfaceLanguage);
+    let language = WORDS.phrase(Phrase::InterfaceLanguageSelect);
     // The system's language first, then each the catalogue has.
     let last = words::Language::all().count();
     for (opener, wanted) in [(Key::DownArrow, 0), (Key::UpArrow, last)] {

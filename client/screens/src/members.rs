@@ -35,6 +35,8 @@ pub struct ListedMember {
     pub banned: bool,
     /// The roles they hold, by id; named from the place's roles where they are drawn.
     holds: Vec<RoleId>,
+    /// Where the server listed them, which the bans page keeps.
+    served: usize,
 }
 
 /// A role a member's Roles menu offers: ticked while they hold it.
@@ -98,13 +100,14 @@ impl MemberAction {
 
 impl ListedMember {
     /// The member `entry` lists; none when it names no id, a server not keeping the protocol.
-    fn read(entry: MemberEntry, me: Option<&MemberId>) -> Option<Self> {
+    fn read(entry: MemberEntry, me: Option<&MemberId>, served: usize) -> Option<Self> {
         let user_id = MemberId::parse(&entry.user_id)?;
         Some(ListedMember {
             you: me == Some(&user_id),
             place: Place::of_wire(entry.place),
             banned: entry.banned,
             holds: entry.role_ids.iter().filter_map(|id| RoleId::parse(id)).collect(),
+            served,
             user_id,
             name: entry.display_name,
             handle: entry.handle,
@@ -202,7 +205,7 @@ impl ListedMember {
 /// names no id is passed over. Their roles are named from the place's roles where they are drawn.
 pub(crate) fn listed(entries: Vec<MemberEntry>, me: Option<&MemberId>) -> Vec<ListedMember> {
     let mut members: Vec<ListedMember> =
-        entries.into_iter().filter_map(|entry| ListedMember::read(entry, me)).collect();
+        entries.into_iter().enumerate().filter_map(|(at, entry)| ListedMember::read(entry, me, at)).collect();
     members.sort_by_cached_key(|member| (!member.place.is_owner(), !member.you, member.name.to_lowercase()));
     members
 }
@@ -323,10 +326,13 @@ impl BanFinding {
         }
     }
 
-    /// The members of `all` the page shows: those banned that the search finds by name or username.
+    /// The members of `all` the page shows: those banned that the search finds by name or username, in the order the
+    /// server listed them.
     pub fn bans<'a>(&self, all: &'a [ListedMember]) -> Vec<&'a ListedMember> {
         let query = self.query.trim().to_lowercase();
-        all.iter().filter(|member| member.banned && member.found(&query)).collect()
+        let mut found: Vec<&ListedMember> = all.iter().filter(|member| member.banned && member.found(&query)).collect();
+        found.sort_by_key(|member| member.served);
+        found
     }
 
     /// Why the page shows no one, when it shows none.
@@ -897,6 +903,18 @@ mod tests {
         assert_eq!(finding.none_said(), Sentence::NoOneMatches("zz".into()));
         finding.update(Message::ClearSearch);
         assert_eq!(finding.query(), "");
+    }
+
+    #[test]
+    fn bans_keep_the_order_the_server_listed_them_in() {
+        let mut zed = entry("3", "Zed", RolePlace::BOTTOM, &[MEMBER_ROLE], &[]);
+        let mut amy = entry("1", "Amy", RolePlace::BOTTOM, &[MEMBER_ROLE], &[]);
+        zed.banned = true;
+        amy.banned = true;
+        let members = listed(vec![zed, amy], "nobody");
+        let shown: Vec<&str> =
+            BanFinding::default().bans(&members).into_iter().map(|member| member.name.as_str()).collect();
+        assert_eq!(shown, ["Zed", "Amy"]);
     }
 
     #[test]

@@ -19,8 +19,9 @@ use terms::{ConversationId, TimelineId};
 use ui::headless::{Drawn, Part};
 
 use crate::common::{
-    all, click, control, hover, key, labels, now, part_both, said, settle, shows, texts, typed, window_both,
+    all, click, control, control_in, hover, key, labels, now, part_both, said, settle, shows, texts, typed, window_both,
 };
+use ui::headless::Found;
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
 const ITEM: AccessibleRole = AccessibleRole::ListItem;
@@ -182,6 +183,33 @@ fn word(phrase: words::Phrase) -> String {
 fn own_popover(drawn: &mut Drawn, owls: PlaceId) {
     let me = drawn.window.open().and_then(|place| place.me().cloned()).expect("signed in");
     go(drawn, WindowMessage::Person(owls, me, PersonFrom::AccountBar));
+}
+
+/// The group named for Ada `wide` across: her card's popover, or the statuses beside it.
+fn ada_group(drawn: &Drawn, wide: f32) -> Option<Found> {
+    all(drawn, AccessibleRole::Groupbox, "Ada").into_iter().find(|found| (found.size.width - wide).abs() < 0.5)
+}
+
+/// One's own card's popover.
+fn own_card(drawn: &Drawn) -> Found {
+    ada_group(drawn, design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE)
+        .unwrap_or_else(|| panic!("the card: {:#?}", labels(drawn)))
+}
+
+/// One's own card's status row, the one row on it that opens a menu.
+fn status_row(drawn: &Drawn) -> Found {
+    let card = own_card(drawn);
+    crate::common::all_of(drawn, ITEM)
+        .into_iter()
+        .find(|row| row.inside(&card) && row.element.accessible_expandable() == Some(true))
+        .unwrap_or_else(|| panic!("the status row: {:#?}", labels(drawn)))
+}
+
+/// The statuses beside one's own card, opened by its status row.
+fn statuses(drawn: &mut Drawn) -> Found {
+    click(drawn, status_row(drawn).centre);
+    settle(drawn);
+    ada_group(drawn, design::STATUS_MENU_WIDTH).unwrap_or_else(|| panic!("the statuses: {:#?}", labels(drawn)))
 }
 
 /// The server telling the account it chose `choice` until `until`.
@@ -482,7 +510,7 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
         "the bar opens one's own: {pressing:?}"
     );
     own_popover(&mut drawn, owls);
-    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-account-person");
+    part_both(&mut drawn, &Part::component("PersonCard"), "talk-account-person");
     let found = labels(&drawn);
     assert!(!found.iter().any(|said| said.ends_with(" Message") || said.ends_with(" Volume")), "{found:#?}");
     let bar = control(&drawn, ITEM, bar);
@@ -520,9 +548,10 @@ fn the_notifications_page_switches_desktop_notifications() {
 fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
     let (mut drawn, owls) = with_status();
     own_popover(&mut drawn, owls);
+    let menu = statuses(&mut drawn);
     part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-menu");
     for (name, chosen) in [("Online", true), ("Away", false), ("Do not disturb", false), ("Invisible", false)] {
-        let radio = control(&drawn, ITEM, name);
+        let radio = control_in(&drawn, &menu, ITEM, name);
         assert_eq!(radio.element.accessible_checked(), Some(chosen), "{name}");
     }
     let pressing = pressed(&drawn, ITEM, "Do not disturb");
@@ -538,12 +567,35 @@ fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
     assert!(pressing.iter().any(tomorrow), "{pressing:?}");
 }
 
-/// The popover keeps the keys as a menu does: its arrows walk the statuses, and the durations listed under the one
-/// being chosen come next, before the statuses under it.
+/// The status row opens the statuses beside the card, a gap to its right level with the row, and the card stays
+/// open under them: Slint closes a popup's siblings as another opens.
+#[test]
+fn the_own_cards_status_row_opens_the_statuses_beside_it_and_the_card_stays_open() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    let row = status_row(&drawn);
+    assert_eq!(row.element.accessible_label().as_deref(), Some("Online"), "it says the status held");
+    assert_eq!(row.element.accessible_expanded(), Some(false));
+    let menu = statuses(&mut drawn);
+    assert_eq!(status_row(&drawn).element.accessible_expanded(), Some(true), "it says the statuses are open");
+    let card = own_card(&drawn);
+    let gap = menu.at.x - (card.at.x + card.size.width);
+    assert!((gap - design::Space::S.px()).abs() < 1.0, "a gap right of the card: {:?} {:?}", menu.at, card.at);
+    assert!((menu.at.y - row.at.y).abs() < 1.0, "level with the row: {:?} {:?}", menu.at, row.at);
+    assert!(shows(&drawn, BUTTON, "Edit profile"), "the card's button still shows: {:#?}", labels(&drawn));
+    key(&drawn, Key::Escape);
+    settle(&mut drawn);
+    assert!(ada_group(&drawn, design::STATUS_MENU_WIDTH).is_none(), "Escape closes the statuses");
+    drop(own_card(&drawn));
+}
+
+/// The statuses keep the keys as a menu does: their arrows walk them, and the durations listed under the one being
+/// chosen come next, before the statuses under it.
 #[test]
 fn the_account_popovers_arrows_walk_its_statuses_and_the_durations_under_the_one_being_chosen() {
     let (mut drawn, owls) = with_status();
     own_popover(&mut drawn, owls);
+    drop(statuses(&mut drawn));
     key(&drawn, Key::Return);
     assert!(said(&drawn).is_empty(), "opened by no key, no row is highlighted");
     for _ in 0..3 {
@@ -583,15 +635,17 @@ fn the_account_bar_says_the_status_and_the_menu_marks_its_end_and_follows_a_new_
     assert!(shows(&drawn, ITEM, "Ada, Do not disturb"), "the account bar says it: {:#?}", labels(&drawn));
     part_both(&mut drawn, &Part::control(ITEM, "Ada, Do not disturb"), "talk-status-dnd");
     own_popover(&mut drawn, owls);
-    let marked = control(&drawn, ITEM, "Do not disturb Until tomorrow 12:00");
+    let menu = statuses(&mut drawn);
+    let marked = control_in(&drawn, &menu, ITEM, "Do not disturb Until tomorrow 12:00");
     assert_eq!(marked.element.accessible_checked(), Some(true), "the chosen one with its end");
     chosen(&mut drawn, owls, Choice::Invisible, None);
+    let menu = ada_group(&drawn, design::STATUS_MENU_WIDTH).expect("the statuses stay open");
     assert_eq!(
-        control(&drawn, ITEM, "Invisible").element.accessible_checked(),
+        control_in(&drawn, &menu, ITEM, "Invisible").element.accessible_checked(),
         Some(true),
         "the open menu follows the model"
     );
-    assert_eq!(control(&drawn, ITEM, "Do not disturb").element.accessible_checked(), Some(false));
+    assert_eq!(control_in(&drawn, &menu, ITEM, "Do not disturb").element.accessible_checked(), Some(false));
     part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-invisible");
 }
 

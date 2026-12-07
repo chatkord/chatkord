@@ -373,14 +373,15 @@ fn unsaved(window: &Window, page: bool) -> UnsavedView {
 
 /// The person's own picture, as the profile card and the messages preview show it.
 fn own_avatar(window: &Window, held: &Held, profile: &screens::ProfileCard) -> crate::AvatarView {
-    let colouring = window
-        .open()
-        .and_then(Place::profile_preview)
+    let place = window.open();
+    let colouring = place
+        .and_then(|place| place.profile_preview().or_else(|| place.own_colour()))
         .map_or(crate::bind::place_held::Colouring::Plain, crate::bind::place_held::Colouring::Called);
+    let picture = place.and_then(|place| place.me().and_then(|me| place.picture_of(me)));
     crate::bind::place_held::person_avatar(
         &profile.name,
         colouring,
-        None,
+        picture,
         false,
         &crate::bind::place_held::palette(held),
         &mut held.pictures.borrow_mut(),
@@ -391,12 +392,13 @@ fn own_avatar(window: &Window, held: &Held, profile: &screens::ProfileCard) -> c
 fn card(window: &Window, held: &Held, list: &screens::SettingsList) -> ProfileCardView {
     let words = window.words();
     let Some(profile) = &list.profile else { return ProfileCardView::default() };
-    let avatar = own_avatar(window, held, profile);
+    let status = window.open().and_then(|place| window.account_line(place.id()));
+    let face = crate::bind::place_held::face(own_avatar(window, held, profile), status);
     ProfileCardView {
         shown: true,
         name: said(&profile.name),
         hint: phrase(words, Phrase::EditYourProfile),
-        avatar,
+        face,
         chosen: profile.chosen,
     }
 }

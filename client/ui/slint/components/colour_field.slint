@@ -6,7 +6,7 @@ import { Icon } from "icon.slint";
 import { FieldNote, NoteTone } from "field_note.slint";
 import { Label } from "label.slint";
 import { ListRow } from "list_row.slint";
-import { ShowsWhenBuiltOpen } from "menu.slint";
+import { Hang, ShowsWhenBuiltOpen } from "menu.slint";
 import { Opens } from "opens.slint";
 import { Popover } from "popover.slint";
 import { TextField } from "text_field.slint";
@@ -101,7 +101,7 @@ export component ColourField inherits VerticalLayout {
                     background: Colors.border-subtle;
                     accessible-role: none;
                 }
-                Rectangle {
+                swatch := Rectangle {
                     width: Size.role-colour-swatch;
                     background: view.swatch;
                     Icon {
@@ -128,11 +128,15 @@ export component ColourField inherits VerticalLayout {
             }
         }
         popup := PopupWindow {
-            x: 0;
-            y: box.height + Size.space-s;
+            // Hangs from the swatch, pushed in from the window's right edge as Fluxer's.
+            x: Math.min(swatch.absolute-position.x - root.absolute-position.x,
+                Hang.wide - Size.space-m - Size.colour-popover-width - root.absolute-position.x);
+            y: box.height + Size.colour-picker-gap;
             close-policy: close-on-click-outside;
             Popover {
                 title: view.name;
+                fill: Colors.surface-toast;
+                edge: Colors.border-dialog;
                 inset: Size.colour-popover-pad;
                 width: Size.colour-popover-width;
                 PointField {

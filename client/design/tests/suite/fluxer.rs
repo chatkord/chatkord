@@ -360,3 +360,42 @@ fn the_roles_fluxers_does_not_have_are_gone() {
     assert!(!variants.iter().any(|name| name.contains("Reversed")), "{variants:?}");
     assert!(!Role::all().any(|role| format!("{role:?}").contains("Reversed")));
 }
+
+#[test]
+fn the_tab_and_permission_type_is_fluxers() {
+    let sets = [
+        (TypeStyle::PermissionNote, 12.0, 15.6, Weight::Regular),
+        (TypeStyle::TabTitle, 20.0, 28.0, Weight::SemiBold),
+        (TypeStyle::MemberName, 15.0, 20.0, Weight::SemiBold),
+        (TypeStyle::SheetName, 24.0, 32.0, Weight::Bold),
+        (TypeStyle::CardAction, 13.0, 16.25, Weight::Medium),
+    ];
+    for (style, size, line, weight) in sets {
+        assert_eq!((style.size(), style.line_height(), style.weight()), (size, line, weight), "{style:?}");
+    }
+    assert_eq!((design::REVEAL_BUTTON, design::SLATE_TEXT, design::OVERRIDE_MOBILE_ROW), (30.0, 512.0, 40.0));
+}
+
+#[test]
+fn a_glyph_at_a_fields_or_a_rows_end_is_tertiary_until_the_pointer_lights_it() {
+    let rest = button(ButtonVariant::Faint, Interaction::Idle);
+    assert_eq!((rest.text, rest.fill, rest.border), (Role::Content(Content::Tertiary), None, None));
+    let hover = button(ButtonVariant::Faint, Interaction::Hover);
+    assert_eq!((hover.text, hover.fill), (Role::Content(Content::Primary), Some(Role::Button(ButtonRole::GhostHover))));
+    assert_eq!((design::REVEAL_BUTTON, design::BAN_MORE_BUTTON), (30.0, 32.0));
+}
+
+#[test]
+fn ones_own_cards_actions_are_fluxers() {
+    let group = [
+        design::OWN_CARD_FOOT_GAP,
+        design::OWN_CARD_ACTION_PAD_X,
+        design::OWN_CARD_ACTION_PAD_Y,
+        design::OWN_CARD_ACTION_GAP,
+        design::OWN_CARD_ACTION_ICON,
+        design::OWN_CARD_STATUS_DOT,
+        design::OWN_CARD_RULE_DIM,
+        design::STATUS_MENU_WIDTH,
+    ];
+    assert_eq!(group, [12.0, 12.0, 10.0, 10.0, 22.0, 14.0, 0.3, 280.0]);
+}

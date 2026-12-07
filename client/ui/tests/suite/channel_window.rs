@@ -215,11 +215,11 @@ fn permissions() -> Drawn {
 }
 
 #[test]
-fn the_permissions_tab_lists_everyone_first_then_roles_then_members() {
+fn the_permissions_tab_lists_roles_then_members_and_everyone_last() {
     let drawn = permissions();
     let at = |name: &str| control(&drawn, ITEM, name).at.y;
-    let (everyone, mods, grace) = (at(EVERYONE), at("Moderators"), at(GRACE));
-    assert!(everyone < mods && mods < grace, "{everyone} {mods} {grace}");
+    let (mods, grace, everyone) = (at("Moderators"), at(GRACE), at(EVERYONE));
+    assert!(mods < grace && grace < everyone, "{mods} {grace} {everyone}");
 }
 
 /// The three cells of the row `at` of the editor, top to bottom (the set-all row first): whether each is on.

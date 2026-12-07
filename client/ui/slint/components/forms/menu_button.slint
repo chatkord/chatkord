@@ -17,6 +17,7 @@ export component MenuButton inherits Rectangle {
     in property <image> icon;
     /// The icon after its words.
     in property <image> icon-after;
+    /// Only the icon shows; the words are its tooltip and its name.
     in property <bool> icon-only;
     /// Whether the menu's end is at the button's end, not its start.
     in property <bool> end-aligned;
@@ -24,6 +25,10 @@ export component MenuButton inherits Rectangle {
     in property <bool> headed;
     /// How tall the button is.
     in property <ButtonHeight> size: ButtonHeight.control;
+    /// What the button is for, which sets its colours.
+    in property <ButtonVariant> variant: ButtonVariant.secondary;
+    /// The side of an icon-only button's glyph, one of `Size.icon-*`.
+    in property <length> glyph-size: Size.icon-s;
     /// Every choice, in order.
     in property <[MenuChoice]> choices;
     /// Whether the model has the menu open.
@@ -75,7 +80,8 @@ export component MenuButton inherits Rectangle {
             icon: root.icon;
             icon-after: root.icon-after;
             icon-only: root.icon-only;
-            variant: ButtonVariant.secondary;
+            variant: root.variant;
+            glyph-size: root.glyph-size;
             size: root.size;
             opens: root.open ? Opens.open : Opens.shut;
             clicked => {

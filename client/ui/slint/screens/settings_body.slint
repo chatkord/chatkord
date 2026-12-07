@@ -69,8 +69,6 @@ component ProfilePreview inherits VerticalLayout {
 export component SettingsBody inherits VerticalLayout {
     /// The page's sections.
     in property <[SectionView]> sections;
-    /// Whether the list stands beside the page, where the messages preview shows.
-    in property <bool> beside;
     /// What the parts show that no global of their own carries.
     in property <PreviewCardView> preview;
     in property <ThemesView> themes;
@@ -135,7 +133,7 @@ export component SettingsBody inherits VerticalLayout {
                                 if row.kind == SettingKind.part && row.part == RowPart.pronouns: PronounsPart { }
                                 if row.kind == SettingKind.part && row.part == RowPart.banner: BannerPart { }
                                 if row.kind == SettingKind.part && row.part == RowPart.about-me: AboutMePart { }
-                                if row.kind == SettingKind.part && row.part == RowPart.messages-preview && root.beside: MessagesPreviewPart {
+                                if row.kind == SettingKind.part && row.part == RowPart.messages-preview: MessagesPreviewPart {
                                     view: root.preview;
                                 }
                                 if row.kind == SettingKind.part && row.part == RowPart.theme-link: ThemeLinkPart {

@@ -1,7 +1,7 @@
 // What the settings show and what a person does in them: the view Rust sets and the callbacks it answers.
 
 import { CalloutView } from "../components/callout.slint";
-import { AvatarView } from "../components/avatar.slint";
+import { FaceView } from "../components/place/person_face.slint";
 import { RowAct } from "../components/forms/settings_row.slint";
 import { SectionView } from "settings_body.slint";
 import { PreviewCardView } from "settings_appearance.slint";
@@ -74,8 +74,8 @@ export struct ProfileCardView {
     /// The name, and what is said under it.
     name: string,
     hint: string,
-    /// The person's picture.
-    avatar: AvatarView,
+    /// The person's picture and status dot.
+    face: FaceView,
     /// Whether the profile is the page open.
     chosen: bool,
 }

@@ -189,7 +189,7 @@ pub enum Message {
 /// What an override in the list is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowKind {
-    /// The default role, first.
+    /// The default role, last.
     Everyone,
     /// Another role.
     Role,
@@ -464,7 +464,7 @@ impl AccessPage {
         }
     }
 
-    /// The list of overrides as drawn: the default role first, then the roles in their order, then the members by name.
+    /// The list of overrides as drawn: the roles in their order, then the members by name, the default role last.
     pub(crate) fn rows(&self, context: &Context<'_>) -> Vec<OverrideRow> {
         let set = self.draft.edited();
         let everyone = Self::everyone(context);
@@ -477,11 +477,9 @@ impl AccessPage {
             Shown::Name(name) => name.to_lowercase(),
             Shown::You => String::new(),
         });
-        everyone
-            .iter()
-            .cloned()
-            .chain(roles)
+        roles
             .chain(members)
+            .chain(everyone.iter().cloned())
             .map(|whom| {
                 let (name, look) = context.shown(&whom);
                 let kind = match &whom {
@@ -863,6 +861,19 @@ mod tests {
         for (word, state) in &sent[0].1 {
             assert_eq!(*state, text.contains(word).then_some(Overwrite::Deny), "{word:?}: only the words listed");
         }
+    }
+
+    #[test]
+    fn the_list_draws_roles_then_members_and_the_default_role_last() {
+        let clock = Clock(Instant::now());
+        let marks = vec![
+            mark(&everyone(), Grant::SendMessage, Overwrite::Deny),
+            mark(&grace(), Grant::SendMessage, Overwrite::Allow),
+            mark(&mods(), Grant::SendMessage, Overwrite::Allow),
+        ];
+        let (window, _) = open(&clock, &marks);
+        let kinds: Vec<RowKind> = window.open().unwrap().access_rows().iter().map(|row| row.kind).collect();
+        assert_eq!(kinds, [RowKind::Role, RowKind::Member, RowKind::Everyone]);
     }
 
     #[test]

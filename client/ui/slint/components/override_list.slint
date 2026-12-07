@@ -90,10 +90,10 @@ component OverrideItem inherits DropArea {
             item := ListRow {
                 width: parent.width;
                 kind: root.mobile ? RowKind.plain : RowKind.filled;
-                selected: root.entry.current;
+                selected: root.entry.current && !root.mobile;
                 label: root.entry.name;
                 density: RowDensity.standard;
-                row-height: root.mobile ? Type.body.line-height + 2 * Size.override-mobile-pad-y : Size.override-row-height;
+                row-height: root.mobile ? Size.override-mobile-row : Size.override-row-height;
                 inset: root.mobile ? Size.override-mobile-pad-x : Size.override-row-pad-x;
                 radius: root.mobile ? Size.override-mobile-radius : Size.override-row-radius;
                 accessible-description: root.entry.locked ? root.locked-note : "";
@@ -112,11 +112,11 @@ component OverrideItem inherits DropArea {
                 }
                 if root.entry.member: Avatar {
                     view: root.entry.avatar;
-                    size: AvatarSize.xs;
+                    size: AvatarSize.dot;
                 }
                 Label {
                     text: root.entry.name;
-                    look: root.mobile ? Type.body : (root.on-fill ? Type.section : Type.field);
+                    look: root.mobile ? Type.field : (root.on-fill ? Type.section : Type.field);
                     color: root.on-fill ? item.look.text : Colors.content-primary;
                     wrap: no-wrap;
                     overflow: elide;
@@ -131,7 +131,7 @@ component OverrideItem inherits DropArea {
                 if root.mobile: Icon {
                     source: Icons.caret-right-bold;
                     size: Size.icon-m;
-                    tint: Colors.content-tertiary;
+                    tint: Colors.content-muted;
                 }
             }
         }

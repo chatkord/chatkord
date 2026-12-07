@@ -41,10 +41,18 @@ export struct MenuChoice {
 }
 
 /// Where a menu hangs from the control that opens it: under it, or over it where the window has no room under it and
-/// has room over it. Slint only moves a popup back inside the window, which would cover its control.
+/// has room over it, and how far it keeps from the window's edges.
 export global Hang {
     /// The window's height, which its root keeps.
     in-out property <length> room;
+    /// The window's width, which its root keeps.
+    in-out property <length> wide;
+    /// How far a popup keeps from the window's edges, as the window's viewport says for its size.
+    in property <length> edge;
+    /// Where a popup `size` long at `at` along an axis `span` long stands: kept `edge` inside it.
+    public pure function within(at: length, size: length, span: length) -> length {
+        Math.max(edge, Math.min(at, span - edge - size))
+    }
     /// The menu's top, from the top of a control `tall` high at `top` in the window, for a menu `menu` high hung a
     /// `gap` from it.
     public pure function y(top: length, tall: length, gap: length, menu: length) -> length {

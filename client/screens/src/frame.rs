@@ -471,7 +471,7 @@ impl Frame {
     /// column); else over the content while its toggle opened it there.
     fn with_members(self, room: Room, ask: MembersAsk) -> Frame {
         let open = ask.kept.shown == MembersShown::Open;
-        let (members, content) = self.column(room, ask.kept.width.px(), open, ask.over, ask.call);
+        let (members, content) = self.column(room, design::MEMBERS_WIDTH, open, ask.over, ask.call);
         Frame { members, content, ..self }
     }
 
@@ -880,7 +880,7 @@ mod tests {
     }
 
     fn members(shown: MembersShown, over: MembersOver, call: Option<usize>) -> Option<MembersAsk> {
-        Some(MembersAsk { kept: Members { shown, width: choices::MembersWidth::START }, over, call })
+        Some(MembersAsk { kept: Members { shown }, over, call })
     }
 
     #[test]

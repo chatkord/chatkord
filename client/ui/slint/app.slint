@@ -31,7 +31,7 @@ import { Tabbing, TabWatch } from "components/tabbing.slint";
 import { Opening, OpeningWatch } from "components/opening.slint";
 import { Hang } from "components/menu.slint";
 
-export { Colors, Motion, Shadows, Size, Type, Zoom, Time, Icons, Pictures, BodyFlows, Copying, DialogShape }
+export { Colors, Motion, Shadows, Size, Type, Zoom, Time, Icons, Pictures, BodyFlows, Copying, DialogShape, Hang }
 export { ButtonLooks, InputLooks, RowLooks, PillLooks, SwitchLooks, SliderLooks, CardLooks, BadgeLooks, StatusLooks, CallLooks, AvatarLooks, FixedLooks }
 export { Frame, Door, Dialogs, Rail, Pane, Bar, Place, Chat, Members, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus }
 export { PopOutWindow, PopOut }
@@ -146,22 +146,6 @@ component Desk inherits Rectangle {
             Frame.split(Split.call-chat, pick);
         }
     }
-    if !settings && Frame.view.members == Column.docked: Splitter {
-        x: parent.width - Frame.view.members-width - Size.border-width + (Size.border-width - self.width) / 2;
-        y: Frame.view.top;
-        height: parent.height - Frame.view.top;
-        label: Frame.view.members-splitter;
-        column: Frame.view.members-width;
-        least: Size.members-least;
-        most: Size.members-most;
-        grows: Grows.left;
-        dragged(width) => {
-            Frame.split-to(Split.members, width);
-        }
-        picked(pick) => {
-            Frame.split(Split.members, pick);
-        }
-    }
 
     if !settings: FloatingCard { }
 
@@ -234,6 +218,7 @@ export component AppWindow inherits Window {
     min-height: Size.window-least-height;
 
     changed width => {
+        Hang.wide = self.width;
         root.room-changed();
     }
     changed height => {
@@ -241,6 +226,7 @@ export component AppWindow inherits Window {
         root.room-changed();
     }
     init => {
+        Hang.wide = self.width;
         Hang.room = self.height;
     }
 

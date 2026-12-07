@@ -132,6 +132,8 @@ listed! {
     /// How big a person's or a server's picture is.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum AvatarSize {
+        /// A member's dot beside a name in a narrow list of overrides.
+        Dot,
         /// A person beside a quoted line: a reply's author, who added a server's emoji.
         Mark,
         /// A person listed under a voice channel.
@@ -163,6 +165,7 @@ impl AvatarSize {
     /// The picture's side, in logical pixels.
     pub const fn px(self) -> f32 {
         match self {
+            AvatarSize::Dot => 12.0,
             AvatarSize::Mark => 16.0,
             AvatarSize::Xs => 20.0,
             AvatarSize::S => 24.0,
@@ -181,6 +184,7 @@ impl AvatarSize {
     /// The type its initials are set in: the largest that sits well inside the picture.
     pub const fn initials(self) -> TypeStyle {
         match self {
+            AvatarSize::Dot => TypeStyle::Pip,
             AvatarSize::Mark | AvatarSize::Xs | AvatarSize::S => TypeStyle::Caption,
             AvatarSize::Row => TypeStyle::SmallStrong,
             AvatarSize::M => TypeStyle::BodyStrong,
@@ -434,6 +438,14 @@ listed! {
         PreviewLabel,
         /// A permission's name in an editor's list: a row's name, set tighter.
         PermissionTitle,
+        /// A permission's note under its name in an editor's list: Fluxer's 1.3 leading.
+        PermissionNote,
+        /// The title atop a server's or a channel's tab of invites, webhooks or bans.
+        TabTitle,
+        /// A person's name on a list's row.
+        MemberName,
+        /// The initials in the smallest picture, a dot beside a name.
+        Pip,
         /// The initials on a person's tile in a call.
         Display,
         /// The same, alone on it.
@@ -462,6 +474,10 @@ listed! {
         CardName,
         /// A person's name atop their profile.
         ProfileName,
+        /// A person's name atop their profile's mobile sheet: Fluxer's 24/32 700.
+        SheetName,
+        /// An action's words in the group on one's own card: Fluxer's 13, 1.25 leading.
+        CardAction,
         /// A line that says there is none: no roles; italic, as Fluxer's.
         Muted,
         /// The name over a run of one author's messages.
@@ -477,7 +493,9 @@ impl TypeStyle {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
             TypeStyle::Stamp | TypeStyle::Muted => 12.0,
-            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono => 13.0,
+            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::CardAction => {
+                13.0
+            }
             TypeStyle::Section
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
@@ -487,6 +505,9 @@ impl TypeStyle {
             | TypeStyle::Bio
             | TypeStyle::MonoRow
             | TypeStyle::Tab => 14.0,
+            TypeStyle::PermissionNote => 12.0,
+            TypeStyle::MemberName => 15.0,
+            TypeStyle::Pip => 7.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
             TypeStyle::ListTitle => 17.0,
             TypeStyle::OptionLabel | TypeStyle::SettingsSub => 15.0,
@@ -500,8 +521,8 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Toast => 16.0,
             TypeStyle::Subheading => 17.0,
-            TypeStyle::Title | TypeStyle::CardName => 20.0,
-            TypeStyle::ProfileName => 24.0,
+            TypeStyle::Title | TypeStyle::CardName | TypeStyle::TabTitle => 20.0,
+            TypeStyle::ProfileName | TypeStyle::SheetName => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
             TypeStyle::Display => 28.0,
             TypeStyle::DisplayLarge => 40.0,
@@ -516,7 +537,12 @@ impl TypeStyle {
             TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
             TypeStyle::ListTitle => 22.0,
             TypeStyle::PermissionTitle => 17.5,
-            TypeStyle::Field | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
+            TypeStyle::PermissionNote => 15.6,
+            TypeStyle::CardAction => 16.25,
+            TypeStyle::SheetName => 32.0,
+            TypeStyle::Pip => 9.0,
+            TypeStyle::TabTitle => 28.0,
+            TypeStyle::Field | TypeStyle::MemberName | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
             TypeStyle::SettingsSub => 19.5,
             TypeStyle::OptionLabel | TypeStyle::PreviewLabel | TypeStyle::Bio => 21.0,
             TypeStyle::Toast => 22.0,
@@ -552,6 +578,7 @@ impl TypeStyle {
             | TypeStyle::Message
             | TypeStyle::Stamp
             | TypeStyle::RowNote
+            | TypeStyle::PermissionNote
             | TypeStyle::Bio
             | TypeStyle::Field
             | TypeStyle::Footnote => Weight::Regular,
@@ -564,6 +591,7 @@ impl TypeStyle {
             | TypeStyle::OptionLabel
             | TypeStyle::PreviewLabel
             | TypeStyle::CardName
+            | TypeStyle::CardAction
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -577,12 +605,16 @@ impl TypeStyle {
             | TypeStyle::Tab
             | TypeStyle::SettingsSub
             | TypeStyle::ProfileName
+            | TypeStyle::TabTitle
+            | TypeStyle::MemberName
+            | TypeStyle::Pip
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
             | TypeStyle::PageTitle
             | TypeStyle::Subheading
             | TypeStyle::Wordmark
+            | TypeStyle::SheetName
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Weight::Bold,
         }
@@ -638,6 +670,12 @@ impl TypeStyle {
             | TypeStyle::ListTitle
             | TypeStyle::CardName
             | TypeStyle::ProfileName
+            | TypeStyle::SheetName
+            | TypeStyle::CardAction
+            | TypeStyle::PermissionNote
+            | TypeStyle::TabTitle
+            | TypeStyle::MemberName
+            | TypeStyle::Pip
             | TypeStyle::Muted
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Face::Sans,
@@ -894,12 +932,8 @@ crate::sized! {
     pub const FIELD_CLEAR: f32 = 28.0;
     /// The search field in the top bar, centred on the bar: as wide as the room allows, up to this.
     pub const SEARCH_FIELD_WIDTH: f32 = 380.0;
-    /// The members column beside the content as it starts, and after a reset.
+    /// The members column beside the content: Fluxer's fixed width.
     pub const MEMBERS_WIDTH: f32 = 264.0;
-    /// The narrowest the members column may be dragged.
-    pub const MEMBERS_LEAST: f32 = 200.0;
-    /// The widest the members column may be dragged.
-    pub const MEMBERS_MOST: f32 = 360.0;
     /// A field that sits at the end of a setting's row, as the Do not disturb choice does.
     pub const SETTING_FIELD_WIDTH: f32 = 190.0;
     /// The field of a custom value beside its slider: an invite's number of people, a share's bitrate.
@@ -1245,6 +1279,32 @@ crate::sized! {
     pub const OVERRIDE_MOBILE_ROLES_GAP: f32 = 12.0;
     /// The same for a channel's list of access overrides: Fluxer's.
     pub const OVERRIDE_MOBILE_OVERRIDES_GAP: f32 = 16.0;
+    /// A row of a role list or of access overrides in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_ROW: f32 = 40.0;
+    /// The target of the button that shows a typed secret: Fluxer's.
+    pub const REVEAL_BUTTON: f32 = 30.0;
+    /// The widest the words of an empty state's sentence run: Fluxer's.
+    pub const SLATE_TEXT: f32 = 512.0;
+    /// The icon atop an empty state: Fluxer's.
+    pub const SLATE_ICON: f32 = 44.0;
+    /// The button at the end of a banned member's row: Fluxer's.
+    pub const BAN_MORE_BUTTON: f32 = 32.0;
+    /// The room between a colour field's swatch and the picker under it: Fluxer's.
+    pub const COLOUR_PICKER_GAP: f32 = 8.0;
+    /// The room a floating thing keeps from a window's edge in a window under 400 wide: Fluxer's.
+    pub const OVERLAY_EDGE_4: f32 = 4.0;
+    /// The same in a window under 768 wide: Fluxer's.
+    pub const OVERLAY_EDGE_8: f32 = 8.0;
+    /// The same in a window under 1024 wide: Fluxer's.
+    pub const OVERLAY_EDGE_12: f32 = 12.0;
+    /// The same in a wider window: Fluxer's.
+    pub const OVERLAY_EDGE_16: f32 = 16.0;
+    /// The window side under which the edge is [`OVERLAY_EDGE_4`]: Fluxer's.
+    pub const OVERLAY_EDGE_BELOW_4: f32 = 400.0;
+    /// The window side under which the edge is [`OVERLAY_EDGE_8`]: Fluxer's.
+    pub const OVERLAY_EDGE_BELOW_8: f32 = 768.0;
+    /// The window side under which the edge is [`OVERLAY_EDGE_12`]: Fluxer's.
+    pub const OVERLAY_EDGE_BELOW_12: f32 = 1024.0;
     /// The room between one group of an editor's permissions and the next: Fluxer's.
     pub const PERMISSION_GROUPS_GAP: f32 = 18.0;
     /// The width of the role editor's colour field beside its name: Fluxer's.
@@ -1354,6 +1414,22 @@ crate::sized! {
     pub const PERSON_CARD_FOOT_SIDE: f32 = 12.0;
     /// The icon of an action on a person's card: Fluxer's.
     pub const PERSON_CARD_ACTION_ICON: f32 = 20.0;
+    /// The room between one's own card's group of actions and the button under it: Fluxer's.
+    pub const OWN_CARD_FOOT_GAP: f32 = 12.0;
+    /// The room inside an action of one's own card, across: Fluxer's.
+    pub const OWN_CARD_ACTION_PAD_X: f32 = 12.0;
+    /// The same, down: Fluxer's.
+    pub const OWN_CARD_ACTION_PAD_Y: f32 = 10.0;
+    /// The room between an action's icon, words and chevron on one's own card: Fluxer's.
+    pub const OWN_CARD_ACTION_GAP: f32 = 10.0;
+    /// The box an action's icon stands in on one's own card: Fluxer's.
+    pub const OWN_CARD_ACTION_ICON: f32 = 22.0;
+    /// The status dot of one's own card's status row: Fluxer's.
+    pub const OWN_CARD_STATUS_DOT: f32 = 14.0;
+    /// The rule between one's own card's actions is a dialog's edge drawn at this: Fluxer's.
+    pub const OWN_CARD_RULE_DIM: f32 = 0.3;
+    /// The statuses to choose from, beside one's own card: Fluxer's width.
+    pub const STATUS_MENU_WIDTH: f32 = 280.0;
     /// The widest a person's profile dialog is: Fluxer's.
     pub const PROFILE_DIALOG_MOST: f32 = 640.0;
     /// The coloured edge round a person's profile dialog: Fluxer's.
@@ -1370,6 +1446,8 @@ crate::sized! {
     pub const PROFILE_BUTTON_GAP: f32 = 8.0;
     /// The room between the sections of a profile: Fluxer's.
     pub const PROFILE_SECTION_GAP: f32 = 20.0;
+    /// The room under a profile's lines before the next: Fluxer's.
+    pub const PROFILE_CONTENT_GAP: f32 = 12.0;
     /// A profile's banner's height as a share of its width: seven in twenty, Fluxer's.
     pub const PROFILE_BANNER_ASPECT_SHARE: f32 = 0.35;
     /// A profile dialog's height as a share of its width: thirteen in ten, Fluxer's.
@@ -1378,10 +1456,10 @@ crate::sized! {
     pub const PROFILE_SCALE_BASE: f32 = 600.0;
     /// The room round the words of a note field: Fluxer's.
     pub const NOTE_PAD: f32 = 4.0;
-    /// The least a note field is tall: two lines and its padding.
-    pub const NOTE_LEAST_HEIGHT: f32 = 40.0;
-    /// The most a note field is tall: eight lines and its padding.
-    pub const NOTE_MOST_HEIGHT: f32 = 136.0;
+    /// The least a note field is tall: two lines, its padding and its edge.
+    pub const NOTE_LEAST_HEIGHT: f32 = 42.0;
+    /// The most a note field is tall: eight lines, its padding and its edge.
+    pub const NOTE_MOST_HEIGHT: f32 = 138.0;
     /// The top corners of a profile's mobile sheet: Fluxer's.
     pub const PROFILE_SHEET_RADIUS: f32 = 24.0;
     /// The height of the banner in a profile's mobile sheet: Fluxer's.

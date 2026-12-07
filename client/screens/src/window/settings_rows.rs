@@ -451,6 +451,17 @@ mod tests {
         window.row(id).expect("the row is offered")
     }
 
+    #[test]
+    fn the_messages_preview_shows_only_while_the_page_stands_beside_its_list() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        window.update(Message::OpenDevice(crate::DevicePage::Appearance), clock.at());
+        window.set_room(crate::frame::Room { width: 1280.0, height: 768.0 });
+        assert!(window.row(RowId::MessagesPreview).is_some(), "beside the list");
+        window.set_room(crate::frame::Room { width: 480.0, height: 800.0 });
+        assert!(window.row(RowId::MessagesPreview).is_none(), "the page alone, at the mobile shape");
+    }
+
     /// A saved microphone that is not connected is listed so a person sees what was chosen, and choosing it picks
     /// nothing; a microphone that is here is picked.
     #[test]

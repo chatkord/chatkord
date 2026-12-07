@@ -9,7 +9,7 @@ use design::{MessageScale, MotionPreference, Preference};
 use report::{Fact, Full, Section, word};
 
 const SHARE_ROWS: usize = 6;
-const LOOK_ROWS: usize = 14;
+const LOOK_ROWS: usize = 13;
 const PROCESSING_ROWS: usize = 6;
 const CAMERA_ROWS: usize = 4;
 /// The rows of a device that offers a startup choice.
@@ -93,9 +93,8 @@ fn look_rows(rows: &mut Section, look: &Look) -> Result<(), Full> {
     rows.push("call people", people)?;
     rows.push("call controls", controls)?;
     rows.push("call own share", own_share)?;
-    let Members { shown, width } = members;
+    let Members { shown } = members;
     rows.push("members column", shown)?;
-    rows.push("members column width", &width.whole())?;
     let MessageScale { size, gap } = messages;
     rows.push("message size px", &size.px())?;
     rows.push("message gap px", &gap.px())?;

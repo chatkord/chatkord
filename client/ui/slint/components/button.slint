@@ -23,7 +23,7 @@ export struct ActionView {
 
 /// How tall a button is: Fluxer's default, small, compact or super compact, a bar's hit target, or the glyph on a
 /// card in the strip, under a hit target so the card's bar keeps every control; or the square set in the end of a
-/// field.
+/// field that clears it, the one that shows its secret, or the one at the end of a member's row that opens its menu.
 export enum ButtonHeight {
     control,
     target,
@@ -32,6 +32,8 @@ export enum ButtonHeight {
     inline,
     strip,
     field,
+    reveal,
+    more,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -79,6 +81,8 @@ export component Button {
         : size == ButtonHeight.compact ? Size.button-small-height
         : size == ButtonHeight.inline ? Size.button-compact-height
         : size == ButtonHeight.field ? Size.field-clear
+        : size == ButtonHeight.reveal ? Size.reveal-button
+        : size == ButtonHeight.more ? Size.ban-more-button
         : size == ButtonHeight.target ? Size.hit-target
         : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
     property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line : Size.icon-s;
@@ -122,7 +126,9 @@ export component Button {
             background: look.fill;
             border-color: look.border;
             border-width: Size.border-width;
-            border-radius: size == ButtonHeight.small || size == ButtonHeight.field ? Size.radius-m
+            border-radius: size == ButtonHeight.small || size == ButtonHeight.field || size == ButtonHeight.more
+                ? Size.radius-m
+                : size == ButtonHeight.reveal ? Size.radius-s
                 : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
             animate background, border-color {
                 duration: Motion.reduced ? 0ms : Time.button-change;

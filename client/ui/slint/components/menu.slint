@@ -10,6 +10,7 @@ import { Elevation, Surface } from "panel.slint";
 import { ListRow } from "list_row.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
+import { Later } from "later.slint";
 import { Opening } from "opening.slint";
 import { Slider } from "slider.slint";
 
@@ -51,6 +52,27 @@ export global Hang {
             return -(gap + menu);
         }
         return tall + gap;
+    }
+}
+
+/// Asks for a menu to be shown when its opener is built with the model's `open` already true, which `changed open`
+/// never fires for: a turn later, as a popup is placed as it is shown, and only then is its opener laid out where it
+/// stands. Put it in the opener, with `show` calling the popup's `show()`.
+export component ShowsWhenBuiltOpen {
+    /// Whether the model has the menu open.
+    in property <bool> open;
+    /// The menu is to be shown now.
+    callback show();
+    property <bool> built-open;
+    init => {
+        built-open = open;
+    }
+    if built-open: Later {
+        done => {
+            if root.open {
+                root.show();
+            }
+        }
     }
 }
 

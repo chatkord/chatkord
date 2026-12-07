@@ -3,9 +3,8 @@
 import { Size } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { Button, ButtonHeight } from "../button.slint";
-import { Later } from "../later.slint";
 import { Opens } from "../opens.slint";
-import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "../menu.slint";
+import { Hang, MenuChoice, ShowsWhenBuiltOpen, MenuEntryRow, PopupMenu } from "../menu.slint";
 
 /// A button whose menu lists `choices`. Whether the menu is open is the model's: pressing the button is `toggle`, a
 /// press outside the open menu or Escape is `dismissed`, an item is `chose` with its place in `choices`.
@@ -37,17 +36,10 @@ export component MenuButton inherits Rectangle {
     callback chose(index: int);
 
     property <bool> showing: menu.is-open;
-    property <bool> built-open;
-    // Built open, as a page the model opened it on is, it shows a turn later: a popup is placed as it is shown, and
-    // only then is the button laid out where it stands.
-    init => {
-        built-open = open;
-    }
-    if built-open: Later {
-        done => {
-            if root.open {
-                menu.show();
-            }
+    ShowsWhenBuiltOpen {
+        open: root.open;
+        show => {
+            menu.show();
         }
     }
     changed open => {

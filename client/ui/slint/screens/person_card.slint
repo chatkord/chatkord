@@ -111,7 +111,7 @@ export component Bio inherits Rectangle {
         revision: root.revision;
         said: root.said;
         setting: {
-            words: Type.row-note,
+            words: Type.bio,
             code: Type.mono,
             stamp: Type.stamp,
             edited: "",
@@ -132,32 +132,32 @@ export component RoleBadges {
     /// What a screen reader names the list.
     in property <string> label;
     FlexboxLayout {
-        spacing: Size.space-xs + Size.space-xxs;
+        spacing: Size.space-xs;
         accessible-role: list;
         accessible-label: root.label;
         for role in root.roles: Rectangle {
-            background: Colors.surface-overlay;
+            background: Colors.surface-toast;
             border-width: Size.border-width;
-            border-color: Colors.border-subtle;
-            border-radius: self.height / 2;
+            border-color: Colors.border-dialog;
+            border-radius: Size.radius-s;
             accessible-role: list-item;
             accessible-label: role.name;
             HorizontalLayout {
-                padding-top: Size.space-xxs + Size.border-width;
-                padding-bottom: Size.space-xxs + Size.border-width;
-                padding-left: Size.space-s + Size.space-xxs + Size.border-width;
-                padding-right: Size.space-s + Size.space-xxs + Size.border-width;
-                spacing: Size.space-xs + Size.space-xxs;
+                padding: Size.space-xs;
+                spacing: Size.space-xs;
                 cross-axis-alignment: center;
                 if role.coloured: ColourDot {
                     colour: role.colour;
                 }
-                Label {
-                    text: role.name;
-                    look: Type.caption;
-                    wrap: no-wrap;
-                    overflow: elide;
-                    accessible-role: none;
+                HorizontalLayout {
+                    padding-right: Size.space-xxs;
+                    Label {
+                        text: role.name;
+                        look: Type.caption-strong;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
                 }
             }
         }
@@ -345,6 +345,7 @@ export component PersonCard inherits Surface {
           enabled: !root.preview;
           column := VerticalLayout {
             padding: Size.person-card-edge;
+            spacing: Size.space-xs;
             header := Rectangle {
                 height: Size.person-card-header;
                 Rectangle {
@@ -396,15 +397,17 @@ export component PersonCard inherits Surface {
                 padding-top: Size.person-card-top;
                 padding-left: Size.person-card-side;
                 padding-right: Size.person-card-side;
-                padding-bottom: Size.person-card-top;
                 spacing: Size.person-card-gap;
-                HorizontalLayout {
-                    spacing: Size.space-xs;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: Size.person-card-pronouns-above;
-                        alignment: start;
+                VerticalLayout {
+                    spacing: Size.person-card-pronouns-above;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: Size.space-xxs;
+                        min-height: Size.person-card-action-icon + 2 * Size.space-xs;
                         Rectangle {
+                            horizontal-stretch: 0;
+                            min-width: 0;
+                            preferred-width: heading.preferred-width;
                             height: heading.preferred-height;
                             heading := Label {
                                 width: parent.width;
@@ -427,38 +430,41 @@ export component PersonCard inherits Surface {
                                 }
                             }
                         }
-                        if !view.loading && view.pronouns != "": Label {
-                            text: view.pronouns;
-                            look: Type.small;
-                            color: Colors.content-tertiary;
-                            wrap: no-wrap;
-                            overflow: elide;
+                        if !root.preview && !view.own: HorizontalLayout {
+                            horizontal-stretch: 0;
+                            opacity: root.actions ? 1 : 0;
+                            animate opacity {
+                                duration: Motion.reduced ? 0ms : Time.card-actions-fade;
+                            }
+                            IconButton {
+                                text: view.note-tip;
+                                icon: Icons.list-plus;
+                                glyph-size: Size.person-card-action-icon;
+                                size: ButtonHeight.strip;
+                                clicked => {
+                                    root.profile();
+                                }
+                            }
+                            IconButton {
+                                text: view.copy-id-label;
+                                icon: Icons.snowflake-bold;
+                                glyph-size: Size.person-card-action-icon;
+                                size: ButtonHeight.strip;
+                                clicked => {
+                                    root.copy-id();
+                                }
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
                         }
                     }
-                    if !root.preview && !view.own: HorizontalLayout {
-                        alignment: end;
-                        opacity: root.actions ? 1 : 0;
-                        animate opacity {
-                            duration: Motion.reduced ? 0ms : Time.card-actions-fade;
-                        }
-                        IconButton {
-                            text: view.note-tip;
-                            icon: Icons.list-plus;
-                            glyph-size: Size.person-card-action-icon;
-                            size: ButtonHeight.compact;
-                            clicked => {
-                                root.profile();
-                            }
-                        }
-                        IconButton {
-                            text: view.copy-id-label;
-                            icon: Icons.snowflake-bold;
-                            glyph-size: Size.person-card-action-icon;
-                            size: ButtonHeight.compact;
-                            clicked => {
-                                root.copy-id();
-                            }
-                        }
+                    if !view.loading && view.pronouns != "": Label {
+                        text: view.pronouns;
+                        look: Type.small;
+                        color: Colors.content-tertiary;
+                        wrap: no-wrap;
+                        overflow: elide;
                     }
                 }
                 if view.failed != "": Label {
@@ -475,6 +481,7 @@ export component PersonCard inherits Surface {
                     on-card: true;
                     pressable: !root.preview;
                     about-gap: Size.space-xs;
+                    since-gap: Size.space-xs;
                     profile => {
                         root.profile();
                     }
@@ -484,12 +491,12 @@ export component PersonCard inherits Surface {
                 }
             }
             if view.foot != "": VerticalLayout {
-                padding-top: Size.person-card-foot-above - Size.person-card-top;
+                padding-top: Size.person-card-foot-above;
                 padding-left: Size.person-card-foot-side;
                 padding-right: Size.person-card-foot-side;
                 padding-bottom: Size.person-card-foot-side;
                 Button {
-                    size: ButtonHeight.small;
+                    size: ButtonHeight.compact;
                     variant: ButtonVariant.primary;
                     text: view.foot;
                     icon: view.foot-edits ? Icons.pencil-bold : Icons.chat-teardrop-fill;

@@ -32,18 +32,21 @@ impl Models {
     }
 }
 
-/// An invite's channel: its name, whether it is a voice channel, and the kind it says; none where it is not listed.
+/// An invite's channel: its name, whether it is a voice channel, and its category's name or that it has none; none
+/// where it is not listed.
 fn placed(place: &Place, channel: &ChannelId, words: &words::Words) -> Option<(String, bool, SharedString)> {
     let Some(Lobby::Ready(list)) = place.lobby() else { return None };
-    match list.find(channel) {
-        Some(screens::ListEntry::Text(text)) => {
-            Some((text.name.clone(), false, phrase(words, Phrase::KindTextChannels)))
-        }
-        Some(screens::ListEntry::Voice(voice)) => {
-            Some((voice.name.clone(), true, phrase(words, Phrase::KindVoiceChannels)))
-        }
-        Some(screens::ListEntry::Category(_)) | None => None,
-    }
+    let (name, voice) = match list.find(channel)? {
+        screens::ListEntry::Text(text) => (text.name.clone(), false),
+        screens::ListEntry::Voice(voice) => (voice.name.clone(), true),
+        screens::ListEntry::Category(_) => return None,
+    };
+    let category = list
+        .placed
+        .get(channel)
+        .and_then(|placed| list.categories.iter().find(|category| category.id == placed.category))
+        .map_or_else(|| phrase(words, Phrase::NoCategory), |category| said(&category.name));
+    Some((name, voice, category))
 }
 
 fn row(

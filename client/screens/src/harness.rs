@@ -673,18 +673,18 @@ const NOTICES: &str = r#"{"built": {"version": "0.9.0", "from": {"tag": "v0.9.0"
         "source": "Built from commit 37515cfd with our patches. The recipe is in this package.",
         "text": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991\n\nCopyright (C) 1989, 1991 Free Software Foundation, Inc. 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA\n\nEveryone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed.\n\nPreamble\n\nThe licenses for most software are designed to take away your freedom to share and change it. By contrast, the GNU General Public License is intended to guarantee your freedom to share and change free software…"},
     {"name": "x264", "what": "Encodes H.264 when no graphics card can", "licence": "GPL-2.0-or-later",
-        "source": "Built from commit b35605ac.", "text": "The licence’s full text."},
+        "source": "Built from commit b35605ac.", "text": "The licence's full text."},
     {"name": "WebRTC", "what": "Calls: sound, pictures and the network", "licence": "BSD-3-Clause and others",
-        "source": "LiveKit’s build webrtc-a545de4 of webrtc-sdk m150.", "text": "The licence’s full text."},
+        "source": "LiveKit's build webrtc-a545de4 of webrtc-sdk m150.", "text": "The licence's full text."},
     {"name": "dav1d and SVT-AV1", "what": "AV1 pictures", "licence": "BSD-2-Clause, BSD-3-Clause-Clear",
-        "source": "SVT-AV1 comes with the Alliance for Open Media’s patent licence.", "text": "The licence’s full text."},
+        "source": "SVT-AV1 comes with the Alliance for Open Media's patent licence.", "text": "The licence's full text."},
     {"name": "MIT", "what": "248 Rust packages: iced, tokio, serde and more", "licence": "MIT",
-        "text": "The licence’s full text."},
+        "text": "The licence's full text."},
     {"name": "Apache-2.0", "what": "197 Rust packages: wgpu, rustls, prost and more", "licence": "Apache-2.0",
-        "text": "The licence’s full text."},
-    {"name": "IBM Plex Sans and IBM Plex Mono", "what": "The fonts", "licence": "OFL-1.1", "text": "The licence’s full text."},
+        "text": "The licence's full text."},
+    {"name": "IBM Plex Sans and IBM Plex Mono", "what": "The fonts", "licence": "OFL-1.1", "text": "The licence's full text."},
     {"name": "Twemoji and Phosphor", "what": "Emoji and icons",
-        "licence": "CC-BY-4.0, MIT", "text": "The licence’s full text."}
+        "licence": "CC-BY-4.0, MIT", "text": "The licence's full text."}
 ]}"#;
 
 /// A toast of `telling` for the first place, shown from `at`, as a front end's tests draw one.

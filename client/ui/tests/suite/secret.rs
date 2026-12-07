@@ -15,7 +15,7 @@ use crate::fixtures::{WORDS, first, listed, voices};
 const PASSWORD: &str = "hunter2";
 
 fn field() -> String {
-    WORDS.phrase(Phrase::YourPassword).into_owned()
+    WORDS.phrase(Phrase::PasswordLabel).into_owned()
 }
 
 fn asking() -> Drawn {

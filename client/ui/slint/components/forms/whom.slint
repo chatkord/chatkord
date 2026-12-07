@@ -7,12 +7,11 @@ import { Avatar, AvatarView } from "../avatar.slint";
 import { ColourDot } from "../colour_dot.slint";
 import { Label } from "../label.slint";
 import { ListRow } from "../list_row.slint";
-import { PopupMenu } from "../menu.slint";
+import { PopupMenu, ShowsWhenBuiltOpen } from "../menu.slint";
 import { Button, ButtonHeight } from "../button.slint";
 import { Pill } from "../pill.slint";
 import { ScrollArea } from "../scroll_area.slint";
 import { SearchField } from "search_field.slint";
-import { Later } from "../later.slint";
 import { Opens } from "../opens.slint";
 
 /// A role or a member, as Rust says it.
@@ -80,12 +79,10 @@ export component AddWhom inherits Rectangle {
     callback searched(text: string);
     callback picked(role: bool, index: int);
     property <bool> showing: popup.is-open;
-    // Built open, as a page the model opened it on is, it shows once the layout it hangs in is laid.
-    Later {
-        done => {
-            if open {
-                popup.show();
-            }
+    ShowsWhenBuiltOpen {
+        open: root.open;
+        show => {
+            popup.show();
         }
     }
     changed open => {

@@ -1,9 +1,10 @@
 // Text in one of `design`'s type styles.
 
 import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
+import { InkText } from "@tokens/ink.slint";
 
 /// A run of text set in `look` and drawn in `color`, a colour role of `Colors`; it wraps unless told otherwise.
-export component Label inherits Text {
+export component Label inherits InkText {
     /// The type style, one of `Type`'s.
     in property <TypeLook> look: Type.body;
     font-size: look.size;

@@ -338,14 +338,28 @@ pub enum Stage {
 /// A choice of the Role field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoleOption<'a> {
-    /// The role it gives beside the default one; none for the default role alone.
-    pub role: Option<RoleId>,
+    /// The role it gives beside the default one; none for the default role alone, said as no role.
+    pub role: Option<GivenRole<'a>>,
+    /// The one taken.
+    pub chosen: bool,
+}
+
+/// A role an invite may give beside the default one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GivenRole<'a> {
+    /// Its id, sent with the invite.
+    pub id: RoleId,
     /// Its name.
     pub name: &'a str,
     /// The colour it is shown in; none for none.
     pub colour: Option<Colour>,
-    /// The one taken.
-    pub chosen: bool,
+}
+
+impl RoleOption<'_> {
+    /// The id the invite sends for this choice; none for no role beside the default one.
+    pub fn id(&self) -> Option<RoleId> {
+        self.role.as_ref().map(|role| role.id.clone())
+    }
 }
 
 /// The invite dialog: the link made on opening, and its settings.
@@ -399,17 +413,15 @@ impl Inviting {
         &self.editing
     }
 
-    /// The Role field's choices in `place`, the default role first, then each role its account may give; none where
-    /// it may give no role, or the roles are not read yet.
+    /// The Role field's choices in `place`, no role beside the default one first, then each role its account may
+    /// give; none where it may give no role, or the roles are not read yet.
     pub fn role_options<'a>(&self, place: &'a place::Place) -> Option<Vec<RoleOption<'a>>> {
         let (list, grants) = (place.role_list(), place.grants());
-        let default = list.default_role().filter(|_| grants.holds(Grant::ManageRoles))?;
+        list.default_role().filter(|_| grants.holds(Grant::ManageRoles))?;
         let chosen = self.editing.role.as_ref();
-        let first = RoleOption { role: None, name: &default.name, colour: default.colour, chosen: chosen.is_none() };
+        let first = RoleOption { role: None, chosen: chosen.is_none() };
         let given = list.givable(place.role_place(), grants).map(|role| RoleOption {
-            role: Some(role.id.clone()),
-            name: &role.name,
-            colour: role.colour,
+            role: Some(GivenRole { id: role.id.clone(), name: &role.name, colour: role.colour }),
             chosen: chosen == Some(&role.id),
         });
         Some(std::iter::once(first).chain(given).collect())
@@ -1049,18 +1061,22 @@ mod tests {
         (window, owls_id)
     }
 
-    fn offered(window: &Window, inviting: &Inviting) -> Option<Vec<(String, bool)>> {
-        inviting
-            .role_options(window.open().unwrap())
-            .map(|options| options.into_iter().map(|option| (option.name.to_string(), option.chosen)).collect())
+    /// Each choice's role name, none for no role, and whether it is the one taken.
+    fn offered(window: &Window, inviting: &Inviting) -> Option<Vec<(Option<String>, bool)>> {
+        inviting.role_options(window.open().unwrap()).map(|options| {
+            options.into_iter().map(|option| (option.role.map(|role| role.name.to_string()), option.chosen)).collect()
+        })
     }
 
     #[test]
-    fn the_role_row_offers_the_default_role_then_each_role_the_asker_may_give_and_none_without_manage_roles() {
+    fn the_role_row_offers_no_role_then_each_role_the_asker_may_give_and_nothing_without_manage_roles() {
         use proto::rules::{Grant, Grants, Place};
         let clock = Clock(Instant::now());
-        let names = |offered: Option<Vec<(String, bool)>>| {
+        let names = |offered: Option<Vec<(Option<String>, bool)>>| {
             offered.map(|options| options.into_iter().map(|(name, _)| name).collect::<Vec<_>>())
+        };
+        let given = |names: &[&str]| {
+            Some(std::iter::once(None).chain(names.iter().map(|name| Some((*name).to_string()))).collect::<Vec<_>>())
         };
         let ask = |at: Place, grants: Grants| {
             let (window, _) = with_roles(&clock, at, grants);
@@ -1068,21 +1084,14 @@ mod tests {
             (names(offered(&window, &held)), offered(&window, &held).map(|options| options[0].1))
         };
         let every: Grants = Grant::ALL.into_iter().collect();
-        assert_eq!(
-            ask(Place::OWNER, every).0,
-            Some(vec!["Member".into(), "Admin".into(), "Helpers".into(), "Greeters".into()])
-        );
-        assert_eq!(ask(Place::OWNER, every).1, Some(true), "the default role is the one taken at first");
+        assert_eq!(ask(Place::OWNER, every).0, given(&["Admin", "Helpers", "Greeters"]), "never the default role");
+        assert_eq!(ask(Place::OWNER, every).1, Some(true), "no role is the one taken at first");
         let below = ask(crate::harness::ADMIN_PLACE, every);
-        assert_eq!(
-            below.0,
-            Some(vec!["Member".into(), "Helpers".into(), "Greeters".into()]),
-            "Admin is not below them"
-        );
+        assert_eq!(below.0, given(&["Helpers", "Greeters"]), "Admin is not below them");
         let lacking: Grants = [Grant::InviteMember, Grant::ManageRoles, Grant::StartVoice].into_iter().collect();
         assert_eq!(
             ask(crate::harness::ADMIN_PLACE, lacking).0,
-            Some(vec!["Member".into(), "Helpers".into()]),
+            given(&["Helpers"]),
             "a role holding a word they lack is not theirs to give"
         );
         let plain: Grants = [Grant::InviteMember].into_iter().collect();

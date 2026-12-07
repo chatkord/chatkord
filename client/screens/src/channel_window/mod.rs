@@ -55,8 +55,8 @@ const fn entry(page: ChannelPage, name: Phrase, icon: PageIcon, needs: Grant, me
 pub static PAGES: [ChannelPageEntry; 4] = [
     entry(ChannelPage::Overview, Phrase::Overview, PageIcon::Gear, Grant::ManageChannel, Measure::Column),
     entry(ChannelPage::Permissions, Phrase::Permissions, PageIcon::Shield, Grant::ManageRoles, Measure::Column),
-    entry(ChannelPage::Invites, Phrase::Invites, PageIcon::Ticket, Grant::InviteMember, Measure::Wide),
-    entry(ChannelPage::Webhooks, Phrase::Webhooks, PageIcon::WebhooksLogo, Grant::ManageWebhooks, Measure::Wide),
+    entry(ChannelPage::Invites, Phrase::Invites, PageIcon::Ticket, Grant::InviteMember, Measure::Column),
+    entry(ChannelPage::Webhooks, Phrase::Webhooks, PageIcon::WebhooksLogo, Grant::ManageWebhooks, Measure::Column),
 ];
 
 impl ChannelPage {

@@ -66,9 +66,9 @@ impl Proof {
         self.asked.asking()
     }
 
-    /// Whether the dialog's main button does something now.
-    pub fn ready(&self) -> bool {
-        !self.password.is_empty() && !self.asking()
+    /// Whether the dialog's main button is offered: until the server is asked, a press with nothing typed included.
+    pub fn offered(&self) -> bool {
+        !self.asking()
     }
 
     /// Something typed or asked, which a press outside the dialog must not throw away.
@@ -83,9 +83,14 @@ impl Proof {
         }
     }
 
-    /// The server is asked with the password typed, unless it cannot be now.
+    /// The server is asked with the password typed, unless it is being asked; nothing typed is refused here as a
+    /// wrong password is, and the server is not asked.
     pub(crate) fn ask(&mut self) -> Option<Secret> {
-        if !self.ready() {
+        if self.asking() {
+            return None;
+        }
+        if self.password.is_empty() {
+            self.asked.answered(Some(Refused::WrongPassword));
             return None;
         }
         self.asked.ask();
@@ -195,7 +200,6 @@ mod tests {
     #[test]
     fn a_proof_is_asked_once_and_a_wrong_password_is_cleared() {
         let mut proof = Proof::default();
-        assert!(proof.ask().is_none(), "nothing typed");
         proof.typed(Secret::new("evening games".into()));
         assert_eq!(proof.ask().map(|said| said.expose().to_string()).as_deref(), Some("evening games"));
         assert!(proof.ask().is_none(), "asked once");
@@ -207,6 +211,19 @@ mod tests {
     }
 
     #[test]
+    fn a_press_with_nothing_typed_is_refused_as_a_wrong_password_and_asks_nothing() {
+        let mut proof = Proof::default();
+        assert!(proof.offered(), "offered with nothing typed");
+        assert!(proof.heard(DialogMessage::Confirm).is_none());
+        assert!(!proof.asking());
+        assert_eq!(proof.refused(), Some(Refused::WrongPassword));
+        proof.typed(Secret::new("evening games".into()));
+        assert_eq!(proof.refused(), None, "typing takes the refusal back");
+        assert!(proof.heard(DialogMessage::Confirm).is_some());
+        assert!(!proof.offered(), "not while asked");
+    }
+
+    #[test]
     fn leaving_asks_the_password_and_a_wrong_one_keeps_the_server() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);
@@ -215,12 +232,13 @@ mod tests {
         let leaving = |window: &Window| match window.dialog().map(Dialog::asking) {
             Some(Asking::Leave(leaving)) => {
                 let proof = leaving.proof();
-                (proof.password().expose().to_string(), proof.refused(), proof.ready())
+                (proof.password().expose().to_string(), proof.refused(), proof.offered())
             }
             other => panic!("{other:?}"),
         };
-        assert_eq!(leaving(&window), (String::new(), None, false), "Leave waits for the password");
+        assert_eq!(leaving(&window), (String::new(), None, true), "Leave is offered before a password is typed");
         assert!(window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty());
+        assert_eq!(leaving(&window), (String::new(), Some(Refused::WrongPassword), true), "nothing typed is refused");
         window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("wrong one".into()))), clock.at());
         window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
         assert!(window.dialog().is_some(), "a press outside keeps a typed password");
@@ -241,7 +259,7 @@ mod tests {
             )
             .is_empty()
         );
-        assert_eq!(leaving(&window), (String::new(), Some(Refused::WrongPassword), false), "cleared, said");
+        assert_eq!(leaving(&window), (String::new(), Some(Refused::WrongPassword), true), "cleared, said");
         assert_eq!(window.places().len(), 2);
         let busy = LinkError::Refused(ErrorCode::RateLimited);
         window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("again".into()))), clock.at());

@@ -262,6 +262,8 @@ pub enum SelectWidth {
     Medium,
     /// A device's name.
     Wide,
+    /// The whole column.
+    Full,
 }
 
 /// Which control a row is.

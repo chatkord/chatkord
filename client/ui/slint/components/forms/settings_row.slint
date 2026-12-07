@@ -68,6 +68,8 @@ export enum SelectWidth {
     medium,
     /// A device's name.
     wide,
+    /// The page's whole column: a language.
+    full,
 }
 
 /// What a person did on a row.
@@ -129,11 +131,13 @@ global SelectRoom {
     public pure function least(width: SelectWidth) -> length {
         return width == SelectWidth.small ? Size.select-small-least
             : width == SelectWidth.medium ? Size.select-medium-least
+            : width == SelectWidth.full ? 0
             : Size.select-wide-least;
     }
     public pure function most(width: SelectWidth) -> length {
         return width == SelectWidth.small ? Size.select-small-most
             : width == SelectWidth.medium ? Size.select-medium-most
+            : width == SelectWidth.full ? Size.settings-wide-most
             : Size.select-wide-most;
     }
 }
@@ -202,7 +206,9 @@ export component SettingsRow inherits VerticalLayout {
             enabled: setting.enabled;
             // Its width's least is what it takes; in a phone's row it gives way to its words, to a small select's.
             min-width: Size.select-small-least;
-            preferred-width: SelectRoom.least(setting.width);
+            // It hugs its chosen words between the least and the most of its width, and never stretches.
+            horizontal-stretch: 0;
+            preferred-width: clamp(SelectRoom.least(setting.width), self.words-width + Size.select-hug-pad, SelectRoom.most(setting.width));
             max-width: SelectRoom.most(setting.width);
             toggle => {
                 root.did(setting.index, RowAct.opened, 0);
@@ -224,6 +230,7 @@ export component SettingsRow inherits VerticalLayout {
                 choices: setting.choices;
                 open: setting.open;
                 enabled: setting.enabled;
+                min-height: Size.select-compact-height;
                 max-width: SelectRoom.most(setting.width);
                 horizontal-stretch: 1;
                 toggle => {

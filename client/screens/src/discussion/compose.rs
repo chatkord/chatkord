@@ -625,7 +625,7 @@ mod tests {
         let regulars = crate::harness::role_entry("regulars", "Regulars", proto::rules::Place::at(2), &[]);
         tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::RolesListed(Ok(vec![regulars]))));
         let kinds = |window: &mut crate::window::Window| {
-            tell(window, &clock, owls, discussion(DiscussionMessage::Draft("who’s hosting? @".into())));
+            tell(window, &clock, owls, discussion(DiscussionMessage::Draft("who's hosting? @".into())));
             let choosing = window.places()[0].choosing(&general_compose()).expect("a chooser");
             choosing
                 .choices
@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(kinds(&mut window), ["member", "role", "everyone", "here"]);
         tell(&mut window, &clock, owls, discussion(DiscussionMessage::Choose(Some(1))));
         let draft = composing(&window).draft;
-        assert_eq!(draft.text(), "who’s hosting? @Regulars ");
+        assert_eq!(draft.text(), "who's hosting? @Regulars ");
         assert_eq!(draft.marks().len(), 1, "the role's mark goes with its text");
         let _ = (ADA, WindowMessage::Tick);
     }

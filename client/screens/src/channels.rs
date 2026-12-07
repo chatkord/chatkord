@@ -595,7 +595,7 @@ impl Deleting {
 
     /// What deleting it asks: whether it is sure, and that it cannot be undone.
     pub fn body(&self) -> Sentence {
-        Sentence::DeleteChannelBody(self.name.clone())
+        Sentence::DeleteChannelBody(format!("#{}", self.name))
     }
 
     /// The main button's words.
@@ -826,7 +826,7 @@ mod tests {
         assert_eq!(text.title().in_english(), "Rename #general");
         let deleting = Deleting::new(channel_id("1"), "ideas".into());
         assert_eq!(deleting.title().in_english(), "Delete channel");
-        assert_eq!(deleting.body().in_english(), "Are you sure you want to delete ideas? This cannot be undone.");
+        assert_eq!(deleting.body().in_english(), "Are you sure you want to delete #ideas? This cannot be undone.");
         assert_eq!(deleting.action().in_english(), "Delete channel");
         let category = DeletingCategory::new(terms::CategoryId::parse("chat").unwrap(), "Chat".into());
         assert_eq!(category.title().in_english(), "Delete category");

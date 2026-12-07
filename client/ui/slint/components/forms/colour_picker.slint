@@ -33,6 +33,8 @@ export struct ColourPickerView {
     hex-invalid: bool,
     /// How a colour is written, said under the field while it is not one.
     hex-hint: string,
+    /// The swatch's name as the button that opens the picker.
+    open-label: string,
     /// The names of the area, the strip and the Hex field, and of Reset and Done.
     area-label: string,
     hue-label: string,
@@ -136,7 +138,7 @@ export component ColourPicker inherits VerticalLayout {
 
     Label {
         text: view.name;
-        look: Type.label;
+        look: Type.row-title;
         accessible-role: none;
     }
     HorizontalLayout {
@@ -274,6 +276,4 @@ export component ColourPicker inherits VerticalLayout {
 
 /// The picker as a row of a settings page.
 export component ColourRow inherits ColourPicker {
-    padding-top: Size.space-xs;
-    padding-bottom: Size.space-xs;
 }

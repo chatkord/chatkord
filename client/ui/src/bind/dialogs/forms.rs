@@ -194,28 +194,32 @@ pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models
     if let Some(options) = role_options {
         view.has_role = true;
         view.role_label = phrase(words, Phrase::RoleLabel);
-        view.role_shown = options
-            .iter()
-            .find(|option| option.chosen)
-            .map_or_else(|| phrase(words, Phrase::RoleNone), |option| said(option.name));
+        let name = |role: Option<&screens::GivenRole<'_>>| {
+            role.map_or_else(|| phrase(words, Phrase::RoleNone), |role| said(role.name))
+        };
+        let colour = |role: &screens::GivenRole<'_>| {
+            role.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default()
+        };
+        let taken = options.iter().find(|option| option.chosen).and_then(|option| option.role.as_ref());
+        view.role_shown = name(taken);
         view.role_open = inviting.menu_open(InviteMenu::Role);
-        if let Some(taken) = options.iter().find(|option| option.chosen) {
+        if let Some(taken) = taken {
             view.role_dotted = true;
             view.role_coloured = taken.colour.is_some();
-            view.role_colour = taken.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default();
+            view.role_colour = colour(taken);
         }
         crate::bind::rows(
             &models.roles,
             options.iter().map(|option| MenuChoice {
-                label: said(option.name),
+                label: name(option.role.as_ref()),
                 chosen: option.chosen,
-                dotted: true,
-                coloured: option.colour.is_some(),
-                colour: option.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default(),
+                dotted: option.role.is_some(),
+                coloured: option.role.as_ref().is_some_and(|role| role.colour.is_some()),
+                colour: option.role.as_ref().map(colour).unwrap_or_default(),
                 ..MenuChoice::default()
             }),
         );
-        *models.role_ids.borrow_mut() = options.iter().map(|option| option.role.clone()).collect();
+        *models.role_ids.borrow_mut() = options.iter().map(screens::RoleOption::id).collect();
     }
     view
 }

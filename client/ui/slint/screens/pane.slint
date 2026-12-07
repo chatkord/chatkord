@@ -737,6 +737,13 @@ export component PaneRegion inherits Rectangle {
     background: Colors.surface-raised;
     accessible-role: navigation;
     accessible-label: Pane.view.name;
+    /// A right press where no row is opens what is made in the list; a row's own press is taken by it.
+    function list-pressed(event: PointerEvent, x: length, y: length) {
+        if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+            Menus.anchor-at(x, y);
+            Pane.list-menu();
+        }
+    }
     VerticalLayout {
         Header {
             name: Pane.view.name;
@@ -788,6 +795,9 @@ export component PaneRegion inherits Rectangle {
                 width: parent.width;
                 height: parent.height;
                 fill-height: false;
+                between(event, x, y) => {
+                    list-pressed(event, x, y);
+                }
                 VerticalLayout {
                     padding-top: Size.space-m;
                     padding-bottom: Size.space-m;
@@ -806,13 +816,10 @@ export component PaneRegion inherits Rectangle {
                 }
             }
             TouchArea {
-                // A right press where no row is opens what is made in the list; a row's own press is taken by it.
+                // Where the list is not shown; the list tells its own presses where no row is.
                 z: -1;
                 pointer-event(event) => {
-                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
-                        Menus.anchor-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                        Pane.list-menu();
-                    }
+                    list-pressed(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 }
             }
         }

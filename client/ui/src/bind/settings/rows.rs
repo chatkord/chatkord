@@ -115,6 +115,7 @@ fn width(kind: Kind) -> crate::SelectWidth {
     match kind {
         Kind::Select(SelectWidth::Small) => crate::SelectWidth::Small,
         Kind::Select(SelectWidth::Wide) => crate::SelectWidth::Wide,
+        Kind::Select(SelectWidth::Full) => crate::SelectWidth::Full,
         Kind::Select(SelectWidth::Medium)
         | Kind::Switch
         | Kind::Steps

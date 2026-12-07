@@ -518,8 +518,8 @@ mod tests {
     #[test]
     fn a_placeable_is_isolated_only_in_a_line_with_a_right_to_left_letter() {
         let words = Words::english();
-        assert_eq!(words.say(&crate::Sentence::ScreenOf("Ada".into())), "Ada’s stream");
-        assert_eq!(words.say(&crate::Sentence::ScreenOf("עדה".into())), "\u{2068}עדה\u{2069}’s stream");
+        assert_eq!(words.say(&crate::Sentence::ScreenOf("Ada".into())), "Ada's stream");
+        assert_eq!(words.say(&crate::Sentence::ScreenOf("עדה".into())), "\u{2068}עדה\u{2069}'s stream");
     }
 
     #[test]

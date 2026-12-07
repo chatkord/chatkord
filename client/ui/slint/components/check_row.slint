@@ -11,8 +11,10 @@ import { Label } from "label.slint";
 export component CheckBox inherits Rectangle {
     /// Whether it is ticked.
     in property <bool> on;
-    width: Size.check-box;
-    height: Size.check-box;
+    /// Fluxer's small box.
+    in property <bool> small;
+    width: small ? Size.check-box-small : Size.check-box;
+    height: self.width;
     border-radius: Size.check-box-radius;
     border-width: Size.check-box-edge;
     border-color: on ? Colors.accent-fill : Colors.control-check-edge;
@@ -20,7 +22,7 @@ export component CheckBox inherits Rectangle {
     accessible-role: none;
     if on: Icon {
         source: Icons.check-bold;
-        size: Size.check-mark;
+        size: small ? Size.check-mark-small : Size.check-mark;
         tint: Colors.accent-on-fill;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -35,6 +37,8 @@ export component CheckRow {
     in property <string> note;
     /// Whether it is ticked.
     in property <bool> on;
+    /// Whether its box is the small one.
+    in property <bool> small;
     /// Whether it can be changed now.
     in property <bool> enabled: true;
     /// Pressed.
@@ -59,10 +63,11 @@ export component CheckRow {
             spacing: Size.space-s;
             alignment: start;
             VerticalLayout {
-                padding-top: Size.space-xxs;
+                padding-top: root.small ? Size.space-xxs / 2 : Size.space-xxs;
                 alignment: start;
                 CheckBox {
                     on: root.on;
+                    small: root.small;
                 }
             }
             VerticalLayout {

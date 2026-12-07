@@ -359,6 +359,7 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
             .unwrap_or_default(),
         admin_take: card.admin.map(|_| phrase(words, Phrase::TakeOutOfVoice)).unwrap_or_default(),
         as_admin: card.admin.map(|_| phrase(words, Phrase::AsAnAdmin)).unwrap_or_default(),
+        more_label: phrase(words, Phrase::MoreActionsProfile),
     }
 }
 

@@ -278,7 +278,7 @@ fn settings_say_their_pages_in_groups_and_send_what_is_pressed() {
     assert_eq!(found.iter().filter(|(_, chosen)| *chosen).count(), 1, "one page is open: {found:?}");
     assert!(shows(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::Invites)));
     let (other, _) = found.iter().find(|(_, chosen)| !chosen).expect("another page").clone();
-    act(&mut drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::CloseServerSettings));
+    act(&mut drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::Close));
     assert!(drawn.window.open().is_some());
 
     let drawn = shown(invites_page());
@@ -468,7 +468,7 @@ fn a_scrolled_settings_page_keeps_its_heading_line_in_place() {
     // Short enough that the invites' table overflows the page under its heading line.
     let mut drawn = ui::headless::Drawn::new(invites_page(), design::Scheme::Dark, slint::PhysicalSize::new(1280, 240));
     settle(&mut drawn);
-    let close = WORDS.phrase(Phrase::CloseServerSettings);
+    let close = WORDS.phrase(Phrase::Close);
     let heading = WORDS.phrase(Phrase::Invites);
     let place = |drawn: &Drawn| {
         // The heading line's title is the topmost of the two: the page's own heading scrolls with it.

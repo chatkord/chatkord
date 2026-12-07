@@ -101,8 +101,8 @@ pub use door::{
 };
 pub use draft::{Draft, Merge};
 pub use invite::{
-    Expiry, InviteDates, InviteMenu, InviteMessage, InviteProblem, InviteTerms, Inviting, ListedInvite, Made, MostUses,
-    RoleOption, Stage as InviteStage,
+    Expiry, GivenRole, InviteDates, InviteMenu, InviteMessage, InviteProblem, InviteTerms, Inviting, ListedInvite,
+    Made, MostUses, RoleOption, Stage as InviteStage,
 };
 pub use loaded::Loaded;
 pub use look::{PreviewMessage, preview, theme_phrase};

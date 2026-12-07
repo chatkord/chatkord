@@ -575,12 +575,6 @@ impl Frame {
         pane.min(most) - 2.0 * shown.gutter(self.view.room.width)
     }
 
-    /// Whether a settings page shown as `shown` keeps a search beside the choice of what it lists, as the members
-    /// page does, else under it the page's whole width: beside where the page is a form's width.
-    pub fn search_beside(&self, shown: SettingsShown) -> bool {
-        self.settings_page(shown) >= FORM_WIDTH
-    }
-
     /// Where the profile page stands its preview: beside the form in a window from [`PROFILE_BESIDE_FROM`] wide.
     pub fn profile_stand(&self) -> PreviewStand {
         if self.view.room.width >= PROFILE_BESIDE_FROM { PreviewStand::Beside } else { PreviewStand::Under }
@@ -827,7 +821,6 @@ mod tests {
         );
         let narrow = window(NARROWEST.0, 600.0);
         assert_eq!(narrow.settings_page(SettingsShown::Page), NARROWEST.0 - 2.0 * SettingsShown::Page.gutter(0.0));
-        assert!(frame.search_beside(SettingsShown::Beside) && !narrow.search_beside(SettingsShown::Page));
     }
 
     #[test]

@@ -291,8 +291,7 @@ fn server_page(window: &Window, ui: &AppWindow, place: &Place, page: Page, frame
             set!(InvitesSheet, invites::view(window, place, None, &kept.invites, held));
         }
         Page::Bans => {
-            let beside = frame.search_beside(window.settings_shown(frame));
-            set!(BansSheet, bans::view(window, place, settings, beside, &kept.bans, held));
+            set!(BansSheet, bans::view(window, place, settings, &kept.bans, held));
         }
         Page::Members => {
             set!(MembersSheet, members::view(window, place, settings, &kept.members, held));
@@ -542,10 +541,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         scroll_to: window.settings_scroll().map_or(0.0, |scroll| scroll.offset * zoom),
         scroll_serial: window.settings_scroll().map_or(0, |scroll| i32::try_from(scroll.serial).unwrap_or(i32::MAX)),
         heading: if searching { phrase(words, Phrase::SearchResults) } else { heading(window, open, words) },
-        close_name: phrase(
-            words,
-            if matches!(open, SettingsTarget::Server(_)) { Phrase::CloseServerSettings } else { Phrase::CloseSettings },
-        ),
+        close_name: phrase(words, Phrase::Close),
         go_back: phrase(words, Phrase::GoBack),
         nav: ModelRc::from(kept.nav.clone()),
         search: said(window.settings_search_typed()),

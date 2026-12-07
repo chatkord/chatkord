@@ -54,7 +54,7 @@ fn a_channels_rows_at_24_px_are_the_reference() {
     let (mut window, owls) = harness::chatting(&clock);
     harness::people_listed(&mut window, &clock, owls);
     let messages = vec![
-        harness::said(1, 1, ADA, "who’s around tonight?"),
+        harness::said(1, 1, ADA, "who's around tonight?"),
         harness::said(2, 2, "bo", "yes! give me ten minutes"),
         harness::said(3, 3, "bo", "and a long one that wraps once the text is large enough to need a second line"),
     ];
@@ -75,7 +75,7 @@ fn a_run_under_a_day_line_takes_no_space_between_runs() {
     let clock = Clock(std::time::Instant::now());
     let (mut window, owls) = harness::chatting(&clock);
     harness::people_listed(&mut window, &clock, owls);
-    let messages = vec![harness::said(1, 1, ADA, "who’s around tonight?"), harness::said(2, 2, "bo", "me")];
+    let messages = vec![harness::said(1, 1, ADA, "who's around tonight?"), harness::said(2, 2, "bo", "me")];
     let page = chat::Page { messages, older: false, newer: false, revision: 2 };
     drop(harness::tell(&mut window, &clock, owls, harness::first_page(page)));
     let chosen = 24;

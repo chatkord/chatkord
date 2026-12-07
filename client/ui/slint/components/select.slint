@@ -8,9 +8,8 @@ import { FocusRing } from "focus_ring.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { ColourDot } from "colour_dot.slint";
-import { Later } from "later.slint";
 import { Opens } from "opens.slint";
-import { Hang, MenuChoice, MenuEntryRow, PopupMenu } from "menu.slint";
+import { Hang, MenuChoice, ShowsWhenBuiltOpen, MenuEntryRow, PopupMenu } from "menu.slint";
 
 /// A field showing the choice taken, drawn as a text field, whose menu of `choices` opens under it, over what
 /// follows, or over the field near the window's foot. Whether it is open is the model's: pressing the field is `toggle`, a press outside the open menu or Escape
@@ -42,18 +41,10 @@ export component Select {
     property <InputState> state: Interact.input(enabled, scope.has-focus, touch.has-hover);
     property <InputLook> drawn: InputLooks.input(state, false);
     property <bool> showing: menu.is-open;
-    property <bool> built-open;
-
-    // Built open, as a page the model opened it on is, it shows a turn later: a popup is placed as it is shown, and
-    // only then is the field laid out where it stands.
-    init => {
-        built-open = open;
-    }
-    if built-open: Later {
-        done => {
-            if root.open {
-                menu.show();
-            }
+    ShowsWhenBuiltOpen {
+        open: root.open;
+        show => {
+            menu.show();
         }
     }
     changed open => {
@@ -70,8 +61,11 @@ export component Select {
     }
 
     min-height: Size.field-height;
-    // Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
-    preferred-width: row.preferred-width;
+    /// Its words, its icon and its chevron, so a field in a row that does not stretch it hugs them.
+    out property <length> wording: row.preferred-width;
+    /// The width of the chosen words alone.
+    out property <length> words-width: chosen.preferred-width;
+    preferred-width: wording;
     property <Opens> opens: open ? Opens.open : Opens.shut;
     forward-focus: scope;
     accessible-role: combobox;
@@ -110,7 +104,7 @@ export component Select {
                 colour: dot-colour;
                 coloured: dot-coloured;
             }
-            Label {
+            chosen := Label {
                 text: shown;
                 look: Type.field;
                 color: drawn.text;

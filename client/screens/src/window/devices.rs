@@ -669,7 +669,7 @@ mod tests {
         );
         let said: Vec<_> =
             window.voice_probe().unwrap().notices().into_iter().map(|one| one.said.in_english()).collect();
-        assert_eq!(said, ["“Headset” isn’t connected, so Chatkord uses “Desk”."]);
+        assert_eq!(said, ["“Headset” isn't connected, so Chatkord uses “Desk”."]);
         window.update(Message::DismissProbeNotice(Subject::Microphone), clock.at());
         assert!(window.voice_probe().unwrap().notices().is_empty(), "put away by a press");
         window.update(Message::CloseDevice, clock.at());

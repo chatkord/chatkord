@@ -24,12 +24,11 @@ impl Models {
     }
 }
 
-/// The page of `place`, open on `settings`; `beside` puts each row's button at its end rather than under its name.
+/// The page of `place`, open on `settings`.
 pub(super) fn view(
     window: &Window,
     place: &Place,
     settings: &ServerSettings,
-    beside: bool,
     models: &Models,
     held: &Held,
 ) -> BansSheetView {
@@ -71,7 +70,6 @@ pub(super) fn view(
             name: said(&member.name),
             handle: said(&member.handle),
             may_revoke: member.unban(asker, grants).is_some(),
-            revoke_name: said(format!("{} {}", words.phrase(Phrase::RevokeBan), member.name)),
         })
         .collect();
     crate::bind::rows(&models.bans, rows);
@@ -91,7 +89,7 @@ pub(super) fn view(
         none,
         none_note,
         revoke: phrase(words, Phrase::RevokeBan),
-        beside,
+        more_label: phrase(words, Phrase::MoreOptions),
         ..BansSheetView::default()
     }
 }

@@ -134,7 +134,7 @@ component DialogHead inherits VerticalLayout {
     in property <bool> lead-voice;
     padding-bottom: root.shown ? Size.dialog-header-pad : 0;
     if root.shown: VerticalLayout {
-        spacing: Size.dialog-gap;
+        spacing: Size.space-xs;
         // The title is centred on the ✕'s row, which the ✕ is drawn over.
         HorizontalLayout {
             padding-right: Size.space-xxl;

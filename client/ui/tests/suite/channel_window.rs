@@ -282,3 +282,35 @@ fn a_channel_with_no_invites_says_so_and_offers_create_invite() {
     }
     assert!(shows(&drawn, BUTTON, &word(Phrase::CreateInvite)), "{:#?}", crate::common::labels(&drawn));
 }
+
+#[test]
+fn a_channel_with_no_webhooks_says_so_under_its_heading_and_create_webhook_makes_one() {
+    let (mut window, id) = owner();
+    let key = ListKey::Channel(harness::channel_id(PLANS));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::OpenChannelSettings(key)));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::ChannelPage(ChannelPage::Webhooks)));
+    tell(&mut window, id, PlaceMessage::Page(PageMessage::WebhooksListed(Ok(Vec::new()))));
+    let drawn = tall(window);
+    let found = texts(&drawn);
+    for said in [
+        word(Phrase::NoWebhooks),
+        WORDS.text(Text::ChannelWebhooksNote).to_string(),
+        WORDS.text(Text::ChannelNoWebhooks).to_string(),
+    ] {
+        assert!(found.contains(&said), "{said:?}: {found:?}");
+    }
+    let create = word(Phrase::CreateWebhook);
+    let both = all(&drawn, BUTTON, &create);
+    assert_eq!(both.len(), 2, "under the heading and in the empty list, as Fluxer's");
+    for each in both {
+        crate::common::click(&drawn, each.centre);
+        let sent = crate::common::said(&drawn);
+        assert!(
+            matches!(
+                &sent[..],
+                [WindowMessage::At(_, PlaceMessage::Page(PageMessage::Webhooks(screens::webhooks::Message::Make)))]
+            ),
+            "{sent:?}"
+        );
+    }
+}

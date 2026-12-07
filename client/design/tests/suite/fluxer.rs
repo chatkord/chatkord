@@ -271,6 +271,7 @@ fn a_menus_items_and_marks_are_fluxers() {
 #[test]
 fn the_check_and_radio_marks_are_fluxers() {
     assert_eq!((CHECK_BOX, CHECK_BOX_RADIUS, CHECK_MARK, CHECK_DIM), (24.0, 3.0, 18.0, 0.6));
+    assert_eq!((design::CHECK_BOX_SMALL, design::CHECK_MARK_SMALL), (18.0, 13.0));
     assert_eq!((RADIO_SIZE, RADIO_RING, RADIO_DOT, RADIO_DIM), (18.0, 0.9, 7.2, 0.55));
     assert_eq!((Space::S.px(), Space::XsPlus.px()), (8.0, 6.0));
 }
@@ -291,6 +292,7 @@ fn the_type_steps_are_fluxers() {
         (TypeStyle::Tab, 14.0, 18.0, Weight::SemiBold),
         (TypeStyle::OptionLabel, 15.0, 21.0, Weight::Medium),
         (TypeStyle::RowNote, 14.0, 20.0, Weight::Regular),
+        (TypeStyle::Bio, 14.0, 21.0, Weight::Regular),
     ];
     for (style, size, line, weight) in steps {
         assert_eq!((style.size(), style.line_height(), style.weight()), (size, line, weight), "{style:?}");

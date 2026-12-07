@@ -292,7 +292,7 @@ mod tests {
         let out = End::Closed(Some(CloseReason::TakenOut));
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(RoomEvent::Ended(out))));
         let card = window.places()[0].call().unwrap().end_card(Grants::NONE).unwrap();
-        assert_eq!(card.title.in_english(), "You’re out of Lounge");
+        assert_eq!(card.title.in_english(), "You're out of Lounge");
         assert_eq!(card.body.in_english(), "An admin took you out of Lounge.");
         assert_eq!(card.way_back, Some(place::WayBack::JoinAgain), "nothing bars it");
     }

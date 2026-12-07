@@ -313,7 +313,8 @@ fn the_roles_list_is_as_tall_as_its_rows_beside_a_tall_editor() {
     let roles = ordered();
     let list = control(&roles, AccessibleRole::List, &WORDS.phrase(Phrase::Roles));
     let (bottom, last) = ends(&roles, &list);
-    assert!(bottom - last <= 4.0, "the list ends under its last row ({last}), not at {bottom}");
+    let under = design::Space::S.px() + 1.0;
+    assert!(bottom - last <= under, "the list ends its padding under its last row ({last}), not at {bottom}");
 }
 
 fn right_pressed(drawn: &Drawn, at: LogicalPosition) {

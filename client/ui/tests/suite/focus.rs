@@ -25,6 +25,15 @@ fn leaving() -> Window {
     window
 }
 
+/// Leaving, its password typed and Leave pressed: the server is being asked.
+fn leaving_asked() -> Window {
+    let mut window = leaving();
+    let typed = DialogMessage::Password(terms::Secret::new("hunter2".into()));
+    let _ = window.update(WindowMessage::Dialog(typed), now());
+    let _ = window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    window
+}
+
 fn leave_label(window: &Window) -> String {
     WORDS.say(&Sentence::Leave(window.places()[0].server().shown().to_string()))
 }
@@ -80,10 +89,10 @@ fn space_and_enter_press_only_the_focused_button_and_a_click_presses_its_own() {
 
 #[test]
 fn a_button_that_cannot_act_now_is_skipped_never_pressed_and_says_so() {
-    let drawn = shown(leaving());
+    let drawn = shown(leaving_asked());
     let leave = leave_label(&drawn.window);
     let button = control(&drawn, AccessibleRole::Button, &leave);
-    assert_eq!(button.element.accessible_enabled(), Some(false), "nothing to send until a password is typed");
+    assert_eq!(button.element.accessible_enabled(), Some(false), "nothing to send again while the server is asked");
     click(&drawn, button.centre);
     assert!(said(&drawn).is_empty(), "a click on a disabled button sends nothing");
     for _ in 0..16 {

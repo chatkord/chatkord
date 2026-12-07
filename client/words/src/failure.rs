@@ -403,7 +403,7 @@ mod tests {
         assert_eq!(said(FileKind::ProfileBanner), "Failed to crop banner. Try again.");
         assert_eq!(said(FileKind::ServerBanner), "Failed to crop banner. Try again.");
         let unread = file(&FileError::Unreadable { kind: FileKind::ProfileBanner }).in_english();
-        assert_eq!(unread, "That picture can’t be read. Choose another one.");
+        assert_eq!(unread, "That picture can't be read. Choose another one.");
     }
 
     #[test]

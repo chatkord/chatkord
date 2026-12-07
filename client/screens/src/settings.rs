@@ -116,7 +116,7 @@ pub static PAGES: [ServerPageEntry; 8] = [
         Grant::InviteMember,
         Measure::Column,
     ),
-    entry(Page::Bans, Some(PageGroup::People), Phrase::Bans, PageIcon::Prohibit, Grant::ManageMembers, Measure::Wide),
+    entry(Page::Bans, Some(PageGroup::People), Phrase::Bans, PageIcon::Prohibit, Grant::ManageMembers, Measure::Column),
 ];
 
 impl Page {

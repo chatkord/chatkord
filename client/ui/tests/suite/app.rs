@@ -44,12 +44,6 @@ fn word(phrase: Phrase) -> String {
     WORDS.phrase(phrase).to_string()
 }
 
-/// What a screen reader names the ✕ of the settings shown: this device's, or a server's.
-fn closer(drawn: &Drawn) -> String {
-    let server = word(Phrase::CloseServerSettings);
-    if shows(drawn, BUTTON, &server) { server } else { word(Phrase::CloseSettings) }
-}
-
 /// Whether `got` is within half a pixel of `wanted`.
 fn near(got: f32, wanted: f32) -> bool {
     (got - wanted).abs() < 0.5
@@ -408,7 +402,7 @@ fn grace_pinned(zoomed: bool) -> Window {
     window
 }
 
-const STREAM: &str = "Grace’s stream";
+const STREAM: &str = "Grace's stream";
 
 #[test]
 fn a_pinned_screen_floats_away_from_its_call_by_the_bottom_right_with_its_three_controls() {
@@ -533,7 +527,7 @@ fn a_screen_in_its_own_window_says_so_on_its_card_whose_bar_brings_it_back() {
     let mut drawn = shown(grace_out());
     let card = card_of(&drawn, STREAM).expect("its card");
     let sentence =
-        elements(&drawn, SIZE).into_iter().find(|found| named(found) == "Grace’s stream is in its own window");
+        elements(&drawn, SIZE).into_iter().find(|found| named(found) == "Grace's stream is in its own window");
     assert!(
         sentence.is_some_and(|at| at.centre.x > card.at.x
             && at.centre.x < card.at.x + card.size.width
@@ -600,8 +594,8 @@ fn a_screens_own_window_shows_its_name_and_close_and_volume_while_it_has_sound()
     let share = screens::CallMessage::ShareSound(harness::member("grace"));
     say(&mut drawn, id, PlaceMessage::Call(share));
     let found = out_named(&drawn);
-    assert!(found.iter().any(|(_, label)| label == "Sound from Grace’s stream"), "its popover opens there: {found:?}");
-    assert!(!labels(&drawn).iter().any(|label| label.contains("Sound from Grace’s stream")), "not over the call");
+    assert!(found.iter().any(|(_, label)| label == "Sound from Grace's stream"), "its popover opens there: {found:?}");
+    assert!(!labels(&drawn).iter().any(|label| label.contains("Sound from Grace's stream")), "not over the call");
 }
 
 #[test]
@@ -633,7 +627,7 @@ fn close_in_a_screens_own_window_brings_it_back() {
 fn full_screen_shows_only_the_picture_and_the_way_out_which_escape_and_the_keyboard_take() {
     let drawn = shown(grace_full_screen());
     let leave = word(Phrase::LeaveFullScreen);
-    assert!(shows(&drawn, DIALOG, "Grace’s stream, full screen"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, DIALOG, "Grace's stream, full screen"), "{:?}", labels(&drawn));
     assert!(!shows(&drawn, BUTTON, &word(Phrase::LeaveTheCall)), "nothing of the window: {:?}", labels(&drawn));
     let way_out = control(&drawn, BUTTON, &leave);
     assert!(way_out.at.x > SIZE.width as f32 / 2.0 && way_out.at.y < SIZE.height as f32 / 4.0, "at the top right");
@@ -829,9 +823,9 @@ fn a_server_not_answering_counts_down_and_try_now_tries() {
     let mut drawn = shown(down());
     assert!(shows(&drawn, ITEM, "Night Owls, not answering"), "{:?}", labels(&drawn));
     let found = texts(&drawn);
-    assert!(found.contains(&"Night Owls isn’t answering".to_string()), "{found:?}");
+    assert!(found.contains(&"Night Owls isn't answering".to_string()), "{found:?}");
     assert!(
-        found.contains(&"You’re still signed in. Trying again in 1 second. Your other servers keep working.".into()),
+        found.contains(&"You're still signed in. Trying again in 1 second. Your other servers keep working.".into()),
         "{found:?}"
     );
     let sent = pressed(&drawn, BUTTON, &word(Phrase::TryNow));
@@ -874,7 +868,7 @@ fn a_signed_out_server_says_why_and_another_account_clears_the_name() {
 #[test]
 fn a_deleted_account_leaves_only_its_reason() {
     let drawn = shown(signed_out(CloseReason::AccountDeleted));
-    assert!(texts(&drawn).contains(&"You’re no longer on Night Owls".to_string()), "{:?}", texts(&drawn));
+    assert!(texts(&drawn).contains(&"You're no longer on Night Owls".to_string()), "{:?}", texts(&drawn));
     assert!(!shows(&drawn, BUTTON, &word(Phrase::SignInAction)), "nothing to sign in to");
 }
 
@@ -1119,10 +1113,10 @@ fn leaving_asks_the_password_and_says_a_wrong_one() {
     let wrong = terms::LinkError::Refused(proto::chatkord_v1::ErrorCode::Unauthenticated);
     tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::LeaveAnswered(Err(wrong))));
     let drawn = shown(window);
-    assert!(shows(&drawn, FIELD, &word(Phrase::YourPassword)), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, FIELD, &word(Phrase::PasswordLabel)), "{:?}", labels(&drawn));
     let found = texts(&drawn);
     assert!(found.contains(&word(Phrase::PasswordDoesntMatch)), "{found:?}");
-    let line = "This deletes your account on Night Owls. To come back, you’ll need a new invite.";
+    let line = "This deletes your account on Night Owls. To come back, you'll need a new invite.";
     assert!(found.contains(&line.to_string()), "{found:?}");
 }
 
@@ -1531,7 +1525,7 @@ fn in_call_elsewhere(taken: bool) -> Window {
 #[test]
 fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_open_one() {
     let drawn = shown(in_call_elsewhere(false));
-    assert!(shows(&drawn, ITEM, "Night Owls, you’re in a call here"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Night Owls, you're in a call here"), "{:?}", labels(&drawn));
     assert!(shows(&drawn, ITEM, "Book club"), "{:?}", labels(&drawn));
     assert!(shows(&drawn, BUTTON, "Leave the call"), "the pane keeps the call's panel: {:?}", labels(&drawn));
     let owls = first(&drawn.window);
@@ -1744,7 +1738,7 @@ fn the_account_page_types_the_name_others_see_and_saves_it_from_the_unsaved_bar(
         labels(&drawn)
     );
     assert_eq!(checked(&drawn, RADIO, "Account"), Some(false), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, BUTTON, &closer(&drawn)), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(Phrase::Close)), "{:?}", labels(&drawn));
     assert!(!shows(&drawn, BUTTON, &word(Phrase::SaveChanges)), "nothing to save yet: {:?}", labels(&drawn));
     click(&drawn, control(&drawn, FIELD, "Display name").centre);
     typed(&drawn, "Countess");
@@ -1756,6 +1750,7 @@ fn the_account_page_types_the_name_others_see_and_saves_it_from_the_unsaved_bar(
     );
     let drawn = shown(account_named(Some("Countess")));
     assert!(shows(&drawn, TEXT, &word(Phrase::UnsavedChanges)), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, BUTTON, &word(Phrase::Close)), "no Close while the bar shows: {:?}", labels(&drawn));
     let sent = pressed(&drawn, BUTTON, &word(Phrase::SaveChanges));
     assert!(matches!(&sent[..], [WindowMessage::Unsaved(screens::UnsavedMessage::Save)]), "{sent:?}");
 }
@@ -1779,7 +1774,7 @@ fn the_gear_opens_this_devices_settings_from_the_rail() {
     assert_eq!(
         drawn.window.open().map(screens::Place::panel),
         Some(screens::Panel::Account),
-        "the signed-in server’s own page first"
+        "the signed-in server's own page first"
     );
 
     let mut window = launched(1);
@@ -1816,7 +1811,7 @@ fn the_account_page_names_its_actions_and_its_password_form_saves_only_when_read
     let drawn = shown(account_page());
     assert_eq!(checked(&drawn, RADIO, "Account"), Some(true), "{:?}", labels(&drawn));
     assert_eq!(checked(&drawn, RADIO, "Voice & video"), Some(false), "{:?}", labels(&drawn));
-    let close = closer(&drawn);
+    let close = word(Phrase::Close);
     for said in ["Change password", "Delete account", "Sign out", close.as_str()] {
         assert!(shows(&drawn, BUTTON, said), "{said}: {:?}", labels(&drawn));
     }
@@ -1849,7 +1844,7 @@ fn the_password_dialog_says_why_and_closes_on_escape() {
     let found = names_at(&drawn, SIZE);
     for line in [
         word(Phrase::ChangePasswordLine),
-        "That password doesn’t match.".to_string(),
+        "That password doesn't match.".to_string(),
         word(Phrase::LongEnough),
         word(Phrase::Matches),
     ] {
@@ -1958,7 +1953,7 @@ fn the_panes_rows_open_their_menus_by_a_right_press_for_whoever_manages_channels
     let drawn = shown(channel_asked(Some(ChannelAction::Delete)));
     let delete = word(Phrase::DeleteChannel);
     assert!(shows(&drawn, DIALOG, &delete), "{:?}", labels(&drawn));
-    assert!(texts(&drawn).contains(&WORDS.say(&Sentence::DeleteChannelBody("Lounge".into()))), "{:?}", texts(&drawn));
+    assert!(texts(&drawn).contains(&WORDS.say(&Sentence::DeleteChannelBody("#Lounge".into()))), "{:?}", texts(&drawn));
     assert!(shows(&drawn, BUTTON, &delete), "{:?}", labels(&drawn));
 }
 
@@ -2012,7 +2007,7 @@ fn invite_custom(typed: &str) -> Window {
     window
 }
 
-/// The Role field open, the default role taken.
+/// The Role field open, no role chosen.
 fn invite_role_menu() -> Window {
     let mut window = inviting_with_roles();
     invite_said(&mut window, InviteMessage::Menu(InviteMenu::Role));
@@ -2186,7 +2181,7 @@ fn the_invite_dialog_offers_a_role_and_a_custom_count_as_the_account_may() {
 fn the_invites_page_lists_each_with_revoke_and_closes() {
     let drawn = shown(invites_page());
     assert_eq!(checked(&drawn, RADIO, "Invites"), Some(true), "{:?}", labels(&drawn));
-    let close = closer(&drawn);
+    let close = word(Phrase::Close);
     for (role, said) in [(AccessibleRole::Table, "Invites"), (BUTTON, close.as_str())] {
         assert!(shows(&drawn, role, said), "{role:?} {said}: {:?}", labels(&drawn));
     }
@@ -2195,7 +2190,7 @@ fn the_invites_page_lists_each_with_revoke_and_closes() {
     let revoke = all(&drawn, BUTTON, &word(Phrase::RevokeInvite));
     assert_eq!(revoke.len(), 2, "one Revoke a row: {:?}", labels(&drawn));
     click(&drawn, revoke[0].centre);
-    click(&drawn, control(&drawn, BUTTON, &closer(&drawn)).centre);
+    click(&drawn, control(&drawn, BUTTON, &word(Phrase::Close)).centre);
     let pressed = said(&drawn);
     assert!(
         pressed.iter().any(|m| matches!(m, WindowMessage::DeleteInvite(_, invite) if invite.as_str() == "1")),
@@ -2214,7 +2209,7 @@ fn a_settings_page_scrolled_to_its_end_keeps_close_in_place() {
     let size = PhysicalSize::new(1280, 400);
     let mut drawn = Drawn::new(voice_settings(true), Scheme::Dark, size);
     settle(&mut drawn);
-    let name = word(Phrase::CloseSettings);
+    let name = word(Phrase::Close);
     let rest = control_at(&drawn, size, &name);
     let before = elements(&drawn, size).into_iter().find(|found| named(found) == "Play a test sound").map(|f| f.at.y);
     let middle = LogicalPosition::new(size.width as f32 / 2.0, size.height as f32 / 2.0);
@@ -3051,7 +3046,7 @@ fn settings_fold_their_list_in_a_narrow_window_and_keep_every_control_inside_it(
                     _ => false,
                 });
                 assert_eq!(has_list, beside || list, "{at_size}: the list");
-                let close = closer(&drawn);
+                let close = word(Phrase::Close);
                 assert_eq!(says_at(&drawn, size, &close) && beside, beside, "{at_size}: Close beside the list");
                 if !beside && !list {
                     assert!(!says_at(&drawn, size, &close), "{at_size}: a page shown alone has Back, never Close");
@@ -4359,15 +4354,19 @@ fn bans_page() -> Window {
 fn the_bans_tab_lists_the_banned_and_revoke_asks_first() {
     let mut drawn = shown(bans_page());
     assert_eq!(checked(&drawn, RADIO, "Bans"), Some(true), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, BUTTON, &format!("{} Bo", word(Phrase::RevokeBan))), "{:?}", labels(&drawn));
-    assert!(!shows(&drawn, BUTTON, &format!("{} grace", word(Phrase::RevokeBan))), "{:?}", labels(&drawn));
-    let sent = pressed(&drawn, BUTTON, &format!("{} Bo", word(Phrase::RevokeBan)));
+    let more = word(Phrase::MoreOptions);
+    assert_eq!(all(&drawn, BUTTON, &more).len(), 1, "only Bo is banned: {:?}", labels(&drawn));
+    press(&mut drawn, BUTTON, &more);
+    let sent = pressed(&drawn, AccessibleRole::ListItem, &word(Phrase::RevokeBan));
     assert!(matches!(&sent[..], [WindowMessage::Member(_, MemberAction::Unban, _)]), "{sent:?}");
     let asked = given(&mut drawn, sent);
     assert!(ops(&asked).is_empty(), "nothing is sent before the answer: {asked:?}");
     let body = WORDS.say(&Sentence::RevokeBanBody("Bo".into()));
     assert!(texts(&drawn).contains(&body), "the dialog asks: {:?}", texts(&drawn));
-    assert!(pressed(&drawn, BUTTON, &word(Phrase::RevokeBan)).is_empty(), "not before the password proves it");
+    let empty = pressed(&drawn, BUTTON, &word(Phrase::RevokeBan));
+    let asked = given(&mut drawn, empty);
+    assert!(ops(&asked).is_empty(), "nothing typed sends nothing: {asked:?}");
+    assert!(texts(&drawn).contains(&word(Phrase::PasswordDoesntMatch)), "{:?}", texts(&drawn));
     let typed = WindowMessage::Dialog(DialogMessage::Password(Secret::new("hunter2".into())));
     given(&mut drawn, vec![typed]);
     let sent = pressed(&drawn, BUTTON, &word(Phrase::RevokeBan));

@@ -303,7 +303,7 @@ mod tests {
                 about.path.as_str(),
                 about.note
             ),
-            ("Ada’s stream", "1920 \u{d7} 1080 \u{b7} 60 fps", "Hardware decoded \u{b7} VA-API", None)
+            ("Ada's stream", "1920 \u{d7} 1080 \u{b7} 60 fps", "Hardware decoded \u{b7} VA-API", None)
         );
         let dropped = About::watched(&card(1_234, Route::Software), "Ada", &Words::english());
         assert_eq!(
@@ -321,7 +321,7 @@ mod tests {
         let behind = ShareCard { state: ShareState::Behind, ..card(37, Route::Software) };
         let about = About::watched(&behind, "Ada", &Words::english());
         let note = about.note.expect("a note");
-        assert_eq!(note.said(&Words::english()), "This computer can’t keep up with this stream");
+        assert_eq!(note.said(&Words::english()), "This computer can't keep up with this stream");
         assert!(note.warns(), "said as a warning, as a held-back share is");
     }
 

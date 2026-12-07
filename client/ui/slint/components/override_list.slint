@@ -164,7 +164,9 @@ export component OverrideList inherits VerticalLayout {
     callback moved(source: int, target: int);
     /// A row's menu asked for, by its place, at the press `x`, `y`.
     callback row-menu(index: int, x: length, y: length);
-    spacing: root.mobile ? Size.override-mobile-gap : Size.space-xxs;
+    /// The room under the heading in the narrow shape: a role list's, which an override list's is more than.
+    in property <length> list-gap: Size.override-mobile-roles-gap;
+    spacing: root.mobile ? root.list-gap : 0;
     if !root.mobile: HorizontalLayout {
         padding-left: Size.override-row-pad-x;
         padding-right: Size.override-row-pad-x;
@@ -216,7 +218,10 @@ export component OverrideList inherits VerticalLayout {
         accessible-role: list;
         accessible-label: root.heading;
         VerticalLayout {
-            spacing: root.spacing;
+            padding-left: root.mobile ? 0 : Size.override-row-pad-x;
+            padding-right: root.mobile ? 0 : Size.override-row-pad-x;
+            padding-bottom: root.mobile ? 0 : Size.space-s;
+            spacing: root.mobile ? Size.override-mobile-gap : Size.space-xxs;
             for entry[index] in root.rows: OverrideItem {
                 entry: entry;
                 index: index;

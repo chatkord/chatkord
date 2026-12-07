@@ -112,7 +112,7 @@ fn a_channels_add_override_says_it_opened() {
 #[test]
 fn a_colour_fields_swatch_says_it_opened() {
     let mut drawn = drawn_in(roles_page(true), Scheme::Dark, PhysicalSize::new(BESIDE_WIDTH, 2600));
-    let colour = word(Phrase::RoleColor);
+    let colour = word(Phrase::ColourOpen);
     let swatch = |drawn: &Drawn| control(drawn, BUTTON, &colour).element.accessible_expanded();
     assert_eq!(swatch(&drawn), Some(false), "the picker, shut");
     opened(&mut drawn, BUTTON, &colour);

@@ -167,11 +167,18 @@ component RoleNameField inherits NamedField {
 /// The role's colour: its hex joined to the button that opens the picker.
 component RoleColourField inherits NamedField {
     name: RolesSheet.view.colour-label;
-    hint: RolesSheet.view.colour-note;
     ColourField {
         view: RolesSheet.view.colour;
         acted(act, x, y, text) => {
             RolesSheet.colour(act, x, y, text);
+        }
+    }
+    if RolesSheet.view.colour-note != "": VerticalLayout {
+        padding-top: Size.space-xs-plus - Size.space-xs;
+        Label {
+            text: RolesSheet.view.colour-note;
+            look: Type.caption;
+            color: Colors.content-muted;
         }
     }
 }
@@ -205,7 +212,7 @@ export component RolesPage inherits VerticalLayout {
     if RolesSheet.view.loads == Loads.ready && RolesSheet.view.editing != RoleEditing.nothing: EditorColumn {
         spacing: 0;
         if RolesSheet.view.back != "": VerticalLayout {
-            padding-bottom: Size.space-l;
+            padding-bottom: Size.space-s + Size.space-l;
             Button {
                 text: RolesSheet.view.back;
                 size: ButtonHeight.control;
@@ -219,6 +226,7 @@ export component RolesPage inherits VerticalLayout {
             title: RolesSheet.view.title;
             note: RolesSheet.view.note;
             action: RolesSheet.view.delete;
+            action-icon: Icons.trash-bold;
             narrow: RolesSheet.view.narrow;
             acted => {
                 RolesSheet.delete();
@@ -257,7 +265,7 @@ export component RolesPage inherits VerticalLayout {
             RoleNameField { }
             RoleColourField { }
         }
-        if RolesSheet.view.editing == RoleEditing.open: HorizontalLayout {
+        if RolesSheet.view.editing == RoleEditing.open && !RolesSheet.view.narrow: HorizontalLayout {
             padding-top: Size.space-l;
             spacing: Size.permission-row-gap;
             Label {
@@ -268,6 +276,25 @@ export component RolesPage inherits VerticalLayout {
             }
             VerticalLayout {
                 alignment: center;
+                Button {
+                    text: RolesSheet.view.clear;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        RolesSheet.cleared();
+                    }
+                }
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.narrow: VerticalLayout {
+            padding-top: Size.space-l;
+            spacing: Size.space-m;
+            Label {
+                text: RolesSheet.view.clear-note;
+                look: Type.small;
+                color: Colors.content-muted;
+            }
+            HorizontalLayout {
+                alignment: start;
                 Button {
                     text: RolesSheet.view.clear;
                     size: ButtonHeight.compact;

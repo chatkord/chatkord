@@ -259,7 +259,7 @@ pub enum Sentence {
     Copied(String),
     /// The title of a call's end card when the call ended for this account: the channel's name.
     YouLeft(String),
-    /// "You’re out of Lounge": an administrator took the account out.
+    /// "You're out of Lounge": an administrator took the account out.
     OutOf(String),
     /// What an administrator did.
     TakenOutOf(String),
@@ -416,27 +416,23 @@ pub enum Sentence {
     CantChangeRole(String),
     /// Where a role made now starts: the default role's name.
     CreateRoleBody(String),
-    /// The delete-role confirmation's title: the role's name.
-    DeleteRoleTitle(String),
-    /// That confirmation's button: the role's name.
-    DeleteRoleAction(String),
-    /// The delete-role confirmation’s note: the role’s name.
+    /// The delete-role confirmation's note: the role's name.
     DeleteRoleBody(String),
-    /// The title of a role’s page: the role’s name.
+    /// The title of a role's page: the role's name.
     EditRole(String),
     /// The transfer-ownership button while it counts down: the seconds left.
     TransferOwnershipCounting(u32),
-    /// What transferring ownership does: the new owner’s display name.
+    /// What transferring ownership does: the new owner's display name.
     TransferOwnershipBody(String),
-    /// The heading of a channel’s overrides for a role or a member: its name.
+    /// The heading of a channel's overrides for a role or a member: its name.
     EditAccessFor(String),
-    /// The delete-channel confirmation’s note: the channel’s name.
+    /// The delete-channel confirmation's note: the channel's name.
     DeleteChannelBody(String),
-    /// What revoking a ban does: the member’s display name.
+    /// What revoking a ban does: the member's display name.
     RevokeBanBody(String),
-    /// Said after a ban is revoked: the member’s display name.
+    /// Said after a ban is revoked: the member's display name.
     RevokedBan(String),
-    /// The invite dialog’s title: the server’s name.
+    /// The invite dialog's title: the server's name.
     InviteFriendsTo(String),
     /// An invite link that expires in so many days.
     InviteExpiresDays(u64),
@@ -465,7 +461,7 @@ pub enum Sentence {
     },
     /// The error when a banner file is past what the server takes: the most it takes, written as a size.
     BannerTooLarge(String),
-    /// An invite’s uses against what it admits.
+    /// An invite's uses against what it admits.
     UsesOf(u32, u32),
     /// The server holds as many roles as it may.
     TooManyRoles,
@@ -1219,8 +1215,6 @@ impl Words {
             Sentence::CantUnban(name) => self.cant_unban(name),
             Sentence::CantChangeRole(role) => self.cant_change_role(role),
             Sentence::CreateRoleBody(role) => self.create_role_body(role),
-            Sentence::DeleteRoleTitle(role) => self.delete_role_title(role),
-            Sentence::DeleteRoleAction(role) => self.delete_role_action(role),
             Sentence::DeleteRoleBody(name) => self.delete_role_body(name),
             Sentence::EditRole(name) => self.edit_role_title(name),
             Sentence::TransferOwnershipCounting(seconds) => self.transfer_ownership_counting(*seconds),
@@ -1488,7 +1482,7 @@ mod tests {
         assert_eq!(words.said(&Sentence::MembersOnline(3)), "Online — 3");
         assert_eq!(
             words.said(&Sentence::NotMutedLeft("grace".into())),
-            "grace couldn’t be muted for everyone: they left the call."
+            "grace couldn't be muted for everyone: they left the call."
         );
     }
 
@@ -1519,8 +1513,8 @@ mod tests {
     fn a_device_that_goes_and_comes_back_is_said_by_name() {
         let words = Words::english();
         let gone = |now: Option<&str>| Sentence::SoundGone { was: "Headset".into(), now: now.map(str::to_string) };
-        assert_eq!(words.said(&gone(Some("Laptop"))), "“Headset” isn’t connected, so Chatkord uses “Laptop”.");
-        assert_eq!(words.said(&gone(None)), "“Headset” isn’t connected, so Chatkord uses the default.");
+        assert_eq!(words.said(&gone(Some("Laptop"))), "“Headset” isn't connected, so Chatkord uses “Laptop”.");
+        assert_eq!(words.said(&gone(None)), "“Headset” isn't connected, so Chatkord uses the default.");
         assert_eq!(words.said(&Sentence::SoundBack("Headset".into())), "“Headset” is connected again.");
     }
 
@@ -1552,7 +1546,7 @@ mod tests {
         assert_eq!(said(HostingRefused::OutOfRange(files), 2_000_000, 0), "No more than 1,048,576 MB.");
         let above = HostingRefused::Above { field: HostingField::AttachmentMax, within: files };
         assert_eq!(said(above, 2000, 1024), "No more than the per-person storage, 1,024 MB.");
-        assert_eq!(words.said(&Sentence::Phrase(Phrase::RefusedStoreFull)), "The server’s disk is full.");
+        assert_eq!(words.said(&Sentence::Phrase(Phrase::RefusedStoreFull)), "The server's disk is full.");
     }
 
     #[test]

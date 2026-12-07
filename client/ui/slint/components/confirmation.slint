@@ -70,12 +70,12 @@ export component Confirmation inherits DialogBody {
 
     if view.body != "": Label {
         text: view.body;
-        look: Type.body;
+        look: Type.row-note;
         color: Colors.content-muted;
     }
     if view.quote != "" && view.copy == "": Label {
         text: view.quote;
-        look: Type.body;
+        look: Type.row-note;
     }
     if view.copy != "": CopyField {
         text: view.quote;
@@ -87,7 +87,7 @@ export component Confirmation inherits DialogBody {
     }
     if view.note != "": Label {
         text: view.note;
-        look: Type.body;
+        look: Type.row-note;
     }
     if view.choice != "": CheckRow {
         text: view.choice;

@@ -7,6 +7,7 @@ import { Icons } from "@tokens/icons.slint";
 import { Pictures } from "../components/avatar.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
+import { MenuRow, PopupMenu } from "../components/menu.slint";
 import { Opening } from "../components/opening.slint";
 import { Face } from "../components/place/person_face.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
@@ -21,11 +22,12 @@ component Well inherits Rectangle {
 /// The sheet: a scrim over the window, and from its foot the person's banner, picture, name, and cards of what can be
 /// done, what they wrote and the note on them. Escape and a press on the scrim close it.
 export component PersonSheet inherits Rectangle {
-    /// What it shows.
+    /// What it shows, and the more button's name.
     in property <PersonCardView> view;
+    in property <string> more-label;
     /// The picture, the Note card's pencil or the name pressed: the profile opens.
     callback profile();
-    /// The more button: their id is copied.
+    /// Copy user ID chosen from the more button's menu.
     callback copy-id();
     /// The Message card or the Edit profile bar.
     callback act();
@@ -158,9 +160,29 @@ export component PersonSheet inherits Rectangle {
                                 TouchArea {
                                     mouse-cursor: pointer;
                                     accessible-role: button;
-                                    accessible-label: view.copy-id-label;
+                                    accessible-label: root.more-label;
                                     clicked => {
+                                        more.show();
+                                    }
+                                }
+                                more := PopupMenu {
+                                    x: parent.width - self.width;
+                                    y: parent.height + Size.space-xs;
+                                    title: root.more-label;
+                                    count: 1;
+                                    activated(index) => {
                                         root.copy-id();
+                                    }
+                                    MenuRow {
+                                        choice: { label: view.copy-id-label };
+                                        place: 0;
+                                        highlighted: more.current == 0;
+                                        changed hovered => {
+                                            more.hovered(0, self.hovered);
+                                        }
+                                        clicked => {
+                                            root.copy-id();
+                                        }
                                     }
                                 }
                             }

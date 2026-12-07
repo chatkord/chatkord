@@ -1,17 +1,48 @@
-// A role's colour: its written hex beside a swatch, and the area and hue strip in a popover under them.
+// A role's colour: its written hex beside a swatch, and the area and hue strip in a popover over the page under them.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { ButtonVariant } from "@tokens/looks.slint";
-import { Button, ButtonHeight } from "button.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Icon } from "icon.slint";
 import { FieldNote, NoteTone } from "field_note.slint";
 import { Label } from "label.slint";
 import { ListRow } from "list_row.slint";
+import { ShowsWhenBuiltOpen } from "menu.slint";
 import { Opens } from "opens.slint";
 import { Popover } from "popover.slint";
 import { TextField } from "text_field.slint";
 import { ColourAct, ColourPickerView, PointField } from "forms/colour_picker.slint";
+
+/// A plain line of words that does something, underlined under the pointer.
+component ResetText inherits Rectangle {
+    in property <string> text;
+    callback pressed();
+    height: line.preferred-height;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        pressed();
+    }
+    line := Label {
+        text: root.text;
+        look: Type.bio;
+        width: parent.width;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+    if touch.has-hover: Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: line.height - Size.border-width;
+        width: line.preferred-width;
+        height: Size.border-width;
+        background: Colors.content-primary;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
 
 /// The field: `view.written` is what the text field holds, `view.swatch` the colour as it stands; the popover shows
 /// while `view.open`.
@@ -23,53 +54,119 @@ export component ColourField inherits VerticalLayout {
     /// Something done, with the point (`x`, `y`) or the `text` it comes with.
     callback acted(act: ColourAct, x: float, y: float, text: string);
     spacing: Size.space-xs;
+    min-width: Size.role-colour-field-least;
+    property <bool> opened: view.open;
+    property <bool> showing: popup.is-open;
+    changed opened => {
+        if opened {
+            popup.show();
+        } else {
+            popup.close();
+        }
+    }
+    changed showing => {
+        if !showing && opened {
+            root.acted(ColourAct.done, 0, 0, "");
+        }
+    }
     // One box: the written colour, a rule, and the button that shows the colour and opens the picker.
-    Rectangle {
+    box := Rectangle {
         height: Size.field-height;
-        border-radius: Size.input-radius;
-        border-width: Size.border-width;
-        border-color: view.hex-invalid ? Colors.status-danger-text : field.has-focus ? Colors.border-focus : Colors.border-subtle;
-        clip: true;
-        HorizontalLayout {
-            field := TextField {
-                text: view.written;
-                label: view.name;
-                invalid: view.hex-invalid;
-                enabled: !root.locked;
-                bare: true;
-                look: Type.mono;
-                min-width: Size.role-colour-field-least;
-                horizontal-stretch: 1;
-                edited(text) => {
-                    root.acted(ColourAct.typed, 0, 0, text);
-                }
+        ShowsWhenBuiltOpen {
+            open: root.opened;
+            show => {
+                popup.show();
             }
-            Rectangle {
-                width: Size.border-width;
-                background: Colors.border-subtle;
-                accessible-role: none;
-            }
-            Rectangle {
-                width: Size.role-colour-swatch;
-                background: view.swatch;
-                Icon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    source: Icons.eyedropper-fill;
-                    size: Size.icon-m;
-                    tint: Colors.on-scrim;
-                }
-                // The swatch is the row that opens the picker, drawn over the colour.
-                ListRow {
-                    width: parent.width;
-                    height: parent.height;
+        }
+        Rectangle {
+            border-radius: Size.input-radius;
+            border-width: Size.border-width;
+            border-color: view.hex-invalid ? Colors.status-danger-text : field.has-focus ? Colors.border-focus : Colors.border-subtle;
+            clip: true;
+            HorizontalLayout {
+                field := TextField {
+                    text: view.written;
                     label: view.name;
+                    invalid: view.hex-invalid;
                     enabled: !root.locked;
-                    opens: view.open ? Opens.open : Opens.shut;
-                    radius: 0;
-                    accessible-role: button;
-                    clicked => {
-                        root.acted(ColourAct.toggle, 0, 0, "");
+                    bare: true;
+                    look: Type.mono;
+                    horizontal-stretch: 1;
+                    edited(text) => {
+                        root.acted(ColourAct.typed, 0, 0, text);
+                    }
+                }
+                Rectangle {
+                    width: Size.border-width;
+                    background: Colors.border-subtle;
+                    accessible-role: none;
+                }
+                Rectangle {
+                    width: Size.role-colour-swatch;
+                    background: view.swatch;
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.eyedropper-fill;
+                        size: Size.icon-m;
+                        tint: Colors.on-scrim;
+                    }
+                    // The swatch is the row that opens the picker, drawn over the colour.
+                    ListRow {
+                        width: parent.width;
+                        height: parent.height;
+                        label: view.open-label;
+                        enabled: !root.locked;
+                        opens: view.open ? Opens.open : Opens.shut;
+                        radius: 0;
+                        accessible-role: button;
+                        clicked => {
+                            root.acted(ColourAct.toggle, 0, 0, "");
+                        }
+                    }
+                }
+            }
+        }
+        popup := PopupWindow {
+            x: 0;
+            y: box.height + Size.space-s;
+            close-policy: close-on-click-outside;
+            Popover {
+                title: view.name;
+                inset: Size.colour-popover-pad;
+                width: Size.colour-popover-width;
+                PointField {
+                    label: view.area-label;
+                    height: Size.colour-area;
+                    across: view.saturation;
+                    down: 1 - view.value;
+                    border-radius: Size.input-radius;
+                    background: @linear-gradient(90deg, #ffffff 0%, hsv(view.hue * 360, 1, 1) 100%);
+                    Rectangle {
+                        background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+                    }
+                    picked(x, y) => {
+                        root.acted(ColourAct.area, x, y, "");
+                    }
+                }
+                PointField {
+                    label: view.hue-label;
+                    both: false;
+                    height: Size.colour-hue;
+                    across: view.hue;
+                    border-radius: Size.input-radius;
+                    background: @linear-gradient(90deg, hsv(0, 1, 1) 0%, hsv(60, 1, 1) 16.6%, hsv(120, 1, 1) 33.3%, hsv(180, 1, 1) 50%, hsv(240, 1, 1) 66.6%, hsv(300, 1, 1) 83.3%, hsv(360, 1, 1) 100%);
+                    picked(x, y) => {
+                        root.acted(ColourAct.hue, x, 0, "");
+                    }
+                }
+                VerticalLayout {
+                    padding-top: Size.space-s;
+                    ResetText {
+                        text: view.reset;
+                        pressed => {
+                            root.acted(ColourAct.reset, 0, 0, "");
+                        }
                     }
                 }
             }
@@ -77,68 +174,5 @@ export component ColourField inherits VerticalLayout {
     }
     if view.hex-invalid: FieldNote {
         note: { tone: NoteTone.refusal, said: view.hex-hint };
-    }
-    if view.open: HorizontalLayout {
-        alignment: start;
-        Popover {
-            title: view.name;
-            inset: Size.colour-popover-pad;
-            width: Size.colour-popover-width;
-            FocusScope {
-                key-pressed(event) => {
-                    if event.text == Key.Escape {
-                        root.acted(ColourAct.done, 0, 0, "");
-                        return accept;
-                    }
-                    reject
-                }
-                VerticalLayout {
-                    spacing: Size.space-m;
-                    PointField {
-                        label: view.area-label;
-                        height: Size.colour-area;
-                        across: view.saturation;
-                        down: 1 - view.value;
-                        border-radius: Size.input-radius;
-                        background: @linear-gradient(90deg, #ffffff 0%, hsv(view.hue * 360, 1, 1) 100%);
-                        Rectangle {
-                            background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
-                        }
-                        picked(x, y) => {
-                            root.acted(ColourAct.area, x, y, "");
-                        }
-                    }
-                    PointField {
-                        label: view.hue-label;
-                        both: false;
-                        height: Size.colour-hue;
-                        across: view.hue;
-                        border-radius: Size.input-radius;
-                        background: @linear-gradient(90deg, hsv(0, 1, 1) 0%, hsv(60, 1, 1) 16.6%, hsv(120, 1, 1) 33.3%, hsv(180, 1, 1) 50%, hsv(240, 1, 1) 66.6%, hsv(300, 1, 1) 83.3%, hsv(360, 1, 1) 100%);
-                        picked(x, y) => {
-                            root.acted(ColourAct.hue, x, 0, "");
-                        }
-                    }
-                    HorizontalLayout {
-                        alignment: end;
-                        spacing: Size.space-s;
-                        Button {
-                            text: view.reset;
-                            clicked => {
-                                root.acted(ColourAct.reset, 0, 0, "");
-                            }
-                        }
-                        Button {
-                            text: view.done;
-                            variant: ButtonVariant.primary;
-                            size: ButtonHeight.target;
-                            clicked => {
-                                root.acted(ColourAct.done, 0, 0, "");
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }

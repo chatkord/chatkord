@@ -8,7 +8,7 @@ use crate::loaded::Loaded;
 use crate::place::{self, Whom, ops};
 use crate::roles::{WORD_GROUPS, channel_word_line, grant_words};
 use proto::chatkord_v1::{OverwriteEdit, OverwriteState, WordState, overwrite_edit};
-use proto::rules::{Grant, Grants, Kind, Overwrite};
+use proto::rules::{Grant, Grants, Holds, Kind, Overwrite};
 use terms::{ChannelId, LinkError};
 use words::{Phrase, Sentence, Text, Words};
 
@@ -132,6 +132,20 @@ impl Merge for AccessSet {
         }
         merged
     }
+}
+
+/// Whether a channel of `kind` lists the group under `heading`: the audio and video words only where a call is held.
+fn listed_group(kind: Kind, heading: Phrase) -> bool {
+    heading != Phrase::AudioAndVideo || kind.holds(Holds::VoiceRoom)
+}
+
+/// The grant words a channel of `kind` lists, in the order listed.
+fn listed_words(kind: Kind) -> impl Iterator<Item = Grant> {
+    WORD_GROUPS
+        .iter()
+        .filter(move |(heading, _)| listed_group(kind, *heading))
+        .flat_map(|(_, words)| words.iter().copied())
+        .filter(|word| word.in_channel())
 }
 
 /// The edit of one target to `states`: its whole state in the channel, every word a channel takes named once.
@@ -416,7 +430,7 @@ impl AccessPage {
             Message::SetAll(state) => {
                 let Some(whom) = self.target(context) else { return };
                 let mut set = self.draft.edited().clone();
-                for word in Grant::ALL.into_iter().filter(|word| word.in_channel()) {
+                for word in listed_words(self.kind) {
                     if set.state(&whom, word) != state && Self::offers(context, held, &set, &whom, word, state) {
                         set.set(&whom, word, state);
                     }
@@ -510,7 +524,7 @@ impl AccessPage {
         };
         let query = self.query.trim().to_lowercase();
         let mut groups = Vec::new();
-        for (heading, group) in WORD_GROUPS.iter() {
+        for (heading, group) in WORD_GROUPS.iter().filter(|(heading, _)| listed_group(self.kind, *heading)) {
             let rows: Vec<WordStateView> = group
                 .iter()
                 .copied()
@@ -659,7 +673,15 @@ mod tests {
     /// Ada, an admin (not the owner) managing the channels and roles, with the Permissions tab of #general open and its
     /// overwrites read as `marks`; grace holds Moderators, Bo only the default role.
     fn open(clock: &Clock, marks: &[Mark]) -> (Window, PlaceId) {
-        let words = Grants::from_words(&["MANAGE_CHANNEL", "MANAGE_ROLES", "CHANNEL_READ", "SEND_MESSAGE"]);
+        open_holding(
+            clock,
+            marks,
+            Grants::from_words(&["MANAGE_CHANNEL", "MANAGE_ROLES", "CHANNEL_READ", "SEND_MESSAGE"]),
+        )
+    }
+
+    /// As [`open`], Ada holding `words`.
+    fn open_holding(clock: &Clock, marks: &[Mark], words: Grants) -> (Window, PlaceId) {
         let (mut window, owls) = placed_holding(clock, ADMIN_PLACE, words);
         let roles = vec![
             role_entry(OWNER, "Owner", Place::OWNER, &[]),
@@ -812,7 +834,7 @@ mod tests {
         let editor = |window: &Window| window.open().unwrap().access_editor(window.words()).expect("an editor");
         let shown = |window: &Window| editor(window).groups.iter().map(|group| group.rows.len()).sum::<usize>();
         let all = shown(&window);
-        assert_eq!(all, in_channel_words());
+        assert_eq!(all, listed_words(Kind::Text).count(), "every word a text channel lists");
         assert!(!editor(&window).none_found);
         said(&mut window, &clock, owls, Message::Query("see this channel".into()));
         assert!((1..all).contains(&shown(&window)), "only the words that match stay");
@@ -820,6 +842,27 @@ mod tests {
         said(&mut window, &clock, owls, Message::Query("zzz".into()));
         assert_eq!((shown(&window), editor(&window).none_found), (0, true));
         assert_eq!(window.words().phrase(Phrase::NoPermissionsFound), "No permissions found");
+    }
+
+    #[test]
+    fn a_text_channel_lists_no_audio_and_video_words_and_a_voice_channel_lists_every_one() {
+        let clock = Clock(Instant::now());
+        let listed = [mark(&mods(), Grant::SendMessage, Overwrite::Allow)];
+        let (mut window, owls) = open_holding(&clock, &listed, Grant::ALL.into_iter().collect());
+        said(&mut window, &clock, owls, Message::Choose(mods()));
+        let editor = window.open().unwrap().access_editor(window.words()).expect("an editor");
+        assert!(editor.groups.iter().all(|group| group.heading != Phrase::AudioAndVideo), "{:?}", editor.groups);
+        let voice: Vec<Grant> = listed_words(Kind::Voice).collect();
+        assert_eq!(voice.len(), in_channel_words());
+        let text: Vec<Grant> = listed_words(Kind::Text).collect();
+        assert!(!text.is_empty() && text.iter().all(|word| voice.contains(word)));
+        assert!(!text.contains(&Grant::Speak) && !text.contains(&Grant::StartVoice));
+        said(&mut window, &clock, owls, Message::SetAll(Some(Overwrite::Deny)));
+        let sent = edits(&save(&mut window, &clock));
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        for (word, state) in &sent[0].1 {
+            assert_eq!(*state, text.contains(word).then_some(Overwrite::Deny), "{word:?}: only the words listed");
+        }
     }
 
     #[test]

@@ -345,7 +345,7 @@ mod tests {
         row.update(Message::Picked(Picked::Unreadable));
         assert_eq!(
             row.refused().map(|refused| refused.sentence().in_english()),
-            Some("That picture can’t be read. Choose another one.".into())
+            Some("That picture can't be read. Choose another one.".into())
         );
     }
 

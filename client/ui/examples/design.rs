@@ -73,7 +73,7 @@ design::listed! {
         /// Ada, signed in to Night Owls (host `chat.example.invalid`) and Book club, her account at both, on a Linux
         /// desktop; a member of Night Owls with the default role's words, in the call in Lounge with grace speaking, Bo
         /// muted and mira deafened, reading #general's three messages of 12 November 2026 (grace's, Bo's, mira's);
-        /// grace an admin, Bo a regular and mira a moderator, all online; Night Owls's emoji and the device's recent
+        /// grace a host, Bo a regular and mira a moderator, all online; Night Owls's emoji and the device's recent
         /// picks listed.
         OwlsLounge,
         /// Ada signed in to both servers as a plain member of Night Owls (the default role's words), not in a call,
@@ -207,7 +207,12 @@ const SCREENS: &[Screen] = &[
     },
     Screen { name: "settings.server.transfer", fixture: Fixture::OwlsOwner, then: server_transfer, press: None },
     Screen { name: "settings.server.roles", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
-    Screen { name: "settings.server.roles.back", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
+    Screen {
+        name: "settings.server.roles.back",
+        fixture: Fixture::OwlsOwner,
+        then: role_chosen,
+        press: Some(("Back to settings", 0)),
+    },
     Screen { name: "settings.server.roles.colour", fixture: Fixture::OwlsOwner, then: role_colour, press: None },
     Screen { name: "settings.server.roles.delete", fixture: Fixture::OwlsOwner, then: role_delete, press: None },
     Screen { name: "settings.server.invites", fixture: Fixture::OwlsOwner, then: server_invites, press: None },
@@ -223,7 +228,7 @@ const SCREENS: &[Screen] = &[
         then: |window| {
             members_in(window, Page::Bans);
             let owls = owls_of(window);
-            window.update(WindowMessage::Member(owls, MemberAction::Unban, screens::harness::member("cy")), moment());
+            window.update(WindowMessage::Member(owls, MemberAction::Unban, screens::harness::member(CYD)), moment());
         },
         press: None,
     },
@@ -325,12 +330,7 @@ const SCREENS: &[Screen] = &[
         then: |window| device_page(window, screens::DevicePage::Chat),
         press: None,
     },
-    Screen {
-        name: "settings.voice.video",
-        fixture: Fixture::OwlsLounge,
-        then: |window| device_page(window, screens::DevicePage::VoiceAndVideo),
-        press: None,
-    },
+    Screen { name: "settings.voice.video", fixture: Fixture::OwlsDevices, then: voice_video, press: None },
     Screen {
         name: "settings.accessibility",
         fixture: Fixture::OwlsLounge,
@@ -345,7 +345,7 @@ const SCREENS: &[Screen] = &[
     },
     Screen {
         name: "settings.advanced",
-        fixture: Fixture::OwlsLounge,
+        fixture: Fixture::OwlsBuilt,
         then: |window| device_page(window, screens::DevicePage::Advanced),
         press: None,
     },
@@ -367,10 +367,10 @@ const SCREENS: &[Screen] = &[
         then: |window| settings_searched(window, "zebra"),
         press: None,
     },
-    Screen { name: "settings.step.700x800", fixture: Fixture::OwlsLounge, then: appearance, press: None },
-    Screen { name: "settings.step.1280x800", fixture: Fixture::OwlsLounge, then: appearance, press: None },
-    Screen { name: "settings.step.1440x900", fixture: Fixture::OwlsLounge, then: appearance, press: None },
-    Screen { name: "settings.step.1920x1080", fixture: Fixture::OwlsLounge, then: appearance, press: None },
+    Screen { name: "settings.step.700x800", fixture: Fixture::OwlsLounge, then: notifications, press: None },
+    Screen { name: "settings.step.1280x800", fixture: Fixture::OwlsLounge, then: notifications, press: None },
+    Screen { name: "settings.step.1440x900", fixture: Fixture::OwlsLounge, then: notifications, press: None },
+    Screen { name: "settings.step.1920x1080", fixture: Fixture::OwlsLounge, then: notifications, press: None },
     Screen { name: "settings.linux", fixture: Fixture::OwlsLounge, then: startup, press: None },
     Screen { name: "settings.licenses", fixture: Fixture::OwlsBuilt, then: licences, press: None },
     Screen { name: "app", fixture: Fixture::OwlsLounge, then: |_| {}, press: None },
@@ -415,14 +415,11 @@ const CHAT: &str = "chat.example.invalid";
 const BOOKS: &str = "books.example.invalid";
 const GARDEN: &str = "garden.example.invalid";
 const ADA: &str = "Ada";
-const USB_CAMERA: &str = "USB camera";
-const BUILT_IN_CAMERA: &str = "Built-in camera";
+const INTEGRATED_CAMERA: &str = "Integrated Camera";
 /// This account's own id, as the server names it in a room.
 const ME: &str = "ada";
 /// The canvas's invites end on 1 November.
 const UNTIL: i64 = 1_793_491_200;
-/// The day after the canvas's day, which it says as "Tomorrow".
-const TOMORROW: i64 = UNTIL - 5 * 24 * 60 * 60;
 
 /// A server as the canvas has it: named, coloured as it picked (none is Chatkord's), and serving its identity.
 fn server(host: &str, name: &str, colour: Option<&str>) -> Server {
@@ -606,54 +603,52 @@ fn both_listing(books: fn(&mut Window), listed: screens::ChannelList) -> Window 
         emoji: choices::EmojiPicks::new(recent, screens::chat::emoji::SkinTone::Default),
         ..choices::Remembered::default()
     };
-    let mut window = window.remembering(linux, std::collections::BTreeMap::new());
+    let mut window = window.remembering(linux, std::collections::BTreeMap::new()).built_as(screens::harness::BUILD);
+    let system = screens::SystemSaid {
+        name: "Fedora Linux 44".into(),
+        version: "6.19.0".into(),
+        arch: "x86_64".into(),
+        os: screens::Os::Linux,
+    };
+    window.update(WindowMessage::System(system), moment());
+    window.update(WindowMessage::TrayShown(choices::Tray::Shown), moment());
     let owls = window.places()[0].id();
     at(&mut window, owls, flow(token()));
-    let standing = screens::harness::standing_as(ME);
+    let standing =
+        screens::Standing { colour: proto::rules::Colour::parse(ADA_ACCENT).ok(), ..screens::harness::standing_as(ME) };
     at(&mut window, owls, flow(Report::Accepted { token: None, named: None, standing }));
     at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
     serves(&mut window, owls);
+    greeted_build(&mut window, owls, "0.9.0");
     emoji_listed(&mut window, owls, server_emoji_list());
-    people(&mut window, owls, &[ADMIN_ROLE], false);
+    people(&mut window, owls, &[HOSTS_ROLE]);
     books(&mut window);
     window
 }
 
-/// The canvas's roles, Game hosts and Helpers among them, and its people: Ada, grace holding `grace`, Bo a regular and
-/// mira a moderator, all online; with `cy`, Cy too, offline, a helper.
-fn people(window: &mut Window, owls: PlaceId, grace: &[&str], cy: bool) {
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+/// The canvas's roles and its people: Ada, grace holding `grace`, Bo a regular and mira a moderator, all online.
+fn people(window: &mut Window, owls: PlaceId, grace: &[&str]) {
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
     // A page is taken while the members are being read, as they are at each sign-in.
     if window.places()[0].directory().person(&screens::harness::member(ME)).is_none() {
-        let held: [(&str, &[&str]); 3] = [("grace", &[ADMIN_ROLE]), ("bo", &[REGULARS_ROLE]), ("mira", &[MODS_ROLE])];
+        let held: [(&str, &[&str]); 3] = [("grace", &[HOSTS_ROLE]), ("bo", &[REGULARS_ROLE]), ("mira", &[MODS_ROLE])];
         let clock = screens::harness::Clock(Instant::now());
         screens::harness::people_listed_as(window, &clock, owls, proto::status::Shown::Online, &held);
-        for (who, picture) in [("grace", GRACE_PICTURE), ("bo", BO_PICTURE)] {
+        for who in ["grace", "bo"] {
             let user_id = screens::harness::member(who);
             let roles = held.iter().filter(|(holder, _)| *holder == who).flat_map(|(_, roles)| roles.iter());
             let person = screens::Named {
                 name: if who == "bo" { "Bo".into() } else { who.into() },
                 colour: None,
                 roles: roles.map(|role| screens::harness::role_id(role)).collect(),
-                picture: Some(picture),
+                picture: None,
             };
             at(window, owls, PlaceMessage::People(screens::PeopleMessage::Arrived { user_id, person }));
-            at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(picture)));
         }
     }
     let roles = grace.iter().map(|role| screens::harness::role_id(role)).collect();
     let held = screens::PeopleMessage::Roles { user_id: screens::harness::member("grace"), roles };
     at(window, owls, PlaceMessage::People(held));
-    if cy {
-        let person = screens::Named {
-            name: "Cy".into(),
-            colour: None,
-            roles: vec![screens::harness::role_id(HELPERS_ROLE)],
-            picture: None,
-        };
-        let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member("cy"), person };
-        at(window, owls, PlaceMessage::People(arrived));
-    }
 }
 
 /// Today on the canvas, 12 November 2026, at its midnight in UTC.
@@ -724,7 +719,7 @@ fn general() -> Vec<screens::chat::Message> {
     let mut night =
         said(1, "grace", monday(19, 30), "Game night is **Saturdays at 20:00**. Bring snacks, not spoilers.");
     night.pinned_at = Some(monday(19, 31));
-    let mut spare = said(3, "mira", monday(19, 42), "I do, I’ll bring it Saturday");
+    let mut spare = said(3, "mira", monday(19, 42), "I do, I'll bring it Saturday");
     spare.reactions = vec![reaction(unicode("🙏"), 1)];
     let mut later = said(9, "grace", tonight(21, 2), "anyone up for a game later?");
     later.reactions = vec![
@@ -748,20 +743,20 @@ fn general() -> Vec<screens::chat::Message> {
         said(2, "bo", monday(19, 41), "who has the spare controller?"),
         spare,
         said(4, "mira", monday(19, 43), "it needs new batteries though"),
-        said(5, "bo", monday(19, 58), "let’s try the co-op one next time"),
+        said(5, "bo", monday(19, 58), "let's try the co-op one next time"),
         said(6, "mira", yesterday(22, 40), "night all, same time tomorrow?"),
         marked(
             7,
             "mira",
             yesterday(22, 41),
-            "I’ll bring the new map pack, more in #game-night",
+            "I'll bring the new map pack, more in #game-night",
             &[("#game-night", game_night)],
         ),
-        marked(8, "grace", tonight(20, 58), "who’s around tonight? @Regulars", &[("@Regulars", regulars)]),
+        marked(8, "grace", tonight(20, 58), "who's around tonight? @Regulars", &[("@Regulars", regulars)]),
         later,
         said(10, "bo", tonight(21, 5), "yes! give me ten minutes"),
         edited,
-        said(12, ME, tonight(21, 9), "I’m in. Lounge in *five*?"),
+        said(12, ME, tonight(21, 9), "I'm in. Lounge in *five*?"),
         marked(13, ME, tonight(21, 10), "bringing snacks :pizza:", &[(":pizza:", custom("pizza"))]),
         said(14, "mira", tonight(21, 12), "I can hear the game too"),
         eating,
@@ -908,9 +903,6 @@ fn avatar(ground: [u8; 3], sun: [u8; 3], wave: [u8; 3]) -> slint::Image {
     })
 }
 
-/// The host's picture of grace and of Bo, which the canvas gives them.
-const GRACE_PICTURE: proto::files::FileId = file_id(0x60);
-const BO_PICTURE: proto::files::FileId = file_id(0x61);
 /// A profile banner, which the host holds.
 const BANNER: proto::files::FileId = file_id(0x62);
 
@@ -973,14 +965,8 @@ fn held(file: proto::files::FileId) -> Option<slint::Image> {
     if let Some(shot) = shots.iter().find(|shot| shot.file == file || shot.thumbnail == file) {
         return Some(shot.image());
     }
-    if file == GRACE_PICTURE {
-        return Some(avatar([0x2C, 0x21, 0x45], [0xFF, 0xC8, 0x57], [0x6A, 0x4B, 0xC4]));
-    }
     if file == OWL {
         return Some(avatar([0x1F, 0x2B, 0x5C], [0xF6, 0xE7, 0xB8], [0x13, 0x19, 0x3A]));
-    }
-    if file == BO_PICTURE {
-        return Some(avatar([0x1F, 0x7A, 0x6E], [0xF6, 0xE7, 0xB8], [0x13, 0x19, 0x3A]));
     }
     if file == BANNER {
         return Some(screen_sample(680, 240));
@@ -1153,6 +1139,8 @@ fn device_page(window: &mut Window, page: screens::DevicePage) {
 fn settings_searched(window: &mut Window, typed: &str) {
     notifications(window);
     window.update(WindowMessage::SettingsSearch(screens::SettingsSearchMessage::Typed(typed.into())), moment());
+    let applied = Moment { now: moment().now + design::SETTINGS_SEARCH_DEBOUNCE, ..moment() };
+    window.update(WindowMessage::Tick, applied);
 }
 
 /// Appearance with its sections' tops measured and the second one in view.
@@ -1185,7 +1173,7 @@ fn startup(window: &mut Window) {
 
 /// `Fixture::OwlsBuilt`: Night Owls and Book club greeted with their releases, the build the design's, found up to date.
 fn built() -> Window {
-    let mut window = both(in_lounge_reading).built_as(screens::harness::BUILD);
+    let mut window = both(in_lounge_reading);
     greeted_builds(&mut window);
     reach(&mut window);
     window
@@ -1201,11 +1189,16 @@ fn licences(window: &mut Window) {
 fn greeted_builds(window: &mut Window) {
     let places: Vec<PlaceId> = window.places().iter().map(screens::Place::id).collect();
     for (place, build) in places.into_iter().zip(["0.9.0", "0.8.2"]) {
-        let build = terms::ServerBuild::read(build).ok().flatten();
-        at(window, place, PlaceMessage::Server(screens::ServerMessage::Built(build)));
-        let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
-        at(window, place, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
+        greeted_build(window, place, build);
     }
+}
+
+/// `place` greeted with its server's release `build`, speaking the protocol this build does.
+fn greeted_build(window: &mut Window, place: PlaceId, build: &str) {
+    let build = terms::ServerBuild::read(build).ok().flatten();
+    at(window, place, PlaceMessage::Server(screens::ServerMessage::Built(build)));
+    let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
+    at(window, place, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
 }
 
 /// `window` told its build offers updates, then checked by itself after its first wait and found up to date.
@@ -1251,6 +1244,13 @@ fn voice_settings(window: &mut Window) {
     window.update(WindowMessage::Probed(screens::ProbeHeard::Loudness(-29)), moment());
 }
 
+/// Voice and video with the computer's one camera listed and the Video section in view.
+fn voice_video(window: &mut Window) {
+    voice_settings(window);
+    window.update(WindowMessage::Probed(cameras_listed()), moment());
+    window.update(WindowMessage::Spy(screens::SpyMessage::Section(screens::SectionId::Video)), moment());
+}
+
 /// `Fixture::OwlsDevices`: the default in use for a microphone whose saved choice is unplugged, the headset for the
 /// speaker, and the computer's encoders.
 fn devices() -> Window {
@@ -1275,14 +1275,10 @@ fn devices() -> Window {
     window
 }
 
-/// The cameras the canvas lists, in its order: the USB camera captures 60 a second at 720p and 480p.
+/// The camera the canvas lists, which captures no faster than the default.
 fn cameras_listed() -> screens::ProbeHeard {
-    let listed = |name: &str, sixty_at: Vec<choices::CameraResolution>| screens::ListedCamera {
-        camera: screens::Listed { asked: Some(name.into()), label: name.into() },
-        sixty_at,
-    };
-    let fast = vec![choices::CameraResolution::P720, choices::CameraResolution::P480];
-    screens::ProbeHeard::Cameras(Ok(vec![listed(BUILT_IN_CAMERA, Vec::new()), listed(USB_CAMERA, fast)]))
+    let camera = screens::Listed { asked: Some(INTEGRATED_CAMERA.into()), label: INTEGRATED_CAMERA.into() };
+    screens::ProbeHeard::Cameras(Ok(vec![screens::ListedCamera { camera, sixty_at: Vec::new() }]))
 }
 
 /// Night Owls open with both signed in and in a call in Lounge, as the canvas's window is.
@@ -1328,7 +1324,7 @@ fn settings_opened(window: &mut Window) {
     window.update(WindowMessage::Pick(owls, Pick::Settings), moment());
 }
 
-/// What the owner role and the admin role hold.
+/// What the Hosts role holds, which is every word.
 fn every_word() -> proto::rules::Grants {
     proto::rules::Grant::ALL.into_iter().collect()
 }
@@ -1343,7 +1339,7 @@ fn invite_made(window: &mut Window) {
 /// The invite dialog open for its options.
 fn invite_options(window: &mut Window) {
     let owls = owls_of(window);
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
     invite_made(window);
     invite_said(window, InviteMessage::Edit);
 }
@@ -1359,7 +1355,7 @@ fn invite_said(window: &mut Window, said: InviteMessage) {
     window.update(WindowMessage::Dialog(DialogMessage::Invite(said)), moment());
 }
 
-/// The invites the canvas lists: one for Grace with a role, one for Bo's brother ending tomorrow.
+/// The invites the canvas lists: Brook's for a spring meetup, Ada's for the reading group and Cyd's, which ran out.
 fn invite_rows() -> Vec<InviteSummary> {
     let row = |id: &str, by: &str, channel: &str, uses, most_uses, expires_at, note: &str, role: Option<&str>| {
         InviteSummary {
@@ -1374,10 +1370,13 @@ fn invite_rows() -> Vec<InviteSummary> {
             ..InviteSummary::default()
         }
     };
+    let left = |days: i64, hours: i64, minutes: i64, seconds: i64| {
+        Some(TODAY + days * 24 * 3_600 + hours * 3_600 + minutes * 60 + seconds)
+    };
     vec![
-        row("1", ME, "general", 2, Some(5), Some(UNTIL), "for Grace", Some(REGULARS_ROLE)),
-        row("2", "grace", "game-night", 0, Some(1), Some(TOMORROW), "Bo’s brother", None),
-        row("3", "bo", "general", 4, None, None, "for the club", None),
+        row("1", "brook", "general", 3, Some(10), left(6, 23, 59, 12), "Spring meetup", Some(REGULARS_ROLE)),
+        row("2", ME, "reading", 1, None, left(0, 11, 42, 5), "For the reading group", Some(GUESTS_ROLE)),
+        row("3", CYD, "lounge", 5, Some(5), Some(TODAY - 3_600), "Old link", None),
     ]
 }
 
@@ -1386,7 +1385,7 @@ fn server_invites(window: &mut Window) {
     settings_opened(window);
     let owls = owls_of(window);
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
-    people(window, owls, &[], false);
+    people(window, owls, &[]);
     let rows = invite_rows();
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
 }
@@ -1446,7 +1445,7 @@ fn server_transfer(window: &mut Window) {
     server_overview(window, None);
     let owls = owls_of(window);
     channel_people(window, owls);
-    for message in [screens::TransferMessage::Pick(screens::harness::member("grace")), screens::TransferMessage::Ask] {
+    for message in [screens::TransferMessage::Pick(screens::harness::member("brook")), screens::TransferMessage::Ask] {
         let message = screens::PageMessage::Overview(OverviewMessage::Transfer(message));
         at(window, owls, PlaceMessage::Page(message));
     }
@@ -1478,6 +1477,9 @@ fn channel_window(window: &mut Window, id: &str, tab: Tab) {
         Tab::Webhooks => screens::ChannelPage::Webhooks,
     };
     at(window, owls, PlaceMessage::Page(screens::PageMessage::ChannelPage(page)));
+    if page == screens::ChannelPage::Webhooks {
+        at(window, owls, PlaceMessage::Page(screens::PageMessage::WebhooksListed(Ok(webhook_rows(false)))));
+    }
     if page == screens::ChannelPage::Invites {
         at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(invite_rows()))));
     }
@@ -1515,6 +1517,7 @@ fn channel_people(window: &mut Window, owls: PlaceId) {
         (screens::harness::member("grace"), named("grace", &[]), proto::status::Shown::Online.into()),
         (screens::harness::member("bo"), named("Bo", &[REGULARS_ROLE]), proto::status::Shown::Online.into()),
         (screens::harness::member("mira"), named("mira", &[MODS_ROLE]), proto::status::Shown::Online.into()),
+        (screens::harness::member("brook"), named("Brook", &[]), proto::status::Shown::Online.into()),
     ];
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
@@ -1526,30 +1529,18 @@ fn overwrites(window: &mut Window, owls: PlaceId, id: &str, listed: Vec<proto::c
     at(window, owls, PlaceMessage::Server(told));
 }
 
-/// The channel window's roles and people on the canvas: Guests above Hosts above `@everyone`, and Cyd.
+/// The channel window's people on the canvas, with the canvas's roles: Ada, Cyd, Brook, Sam and Lin.
 fn channel_window_people(window: &mut Window, owls: PlaceId) {
-    let admin_at = screens::harness::ADMIN_PLACE.position();
-    let role = |id: &str, name: &str, position: u32, colour: Option<&str>| proto::chatkord_v1::RoleEntry {
-        role_id: id.into(),
-        name: name.into(),
-        is_owner: id == OWNER_ROLE,
-        is_default: id == MEMBER_ROLE,
-        position,
-        grants: if id == OWNER_ROLE { every_word().words() } else { Vec::new() },
-        colour: colour.map(str::to_string),
-        ..proto::chatkord_v1::RoleEntry::default()
-    };
-    let listed = vec![
-        role(OWNER_ROLE, "Owner", 0, Some("#FF8A5B")),
-        role(GUESTS_ROLE, "Guests", admin_at, Some("#E2A6FF")),
-        role(HOSTS_ROLE, "Hosts", admin_at + 1, Some("#5FD39B")),
-        role(MEMBER_ROLE, "@everyone", proto::rules::Place::BOTTOM.position(), None),
-    ];
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(listed))));
-    let named = |name: &str| screens::Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
+    let cyd = proto::rules::Colour::parse("#A43BF5").unwrap();
+    let named = |name: &str, colour| screens::Named { name: name.into(), colour, roles: Vec::new(), picture: None };
+    let online = |who: &str, person| (screens::harness::member(who), person, proto::status::Shown::Online.into());
     let entries = vec![
-        (screens::harness::member(ME), named(ADA), proto::status::Shown::Online.into()),
-        (screens::harness::member(CYD), named("Cyd"), proto::status::Shown::Online.into()),
+        online(ME, named(ADA, None)),
+        online(CYD, named("Cyd", Some(cyd))),
+        online("brook", named("Brook", None)),
+        online("sam", named("Sam", None)),
+        online("lin", named("Lin", None)),
     ];
     let page = screens::PeoplePage { entries, next: None, presence: 1 };
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Page(Ok(page))));
@@ -1572,10 +1563,37 @@ fn guest_marks() -> Vec<proto::chatkord_v1::ChannelOverwrite> {
     ]
 }
 
-/// Ada's account page at Night Owls.
+/// Ada's own colour, the accent her picture, card and banner wear.
+const ADA_ACCENT: &str = "#4641D9";
+
+/// Ada's profile page at Night Owls, her profile read: a picture and a banner, she/her, a bio, a moderator since 9
+/// January 2026, writing release notes.
 fn profile(window: &mut Window) {
     let owls = owls_of(window);
+    let ada = screens::Named {
+        name: ADA.into(),
+        colour: proto::rules::Colour::parse(ADA_ACCENT).ok(),
+        roles: vec![screens::harness::role_id(MODS_ROLE)],
+        picture: Some(OWL),
+    };
+    let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member(ME), person: ada };
+    at(window, owls, PlaceMessage::People(arrived));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(BANNER)));
     at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
+    let bio = "Runs this server. Ask me anything about the rules.";
+    let read = proto::chatkord_v1::Profile {
+        pronouns: Some("she/her".into()),
+        bio: Some(bio.into()),
+        banner: Some(BANNER.to_string()),
+        banner_width: 680,
+        banner_height: 240,
+        member_since: Some(1_767_960_000),
+        ..proto::chatkord_v1::Profile::default()
+    };
+    at(window, owls, PlaceMessage::Page(screens::PageMessage::ProfileRead(Ok(read))));
+    custom_status(window, owls, ME, "Writing release notes");
+    at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
 }
 
 /// Ada's account page at Night Owls.
@@ -1591,37 +1609,15 @@ fn account_signing_out(window: &mut Window) {
     window.update(WindowMessage::Pick(owls, Pick::SignOut), moment());
 }
 
-const OWNER_ROLE: &str = "11";
-const ADMIN_ROLE: &str = "12";
+const HOSTS_ROLE: &str = "11";
 const MODS_ROLE: &str = "13";
 const REGULARS_ROLE: &str = "14";
 const MEMBER_ROLE: &str = "15";
-const HOSTS_ROLE: &str = "16";
-const HELPERS_ROLE: &str = "17";
 const GUESTS_ROLE: &str = "18";
 const CYD: &str = "cyd";
 
-/// The canvas's roles in their order: Owner, Admin, Moderators, Regulars, and Member, which everyone holds.
-/// The canvas's roles with Game hosts and Helpers made, just above the default role.
-fn roles_more() -> Vec<proto::chatkord_v1::RoleEntry> {
-    let mut listed = roles();
-    let default = listed.pop().expect("the default role");
-    let below = default.position;
-    let made = |id: &str, name: &str, at: u32, colour: Option<&str>| proto::chatkord_v1::RoleEntry {
-        role_id: id.into(),
-        name: name.into(),
-        position: at,
-        colour: colour.map(str::to_string),
-        is_owner: false,
-        is_default: false,
-        ..default.clone()
-    };
-    listed.push(made(HOSTS_ROLE, "Game hosts", below - 2, Some("#F2C14E")));
-    listed.push(made(HELPERS_ROLE, "Helpers", below - 1, None));
-    listed.push(default);
-    listed
-}
-
+/// The canvas's roles in their order: Hosts, which is locked on top, Moderators, Regulars, Guests, and `@everyone`,
+/// which everyone holds.
 fn roles() -> Vec<proto::chatkord_v1::RoleEntry> {
     use proto::rules::Grant::{
         AddReactions, AttachFiles, ChannelRead, InviteMember, ManageMembers, ManageMessages, ModerateVoice,
@@ -1636,7 +1632,7 @@ fn roles() -> Vec<proto::chatkord_v1::RoleEntry> {
         proto::chatkord_v1::RoleEntry {
             role_id: id.into(),
             name: name.into(),
-            is_owner: id == OWNER_ROLE,
+            is_owner: id == HOSTS_ROLE,
             is_default: id == MEMBER_ROLE,
             position,
             grants,
@@ -1645,23 +1641,23 @@ fn roles() -> Vec<proto::chatkord_v1::RoleEntry> {
         }
     };
     vec![
-        role(OWNER_ROLE, "Owner", 0, Some("#FF8A5B"), every_word().words()),
-        role(ADMIN_ROLE, "Admin", admin_at, Some("#7CB7FF"), every_word().words()),
+        role(HOSTS_ROLE, "Hosts", 0, Some("#E879F9"), every_word().words()),
         role(
             MODS_ROLE,
             "Moderators",
-            admin_at + 1,
-            Some("#5FD39B"),
+            admin_at,
+            Some("#186FEE"),
             words(&[ManageMessages, ModerateVoice, ManageMembers, AddReactions, AttachFiles]),
         ),
-        role(REGULARS_ROLE, "Regulars", admin_at + 2, Some("#E2A6FF"), words(&[InviteMember])),
-        role(MEMBER_ROLE, "Member", proto::rules::Place::BOTTOM.position(), None, words(&[])),
+        role(REGULARS_ROLE, "Regulars", admin_at + 1, Some("#2DD4BF"), words(&[InviteMember])),
+        role(GUESTS_ROLE, "Guests", admin_at + 2, Some("#FB923C"), words(&[])),
+        role(MEMBER_ROLE, "@everyone", proto::rules::Place::BOTTOM.position(), None, words(&[])),
     ]
 }
 
 /// A member holding `held` besides the default role, placed at the highest of them.
 fn member(id: &str, name: &str, held: &[&str], banned: bool) -> MemberEntry {
-    let listed = roles_more();
+    let listed = roles();
     let held: Vec<&proto::chatkord_v1::RoleEntry> =
         listed.iter().filter(|role| held.contains(&role.role_id.as_str()) || role.is_default).collect();
     let place = held.iter().map(|role| role.position).min().unwrap_or(proto::rules::Place::BOTTOM.position());
@@ -1680,19 +1676,22 @@ fn member(id: &str, name: &str, held: &[&str], banned: bool) -> MemberEntry {
     }
 }
 
-/// The members of Night Owls read, as its owner Ada with grace an admin, Bo a regular, mira a moderator and Cy banned,
-/// `page` of its settings open.
+/// The members of Night Owls read, as its owner Ada with grace a host, Bo a regular and mira a moderator, `page` of
+/// its settings open: on Bans, Cyd, Sam and mira are banned, on Members Cyd alone.
 fn members_in(window: &mut Window, page: Page) {
     let owls = owls_of(window);
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(page)));
-    let rows = vec![
-        member(ME, ADA, &[OWNER_ROLE], false),
-        member("grace", "grace", &[ADMIN_ROLE], false),
+    let mut rows = vec![
+        member(ME, ADA, &[HOSTS_ROLE], false),
+        member("grace", "grace", &[HOSTS_ROLE], false),
         member("bo", "Bo", &[REGULARS_ROLE], false),
-        member("mira", "mira", &[MODS_ROLE], false),
-        member("cy", "Cy", &[], true),
+        member("mira", "mira", &[MODS_ROLE], page == Page::Bans),
+        MemberEntry { colour: Some("#A43BF5".into()), ..member(CYD, "Cyd", &[], true) },
     ];
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    if page == Page::Bans {
+        rows.push(member("sam", "Sam", &[], true));
+    }
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
     at(window, owls, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(rows))));
 }
 
@@ -1700,7 +1699,7 @@ fn members_in(window: &mut Window, page: Page) {
 fn server_roles(window: &mut Window) {
     let owls = owls_of(window);
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Settings(Page::Roles)));
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles_more()))));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
     roles_said(window, screens::RolesMessage::Choose(screens::harness::role_id(MODS_ROLE)));
     roles_said(window, screens::RolesMessage::Back);
 }
@@ -1738,13 +1737,16 @@ struct Seen {
     y: f32,
     w: f32,
     h: f32,
+    /// The colour a `Label` declares, as `#rrggbbaa`, and the opacity it is drawn at; none where the text declares
+    /// none to read, so its colour is sampled from the picture.
+    ink: Option<(String, f32)>,
 }
 
 impl Seen {
     /// `element`'s box, named `kind` and saying `text`.
     fn of(element: &ElementHandle, kind: &'static str, text: &str) -> Seen {
         let (at, size) = (element.absolute_position(), element.size());
-        Seen { kind, text: text.trim().to_string(), x: at.x, y: at.y, w: size.width, h: size.height }
+        Seen { kind, text: text.trim().to_string(), x: at.x, y: at.y, w: size.width, h: size.height, ink: None }
     }
 
     fn centre(&self) -> LogicalPosition {
@@ -1774,7 +1776,7 @@ struct Survey {
 }
 
 /// The components that lay a modal layer over what is under them, as a dialog does.
-const LAYERS: [&str; 5] = ["Dialog", "SearchLayer", "Picker", "Viewer", "StatsPopover"];
+const LAYERS: [&str; 6] = ["Dialog", "SearchLayer", "Picker", "Viewer", "StatsPopover", "PersonSheet"];
 
 /// The popups the canvas lays over a click-catcher, as a menu: a menu, a person's popover, a role's card, an app's
 /// About. A popover of a card's picture is not one, and the page under it is listed with it.
@@ -1842,6 +1844,7 @@ impl Survey {
             || role == Some(AccessibleRole::Text)
         {
             let mut seen = self.seen(element, "text", &label);
+            seen.ink = ink(element);
             if self.capitals {
                 self.capitals = false;
                 seen.text = seen.text.to_uppercase();
@@ -1881,7 +1884,7 @@ impl Survey {
     /// A run of text, once: an element made of a text lays it once, though its debug info names it twice, and a text
     /// made of another's words inside its room (a note, a callout) is read at its ink, not its room.
     fn text(&mut self, seen: Seen) {
-        if seen.text.is_empty() {
+        if seen.text.is_empty() || self.texts.iter().any(|known| says_in_field(known, &seen)) {
             return;
         }
         let told = |known: &Seen| {
@@ -1899,10 +1902,21 @@ impl Survey {
         let told = |known: &Seen| {
             known.kind == seen.kind && known.text == seen.text && (known.holds(&seen) || seen.holds(known))
         };
+        self.texts.retain(|known| !says_in_field(&seen, known));
         if !self.texts.iter().any(told) {
             self.texts.push(seen);
         }
     }
+}
+
+/// Whether `field` is a field's value or placeholder and `text` its visible text again, inside its box.
+fn says_in_field(field: &Seen, text: &Seen) -> bool {
+    matches!(field.kind, "value" | "placeholder") && text.kind == "text" && field.text == text.text && field.holds(text)
+}
+
+/// The colour `element` declares (`Label`'s `ink`) and the opacity it is drawn at.
+fn ink(element: &ElementHandle) -> Option<(String, f32)> {
+    Some((element.testable_property_value("ink")?.to_string(), element.computed_opacity()))
 }
 
 /// Whether two sightings fill the same box.
@@ -1985,8 +1999,13 @@ fn escape(text: &str) -> String {
 }
 
 fn entry(found: &Seen, name: &str) -> String {
+    let ink = found
+        .ink
+        .as_ref()
+        .map(|(ink, opacity)| format!(",\"ink\":\"{ink}\",\"opacity\":{opacity}"))
+        .unwrap_or_default();
     format!(
-        "{{\"kind\":\"{}\",\"{name}\":\"{}\",\"x\":{},\"y\":{},\"w\":{},\"h\":{}}}",
+        "{{\"kind\":\"{}\",\"{name}\":\"{}\",\"x\":{},\"y\":{},\"w\":{},\"h\":{}{ink}}}",
         found.kind,
         escape(&found.text),
         found.x.round(),
@@ -2237,10 +2256,13 @@ const OWL: proto::files::FileId = proto::files::FileId::from_bytes([7; proto::fi
 /// `window` with Night Owls's picture said and held by the host.
 fn pictured(window: &mut Window) {
     let owls = owls_of(window);
-    let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: Some(OWL) };
+    let colour = proto::rules::Colour::parse("#4641D9").ok();
+    let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour, picture: Some(OWL) };
     let offers = screens::Offers { served: screens::Served::read(&[]), limits: window.places()[0].file_limits() };
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::ServerChanged { identity, offers, banner: None }));
+    let changed = screens::ServerMessage::ServerChanged { identity, offers, banner: Some(BANNER) };
+    at(window, owls, PlaceMessage::Server(changed));
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(BANNER)));
 }
 
 fn channel_key(id: &str) -> screens::ListKey {
@@ -2295,9 +2317,9 @@ const GRACE_BIO: &str = "Night owl, amateur astronomer and keeper of this server
     meteor shower, the darkest skies within an hour's drive, or how to keep a telescope's mirror clean. Weekends are \
     for long exposures, cold fingers and far too much tea, and I post the best frames in #clips.";
 
-/// grace holding Game hosts and out stargazing.
+/// grace holding Hosts and out stargazing.
 fn grace_out(window: &mut Window, owls: PlaceId) {
-    people(window, owls, &[HOSTS_ROLE], false);
+    people(window, owls, &[HOSTS_ROLE]);
     custom_status(window, owls, "grace", "Out stargazing until late");
 }
 
@@ -2318,23 +2340,23 @@ fn grace_card(window: &mut Window) {
 /// Bo's card, with no banner: the header is his colour; they/them, a member since 2 June 2026.
 fn bo_card_bare(window: &mut Window) {
     let owls = owls_of(window);
-    people(window, owls, &[HOSTS_ROLE], false);
+    people(window, owls, &[HOSTS_ROLE]);
     window.update(WindowMessage::Person(owls, screens::harness::member("bo"), screens::PersonFrom::Members), moment());
     let bio = "Board games every Friday. Bring snacks.";
     at(window, owls, PlaceMessage::People(read_profile("bo", Some("they/them"), bio, 1_780_401_600, false)));
 }
 
-/// Ada's own card, opened from the members column: a moderator writing release notes, a member since 9 January 2026.
+/// Ada's own card, opened from her account bar: a moderator writing release notes, a member since 9 January 2026.
 fn own_card(window: &mut Window) {
     let owls = owls_of(window);
-    people(window, owls, &[HOSTS_ROLE], false);
+    people(window, owls, &[HOSTS_ROLE]);
     let held = screens::PeopleMessage::Roles {
         user_id: screens::harness::member(ME),
         roles: vec![screens::harness::role_id(MODS_ROLE)],
     };
     at(window, owls, PlaceMessage::People(held));
     custom_status(window, owls, ME, "Writing release notes");
-    window.update(WindowMessage::Person(owls, screens::harness::member(ME), screens::PersonFrom::Members), moment());
+    window.update(WindowMessage::Person(owls, screens::harness::member(ME), screens::PersonFrom::AccountBar), moment());
     let bio = "Runs this server. Ask me anything about the rules.";
     at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
 }
@@ -2343,7 +2365,7 @@ fn own_card(window: &mut Window) {
 /// 2026.
 fn sam_card(window: &mut Window) {
     let owls = owls_of(window);
-    people(window, owls, &[HOSTS_ROLE], false);
+    people(window, owls, &[HOSTS_ROLE]);
     let sam = screens::harness::member("sam");
     let person = screens::Named { name: "Sam".into(), colour: None, roles: Vec::new(), picture: None };
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Arrived { user_id: sam.clone(), person }));

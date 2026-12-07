@@ -128,6 +128,7 @@ export component InviteDialog inherits Dialog {
     lead-name: InviteForm.view.channel;
     lead-voice: InviteForm.view.channel-voice;
     if InviteForm.view.shows == InviteShows.link: VerticalLayout {
+        padding-top: Size.space-l;
         spacing: Size.space-s;
         Label {
             text: InviteForm.view.send-line;

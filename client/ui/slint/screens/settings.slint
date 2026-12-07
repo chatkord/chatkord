@@ -30,8 +30,6 @@ import { ServerAboutPage } from "settings_server_about.slint";
 import { BansPage } from "settings_bans.slint";
 import { ChannelOverviewPage } from "settings_channel_overview.slint";
 import { ChannelPermissionsPage } from "settings_channel_access.slint";
-import { ChannelInvitesPage } from "settings_channel_invites.slint";
-import { ChannelWebhooksPage } from "settings_channel_webhooks.slint";
 
 export { Settings, SettingsShown, SettingsPage }
 export { NavGroup, NavItem, OverridesView, ProfileCardView, SettingsView, TitleMark, UnsavedView } from "settings_state.slint";
@@ -246,7 +244,7 @@ component DesktopHeader inherits Rectangle {
                 }
             }
         }
-        if Settings.view.close: VerticalLayout {
+        if Settings.view.close && !Settings.view.unsaved.shown: VerticalLayout {
             row: 0;
             col: root.beside ? 2 : 1;
             alignment: center;
@@ -272,7 +270,7 @@ component PageHeader inherits VerticalLayout {
     if !root.alone: DesktopHeader { }
     if root.alone: MobileHeader {
         title: Settings.view.heading;
-        back-name: Settings.view.heading-back != "" ? Settings.view.heading-back : Settings.view.go-back;
+        back-name: Settings.view.go-back;
         back => {
             if Settings.view.heading-back != "" {
                 Settings.heading-back();
@@ -331,7 +329,7 @@ component PageArea inherits VerticalLayout {
             property <length> over: max(0px, (area.width - 2 * Settings.view.gutter - most) / 2);
             padding-left: Settings.view.gutter + over;
             padding-right: Settings.view.gutter + over;
-            padding-top: Size.space-l + Size.space-xs;
+            padding-top: root.alone ? Size.space-l : Size.space-l + Size.space-xs;
             padding-bottom: Size.space-xxl;
             VerticalLayout {
                 horizontal-stretch: 1;
@@ -384,15 +382,14 @@ component PageArea inherits VerticalLayout {
                     if Settings.view.page == SettingsPage.overview: OverviewPage { }
                     if Settings.view.page == SettingsPage.roles: RolesPage { }
                     if Settings.view.page == SettingsPage.emoji: EmojiPage { }
-                    if Settings.view.page == SettingsPage.webhooks: WebhooksPage { }
-                    if Settings.view.page == SettingsPage.invites: InvitesPage { }
+                    // One `if` for both, so the page is generated once.
+                    if Settings.view.page == SettingsPage.webhooks || Settings.view.page == SettingsPage.channel-webhooks: WebhooksPage { }
+                    if Settings.view.page == SettingsPage.invites || Settings.view.page == SettingsPage.channel-invites: InvitesPage { }
                     if Settings.view.page == SettingsPage.members: MembersPage { }
                     if Settings.view.page == SettingsPage.server-about: ServerAboutPage { }
                     if Settings.view.page == SettingsPage.bans: BansPage { }
                     if Settings.view.page == SettingsPage.channel-overview: ChannelOverviewPage { }
                     if Settings.view.page == SettingsPage.channel-permissions: ChannelPermissionsPage { }
-                    if Settings.view.page == SettingsPage.channel-invites: ChannelInvitesPage { }
-                    if Settings.view.page == SettingsPage.channel-webhooks: ChannelWebhooksPage { }
                 }
             }
         }

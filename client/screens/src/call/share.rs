@@ -274,7 +274,7 @@ mod tests {
         assert_eq!(SoundSaid::Everything.line(&Words::english()), "Sound: every app except Chatkord");
         assert_eq!(SoundSaid::Off.line(&Words::english()), "Sound: off");
         assert_eq!(SoundSaid::NotFound.line(&Words::english()), "No sound found for this window");
-        assert_eq!(SoundSaid::Own.line(&Words::english()), "No sound: Chatkord’s own is never shared");
+        assert_eq!(SoundSaid::Own.line(&Words::english()), "No sound: Chatkord's own is never shared");
     }
 
     fn card(decoder: Route, state: ShareState) -> ShareCard {
@@ -625,9 +625,9 @@ mod tests {
         for (route, said) in [
             (
                 crate::Route::Hardware { via: "VA-API".into() },
-                "Your stream’s encoder stopped; another one encodes it now.",
+                "Your stream's encoder stopped; another one encodes it now.",
             ),
-            (crate::Route::Software, "Your stream’s encoder stopped; the processor encodes it now."),
+            (crate::Route::Software, "Your stream's encoder stopped; the processor encodes it now."),
         ] {
             let handed = crate::Shared::HandedOver(route);
             tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Shared(handed)));
@@ -722,7 +722,7 @@ mod tests {
         assert_eq!(sound(&mut window, busy.clone()), busy);
         assert_eq!(
             words::Words::english().said(&words::failure::of(&words::Failure::ShareSoundNotCarried)),
-            "The server can’t send you this stream’s sound now."
+            "The server can't send you this stream's sound now."
         );
         assert_eq!(sound(&mut window, None), None, "heard again, the line goes");
         sound(&mut window, busy);
@@ -742,11 +742,11 @@ mod tests {
         };
         assert_eq!(
             handed(&mut window, crate::Route::Hardware { via: "Vulkan".into() }),
-            Some("The decoder of Bo’s stream stopped; another one decodes it now.".into())
+            Some("The decoder of Bo's stream stopped; another one decodes it now.".into())
         );
         assert_eq!(
             handed(&mut window, crate::Route::Software),
-            Some("The decoder of Bo’s stream stopped; the processor decodes it now.".into()),
+            Some("The decoder of Bo's stream stopped; the processor decodes it now.".into()),
             "a later one takes the place of the first"
         );
         let stranger =
@@ -754,7 +754,7 @@ mod tests {
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Watched(stranger)));
         assert_eq!(
             window.toast().map(|toast| toast.said().in_english()).as_deref(),
-            Some("The decoder of Bo’s stream stopped; the processor decodes it now."),
+            Some("The decoder of Bo's stream stopped; the processor decodes it now."),
             "someone not in the call is not named"
         );
     }

@@ -248,7 +248,7 @@ pub static CATALOGUE: [PageEntry; 12] = [
             &[bare(&[RowEntry::new(
                 RowId::InterfaceLanguage,
                 Phrase::InterfaceLanguage,
-                Kind::Select(SelectWidth::Medium),
+                Kind::Select(SelectWidth::Full),
             )
             .untitled()])],
         )

@@ -2,6 +2,7 @@
 
 import { Size, Type, TypeLook } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
+import { ButtonHeight } from "../button.slint";
 import { IconButton } from "../icon_button.slint";
 import { TextField } from "../text_field.slint";
 
@@ -68,9 +69,10 @@ export component SearchField inherits Rectangle {
         focus-on-tab-navigation: false;
     }
     if root.text != "": IconButton {
-        x: parent.width - self.width - Size.space-xxs;
+        x: parent.width - self.width - (root.field-height - self.height) / 2;
         y: (parent.height - self.height) / 2;
         text: root.clear;
+        size: ButtonHeight.field;
         glyph-size: Size.icon-line;
         icon: Icons.x-bold;
         clicked => {

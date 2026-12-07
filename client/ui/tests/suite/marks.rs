@@ -118,7 +118,7 @@ fn every_style(owl_held: bool) -> ui::headless::Drawn {
         (
             "grace",
             Body::plain(
-                "**Saturday, 20:00 sharp.** *Bring snacks*, __no spoilers__, and it’s ~~19:30~~ 20:00 now. Roll with \
+                "**Saturday, 20:00 sharp.** *Bring snacks*, __no spoilers__, and it's ~~19:30~~ 20:00 now. Roll with \
              `/roll 2d6`.",
             ),
         ),

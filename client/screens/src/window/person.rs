@@ -661,9 +661,9 @@ mod tests {
         };
         let toast = |window: &Window| window.toast().map(|toast| toast.said().in_english());
         window.update(answered(Moderation::Mute(true), ErrorCode::NotFound), clock.at());
-        assert_eq!(toast(&window).as_deref(), Some("Bo couldn’t be muted for everyone: they left the call."));
+        assert_eq!(toast(&window).as_deref(), Some("Bo couldn't be muted for everyone: they left the call."));
         window.update(answered(Moderation::TakeOut, ErrorCode::InvalidRequest), clock.at());
-        assert_eq!(toast(&window).as_deref(), Some("Bo couldn’t be taken out of voice: they left the call."));
+        assert_eq!(toast(&window).as_deref(), Some("Bo couldn't be taken out of voice: they left the call."));
         window.update(answered(Moderation::TakeOut, ErrorCode::NotAuthorized), clock.at());
         assert_eq!(toast(&window).as_deref(), Some("Your account may not do that."));
         let (mut window, owls) = beside_a_call(&clock, ADMIN_PLACE, moderates(), false);

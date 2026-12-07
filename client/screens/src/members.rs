@@ -1095,7 +1095,7 @@ mod tests {
                 .and_then(Place::settings)
                 .map_or_else(Vec::new, |page| page.notices().into_iter().map(|one| one.said.in_english()).collect())
         };
-        assert_eq!(notices(&window), ["You can’t change Bo’s roles."], "it is said on the page it was asked on");
+        assert_eq!(notices(&window), ["You can't change Bo's roles."], "it is said on the page it was asked on");
         tell(&mut window, &clock, owls_id, set(Err(refused(ErrorCode::NotAuthorized))));
         assert_eq!(notices(&window).len(), 1, "said again, shown once");
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::DismissPageNotice(Subject::Roles)));
@@ -1193,6 +1193,10 @@ mod tests {
         dialog.tick(start + Duration::from_secs(3));
         assert!(matches!(dialog.said(DialogMessage::Confirm), Next::Stays), "not before the countdown is over");
         dialog.tick(start + Duration::from_secs(10));
+        dialog.said(DialogMessage::Password(Secret::new(String::new())));
+        assert!(matches!(dialog.said(DialogMessage::Confirm), Next::Stays), "nothing typed asks nothing");
+        assert_eq!(dialog.proof().refused(), Some(Refused::WrongPassword));
+        dialog.said(DialogMessage::Password(Secret::new("wrong one".into())));
         let Next::Asks(ask) = dialog.said(DialogMessage::Confirm) else { panic!("not asked") };
         assert!(sends(&ask, wire::TransferOwnership { user_id: "2".into(), current: "wrong one".into() }), "{ask:?}");
         assert!(!format!("{ask:?}").contains("wrong one"), "the password is never printed");
@@ -1324,6 +1328,7 @@ mod tests {
         member(&mut window, &clock, owls_id, MemberAction::Ban, "3");
         assert_eq!((banning(&window).name(), banning(&window).ask()), ("Bo", BanAsk::Ban));
         assert!(window.update(WindowMessage::Dialog(DialogMessage::Confirm), clock.at()).is_empty(), "no password yet");
+        assert_eq!(banning(&window).proof().refused(), Some(Refused::WrongPassword), "said as a wrong one");
         window.update(WindowMessage::Dialog(DialogMessage::Password(Secret::new("wrong one".into()))), clock.at());
         window.update(WindowMessage::Dialog(DialogMessage::Outside), clock.at());
         assert!(window.dialog().is_some(), "a typed password keeps it");

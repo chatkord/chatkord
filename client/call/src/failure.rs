@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn a_screen_the_server_cannot_carry_is_said_in_words_of_its_own() {
         let busy = LinkError::Refused(ErrorCode::ServerUnavailable);
-        assert_eq!(said(&watch(VoiceRefused::Link(busy))), "The server can’t send you this stream now.");
+        assert_eq!(said(&watch(VoiceRefused::Link(busy))), "The server can't send you this stream now.");
         let other = LinkError::Refused(ErrorCode::NotAuthorized);
         assert_eq!(
             said(&watch(VoiceRefused::Link(other))),

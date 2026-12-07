@@ -215,7 +215,7 @@ fn the_mobile_sheet_stands_the_names_under_the_picture_and_each_card_round_what_
         .find(|found| found.at.y > sheet.at.y && found.at.x < sheet.at.x + sheet.size.width / 2.0)
         .expect("the name on the sheet");
     assert!(name.at.y >= picture.at.y + picture.size.height, "under the picture: {:?} {:?}", name.at, picture.at);
-    let more = control(&drawn, BUTTON, "Copy user ID");
+    let more = control(&drawn, BUTTON, &WORDS.phrase(Phrase::MoreActionsProfile));
     assert!(more.at.y >= sheet.at.y + design::PROFILE_SHEET_BANNER, "under the banner: {:?}", more.at);
     let message = control(&drawn, BUTTON, "Message");
     let side = design::PROFILE_SHEET_SIDE;

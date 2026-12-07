@@ -431,10 +431,10 @@ mod server {
 
         let refused =
             run(set(ADA, Some(&text)), &mut Scripted::default(), &Platform::default(), &Trust::system()).await;
-        assert_eq!(refused, Err("That isn’t a PNG, JPEG or WebP picture.".to_string()), "the Words board's sentence");
+        assert_eq!(refused, Err("That isn't a PNG, JPEG or WebP picture.".to_string()), "the Words board's sentence");
         let refused =
             run(set(GRACE, Some(&photo)), &mut Scripted::default(), &Platform::default(), &Trust::system()).await;
-        assert_eq!(refused, Err("You can’t change this server’s picture.".to_string()));
+        assert_eq!(refused, Err("You can't change this server's picture.".to_string()));
         assert_eq!(greeted().await, None, "nothing was set");
 
         let mut person = Scripted::default();

@@ -41,18 +41,14 @@ impl Models {
     }
 }
 
-/// What the heading line adds on a webhooks page: the note of the page, and Create webhook (New webhook in a
-/// channel's window the server's one reads as its table's).
+/// What the heading line adds on the server's webhooks page: the note of the page, and New webhook; a channel's
+/// window carries its own heading in the page.
 pub(super) fn chrome(window: &Window, place: &Place) -> Chrome {
+    if place.channel_window().is_some_and(|open| open.webhooks().is_some()) {
+        return Chrome::default();
+    }
     let make = WindowMessage::At(place.id(), screens::PlaceMessage::Page(PageMessage::Webhooks(Said::Make)));
     let words = window.words();
-    if place.channel_window().is_some_and(|open| open.webhooks().is_some()) {
-        return Chrome {
-            action: Some(Action::of(phrase(words, Phrase::CreateWebhook), make)),
-            description: said(words.text(Text::ChannelWebhooksNote)),
-            ..Chrome::default()
-        };
-    }
     Chrome {
         action: Some(Action::of(phrase(words, Phrase::NewWebhook), make)),
         description: said(words.text(Text::WebhooksNote)),
@@ -160,6 +156,15 @@ pub(super) fn view(
 ) -> WebhooksSheetView {
     let words = window.words();
     let scoped = scope.is_some();
+    let (heading, description, create) = if scoped {
+        (
+            phrase(words, Phrase::Webhooks),
+            said(words.text(Text::ChannelWebhooksNote)),
+            phrase(words, Phrase::CreateWebhook),
+        )
+    } else {
+        Default::default()
+    };
     let dialog = match open.stage() {
         Stage::Listed => WebhookDialogView::default(),
         Stage::Making(making) => making_dialog(place, making, models, words),
@@ -182,6 +187,9 @@ pub(super) fn view(
                 heads: ModelRc::from(models.heads.clone()),
                 loading: phrase(words, Phrase::LoadingList),
                 scoped,
+                heading,
+                description,
+                create,
                 dialog,
                 ..WebhooksSheetView::default()
             };
@@ -191,6 +199,9 @@ pub(super) fn view(
                 loads: Loads::Failed,
                 failed: said(words.say(&Sentence::NoAnswer(place.server().shown().to_string()))),
                 scoped,
+                heading,
+                description,
+                create,
                 dialog,
                 ..WebhooksSheetView::default()
             };
@@ -241,6 +252,9 @@ pub(super) fn view(
         none: phrase(words, Phrase::NoWebhooks),
         none_note: if scoped { said(words.text(Text::ChannelNoWebhooks)) } else { SharedString::default() },
         scoped,
+        heading,
+        description,
+        create,
         regenerate: phrase(words, Phrase::RegenerateUrl),
         delete: phrase(words, Phrase::Delete),
         dialog,
@@ -268,6 +282,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             say(&kept, &sent, Said::Delete(id));
         }
     });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_create(move || say(&kept, &sent, Said::Make));
     let (sent, kept) = (send.clone(), held.clone());
     global.on_named(move |text| say(&kept, &sent, Said::Name(text.to_string())));
     let (sent, kept) = (send.clone(), held.clone());

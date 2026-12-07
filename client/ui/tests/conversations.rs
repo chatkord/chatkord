@@ -108,7 +108,7 @@ fn chat_rows() -> Window {
     let (mut window, owls) = harness::chatting(&clock());
     harness::people_listed(&mut window, &clock(), owls);
     let messages = vec![
-        said(1, 1, ADA, "who’s around tonight?"),
+        said(1, 1, ADA, "who's around tonight?"),
         said(2, 2, "bo", "yes! give me ten minutes"),
         said(3, 3, "bo", "and a long one that wraps once the text is large enough to need a second line"),
     ];

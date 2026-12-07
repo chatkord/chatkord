@@ -376,6 +376,7 @@ export component InvitesPage inherits VerticalLayout {
     }
     if InvitesSheet.view.loads != Loads.failed: CheckRow {
         text: InvitesSheet.view.dates-label;
+        small: true;
         on: InvitesSheet.view.created;
         toggled => {
             InvitesSheet.dates-toggled();

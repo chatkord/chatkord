@@ -341,7 +341,7 @@ mod tests {
             probe.heard(ProbeHeard::Notice(Subject::Microphone, Sentence::SoundGone { was: "Desk".into(), now: None }));
         }
         let shown: Vec<_> = probe.notices().into_iter().map(|one| one.said.in_english()).collect();
-        assert_eq!(shown, ["“Desk” isn’t connected, so Chatkord uses the default."], "said twice, shown once");
+        assert_eq!(shown, ["“Desk” isn't connected, so Chatkord uses the default."], "said twice, shown once");
         assert_eq!((probe.loudness(), probe.failed()), (Some(-49), None), "the page itself is as it was");
         probe.put_away(Subject::Microphone);
         assert!(probe.notices().is_empty());

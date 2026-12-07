@@ -62,7 +62,7 @@ impl Said<'_> {
         let value = proof.password();
         crate::bind::secret::view(
             self.words,
-            Phrase::YourPassword,
+            Phrase::PasswordLabel,
             SharedString::default(),
             value,
             proof.revealed(),
@@ -95,7 +95,6 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
             Sentence::Phrase(Phrase::SignOutTitle),
             ConfirmView {
                 body: said.phrase(Phrase::SignOutBody).into(),
-                note: call(Sentence::AlsoLeavesCall).unwrap_or_default().into(),
                 ..plain(Some(said.phrase(Phrase::StaySignedIn)), said.phrase(Phrase::SignOutAction), true, false, false)
             },
         ),
@@ -140,7 +139,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                     has_password: true,
                     password: said.password(proof),
                     problem: proof.refused().map(|refused| said.refusal(refused, None)).unwrap_or_default().into(),
-                    ..plain(cancel(), said.say(&Sentence::Leave(name.clone())), proof.ready(), proof.asking(), true)
+                    ..plain(cancel(), said.say(&Sentence::Leave(name.clone())), proof.offered(), proof.asking(), true)
                 },
             )
         }
@@ -159,7 +158,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                     has_password: true,
                     password: said.password(proof),
                     problem: proof.refused().map(|refused| said.refusal(refused, None)).unwrap_or_default().into(),
-                    ..plain(cancel(), action, proof.ready() && left == 0, proof.asking(), true)
+                    ..plain(cancel(), action, proof.offered() && left == 0, proof.asking(), true)
                 },
             )
         }
@@ -190,7 +189,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                     has_password: true,
                     password: said.password(proof),
                     problem: problem.unwrap_or_default().into(),
-                    ..plain(cancel(), said.say(&action), proof.ready(), proof.asking(), danger)
+                    ..plain(cancel(), said.say(&action), proof.offered(), proof.asking(), danger)
                 },
             )
         }
@@ -213,17 +212,11 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
         Asking::DeleteRole(deleting) => {
             let role = deleting.name().to_string();
             (
-                Sentence::DeleteRoleTitle(role.clone()),
+                Sentence::Phrase(Phrase::DeleteRole),
                 ConfirmView {
                     body: said.say(&Sentence::DeleteRoleBody(role.clone())).into(),
                     problem: deleting.problem().map(|problem| said.role(&role, problem)).unwrap_or_default().into(),
-                    ..plain(
-                        cancel(),
-                        said.say(&Sentence::DeleteRoleAction(role.clone())),
-                        !deleting.asking(),
-                        deleting.asking(),
-                        true,
-                    )
+                    ..plain(cancel(), said.phrase(Phrase::DeleteRole), !deleting.asking(), deleting.asking(), true)
                 },
             )
         }

@@ -112,6 +112,7 @@ pub(super) fn view(
             open: access.adding().is_some(),
             title: shown.title,
             find: phrase(words, Phrase::SearchRolesOrMembers),
+            find_name: phrase(words, Phrase::SearchRolesOrMembersName),
             query: shown.query,
             clear: shown.clear,
             roles_heading: shown.roles_heading,

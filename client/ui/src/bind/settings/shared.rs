@@ -86,6 +86,7 @@ pub(in crate::bind) fn colour_picker(
         hex: said(picker.typed()),
         hex_invalid: picker.typed_refused(),
         hex_hint: phrase(words, Phrase::ColourHexHint),
+        open_label: phrase(words, Phrase::ColourOpen),
         area_label: phrase(words, Phrase::ColourArea),
         hue_label: phrase(words, Phrase::ColourHue),
         hex_label: phrase(words, Phrase::ColourHex),

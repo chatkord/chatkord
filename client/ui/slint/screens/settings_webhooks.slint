@@ -101,6 +101,10 @@ export struct WebhooksSheetView {
     none-note: string,
     /// Whether the page is one channel's: no Channel column and no channel to choose.
     scoped: bool,
+    /// A channel's page: its heading, the line under it, and Create webhook's words; empty on the server's page.
+    heading: string,
+    description: string,
+    create: string,
     regenerate: string,
     delete: string,
     dialog: WebhookDialogView,
@@ -112,6 +116,8 @@ export global WebhooksSheet {
     in property <WebhooksSheetView> view;
     callback regenerate(index: int);
     callback delete(index: int);
+    /// Create webhook pressed, on a channel's page.
+    callback create();
     callback named(text: string);
     callback submit();
     callback channel-toggle();
@@ -127,10 +133,68 @@ export global WebhooksSheet {
 
 /// The page.
 export component WebhooksPage inherits VerticalLayout {
+    spacing: WebhooksSheet.view.scoped ? Size.space-l : 0;
+    if WebhooksSheet.view.scoped: VerticalLayout {
+        spacing: Size.space-m;
+        VerticalLayout {
+            spacing: Size.space-xs;
+            Label {
+                text: WebhooksSheet.view.heading;
+                look: Type.page-header;
+                accessible-role: AccessibleRole.text;
+            }
+            Label {
+                text: WebhooksSheet.view.description;
+                look: Type.row-note;
+                color: Colors.content-muted;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: WebhooksSheet.view.create;
+                variant: ButtonVariant.primary;
+                size: ButtonHeight.compact;
+                enabled: WebhooksSheet.view.loads != Loads.loading;
+                clicked => {
+                    WebhooksSheet.create();
+                }
+            }
+        }
+    }
+    if WebhooksSheet.view.scoped && WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0: VerticalLayout {
+        padding-top: Size.space-xxl;
+        padding-bottom: Size.space-xxl;
+        spacing: Size.space-s;
+        alignment: center;
+        Label {
+            text: WebhooksSheet.view.none;
+            look: Type.page-header;
+            horizontal-alignment: center;
+        }
+        Label {
+            text: WebhooksSheet.view.none-note;
+            look: Type.row-note;
+            color: Colors.content-muted;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            padding-top: Size.space-s;
+            alignment: center;
+            Button {
+                text: WebhooksSheet.view.create;
+                variant: ButtonVariant.primary;
+                size: ButtonHeight.compact;
+                clicked => {
+                    WebhooksSheet.create();
+                }
+            }
+        }
+    }
     if WebhooksSheet.view.loads == Loads.failed: Callout {
         view: { shown: true, tone: Tone.danger, title: "", said: WebhooksSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
     }
-    if WebhooksSheet.view.loads != Loads.failed: TableCard {
+    if WebhooksSheet.view.loads != Loads.failed && (!WebhooksSheet.view.scoped || WebhooksSheet.view.hooks.length > 0 || WebhooksSheet.view.loads == Loads.loading): TableCard {
         label: WebhooksSheet.view.table;
         TableHead {
             for head[index] in WebhooksSheet.view.heads: HeadCell {

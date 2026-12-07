@@ -428,6 +428,8 @@ listed! {
         RowTitle,
         /// A settings row's note, a section's or a page's description.
         RowNote,
+        /// A person's bio on their card.
+        Bio,
         /// The label over a card shown as a preview of what a form would save.
         PreviewLabel,
         /// A permission's name in an editor's list: a row's name, set tighter.
@@ -482,6 +484,7 @@ impl TypeStyle {
             | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
             | TypeStyle::Field
+            | TypeStyle::Bio
             | TypeStyle::MonoRow
             | TypeStyle::Tab => 14.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
@@ -515,7 +518,7 @@ impl TypeStyle {
             TypeStyle::PermissionTitle => 17.5,
             TypeStyle::Field | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
             TypeStyle::SettingsSub => 19.5,
-            TypeStyle::OptionLabel | TypeStyle::PreviewLabel => 21.0,
+            TypeStyle::OptionLabel | TypeStyle::PreviewLabel | TypeStyle::Bio => 21.0,
             TypeStyle::Toast => 22.0,
             TypeStyle::Section
             | TypeStyle::Body
@@ -549,6 +552,7 @@ impl TypeStyle {
             | TypeStyle::Message
             | TypeStyle::Stamp
             | TypeStyle::RowNote
+            | TypeStyle::Bio
             | TypeStyle::Field
             | TypeStyle::Footnote => Weight::Regular,
             TypeStyle::Muted => Weight::Light,
@@ -621,6 +625,7 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::Bio
             | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
             | TypeStyle::Field
@@ -823,6 +828,8 @@ crate::sized! {
     pub const SELECT_WIDE_LEAST: f32 = 288.0;
     /// Its widest.
     pub const SELECT_WIDE_MOST: f32 = 448.0;
+    /// What a titled select adds to its chosen words' width: its padding, its caret and the room Fluxer leaves.
+    pub const SELECT_HUG_PAD: f32 = 64.0;
     /// The square a select's caret stands in.
     pub const SELECT_CARET: f32 = 28.0;
     /// A button's height.
@@ -883,6 +890,8 @@ crate::sized! {
     pub const PANE_MOST: f32 = 480.0;
     /// The narrowest the content is left beside the rail and a docked pane: narrower, the pane folds into a drawer.
     pub const CONTENT_LEAST: f32 = 360.0;
+    /// The button that clears a search field, a square set in the field's end: Fluxer's.
+    pub const FIELD_CLEAR: f32 = 28.0;
     /// The search field in the top bar, centred on the bar: as wide as the room allows, up to this.
     pub const SEARCH_FIELD_WIDTH: f32 = 380.0;
     /// The members column beside the content as it starts, and after a reset.
@@ -1004,10 +1013,14 @@ crate::sized! {
     pub const RADIO_RING: f32 = 0.9;
     /// A check box's side, beside a choice of which any are taken.
     pub const CHECK_BOX: f32 = 24.0;
+    /// The small check box's side: Fluxer's.
+    pub const CHECK_BOX_SMALL: f32 = 18.0;
     /// The edge of a check box not ticked.
     pub const CHECK_BOX_EDGE: f32 = 1.0;
     /// The check inside a checked box.
     pub const CHECK_MARK: f32 = 18.0;
+    /// The check inside a checked small box: Fluxer's, three quarters of the box rounded down.
+    pub const CHECK_MARK_SMALL: f32 = 13.0;
     /// A check box's corners: rounded, never so far as to read as a radio's circle.
     pub const CHECK_BOX_RADIUS: f32 = 3.0;
     /// The dot a chosen radio mark holds.
@@ -1227,7 +1240,11 @@ crate::sized! {
     /// A role row's corner in the narrow shape: Fluxer's.
     pub const OVERRIDE_MOBILE_RADIUS: f32 = 6.0;
     /// The room between one role row and the next in the narrow shape: Fluxer's.
-    pub const OVERRIDE_MOBILE_GAP: f32 = 8.0;
+    pub const OVERRIDE_MOBILE_GAP: f32 = 4.0;
+    /// The room between a role list's heading and its rows in the narrow shape: Fluxer's.
+    pub const OVERRIDE_MOBILE_ROLES_GAP: f32 = 12.0;
+    /// The same for a channel's list of access overrides: Fluxer's.
+    pub const OVERRIDE_MOBILE_OVERRIDES_GAP: f32 = 16.0;
     /// The room between one group of an editor's permissions and the next: Fluxer's.
     pub const PERMISSION_GROUPS_GAP: f32 = 18.0;
     /// The width of the role editor's colour field beside its name: Fluxer's.
@@ -1506,6 +1523,10 @@ crate::sized! {
     pub const FIELD_CHANGE: std::time::Duration = std::time::Duration::from_millis(150);
     /// How long a dialog takes to open: Fluxer's.
     pub const DIALOG_OPEN: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long a scroll bar stays shown after the last scroll: Fluxer's.
+    pub const SCROLLER_LINGER: std::time::Duration = std::time::Duration::from_millis(1000);
+    /// How long a scroll bar takes to show or to go: Fluxer's.
+    pub const SCROLLER_FADE: std::time::Duration = std::time::Duration::from_millis(150);
     /// How long a person card's actions take to show under the pointer, or to go: Fluxer's.
     pub const CARD_ACTIONS_FADE: std::time::Duration = std::time::Duration::from_millis(300);
 }

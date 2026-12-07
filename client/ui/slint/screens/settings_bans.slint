@@ -1,9 +1,11 @@
-// Server settings › Bans: the banned, found by a search, each with Revoke ban.
+// Server settings › Bans: the banned, found by a search, each with a More options menu holding Revoke ban.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { AvatarSize } from "@tokens/looks.slint";
 import { Avatar, AvatarView } from "../components/avatar.slint";
-import { Button, ButtonHeight } from "../components/button.slint";
+import { ButtonHeight } from "../components/button.slint";
+import { MenuButton } from "../components/forms/menu_button.slint";
+import { Icons } from "@tokens/icons.slint";
 import { Callout, Tone } from "../components/callout.slint";
 import { Divider } from "../components/divider.slint";
 import { Label } from "../components/label.slint";
@@ -17,9 +19,8 @@ export struct BanRowView {
     avatar: AvatarView,
     name: string,
     handle: string,
-    /// Whether Revoke ban is offered to this account, and its name for a screen reader.
+    /// Whether Revoke ban is offered to this account.
     may-revoke: bool,
-    revoke-name: string,
 }
 
 /// Server settings › Bans, as Rust says it.
@@ -39,10 +40,9 @@ export struct BansSheetView {
     loading: string,
     none: string,
     none-note: string,
-    /// Revoke ban's words.
+    /// Revoke ban's words, and the name of the button at each row's end that opens the menu holding it.
     revoke: string,
-    /// Whether the buttons stand at the row's end, else under the name.
-    beside: bool,
+    more-label: string,
 }
 
 /// The bans page's view, and what a person does in it.
@@ -59,6 +59,7 @@ export global BansSheet {
 component BanRow inherits Rectangle {
     in property <BanRowView> ban;
     in property <int> at;
+    property <bool> menu-open;
     min-width: 0;
     preferred-width: 0;
     horizontal-stretch: 1;
@@ -72,7 +73,6 @@ component BanRow inherits Rectangle {
         padding-right: Size.row-inset;
         padding-top: Size.space-m;
         padding-bottom: Size.space-m;
-        spacing: Size.space-s;
         HorizontalLayout {
             spacing: Size.space-m;
             alignment: stretch;
@@ -97,28 +97,28 @@ component BanRow inherits Rectangle {
                     overflow: elide;
                 }
             }
-            if BansSheet.view.beside && ban.may-revoke: VerticalLayout {
+            if ban.may-revoke: VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 0;
-                Button {
-                    text: BansSheet.view.revoke;
-                    name: ban.revoke-name;
+                MenuButton {
+                    text: BansSheet.view.more-label;
+                    menu-title: ban.name;
+                    icon: Icons.dots-three-bold;
+                    icon-only: true;
                     size: ButtonHeight.compact;
-                    clicked => {
+                    end-aligned: true;
+                    choices: [{ label: BansSheet.view.revoke }];
+                    open: root.menu-open;
+                    toggle => {
+                        root.menu-open = !root.menu-open;
+                    }
+                    dismissed => {
+                        root.menu-open = false;
+                    }
+                    chose(index) => {
+                        root.menu-open = false;
                         BansSheet.revoke(root.at);
                     }
-                }
-            }
-        }
-        if !BansSheet.view.beside && ban.may-revoke: HorizontalLayout {
-            padding-left: Size.avatar-row + Size.space-m;
-            alignment: start;
-            Button {
-                text: BansSheet.view.revoke;
-                name: ban.revoke-name;
-                size: ButtonHeight.compact;
-                clicked => {
-                    BansSheet.revoke(root.at);
                 }
             }
         }

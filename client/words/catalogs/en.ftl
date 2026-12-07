@@ -13,7 +13,7 @@ saved-sign-in-expired = The saved sign-in has expired; enter your password.
 saved-sign-in-held = That server did not answer; your saved sign-in is kept, so nothing was lost.
 keyring-unavailable = The system keyring is not available, so you will be asked for your password next time.
 # Text: a forget or a sign-out the keyring would not carry out.
-token-left = The system keyring could not be used, so this server’s saved sign-in is still on this computer.
+token-left = The system keyring could not be used, so this server's saved sign-in is still on this computer.
 username-label = Username
 password-label = Password
 show-password = Show password
@@ -77,22 +77,22 @@ share-screen = Share
 # The same while sharing.
 stop-sharing = Stop sharing
 # Why the share button is dimmed on a device with nothing to encode a screen.
-cant-share-no-encoder = This device can’t share: its graphics card has no video encoder Chatkord can use.
+cant-share-no-encoder = This device can't share: its graphics card has no video encoder Chatkord can use.
 # Why it is dimmed for an account whose roles do not allow it.
-cant-share-not-allowed = You can’t share on this server.
+cant-share-not-allowed = You can't share on this server.
 turn-on-camera = Turn on camera
 stop-camera = Stop camera
-cant-camera-not-allowed = You can’t use the camera on this server.
+cant-camera-not-allowed = You can't use the camera on this server.
 # The share panel's and Settings' sound switches, with their hints.
 share-screen-sound = Share system sound with a whole screen
-share-screen-sound-hint = Never Chatkord’s own.
-share-window-sound = Share the app’s sound with a window
+share-screen-sound-hint = Never Chatkord's own.
+share-window-sound = Share the app's sound with a window
 # One's own share's popover: what its sound is.
 sound-everything = Sound: every app except Chatkord
 sound-off = Sound: off
 sound-not-found = No sound found for this window
 pick-sound-app = Pick the app whose sound to share:
-sound-own = No sound: Chatkord’s own is never shared
+sound-own = No sound: Chatkord's own is never shared
 # The share panel's one action: the desktop's own picker, or ours.
 choose-screen = Choose a screen or window…
 # Our own picker (Windows): its title, its two tabs and its action.
@@ -138,13 +138,13 @@ your-screen = Your stream
 # On that card while its first picture is awaited.
 share-starting = Starting your share…
 # On that card, where this device cannot show what it sends.
-own-screen-unshown = Your stream can’t be shown on this device.
+own-screen-unshown = Your stream can't be shown on this device.
 # A warning in the call: the share's encoder failed and another took over.
-share-now-on-processor = Your stream’s encoder stopped; the processor encodes it now.
-share-now-on-another-encoder = Your stream’s encoder stopped; another one encodes it now.
+share-now-on-processor = Your stream's encoder stopped; the processor encodes it now.
+share-now-on-another-encoder = Your stream's encoder stopped; another one encodes it now.
 # A warning in the call: the decoder of a screen this viewer watches failed and another took over.
-watched-now-on-processor = The decoder of { $name }’s stream stopped; the processor decodes it now.
-watched-now-on-another-decoder = The decoder of { $name }’s stream stopped; another one decodes it now.
+watched-now-on-processor = The decoder of { $name }'s stream stopped; the processor decodes it now.
+watched-now-on-another-decoder = The decoder of { $name }'s stream stopped; another one decodes it now.
 # In that popover: how the picture is decoded, with the interface after it, or that it fell back to software.
 hardware-decoded = Hardware decoded
 software-decoded = Software decoded
@@ -159,8 +159,8 @@ held-back = Held back by your connection
 # The action of a notice that a share stopped.
 share-again = Share again
 # The notice when the server ended a share because the account's roles no longer allow one.
-share-denied = You can’t share on this server anymore, so your share stopped.
-camera-not-allowed = You can’t use your camera on this server anymore, so it was turned off.
+share-denied = You can't share on this server anymore, so your share stopped.
+camera-not-allowed = You can't use your camera on this server anymore, so it was turned off.
 # The heading of the share panel.
 share-to-call = Share
 # On a shared screen's card while its first picture is awaited.
@@ -211,9 +211,9 @@ preview-title = Is this the right server?
 not-this-one = Not this one? Change
 invite-works = ✓ Your invite works
 owner-invite = Owner invite
-sign-in-there = You’ll sign in with your account there.
+sign-in-there = You'll sign in with your account there.
 # Text: an invite the server refused, under the address.
-invite-refused = This invite doesn’t work anymore. It was used up or ran out of time. Ask whoever sent it for a new one.
+invite-refused = This invite doesn't work anymore. It was used up or ran out of time. Ask whoever sent it for a new one.
 back = Back
 have-account = I have an account there
 name-hint = Letters, numbers, dots, dashes and underscores. Capitals are kept.
@@ -222,14 +222,14 @@ sign-in-instead = Sign in instead
 password-again-label = Password again
 long-enough = ✓ Long enough
 matches = ✓ Match
-differs = Doesn’t match
+differs = Doesn't match
 too-common = Too common to be safe
 create-action = Create account and join
 forgot-password = Forgot password?
 ok = OK
 new-here = New here?
 create-an-account = Create an account
-need-invite = New here? You’ll need an invite.
+need-invite = New here? You'll need an invite.
 paste-one = Paste one
 cancel = Cancel
 new-password-title = Set a new password
@@ -246,19 +246,19 @@ quiet-for-now = No one else is here yet. Invite people to get started.
 invite-more = Invite more people to join you here.
 too-many-tries = Too many tries. Wait a few minutes, then try again.
 # A certificate expired, revoked or for another name, or a server once vouched for that now signs its own.
-untrusted = This server’s certificate is not valid, so Chatkord will not connect to it.
+untrusted = This server's certificate is not valid, so Chatkord will not connect to it.
 # A server that speaks only TLS 1.2 or older.
 old-encryption = This server uses an outdated version of TLS, so Chatkord will not connect to it.
 # The first-use prompt for a server whose certificate no authority signed: what it is, then what to weigh.
 self-signed = This server uses a self-signed certificate.
 # Text: what to weigh before trusting it.
-self-signed-body = Chatkord cannot verify who operates it. Continue only if you know and trust the server’s administrator.
+self-signed-body = Chatkord cannot verify who operates it. Continue only if you know and trust the server's administrator.
 # Over the SHA-256 of a server's key, shown as information.
 fingerprint = Fingerprint
 trust-server = Trust this server
 # A server that presented another key than the one this device trusts for it, and what that may mean.
 key-changed = The certificate this server presented does not match the one this device trusts.
-key-changed-why = The server’s administrator may have replaced it, or the connection may be intercepted.
+key-changed-why = The server's administrator may have replaced it, or the connection may be intercepted.
 # Text: what to do about it.
 key-changed-body = Nothing was sent to the server. Trust the new certificate only if its administrator confirms the change.
 previous-fingerprint = Previous fingerprint
@@ -270,7 +270,7 @@ server-too-old = This server is older than this app.
 # The server speaks a newer major than this app.
 update-to-join = Update Chatkord to join this server.
 # Something pasted as an invite link that is not one: cut short, or with more after it.
-not-a-link = That isn’t a whole invite link. Paste the link you were sent.
+not-a-link = That isn't a whole invite link. Paste the link you were sent.
 # The content area of a server with no text channel, while no call is open.
 pick-voice-channel = Pick a voice channel to join.
 # The same where the server has a text channel.
@@ -298,14 +298,12 @@ rail-signed-out = signed out
 rail-connecting = connecting
 rail-identity-changed = identity changed
 # After a server's name in the rail: the call this window is in is on it.
-rail-in-call = you’re in a call here
+rail-in-call = you're in a call here
 # Beside the username a signed-out server remembers: sign in as someone else.
 not-you = Not you? Use another account
 # A sign-in under way on a server's own panel.
 signing-in-now = Signing in…
 close = Close
-close-settings = Close settings
-close-server-settings = Close server settings
 copy-address = Copy server address
 remove-here = Remove from this device
 sign-out-action = Sign out
@@ -314,10 +312,9 @@ stay-signed-in = Stay signed in
 quit-title = Quit Chatkord?
 quit-action = Quit
 # Text: the note in the confirmation to remove a server.
-remove-body = You’ll be signed out here. Your account and the server stay. To come back, you’ll need its address or an invite.
+remove-body = You'll be signed out here. Your account and the server stay. To come back, you'll need its address or an invite.
 owner-leave-body = Give ownership to another member before you leave. Removing it from this device is always possible.
-your-password = Your password
-password-doesnt-match = That password doesn’t match.
+password-doesnt-match = That password doesn't match.
 sign-out-instead = Sign out instead
 invite-people = Invite people
 invite-members = Invite members
@@ -375,7 +372,7 @@ custom = Custom
 # What the custom number's slider and field are named for a screen reader.
 uses-label = People who can use it
 # An invite that gives a role this account may not give.
-invite-role-refused = You can’t give that role.
+invite-role-refused = You can't give that role.
 optional = Optional
 who-is-it-for = Who is it for?
 create-invite-link = Create invite link
@@ -391,10 +388,10 @@ used-head = Used
 ends-head = Ends
 no-invites = No invites working right now. Make one to invite people.
 no-note = No note
-# Text: on the server’s settings pages.
+# Text: on the server's settings pages.
 webhooks-note = View and manage every webhook configured across your server.
 webhooks-failed = Failed to load webhooks
-# Text: on the server’s settings pages.
+# Text: on the server's settings pages.
 invites-note = View all invites for this server. To create a new invite, go to a channel and use the invite button.
 show-created-date = Show creation date instead of expiration date
 inviter = Inviter
@@ -404,8 +401,8 @@ created-column = Created
 expired = Expired
 never = Never
 revoke-invite = Revoke invite
-# Text: on the server’s settings pages.
-server-no-invites = This server doesn’t have any invite links yet. Go to a channel and create an invite to invite people.
+# Text: on the server's settings pages.
+server-no-invites = This server doesn't have any invite links yet. Go to a channel and create an invite to invite people.
 invites-failed = Failed to load invites
 banned-users = Banned users
 bans-note = View and manage banned users.
@@ -418,16 +415,16 @@ revoke-ban-body = Are you sure you want to revoke the ban for { $name }? They wi
 revoked-ban = Revoked ban for { $name }
 uses-of = { $uses } / { $most }
 delete-invite-title = Delete this invite?
-delete-invite-body = Anyone who hasn’t used it yet won’t be able to join with it.
+delete-invite-body = Anyone who hasn't used it yet won't be able to join with it.
 delete-invite = Delete invite
-cant-delete-invite = You can’t delete this invite.
+cant-delete-invite = You can't delete this invite.
 plain-text-only = Use plain text only.
 members = Members
 reset-password-action = Reset password
 make-owner = Make owner
 choose-new-owner = Choose a new owner
 also-delete-my-messages = Also delete my messages
-shown-as-deleted-for-everyone = They’ll show as deleted for everyone.
+shown-as-deleted-for-everyone = They'll show as deleted for everyone.
 # Server settings › Members: its two lists, the search over them, and a banned member's row.
 who-to-list = Who to list
 banned = Banned
@@ -450,7 +447,7 @@ everyone = Everyone
 role-name = Role name
 role-colour-help = Shown beside the members who hold it.
 # Text: in place of the owner role's settings.
-owner-role-body = The owner holds every word and acts on everyone. This role moves only when the server’s ownership does, from Members.
+owner-role-body = The owner holds every word and acts on everyone. This role moves only when the server's ownership does, from Members.
 default-role-body = Everyone holds it, and it stays last.
 give-only-held = You can give only the words you hold.
 delete-role = Delete role
@@ -461,13 +458,13 @@ new-role = New role
 delete-role-body = Are you sure you want to delete the { $name } role? Any members with this role will no longer have it.
 role-editor-note = Configure role settings and permissions
 role-color = Role color
-# Text: on a role’s page.
+# Text: on a role's page.
 role-color-note = Type a color (hex, rgb(), hsl(), or name) or use the picker.
-# Text: on a role’s page.
-color-invalid = That doesn’t look like a valid color. Try hex, rgb(), hsl(), or a CSS color name.
+# Text: on a role's page.
+color-invalid = That doesn't look like a valid color. Try hex, rgb(), hsl(), or a CSS color name.
 role-name-required = Role name is required
 role-name-required-note = Give the role a name before saving.
-# Text: on a role’s page.
+# Text: on a role's page.
 clear-permissions-note = Use this button to quickly clear all permissions.
 clear-permissions = Clear permissions
 search-permissions = Search permissions
@@ -476,11 +473,11 @@ server-wide = Server-wide
 channel-access = Channel access
 messages-and-media = Messages & media
 audio-and-video = Audio & video
-# Text: on a role’s page.
+# Text: on a role's page.
 role-above-yours = You cannot edit a role at or above your highest role
-# Text: on a role’s page.
-grant-not-held = You cannot grant a permission you don’t have
-# Text: on a role’s page.
+# Text: on a role's page.
+grant-not-held = You cannot grant a permission you don't have
+# Text: on a role's page.
 grant-would-remove = You cannot remove this permission because it would remove it from you
 roles-updated = Roles updated successfully
 role-created = Role created successfully
@@ -501,13 +498,13 @@ grant-attach-files = Attach files
 grant-attach-files-line = Upload files and media in messages.
 grant-manage-messages = Manage messages
 # Text: the line under the permission.
-grant-manage-messages-line = Delete other members’ messages. Pinning is controlled separately.
+grant-manage-messages-line = Delete other members' messages. Pinning is controlled separately.
 grant-pin-messages = Pin messages
 # Text: the line under the permission.
 grant-pin-messages-line = Pin or unpin any message.
 grant-mention-everyone = Use @everyone/@here and @roles
 # Text: the line under the permission.
-grant-mention-everyone-line = Mention everyone or any role (even if the role isn’t set to be mentionable).
+grant-mention-everyone-line = Mention everyone or any role (even if the role isn't set to be mentionable).
 grant-start-voice = Connect to voice
 # Text: the line under the permission.
 grant-start-voice-line = Join voice channels and hear others.
@@ -537,34 +534,34 @@ grant-manage-roles = Manage roles
 grant-manage-roles-line = Create, edit, or delete roles below your highest role. Also allows editing channel permission overwrites.
 grant-manage-emoji = Manage emoji
 # Text: the line under the permission.
-grant-manage-emoji-line = Upload, rename and delete the server’s own emoji.
+grant-manage-emoji-line = Upload, rename and delete the server's own emoji.
 grant-manage-webhooks = Manage webhooks
 # Text: the line under the permission.
 grant-manage-webhooks-line = Create, edit, or delete webhooks.
 grant-manage-server = Manage server
 # Text: the line under the permission.
 grant-manage-server-line = Edit global settings like name, description, and icon.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-channel-read-channel-line = See this channel. Denying it for @everyone makes the channel private.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-send-message-channel-line = Send messages in this channel.
-# Text: under a permission, in a channel’s settings.
-grant-manage-messages-channel-line = Delete other members’ messages in this channel. Pinning is controlled separately.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
+grant-manage-messages-channel-line = Delete other members' messages in this channel. Pinning is controlled separately.
+# Text: under a permission, in a channel's settings.
 grant-pin-messages-channel-line = Pin or unpin any message in this channel.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-attach-files-channel-line = Upload files and media in this channel.
-# Text: under a permission, in a channel’s settings.
-grant-mention-everyone-channel-line = Mention everyone or any role in this channel (even if the role isn’t set to be mentionable).
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
+grant-mention-everyone-channel-line = Mention everyone or any role in this channel (even if the role isn't set to be mentionable).
+# Text: under a permission, in a channel's settings.
 grant-add-reactions-channel-line = Add new reactions to messages in this channel.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-start-voice-channel-line = Join this voice channel and hear others. Denying it along with View channel for @everyone makes the channel private.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-speak-channel-line = Talk in this voice channel. Without this permission, members stay muted until someone with the “Mute members” permission unmutes them.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-share-screen-channel-line = Share a screen and its sound in this voice channel.
-# Text: under a permission, in a channel’s settings.
+# Text: under a permission, in a channel's settings.
 grant-share-camera-channel-line = Turn on a camera in this voice channel.
 channels = Channels
 create-channel = Create channel
@@ -575,8 +572,8 @@ channel-example = Movie night
 rename = Rename
 delete = Delete
 save = Save
-delete-voice-body = Everyone in it leaves the call. This can’t be undone.
-cant-manage-channels = You can’t manage channels.
+delete-voice-body = Everyone in it leaves the call. This can't be undone.
+cant-manage-channels = You can't manage channels.
 channel-gone = This channel was deleted.
 # The person's profile page, in its nav and over it.
 # Beside the username on the profile page.
@@ -584,7 +581,7 @@ channel-gone = This channel was deleted.
 press-enter-to-save = Press Enter to save
 saving = Saving…
 saved = ✓ Saved
-name-not-accepted = That name can’t be used. Choose another.
+name-not-accepted = That name can't be used. Choose another.
 # The name of the person's own page of settings, in its nav and over it.
 account = Account
 change-password-action = Change password
@@ -592,8 +589,8 @@ change-password-title = Change password
 change-password-line = Changing it signs you out on your other devices.
 current-password-label = Current password
 save-password-action = Save password
-same-as-now = That’s the password you have now.
-password-not-accepted = That password can’t be used. Choose another.
+same-as-now = That's the password you have now.
+password-not-accepted = That password can't be used. Choose another.
 on-this-device = On this device.
 leave-action = Leave
 # A toast.
@@ -665,6 +662,7 @@ colour-area = Color and brightness
 colour-hue = Hue
 colour-hex = Hex
 colour-hex-hint = Use six hex digits, like #FF8A5B.
+colour-open = Open color picker
 overview = Overview
 # The server's picture row: its buttons, and the word while one goes up.
 choose-picture = Choose a picture
@@ -738,7 +736,7 @@ set-from-room = Set from my room
 event-sounds = Event sounds
 # Settings › Notifications: the sound of a message that would alert, kept apart from the window's own sounds.
 message-sounds = Message sounds
-message-sounds-note = A sound when a message would alert you, unless you’re reading its conversation.
+message-sounds-note = A sound when a message would alert you, unless you're reading its conversation.
 start-minimized = Start minimized
 close-to-tray = Close to tray
 no-tray = Some Linux desktops show no tray. There, closing the window quits Chatkord.
@@ -797,7 +795,7 @@ tray-restart = Restart to update
 not-connected = Not connected
 nothing-answers = Nothing answers at that address.
 no-such-host = No server could be found by that name.
-no-network = This device isn’t connected to the internet. Check your connection, then try again.
+no-network = This device isn't connected to the internet. Check your connection, then try again.
 not-a-chatkord-server = That address is not a Chatkord server.
 no-answer-in-time = The server did not answer in time.
 server-stopped-answering = The server stopped answering.
@@ -808,23 +806,23 @@ start-no-graphics = Chatkord cannot start: no graphics card here can show its wi
 start-no-window = Chatkord cannot start: its window could not be opened.
 start-failed = Chatkord cannot start. Something went wrong that it could not get past.
 start-too-slow = Chatkord took too long to start, so it stopped. Its log says where it waited.
-server-unreadable = That server answered something Chatkord can’t read.
+server-unreadable = That server answered something Chatkord can't read.
 # A refusal, by the code the server answered with.
 refused-unsaid = The server refused without saying why.
-refused-unknown-op = That server doesn’t know this request.
-refused-unreadable = The server couldn’t read what this device sent.
+refused-unknown-op = That server doesn't know this request.
+refused-unreadable = The server couldn't read what this device sent.
 refused-signed-out = This session is not signed in; sign in again.
 refused-not-allowed = Your account may not do that.
 refused-too-soon = That was too soon; try again in a moment.
-refused-unavailable = That server isn’t available now; try again later.
-refused-not-found = That isn’t there, or your account can’t see it.
-refused-invalid = The server couldn’t take that request.
+refused-unavailable = That server isn't available now; try again later.
+refused-not-found = That isn't there, or your account can't see it.
+refused-invalid = The server couldn't take that request.
 refused-already-in-voice = This account is already in voice.
 refused-name-taken = That name is taken.
-refused-store-full = The server’s disk is full.
+refused-store-full = The server's disk is full.
 refused-list-changed = The list changed meanwhile; try again.
-refused-no-voice-address = This server can’t take calls until its public address is set.
-refused-no-voice-address-manage = Set this server’s public address in Server settings › Hosting so calls can connect.
+refused-no-voice-address = This server can't take calls until its public address is set.
+refused-no-voice-address-manage = Set this server's public address in Server settings › Hosting so calls can connect.
 # A join to a voice channel at its user limit, and a camera asked for past the room's camera limit.
 refused-room-full = This voice channel is at its user limit. Try again later or join a different channel.
 refused-cameras-full = This channel is at its camera limit.
@@ -844,36 +842,36 @@ closed-password-changed = Your password was changed on another device. Sign in w
 closed-password-reset = An admin reset your password. Sign in with the temporary password they gave you.
 closed-account-deleted = This account was deleted from this server.
 closed-banned = An admin banned this account from this server.
-picture-unreadable = That picture can’t be read. Choose another one.
+picture-unreadable = That picture can't be read. Choose another one.
 file-signed-out = This session is not signed in; sign in again.
-cant-change-picture = You can’t change this server’s picture.
+cant-change-picture = You can't change this server's picture.
 picture-gone = That picture is no longer on the server.
-not-a-picture = That isn’t a PNG, JPEG or WebP picture.
+not-a-picture = That isn't a PNG, JPEG or WebP picture.
 server-full = The server has no room for more files. Ask whoever runs it.
 too-many-requests = Too many requests; try again in a moment.
 # The server holds as many connections as it may.
 server-busy = The server is busy; try again in a moment.
-server-couldnt-do-it = The server couldn’t do that. Try again later.
-file-not-taken = The server didn’t take that file.
+server-couldnt-do-it = The server couldn't do that. Try again later.
+file-not-taken = The server didn't take that file.
 # The composer's strip: more files picked than a message carries, or one whose name a server cannot take.
 too-many-files = A message carries at most 10 files.
-file-name-refused = That file’s name can’t be sent. Rename it and try again.
+file-name-refused = That file's name can't be sent. Rename it and try again.
 no-file-picker = This system has no file picker.
 no-save-dialog = This system has no way to ask where to save a file.
-link-not-opened = That link couldn’t be opened.
-file-unreadable = That file can’t be read.
+link-not-opened = That link couldn't be opened.
+file-unreadable = That file can't be read.
 # A file sent from this device, or saved to it, that could not be read or written there.
-file-on-device = That file couldn’t be read or written on this device.
-cant-attach-files = You can’t attach files in this channel.
-cant-add-emoji = You can’t add emoji to this server.
+file-on-device = That file couldn't be read or written on this device.
+cant-attach-files = You can't attach files in this channel.
+cant-add-emoji = You can't add emoji to this server.
 file-gone = That file is no longer on the server.
 emoji-too-large = That picture is over { $size }. Choose a smaller one.
 # An attachment over the most the server takes for one file, as its host set it: "50 MB".
 file-too-large = This file is over { $size }.
 file-too-large-unsaid = This file is larger than this server takes.
 # The account's files at the most this server keeps for one account, as its host set it: "1 GB".
-files-used = You’ve used your { $size } for files on this server.
-files-used-unsaid = You’ve used all the room this server keeps for your files.
+files-used = You've used your { $size } for files on this server.
+files-used-unsaid = You've used all the room this server keeps for your files.
 screen-unreachable = The screen could not be reached.
 screen-needs-copy = This screen cannot be shared without copying it, which is not done.
 screen-size-unshareable = This screen has a size that cannot be shared.
@@ -881,22 +879,22 @@ capture-stopped = Sharing the screen stopped working.
 capture-needs-pipe-wire = Sharing the screen needs PipeWire, which this device does not have.
 share-ended = The screen is no longer being shared.
 screen-silent = The screen sent no picture in that time.
-encoder-refused-size = This device’s video encoder would not take the screen at this size.
-video-hardware-closed = This device’s video hardware did not open.
+encoder-refused-size = This device's video encoder would not take the screen at this size.
+video-hardware-closed = This device's video hardware did not open.
 screen-resized = The screen changed size while it was being shared.
 # Text: a share that could not begin.
-video-hardware-needs-copy = This device’s video hardware cannot take the screen’s pictures without copying them, which is not done.
+video-hardware-needs-copy = This device's video hardware cannot take the screen's pictures without copying them, which is not done.
 encode-stopped = Encoding the screen stopped working.
-share-sound-needs-pipe-wire = The share’s sound needs PipeWire, which this device does not have.
+share-sound-needs-pipe-wire = The share's sound needs PipeWire, which this device does not have.
 share-sound-needs-newer-windows = This version of Windows cannot share sound.
-share-sound-stream = The share’s sound could not start.
-share-sound-stopped = The share’s sound stopped; Chatkord is trying to bring it back.
-camera-denied = Your system’s privacy settings don’t let Chatkord use the camera.
-camera-busy = Couldn’t turn on the camera. Another app may be using it.
+share-sound-stream = The share's sound could not start.
+share-sound-stopped = The share's sound stopped; Chatkord is trying to bring it back.
+camera-denied = Your system's privacy settings don't let Chatkord use the camera.
+camera-busy = Couldn't turn on the camera. Another app may be using it.
 camera-gone = The camera was disconnected.
 camera-format = This camera offers no picture Chatkord can send.
-camera-unavailable = Cameras aren’t available on this system yet.
-voice-offer = The server’s voice details could not be read.
+camera-unavailable = Cameras aren't available on this system yet.
+voice-offer = The server's voice details could not be read.
 voice-engine = Your voice could not be set up on this device.
 call-faulted = This call stopped after a fault in Chatkord; reconnecting to the server.
 engine-stalled = Your device did not answer in time.
@@ -911,20 +909,20 @@ picker-unavailable = Screen sharing is not available on this system yet.
 nothing-chosen = Nothing was chosen to share.
 picker-failed = The desktop could not start the share.
 cannot-decode = This device cannot decode the stream.
-screen-not-carried = The server can’t send you this stream now.
-share-sound-not-carried = The server can’t send you this stream’s sound now.
+screen-not-carried = The server can't send you this stream now.
+share-sound-not-carried = The server can't send you this stream's sound now.
 # Over a watched stream's card, above its name, while this computer cannot decode it as fast as it comes.
-cant-keep-up = This computer can’t keep up with this stream.
+cant-keep-up = This computer can't keep up with this stream.
 # In a watched stream's popover, a warning, while the same holds.
-cant-keep-up-note = This computer can’t keep up with this stream
+cant-keep-up-note = This computer can't keep up with this stream
 
 ## Sentences that name something: a server, a person, a number.
 
 # Under the server's picture row: what it takes, from the bounds the server keeps.
 not-found = No server answers at “{ $host }”. Check the spelling.
-not-chatkord = “{ $host }” isn’t a Chatkord server.
+not-chatkord = “{ $host }” isn't a Chatkord server.
 # A call whose media never connected, or whose voice address named nothing this device may reach.
-voice-unreached = Voice couldn’t reach { $host } on port { $port }; a firewall may block it.
+voice-unreached = Voice couldn't reach { $host } on port { $port }; a firewall may block it.
 # What this call has sent, and has received, as a size.
 sent-size = ↑ { $size }
 received-size = ↓ { $size }
@@ -963,7 +961,7 @@ day-month = { $day } { $month ->
 }
 # When an invite stops working.
 until = · until { day-month }
-youll-own = You’ll own { $server }.
+youll-own = You'll own { $server }.
 create-title = Create your account on { $server }
 sign-in-title = Sign in to { $server }
 # Spaces in a username, and the name with dots instead.
@@ -974,9 +972,9 @@ taken = The name “{ $name }” is taken on { $server }. Is it yours?
 # A new password's placeholder: the fewest characters it may have.
 at-least = At least { $fewest } characters
 to-go = { $left } more to go
-no-answer = { $server } didn’t answer. Check your connection and try again.
+no-answer = { $server } didn't answer. Check your connection and try again.
 already-have = Already have an account on { $server }?
-wrong = That username or password doesn’t match on { $server }.
+wrong = That username or password doesn't match on { $server }.
 forgot = Only the owner or an admin of { $server } can reset it. Ask one of them for a temporary password, then sign in with it.
 creating = Creating your account on { $server }…
 signing-in = Signing in to { $server }…
@@ -992,18 +990,18 @@ sign-in-expired = Your sign-in has expired. Sign in again to continue.
 # The same: it signed out on another device.
 signed-out-elsewhere = You were signed out of { $server } on another device. Sign in again to continue.
 # The same: its account was deleted.
-account-deleted-on = Your account on { $server } was deleted. To come back, you’ll need a new invite.
+account-deleted-on = Your account on { $server } was deleted. To come back, you'll need a new invite.
 # A server that does not answer, as its panel's title.
-not-answering = { $server } isn’t answering
+not-answering = { $server } isn't answering
 # When the next try is, in whole seconds.
-trying-in = You’re still signed in. { $seconds ->
+trying-in = You're still signed in. { $seconds ->
     [0] Trying again now.
     [one] Trying again in 1 second.
    *[other] Trying again in { $seconds } seconds.
 } Your other servers keep working.
 lost = Connection to { $server } lost. Reconnecting…
 # Back after a drop that left this call.
-back-after-drop = You’re back. You left { $channel } when the connection dropped.
+back-after-drop = You're back. You left { $channel } when the connection dropped.
 rejoin = Rejoin { $channel }
 # Where the account is: in this voice channel.
 in-channel = In { $channel }
@@ -1012,17 +1010,17 @@ join-channel = Join { $channel }
 # The row of the channel this account's call is in: a click opens the call.
 open-channel = Open { $channel }
 # A microphone or speaker that is not connected, and the device used instead.
-sound-gone = “{ $was }” isn’t connected, so Chatkord uses “{ $now }”.
+sound-gone = “{ $was }” isn't connected, so Chatkord uses “{ $now }”.
 # The same, and the system's default is used instead.
-sound-gone-to-default = “{ $was }” isn’t connected, so Chatkord uses the default.
+sound-gone-to-default = “{ $was }” isn't connected, so Chatkord uses the default.
 # A microphone or speaker that was not connected and is again.
 sound-back = “{ $name }” is connected again.
 # The title of a call whose channel was deleted.
 channel-was-deleted = { $channel } was deleted
 # The title of a call that could not be made.
-could-not-join = Couldn’t join { $channel }
+could-not-join = Couldn't join { $channel }
 raised-on = You have a higher role on { $server } now
-no-longer-on = You’re no longer on { $server }
+no-longer-on = You're no longer on { $server }
 # The heading of the panel of a server that presented another key than the one this device trusts.
 identity-changed = The identity of { $server } has changed
 # Why a server's panel asks for the password: this device signed out of it.
@@ -1035,15 +1033,15 @@ remove-action = Remove { $server }
 remove-from-here = Remove { $server } from this device
 leave-server = Leave { $server }
 leave-title = Leave { $server }?
-leave-body = This deletes your account on { $server }. To come back, you’ll need a new invite.
+leave-body = This deletes your account on { $server }. To come back, you'll need a new invite.
 # A confirmation's note when the server holds this window's call: the channel.
-also-leaves-call = You’ll also leave the call in { $channel }.
+also-leaves-call = You'll also leave the call in { $channel }.
 # Closing the window during a call asks first: the call's channel.
 quit-leaves-call = Closing Chatkord leaves the call in { $channel }.
 copied = Address of { $server } copied
 you-left = You left { $channel }
 # An administrator took the account out of a channel.
-out-of = You’re out of { $channel }
+out-of = You're out of { $channel }
 # What an administrator did.
 taken-out-of = An admin took you out of { $channel }.
 # The same, said while another server is open: the channel and the server it is on.
@@ -1064,15 +1062,15 @@ people = { $count ->
    *[other] { $count } people
 }
 # A watched screen's heading: whose it is.
-screen-of = { $name }’s stream
+screen-of = { $name }'s stream
 # The card of a watched screen playing in a window of its own.
-screen-out = { $name }’s stream is in its own window
+screen-out = { $name }'s stream is in its own window
 # A watched screen over the whole display, as a screen reader names it: whose it is.
-full-screen-of = { $name }’s stream, full screen
+full-screen-of = { $name }'s stream, full screen
 # The popover of how loud a shared screen's sound plays here, and its row in Audio controls: whose screen it is.
-sound-from-screen = Sound from { $name }’s stream
+sound-from-screen = Sound from { $name }'s stream
 # A watched screen's picture while its connection comes back.
-reconnecting-to = Reconnecting to { $name }’s stream…
+reconnecting-to = Reconnecting to { $name }'s stream…
 # One's own share's sound, from a window's app.
 sound-of = Sound: { $name }
 # One's own screen sent smaller than it is: the screen's size.
@@ -1127,33 +1125,31 @@ kick-member = Kick { $name }
 kick-title = Kick { $name }?
 kick-body = { $name } is signed out on every device. Their account stays, so they can sign in again; to keep them out, ban them.
 kicked = { $name } was signed out everywhere.
-cant-kick = You can’t kick { $name }.
+cant-kick = You can't kick { $name }.
 ban-member = Ban { $name }
 ban-title = Ban { $name }?
-ban-body = { $name } is signed out everywhere and can’t sign in to { $server } until they’re unbanned. Their messages stay.
+ban-body = { $name } is signed out everywhere and can't sign in to { $server } until they're unbanned. Their messages stay.
 unban-member = Unban { $name }
 unban-title = Unban { $name }?
 unban-body = { $name } can sign in to { $server } again with their own password.
-cant-ban = You can’t ban { $name }.
-cant-unban = You can’t unban { $name }.
+cant-ban = You can't ban { $name }.
+cant-unban = You can't unban { $name }.
 # A change to a role the server refused as not allowed: the role's name.
-cant-change-role = You can’t change { $role }.
+cant-change-role = You can't change { $role }.
 # Text: why a role cannot be edited.
 role-locked = You cannot edit this role because it is at or above your highest role
 # Where a new role starts: the default role's name.
 create-role-body = It starts just above { $role } and adds nothing until you give it words.
-delete-role-title = Delete { $role }?
-delete-role-action = Delete { $role }
 # The server holds as many roles as it may.
 too-many-roles = A server holds at most { $most } roles.
-cant-change-roles = You can’t change { $name }’s roles.
-cant-reset = You can’t reset { $name }’s password.
-reset-title = Reset { $name }’s password?
-reset-body = { $name } will be signed out everywhere. You’ll get a temporary password to give them.
+cant-change-roles = You can't change { $name }'s roles.
+cant-reset = You can't reset { $name }'s password.
+reset-title = Reset { $name }'s password?
+reset-body = { $name } will be signed out everywhere. You'll get a temporary password to give them.
 temporary-for = Temporary password for { $name }
 hand-over = Share it with { $name } privately, in person or in a message. They choose their own password when they sign in.
 transfer-title = Make { $name } the owner of { $server }?
-transfer-body = You’ll keep the role just below theirs, if there is one. Only { $name } can give ownership back.
+transfer-body = You'll keep the role just below theirs, if there is one. Only { $name } can give ownership back.
 transfer-action = Make { $name } the owner
 # A share that ended without being stopped, or could not begin, and why.
 share-stopped = Your share stopped. { $why }
@@ -1170,7 +1166,7 @@ send = Send
 # Send's tooltip while the composer holds more than a message may.
 too-long-to-send = Too long to send
 # In place of the composer where this account's roles do not let it send.
-cannot-send = You can’t send messages in #{ $channel }.
+cannot-send = You can't send messages in #{ $channel }.
 # A deleted message's place in its run.
 message-deleted = Message deleted
 # After an edited message's words.
@@ -1192,7 +1188,7 @@ day-line = { $weekday ->
 # At the top of the list while older messages are read.
 loading-older = Loading older messages…
 # Over the composer while the newest messages are not shown.
-viewing-older = You’re viewing older messages
+viewing-older = You're viewing older messages
 jump-to-present = Jump to present
 # A channel's beginning, at the top of its list: its welcome, and under it what this is. A voice channel's chat
 # says the same of itself, by its name alone.
@@ -1216,6 +1212,7 @@ spoiler-shown = Spoiler: { $text }
 react = React
 reply = Reply
 more-actions = More
+more-options = More options
 pin-message = Pin message
 unpin-message = Unpin message
 # A message's reactions: the way to add one, and a chip as a screen reader says it, one's own marked.
@@ -1290,12 +1287,12 @@ emoji-full = { $server } has { $most } emoji, the most a server holds. Delete on
 name-emoji = Name the new emoji
 # The confirmation before an emoji is deleted.
 delete-emoji-title = Delete :{ $name }:?
-delete-emoji-body = Messages and reactions that used it show :{ $name }: as text instead. This can’t be undone.
+delete-emoji-body = Messages and reactions that used it show :{ $name }: as text instead. This can't be undone.
 delete-emoji-action = Delete emoji
 # The confirmation before a message is deleted: its heading, a line of what it says, and a note.
-delete-message-title = Delete { $author }’s message?
+delete-message-title = Delete { $author }'s message?
 delete-message-line = “{ $line }”
-delete-message-note = This can’t be undone.
+delete-message-note = This can't be undone.
 
 # A list of names said together: a name after the ones before it.
 list-comma = { $first }, { $rest }
@@ -1315,10 +1312,10 @@ hide-call-chat = Hide chat
 # The grip on the edge of a call's chat column that resizes it.
 call-chat-width = Chat width
 # A moderation the server refused because the person was no longer in a call: their name.
-not-muted-left = { $name } couldn’t be muted for everyone: they left the call.
-not-taken-out-left = { $name } couldn’t be taken out of voice: they left the call.
+not-muted-left = { $name } couldn't be muted for everyone: they left the call.
+not-taken-out-left = { $name } couldn't be taken out of voice: they left the call.
 # The side pane's list of channels, for a screen reader.
-channels-in-order = Channels, in the server’s order
+channels-in-order = Channels, in the server's order
 # A category's "+" in the side pane: its name.
 create-channel-in = Create a channel in { $category }
 # The items of a channel's and a category's menus.
@@ -1333,7 +1330,7 @@ rename-text-title = Rename #{ $name }
 delete-text-title = Delete #{ $name }?
 delete-text-action = Delete #{ $name }
 # What deleting a text channel takes with it.
-delete-text-body = Its messages go with it. This can’t be undone.
+delete-text-body = Its messages go with it. This can't be undone.
 create-category-title = Create a category
 category-example = New category
 # Deleting a category deletes its channels: how many.
@@ -1368,7 +1365,7 @@ channels-drag-line = Drag a channel or a category, or press Alt and an arrow key
 channel-name = Channel name
 category-name = Category name
 access = Access
-you-stay = You stay in it as long as you’re listed.
+you-stay = You stay in it as long as you're listed.
 would-not-see = You would no longer see this channel.
 advanced-permissions = Advanced permissions
 # Text: the note above the advanced permissions.
@@ -1382,8 +1379,8 @@ deny = Deny
 inherit = Neutral (inherit)
 allow = Allow
 only-words-you-hold = You can change only the words you hold.
-overwrite-refused = That change wasn’t saved: you no longer hold Manage roles.
-colour-refused = That color wasn’t saved, so the old one is back.
+overwrite-refused = That change wasn't saved: you no longer hold Manage roles.
+colour-refused = That color wasn't saved, so the old one is back.
 channel-name-placeholder = general
 category-name-placeholder = My category
 channel-name-required = Channel name is required
@@ -1397,6 +1394,7 @@ channel-updated = Channel updated
 access-overrides = Access overrides
 add-override = Add override
 search-roles-or-members = Search roles or members…
+search-roles-or-members-name = Search roles or members
 no-matches = No matches
 remove-role-override = Remove role
 remove-user-override = Remove user
@@ -1404,18 +1402,18 @@ access-base-note = Configure base access for this channel
 access-role-note = Configure overrides for this role
 access-member-note = Configure overrides for this member
 remove-override = Remove override
-# Text: in a channel’s settings.
+# Text: in a channel's settings.
 set-all-note = Use these buttons to quickly set all permissions.
 search-permissions-ellipsis = Search permissions…
 channel-access-updated = Channel access updated
 channel-invites-note = Manage invite links for this channel.
 create-invite = Create invite
 no-invite-links = No invite links
-# Text: in a channel’s settings.
-channel-no-invites = This channel doesn’t have any invite links yet. Create one to invite people to this channel.
-# Text: in a channel’s settings.
+# Text: in a channel's settings.
+channel-no-invites = This channel doesn't have any invite links yet. Create one to invite people to this channel.
+# Text: in a channel's settings.
 channel-webhooks-note = Manage incoming webhooks that can post messages into this channel.
-# Text: in a channel’s settings.
+# Text: in a channel's settings.
 channel-no-webhooks = There are no webhooks configured for this channel. Create a webhook to allow external applications to post messages.
 edit-access-for = Edit access for { $name }
 delete-channel-body = Are you sure you want to delete { $name }? This cannot be undone.
@@ -1439,7 +1437,7 @@ several-typing = Several people are typing…
 notification-settings = Notification settings
 notifications-from = Notifications from { $server }
 mute-server = Mute { $server }
-mute-server-note = No unread marks or notifications unless you’re mentioned.
+mute-server-note = No unread marks or notifications unless you're mentioned.
 unmute-server = Unmute { $server }
 # The dialog's Mute row's button, which opens its durations, and the same once muted.
 mute-action = Mute
@@ -1490,7 +1488,7 @@ new-messages = New messages
 # The mark on that line.
 new-mark = New
 # The picture viewer while the picture could not be had.
-picture-not-fetched = This picture couldn’t be loaded.
+picture-not-fetched = This picture couldn't be loaded.
 # The side pane's two rows above the channels, and the lists they open.
 threads = Threads
 direct-messages = Direct messages
@@ -1500,7 +1498,7 @@ no-threads-body = Threads you start, reply in or are mentioned in show here.
 no-categories-yet = No categories yet
 no-categories-body = Channels live in categories.
 no-direct-messages-yet = No direct messages yet
-no-direct-messages-body = Start one from a member’s profile: click their name, then Message.
+no-direct-messages-body = Start one from a member's profile: click their name, then Message.
 # The button on a member's popover that opens a conversation with them.
 message = Message
 # The composer's placeholder in a conversation: the other person's name.
@@ -1548,7 +1546,7 @@ search-results = Search results
 search-nothing = Nothing found for “{ $query }”.
 # Text: what a search reaches, under its field.
 search-finds = Search finds whole words and their starts in every channel and conversation you can read, and files by name.
-search-failed = Search didn’t answer.
+search-failed = Search didn't answer.
 search-waiting = Searching…
 show-more = Show more
 # Where a found message was written, when it is a reply in a thread.
@@ -1567,7 +1565,7 @@ switch-conversations = Conversations
 switch-conversations-line = Members write to each other one to one.
 switch-threads-line = Replies to a message gather in a thread of its own.
 switch-link-previews = Link previews
-switch-link-previews-line = A link sent shows its page’s title and picture.
+switch-link-previews-line = A link sent shows its page's title and picture.
 switch-search = Search
 switch-search-line = Messages and files, found from every page with Ctrl+K.
 switch-welcome = Welcome note
@@ -1581,7 +1579,7 @@ server-name-placeholder = My awesome server
 banner-label = Banner
 upload-banner = Upload banner
 transfer-server-ownership = Transfer server ownership
-# Text: on the server’s Overview page.
+# Text: on the server's Overview page.
 transfer-ownership-note = Make another member the owner of this server. You cannot undo this.
 transfer-ownership = Transfer ownership
 server-updated = Server updated
@@ -1592,9 +1590,9 @@ countdown = { $days }:{ $hours }:{ $minutes }:{ $seconds }
 hosting = Hosting
 public-address = Public address
 # Text: the field's hint.
-public-address-line = Where people reach this server, with its port if it isn’t 443. Invite links and calls use it.
+public-address-line = Where people reach this server, with its port if it isn't 443. Invite links and calls use it.
 public-address-empty = Calls wait for it: until it is set, no one can join a call.
-public-address-refused = Write a host name or an address, then a port if it isn’t 443.
+public-address-refused = Write a host name or an address, then a port if it isn't 443.
 hosting-files-line = An upload past either is refused.
 hosting-attachment-max = Largest file
 hosting-account-files-max = Per-person storage
@@ -1625,10 +1623,10 @@ may-mention-everyone = May mention everyone
 may-mention-everyone-line = Its posts may use @everyone and @here.
 create-webhook = Create webhook
 webhook-url = Webhook URL
-webhook-url-once = Copy it now: it won’t be shown again.
+webhook-url-once = Copy it now: it won't be shown again.
 webhook-example = Server alerts
 regenerate-webhook-body = The URL it has now stops working at once. You get a new one to paste into the app.
-delete-webhook-body = The app can’t post with it anymore. What it posted stays.
+delete-webhook-body = The app can't post with it anymore. What it posted stays.
 # The badge beside the name of an app's post.
 app-badge = APP
 # The dialogs about one webhook, by the name it posts under.
@@ -1653,8 +1651,8 @@ files-heading = Files
 jump-to = Jump to { $name }
 found-file = { $size } · { $place } · { $day }
 # A camera in a window of its own, and on its card while it is there.
-camera-of = { $name }’s camera
-camera-out = { $name }’s camera is in its own window
+camera-of = { $name }'s camera
+camera-out = { $name }'s camera is in its own window
 webhook-name-needed = Give it a name.
 webhook-channel-needed = Choose a channel.
 
@@ -1725,7 +1723,7 @@ permissions = Permissions
 channel-settings = Channel settings
 category-settings = Category settings
 edit-category = Edit category
-whats-new = What’s new
+whats-new = What's new
 submit-feedback = Submit feedback
 opens-in-browser = Opens in your browser
 click-to-copy = Click to copy
@@ -1762,7 +1760,7 @@ change-banner = Change banner
 remove-banner = Remove banner
 about-me = About me
 # Text: on the profile page.
-about-me-placeholder = Doc, I’m from the future. I came here in a time machine that you invented. Now, I need your help to get back to the year 1985.
+about-me-placeholder = Doc, I'm from the future. I came here in a time machine that you invented. Now, I need your help to get back to the year 1985.
 about-me-note = You can use links, emoji, and Markdown.
 about-me-too-long = About me is too long
 # Text: under About me, after the line above.
@@ -1786,13 +1784,13 @@ pixel-figure = { $px }px
 base-theme = Base theme
 dark-theme = Dark theme
 light-theme = Light theme
-theme-system-short = System
+theme-system-short = System theme
 use-dark-theme = Use dark theme
 use-light-theme = Use light theme
 # Text: the System circle's tooltip while the system prefers dark.
-system-dark-theme = System: dark theme (automatically sync with your system’s dark/light preference)
+system-dark-theme = System: dark theme (automatically sync with your system's dark/light preference)
 # Text: the same while it prefers light.
-system-light-theme = System: light theme (automatically sync with your system’s dark/light preference)
+system-light-theme = System: light theme (automatically sync with your system's dark/light preference)
 # Notifications.
 general = General
 enable-desktop-notifications = Enable desktop notifications
@@ -1814,8 +1812,7 @@ suppression-none = None
 # What an invite's role field shows while it gives no role beside the default one.
 role-none = None
 # Under an invite's channel in the server's list: what kind of channel it is.
-kind-text-channels = Text channels
-kind-voice-channels = Voice channels
+no-category = No category
 suppression-webrtc = WebRTC
 mic-test = Mic test
 start-mic-test = Start mic test
@@ -1826,7 +1823,7 @@ camera-quality = Camera quality
 motion = Motion
 sync-reduced-motion = Sync reduced motion setting with system
 # Text: under it.
-sync-reduced-motion-note = Use this device’s system reduced motion preference, or customize it below.
+sync-reduced-motion-note = Use this device's system reduced motion preference, or customize it below.
 reduce-motion = Reduce motion
 reduce-motion-note = Disable animations and transitions throughout the app.
 reduce-motion-synced = Disable animations and transitions. Currently controlled by your system setting.
@@ -1932,4 +1929,4 @@ crop-banner-description = Drag to reposition your banner and use the scroll whee
 crop-avatar-failed = Failed to crop avatar. Try again.
 crop-icon-failed = Failed to crop icon. Try again.
 crop-banner-failed = Failed to crop banner. Try again.
-crop-failed = Couldn’t crop image.
+crop-failed = Couldn't crop image.

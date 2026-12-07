@@ -43,10 +43,11 @@ export struct AccessGroupView {
 
 /// The Add override popout.
 export struct AccessAddView {
-    /// Whether it is open, its name, the search's name and text, and the ✕'s name.
+    /// Whether it is open, its name, the search's placeholder, name and text, and the ✕'s name.
     open: bool,
     title: string,
     find: string,
+    find-name: string,
     query: string,
     clear: string,
     /// The Roles and Members headings and what each offers.
@@ -221,7 +222,7 @@ export component AddOverridePopup inherits Rectangle {
                         self.focus-field();
                     }
                     text: AccessSheet.view.add.query;
-                    label: AccessSheet.view.add.find;
+                    label: AccessSheet.view.add.find-name;
                     placeholder: AccessSheet.view.add.find;
                     clear: AccessSheet.view.add.clear;
                     edited(text) => {
@@ -259,6 +260,7 @@ export component ChannelPermissionsPage inherits VerticalLayout {
         action: AccessSheet.view.list-action;
         locked-note: AccessSheet.view.locked-note;
         rows: AccessSheet.rows;
+        list-gap: Size.override-mobile-overrides-gap;
         draggable: false;
         adding: AccessSheet.view.add.open ? Opens.open : Opens.shut;
         mobile: true;

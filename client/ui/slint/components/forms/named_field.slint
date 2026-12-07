@@ -14,7 +14,7 @@ component FieldName inherits HorizontalLayout {
     alignment: stretch;
     Label {
         text: root.name;
-        look: Type.label;
+        look: Type.row-title;
         horizontal-stretch: 1;
         vertical-alignment: center;
         accessible-role: none;
@@ -47,7 +47,7 @@ component FieldLines inherits VerticalLayout {
     }
     if root.hint != "": Label {
         text: root.hint;
-        look: Type.small;
+        look: Type.caption;
         color: Colors.content-muted;
     }
 }

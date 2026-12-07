@@ -10,7 +10,7 @@ import { Button, ButtonHeight } from "../components/button.slint";
 import { Dialog } from "../components/dialog.slint";
 import { IconButton } from "../components/icon_button.slint";
 import { Label } from "../components/label.slint";
-import { MenuRow, PopupMenu } from "../components/menu.slint";
+import { MenuRow, PopupMenu, ShowsWhenBuiltOpen } from "../components/menu.slint";
 import { Opens } from "../components/opens.slint";
 import { Face } from "../components/place/person_face.slint";
 import { PersonCardView, PersonFacts, ProfileLines } from "person_card.slint";
@@ -114,6 +114,12 @@ component MoreMenu inherits Rectangle {
     property <bool> showing: menu.is-open;
     width: button.preferred-width;
     height: button.preferred-height;
+    ShowsWhenBuiltOpen {
+        open: root.open;
+        show => {
+            menu.show();
+        }
+    }
     changed open => {
         if open {
             menu.show();
@@ -131,7 +137,7 @@ component MoreMenu inherits Rectangle {
         icon: Icons.dots-three-bold;
         glyph-size: Size.icon-s;
         variant: ButtonVariant.secondary;
-        size: ButtonHeight.small;
+        size: ButtonHeight.compact;
         opens: root.open ? Opens.open : Opens.shut;
         clicked => {
             root.more();
@@ -230,8 +236,9 @@ export component ProfileDialog inherits Dialog {
                     padding: Size.profile-header-pad * root.scale;
                     spacing: Size.profile-button-gap;
                     alignment: end;
+                    cross-axis-alignment: center;
                     if view.card.foot != "": Button {
-                        size: ButtonHeight.small;
+                        size: ButtonHeight.compact;
                         variant: ButtonVariant.primary;
                         text: view.card.foot;
                         icon: view.card.foot-edits ? Icons.pencil-bold : Icons.chat-teardrop-fill;
@@ -255,7 +262,7 @@ export component ProfileDialog inherits Dialog {
                 }
             }
             VerticalLayout {
-                padding-left: Size.profile-header-pad * root.scale;
+                padding-left: Size.profile-header-pad * root.scale + Size.space-m;
                 padding-right: Size.profile-header-pad * root.scale;
                 padding-bottom: Size.profile-section-gap * root.scale;
                 ProfileLines {
@@ -265,8 +272,8 @@ export component ProfileDialog inherits Dialog {
             ScrollArea {
                 fill-height: false;
                 VerticalLayout {
-                    padding-left: Size.profile-header-pad * root.scale;
-                    padding-right: Size.profile-header-pad * root.scale;
+                    padding-left: 2 * Size.profile-header-pad * root.scale;
+                    padding-right: 2 * Size.profile-header-pad * root.scale;
                     padding-bottom: Size.profile-header-pad * root.scale;
                     spacing: Size.profile-section-gap * root.scale;
                     PersonFacts {

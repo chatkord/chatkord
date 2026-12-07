@@ -141,8 +141,10 @@ component NavLink inherits NavPage {
 /// A group's heading over its pages, in the list and in the narrow list alike.
 component GroupHeading inherits VerticalLayout {
     in property <string> text;
-    padding-top: Size.space-xs;
-    padding-bottom: Size.settings-nav-title-below;
+    /// It heads a group in the narrow list, whose own spacing sets the room round it.
+    in property <bool> narrow;
+    padding-top: root.narrow ? 0 : Size.space-xs;
+    padding-bottom: root.narrow ? 0 : Size.settings-nav-title-below;
     padding-left: Size.space-s + Size.space-xxs;
     padding-right: Size.space-s + Size.space-xxs;
     Label {
@@ -886,6 +888,7 @@ export component MobileList inherits VerticalLayout {
                     spacing: Size.space-xs + Size.space-xxs;
                     if group.heading != "": GroupHeading {
                         text: group.heading;
+                        narrow: true;
                     }
                     ListCard {
                         for item[index] in group.pages: VerticalLayout {

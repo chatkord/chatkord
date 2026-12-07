@@ -11,7 +11,7 @@ export component FormRow inherits VerticalLayout {
     spacing: Size.space-xs;
     Label {
         text: root.name;
-        look: Type.label;
+        look: Type.row-title;
         accessible-role: none;
     }
     @children
@@ -30,7 +30,7 @@ component SettingWords inherits VerticalLayout {
     in property <bool> carded;
     horizontal-stretch: 1;
     alignment: center;
-    spacing: Size.space-xxs;
+    spacing: Size.space-xs;
     if !root.news && !root.read: Label {
         text: root.title;
         look: Type.row-title;
@@ -102,6 +102,4 @@ export component RowInset inherits VerticalLayout {
 
 /// A field of a settings page or a box: its name above it, what is said beside the name and under the field.
 export component FieldRow inherits NamedField {
-    padding-top: Size.space-xs;
-    padding-bottom: Size.space-xs;
 }

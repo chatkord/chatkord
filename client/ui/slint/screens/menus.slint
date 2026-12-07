@@ -241,6 +241,8 @@ export global Menus {
     callback person-profile();
     /// The card's Copy user ID.
     callback person-copy-id();
+    /// One's own popover's Copy username.
+    callback person-copy-username();
     /// A link in the card's bio pressed, by its key and its place in the body.
     callback bio-linked(key: string, at: int);
     /// An item of the member's menu chosen, by its place among the rows its arrows walk.
@@ -295,7 +297,7 @@ export global Menus {
     /// Where a menu `height` tall stands down from where it hangs, `host` from the window's top: on `side` of it, a
     /// gap clear when above it, kept inside the window's edge.
     public pure function down(side: MenuSide, height: length, host: length) -> length {
-        Hang.within(host + (side == MenuSide.above ? -height - Size.space-xs - Size.space-xxs : 0px), height, Hang.room) - host
+        Hang.within(host + (side == MenuSide.above ? -height - Size.space-m : 0px), height, Hang.room) - host
     }
 }
 
@@ -415,7 +417,7 @@ component PersonPopup inherits Rectangle {
         x: Menus.across(root.side, self.width, root.absolute-position.x);
         y: Menus.down(root.side, self.height, root.absolute-position.y);
         close-policy: close-on-click-outside;
-        width: Size.person-card-width + 2 * Size.person-card-edge;
+        width: Size.person-popout-width;
         forward-focus: keys;
         // It keeps the focus, as a menu does: its arrows walk the administrator's rows; Tab reaches the card's buttons
         // and its status row.
@@ -476,6 +478,9 @@ component PersonPopup inherits Rectangle {
                     }
                     copy-id => {
                         Menus.person-copy-id();
+                    }
+                    copy-username => {
+                        Menus.person-copy-username();
                     }
                     act => {
                         Menus.person-act();

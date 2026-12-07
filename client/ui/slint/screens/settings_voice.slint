@@ -4,6 +4,7 @@
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
 import { Callout, CalloutView, Tone } from "../components/callout.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
@@ -190,7 +191,7 @@ export component CameraTestPart inherits VerticalLayout {
         alignment: start;
         Button {
             text: VoiceSheet.view.preview.test;
-            size: ButtonHeight.compact;
+            variant: ButtonVariant.primary;
             enabled: VoiceSheet.view.preview.testable;
             clicked => {
                 VoiceSheet.did(VoiceDid.test-camera);

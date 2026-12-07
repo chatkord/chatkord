@@ -70,8 +70,8 @@ component BanRow inherits Rectangle {
         y: 0;
         width: root.width;
         height: root.height;
-        padding-left: Size.row-inset;
-        padding-right: Size.row-inset;
+        padding-left: Size.space-l;
+        padding-right: Size.space-l;
         padding-top: Size.space-m;
         padding-bottom: Size.space-m;
         HorizontalLayout {
@@ -84,6 +84,7 @@ component BanRow inherits Rectangle {
             VerticalLayout {
                 horizontal-stretch: 1;
                 alignment: center;
+                spacing: Size.space-xxs;
                 Label {
                     text: ban.name;
                     look: Type.member-name;
@@ -152,6 +153,7 @@ export component BansPage inherits VerticalLayout {
     }
     if BansSheet.view.loads != Loads.failed: TableCard {
         label: BansSheet.view.list-label;
+        grouped: true;
         if BansSheet.view.loads == Loads.loading: TableLoading {
             ruled: false;
             text: BansSheet.view.loading;

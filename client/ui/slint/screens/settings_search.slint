@@ -77,7 +77,7 @@ component CardHeader inherits Rectangle {
                 Icon {
                     source: NavIcons.of(card.icon);
                     size: Size.icon-m;
-                    tint: Colors.content-muted;
+                    tint: Colors.content-primary;
                 }
             }
             Label {
@@ -103,7 +103,7 @@ component CardHeader inherits Rectangle {
                         Label {
                             text: card.count;
                             look: Type.caption-strong;
-                            color: Colors.content-muted;
+                            color: Colors.content-secondary;
                             wrap: no-wrap;
                             accessible-role: none;
                         }
@@ -191,12 +191,12 @@ export component SearchResults inherits VerticalLayout {
                 spacing: Size.space-s;
                 Label {
                     text: view.empty-title;
-                    look: Type.page-header;
+                    look: Type.empty-title;
                     horizontal-alignment: center;
                 }
                 Label {
                     text: view.empty-hint;
-                    look: Type.row-note;
+                    look: Type.empty-note;
                     color: Colors.content-secondary;
                     horizontal-alignment: center;
                 }
@@ -206,7 +206,7 @@ export component SearchResults inherits VerticalLayout {
     if view.cards.length > 0: VerticalLayout {
         spacing: Size.space-l;
         VerticalLayout {
-            spacing: Size.space-s;
+            padding-bottom: Size.space-s;
             VerticalLayout {
                 padding-top: Size.space-s;
                 padding-bottom: Size.space-m;
@@ -220,7 +220,6 @@ export component SearchResults inherits VerticalLayout {
             Divider { }
         }
         for card[index] in view.cards: VerticalLayout {
-            spacing: Size.space-m;
             CardHeader {
                 card: card;
                 clicked => {

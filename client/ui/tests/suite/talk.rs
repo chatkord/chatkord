@@ -192,8 +192,7 @@ fn ada_group(drawn: &Drawn, wide: f32) -> Option<Found> {
 
 /// One's own card's popover.
 fn own_card(drawn: &Drawn) -> Found {
-    ada_group(drawn, design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE)
-        .unwrap_or_else(|| panic!("the card: {:#?}", labels(drawn)))
+    ada_group(drawn, design::PERSON_POPOUT_WIDTH).unwrap_or_else(|| panic!("the card: {:#?}", labels(drawn)))
 }
 
 /// One's own card's status row, the one row on it that opens a menu.
@@ -488,7 +487,7 @@ fn the_popover_of_a_seat_stands_a_gap_right_of_it_level_with_its_top() {
     go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Seat));
     // Bo's call card is a group named for him too; the popover is the one a person's card wide.
     let mut cards = all(&drawn, AccessibleRole::Groupbox, "Bo");
-    let wide = design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE;
+    let wide = design::PERSON_POPOUT_WIDTH;
     cards.retain(|card| (card.size.width - wide).abs() < 0.5);
     assert_eq!(cards.len(), 1, "the popover: {:#?}", labels(&drawn));
     let card = cards.remove(0);
@@ -515,8 +514,8 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
     assert!(!found.iter().any(|said| said.ends_with(" Message") || said.ends_with(" Volume")), "{found:#?}");
     let bar = control(&drawn, ITEM, bar);
     let card = control(&drawn, AccessibleRole::Groupbox, "Ada");
-    let margin = design::Space::Xs.px() + design::Space::Xxs.px();
     let strip = bar.at.y - (design::ACCOUNT_STRIP_HEIGHT - bar.size.height) / 2.0;
+    let margin = design::Space::M.px() - (design::ACCOUNT_STRIP_HEIGHT - design::AvatarSize::M.px()) / 2.0;
     assert!(
         (strip - (card.at.y + card.size.height) - margin).abs() < 1.0,
         "a margin above the strip: {:?} {:?} {:?}",
@@ -586,6 +585,50 @@ fn the_own_cards_status_row_opens_the_statuses_beside_it_and_the_card_stays_open
     key(&drawn, Key::Escape);
     settle(&mut drawn);
     assert!(ada_group(&drawn, design::STATUS_MENU_WIDTH).is_none(), "Escape closes the statuses");
+    drop(own_card(&drawn));
+}
+
+/// One's own popover over the account bar is Fluxer's user-area popover: the account's username under its name, no
+/// Member since and no Roles, and its name presses nothing.
+#[test]
+fn the_own_popover_says_the_username_and_lists_no_roles_and_its_name_presses_nothing() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    let username = drawn.window.open().and_then(|place| place.identity().map(str::to_owned)).expect("an identity");
+    let found = texts(&drawn);
+    assert!(found.contains(&username), "the username {username:?}: {found:?}");
+    for part in ["Roles", "Member since"] {
+        assert!(!found.iter().any(|said| said == part), "no {part:?} on one's own popover: {found:?}");
+    }
+    let card = own_card(&drawn);
+    let named: Vec<Found> = all(&drawn, BUTTON, "Ada").into_iter().filter(|found| found.inside(&card)).collect();
+    let picture = |found: &Found| (found.size.width - design::PERSON_CARD_PICTURE).abs() < 0.5;
+    assert!(
+        named.len() == 1 && picture(&named[0]),
+        "only the picture is a button, not the name: {:#?}",
+        labels(&drawn)
+    );
+}
+
+/// One's own popover's Copy username, beside the username as Fluxer's user-area popover has it, puts the username on
+/// the clipboard, and a toast says it went.
+#[test]
+fn the_own_popovers_copy_username_copies_it_and_a_toast_says_so() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    let username = drawn.window.open().and_then(|place| place.identity().map(str::to_owned)).expect("an identity");
+    let copy = word(words::Phrase::CopyUsername);
+    drop(control_in(&drawn, &own_card(&drawn), BUTTON, &copy));
+    let pressing = pressed(&drawn, BUTTON, &copy);
+    let copies =
+        |message: &WindowMessage| matches!(message, WindowMessage::PersonCardPick(PersonCardPick::CopyUsername));
+    assert!(pressing.iter().any(copies), "{pressing:?}");
+    for message in pressing {
+        go(&mut drawn, message);
+    }
+    assert_eq!(ui::headless::clipped().as_deref(), Some(username.as_str()), "the username is on the clipboard");
+    let toast = drawn.window.toast().map(|toast| crate::fixtures::WORDS.say(toast.said()));
+    assert_eq!(toast, Some(word(words::Phrase::CopiedToClipboard)));
     drop(own_card(&drawn));
 }
 

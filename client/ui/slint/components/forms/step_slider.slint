@@ -1,4 +1,4 @@
-// A slider over a few named stops: the label and the figure over a rail, a dash at each stop and its figure under it.
+// A slider over a few named stops: the label and the figure over a rail, a dash at each stop and its figure over it.
 
 import { Colors, Shadows, Size, Type } from "@tokens/tokens.slint";
 import { Interaction, SliderLook, SliderLooks } from "@tokens/looks.slint";
@@ -52,6 +52,10 @@ export component StepSlider inherits Rectangle {
             root.reset-pressed();
         }
     }
+    SliderMarks {
+        steps: root.steps;
+        rest: look.rest;
+    }
     track := Rectangle {
         height: Size.slider-height;
         forward-focus: scope;
@@ -82,7 +86,7 @@ export component StepSlider inherits Rectangle {
             width: root.room * root.share;
             height: Size.slider-rail;
             border-radius: self.height / 2;
-            background: look.filled;
+            background: @linear-gradient(90deg, look.filled 0%, look.filled-end 100%);
         }
         handle := Rectangle {
             x: root.room * root.share;
@@ -144,10 +148,6 @@ export component StepSlider inherits Rectangle {
                 radius: handle.border-radius;
             }
         }
-    }
-    SliderMarks {
-        steps: root.steps;
-        rest: look.rest;
     }
     }
 }

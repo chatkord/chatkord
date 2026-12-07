@@ -552,6 +552,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_person_profile(move || sent(WindowMessage::PersonCardPick(PersonCardPick::Profile)));
     let sent = send.clone();
     global.on_person_copy_id(move || sent(WindowMessage::PersonCardPick(PersonCardPick::CopyUserId)));
+    let sent = send.clone();
+    global.on_person_copy_username(move || sent(WindowMessage::PersonCardPick(PersonCardPick::CopyUsername)));
     let (sent, kept) = (send.clone(), held.clone());
     global.on_bio_linked(move |key, at| {
         let Some(place) = kept.placed.menus.borrow().person else { return };

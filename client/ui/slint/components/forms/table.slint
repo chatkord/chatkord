@@ -11,6 +11,12 @@ import { Spinner } from "../spinner.slint";
 export component TableCard inherits FormCard {
     /// The table's name, for a screen reader.
     in property <string> label;
+    /// Whether it stands as a group of people on the well's ground with no edge, as Fluxer's member groups, not as a
+    /// form's card.
+    in property <bool> grouped;
+    background: grouped ? Colors.surface-well : Colors.surface-overlay;
+    border-width: grouped ? 0 : Size.border-width;
+    border-radius: grouped ? Size.radius-xl : Size.card-radius;
     accessible-role: table;
     accessible-label: label;
     VerticalLayout {

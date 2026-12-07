@@ -369,6 +369,9 @@ fn the_tab_and_permission_type_is_fluxers() {
         (TypeStyle::MemberName, 15.0, 20.0, Weight::SemiBold),
         (TypeStyle::SheetName, 24.0, 32.0, Weight::Bold),
         (TypeStyle::CardAction, 13.0, 16.25, Weight::Medium),
+        (TypeStyle::CardUsername, 14.0, 18.0, Weight::Regular),
+        (TypeStyle::EmptyTitle, 18.0, 28.0, Weight::SemiBold),
+        (TypeStyle::EmptyNote, 14.0, 21.0, Weight::Regular),
     ];
     for (style, size, line, weight) in sets {
         assert_eq!((style.size(), style.line_height(), style.weight()), (size, line, weight), "{style:?}");
@@ -386,6 +389,26 @@ fn a_glyph_at_a_fields_or_a_rows_end_is_tertiary_until_the_pointer_lights_it() {
 }
 
 #[test]
+fn a_members_more_is_a_raised_round_that_sinks_a_step_under_the_pointer() {
+    let rest = button(ButtonVariant::Chip, Interaction::Idle);
+    assert_eq!(
+        (rest.text, rest.fill, rest.border),
+        (Role::Content(Content::Tertiary), Some(Role::Surface(Surface::Raised)), None)
+    );
+    for interaction in [Interaction::Hover, Interaction::Pressed] {
+        let sunk = button(ButtonVariant::Chip, interaction);
+        assert_eq!((sunk.text, sunk.fill), (Role::Content(Content::Primary), Some(Role::Surface(Surface::Well))));
+    }
+    assert_eq!((design::MEMBER_MORE_BUTTON, design::MEMBER_MORE_CHANGE), (28.0, Duration::from_millis(200)));
+}
+
+#[test]
+fn the_invite_override_and_slate_sizes_are_fluxers() {
+    assert_eq!((design::INVITE_INVITER_WIDTH, design::INVITE_INVITER_WIDE), (170.0, 190.0));
+    assert_eq!((design::SLATE_FULL, design::OVERRIDE_OFFER_HEIGHT), (320.0, 30.0));
+}
+
+#[test]
 fn ones_own_cards_actions_are_fluxers() {
     let group = [
         design::OWN_CARD_FOOT_GAP,
@@ -398,4 +421,9 @@ fn ones_own_cards_actions_are_fluxers() {
         design::STATUS_MENU_WIDTH,
     ];
     assert_eq!(group, [12.0, 12.0, 10.0, 10.0, 22.0, 14.0, 0.3, 280.0]);
+}
+
+#[test]
+fn the_section_tree_sits_where_fluxers_wrap_and_list_gap_put_it() {
+    assert_eq!((design::SECTION_TREE_ABOVE, design::SECTION_TREE_BELOW), (6.0, 4.0));
 }

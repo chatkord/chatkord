@@ -29,6 +29,8 @@ export component MenuButton inherits Rectangle {
     in property <ButtonVariant> variant: ButtonVariant.secondary;
     /// The side of an icon-only button's glyph, one of `Size.icon-*`.
     in property <length> glyph-size: Size.icon-s;
+    /// Whether the button's edge is a full round.
+    in property <bool> round;
     /// Every choice, in order.
     in property <[MenuChoice]> choices;
     /// Whether the model has the menu open.
@@ -82,6 +84,7 @@ export component MenuButton inherits Rectangle {
             icon-only: root.icon-only;
             variant: root.variant;
             glyph-size: root.glyph-size;
+            round: root.round;
             size: root.size;
             opens: root.open ? Opens.open : Opens.shut;
             clicked => {

@@ -7,10 +7,9 @@
 use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidth};
 use design::{
     BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
-    MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PERSON_CARD_EDGE,
-    PERSON_CARD_WIDTH, PREVIEW_COLUMN_LEAST, RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT,
-    SETTINGS_HEADER_NARROW_HEIGHT, SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST,
-    THREAD_WIDTH, TILE_LEAST,
+    MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PERSON_CARD_WIDTH,
+    PREVIEW_COLUMN_LEAST, RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT,
+    SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
 };
 
 use crate::viewport::{Shape, Viewport};
@@ -584,7 +583,7 @@ impl Frame {
     /// to its one of what the gap leaves, and it is never narrower than the card it holds.
     pub fn profile_preview_width(&self, column: f32) -> f32 {
         let gap = self.profile_stand().gap(self.view.room.width);
-        ((column - gap) / 3.0).max(PERSON_CARD_WIDTH + 2.0 * PERSON_CARD_EDGE)
+        ((column - gap) / 3.0).max(PERSON_CARD_WIDTH)
     }
 
     /// Whether the pane is in a drawer.
@@ -800,7 +799,7 @@ mod tests {
         near(PreviewStand::Beside.gap(1600.0), 48.0);
         near(PreviewStand::Beside.gap(3000.0), 56.0);
         near(window(1600.0, 800.0).profile_preview_width(1248.0), 400.0);
-        near(window(1024.0, 800.0).profile_preview_width(700.0), 305.0);
+        near(window(1024.0, 800.0).profile_preview_width(700.0), 300.0);
     }
 
     #[test]

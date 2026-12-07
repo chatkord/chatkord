@@ -164,6 +164,7 @@ export component InviteDialog inherits Dialog {
         }
     }
     if InviteForm.view.shows == InviteShows.settings: DialogBody {
+        spacing: Size.space-l;
         NamedField {
             name: InviteForm.view.expire-label;
             Select {

@@ -30,6 +30,8 @@ export component Section inherits VerticalLayout {
     in property <bool> first;
     /// The line under the heading; empty for none.
     in property <string> description;
+    /// The ink of that line.
+    in property <color> description-ink: Colors.content-secondary;
     /// The line under the rows; empty for none.
     in property <string> note;
     spacing: 0;
@@ -46,8 +48,8 @@ export component Section inherits VerticalLayout {
         padding-top: Size.space-xs;
         Label {
             text: root.description;
-            look: Type.row-note;
-            color: Colors.content-secondary;
+            look: Type.section-note;
+            color: root.description-ink;
         }
     }
     if root.heading != "": Rectangle {

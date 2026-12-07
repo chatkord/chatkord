@@ -31,18 +31,22 @@ export struct WhomView {
 export component WhomMark inherits Rectangle {
     /// Whom it marks.
     in property <WhomView> whom;
-    width: Size.avatar-xs;
-    height: Size.avatar-xs;
+    /// How big the mark is: a dot, or the usual small picture.
+    in property <AvatarSize> size: AvatarSize.xs;
+    width: size == AvatarSize.dot ? Size.avatar-dot : Size.avatar-xs;
+    height: size == AvatarSize.dot ? Size.avatar-dot : Size.avatar-xs;
     accessible-role: none;
     if whom.role: ColourDot {
         colour: whom.colour;
         coloured: whom.coloured;
+        width: root.size == AvatarSize.dot ? parent.width : Size.colour-dot;
+        height: self.width;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
     }
     if !whom.role: Avatar {
         view: whom.avatar;
-        size: AvatarSize.xs;
+        size: root.size;
     }
 }
 

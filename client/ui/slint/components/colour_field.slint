@@ -16,13 +16,14 @@ import { ColourAct, ColourPickerView, PointField } from "forms/colour_picker.sli
 component ResetText inherits Rectangle {
     in property <string> text;
     callback pressed();
-    height: line.preferred-height;
+    height: max(line.preferred-height, Size.small-target);
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => {
         pressed();
     }
     line := Label {
+        y: (parent.height - self.height) / 2;
         text: root.text;
         look: Type.bio;
         width: parent.width;
@@ -31,7 +32,7 @@ component ResetText inherits Rectangle {
     }
     if touch.has-hover: Rectangle {
         x: (parent.width - self.width) / 2;
-        y: line.height - Size.border-width;
+        y: line.y + line.height - Size.border-width;
         width: line.preferred-width;
         height: Size.border-width;
         background: Colors.content-primary;
@@ -128,17 +129,17 @@ export component ColourField inherits VerticalLayout {
             }
         }
         popup := PopupWindow {
-            // Hangs from the swatch, pushed in from the window's right edge as Fluxer's.
-            x: Math.min(swatch.absolute-position.x - root.absolute-position.x,
-                Hang.wide - Size.space-m - Size.colour-popover-width - root.absolute-position.x);
+            // Hangs from the swatch, kept inside the window's edges as Fluxer's; relative to `box`, the popup's parent.
+            // Slint sizes a popup with no width of its own narrower than the card and centres the card on it.
+            x: Hang.within(swatch.absolute-position.x, self.width, Hang.wide) - box.absolute-position.x;
             y: box.height + Size.colour-picker-gap;
+            width: Size.colour-popover-width;
             close-policy: close-on-click-outside;
             Popover {
                 title: view.name;
                 fill: Colors.surface-toast;
                 edge: Colors.border-dialog;
                 inset: Size.colour-popover-pad;
-                width: Size.colour-popover-width;
                 PointField {
                     label: view.area-label;
                     height: Size.colour-area;

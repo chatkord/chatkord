@@ -26,6 +26,9 @@ listed! {
         /// A glyph at the end of a field or a row, in tertiary ink until a pointer is on it: Show password, a
         /// banned member's More.
         Faint,
+        /// A round glyph on a raised ground that sinks a step under the pointer or while its menu is open: a
+        /// member's More.
+        Chip,
         /// An action inside a line of text, in the accent's text colour, underlined under the pointer.
         Link,
         /// A glyph on the scrim over a picture: a card's bar of controls, light in both schemes.
@@ -139,6 +142,11 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
         },
         ButtonVariant::Faint => ButtonLook {
             fill: ghost_fill(interaction),
+            text: Role::Content(if hover || pressed { Content::Primary } else { Content::Tertiary }),
+            border: None,
+        },
+        ButtonVariant::Chip => ButtonLook {
+            fill: surface(if hover || pressed { Surface::Well } else { Surface::Raised }),
             text: Role::Content(if hover || pressed { Content::Primary } else { Content::Tertiary }),
             border: None,
         },

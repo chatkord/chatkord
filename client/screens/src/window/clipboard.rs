@@ -26,6 +26,8 @@ pub(crate) enum Copied {
     ClientInfo,
     /// A member's id: a toast says it went.
     UserId,
+    /// The account's username, from its own popover: a toast says it went.
+    Username,
 }
 
 impl Window {
@@ -45,6 +47,9 @@ impl Window {
             },
             Some(Copying { place: Some(place), what: Copied::UserId, .. }) if done => {
                 self.done(place, Sentence::Phrase(Phrase::UserIdCopied))
+            }
+            Some(Copying { place: Some(place), what: Copied::Username, .. }) if done => {
+                self.done(place, Sentence::Phrase(Phrase::CopiedToClipboard))
             }
             Some(Copying { place: Some(place), what: Copied::Invite, .. }) => {
                 if let Some(Dialog { asking: Asking::Invite(inviting), .. }) =
@@ -70,7 +75,10 @@ impl Window {
             }
             Some(
                 Copying { place: None, .. }
-                | Copying { what: Copied::Address | Copied::Message | Copied::ClientInfo | Copied::UserId, .. },
+                | Copying {
+                    what: Copied::Address | Copied::Message | Copied::ClientInfo | Copied::UserId | Copied::Username,
+                    ..
+                },
             )
             | None => Vec::new(),
         }

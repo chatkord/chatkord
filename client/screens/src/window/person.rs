@@ -67,12 +67,15 @@ const NAME_SIZE_LEAST: f32 = 17.0;
 /// The largest a card's name is drawn.
 const NAME_SIZE_MOST: f32 = 20.0;
 
-/// The card's form: beside what opened it, as a sheet from the bottom of a narrow window, or the account's own as
-/// Settings previews it.
+/// The card's form: beside what opened it, the account's own over its bar, as a sheet from the bottom of a narrow
+/// window, or the account's own as Settings previews it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardForm {
     /// Hung at what opened it.
     Popout,
+    /// The account's own, hung over its bar as Fluxer's user-area popout: its username with Copy username, no Member
+    /// since and no roles, and its name presses nothing.
+    UserArea,
     /// A sheet from the bottom, in the mobile shape.
     Sheet,
     /// The account's own beside its profile form, as the form would save it: no shadow, nothing in it to press.
@@ -97,6 +100,8 @@ pub enum PersonCardPick {
     Profile,
     /// Copy user ID: their id goes on the clipboard.
     CopyUserId,
+    /// Copy username, on the account's own over its bar: its username goes on the clipboard.
+    CopyUsername,
     /// The button at its foot.
     Foot,
 }
@@ -143,8 +148,11 @@ pub struct PersonCard {
     pub presence: StatusWord,
     /// The account's status menu, on its own popover opened from its bar.
     pub status: Option<StatusMenu>,
-    /// Every role they hold but the default, highest first, each in its colour.
-    pub roles: Vec<RoleBadge>,
+    /// Every role they hold but the default, highest first, each in its colour; none where the form lists no roles,
+    /// [`CardForm::UserArea`].
+    pub roles: Option<Vec<RoleBadge>>,
+    /// The account's username under its name, which [`CardForm::UserArea`] alone shows.
+    pub username: Option<String>,
     /// What an administrator may do to them, while this account may; none otherwise.
     pub admin: Option<AdminPart>,
     /// The button at its foot; none where the server has no conversations to open with them.
@@ -279,11 +287,20 @@ impl Window {
         let status = chosen
             .filter(|_| open.from == PersonFrom::AccountBar)
             .map(|chosen| StatusMenu::of(chosen, open.picking, self.status_ends(chosen)));
-        let roles = place
-            .roles_of(user_id)
-            .into_iter()
-            .map(|role| RoleBadge { name: role.name.clone(), colour: role.colour })
-            .collect();
+        let form = match (edited, self.layout.shape) {
+            (Some(_), _) => CardForm::Preview,
+            (None, crate::viewport::Shape::Mobile) => CardForm::Sheet,
+            (None, crate::viewport::Shape::Desktop) if own && open.from == PersonFrom::AccountBar => CardForm::UserArea,
+            (None, crate::viewport::Shape::Desktop) => CardForm::Popout,
+        };
+        let area = form == CardForm::UserArea;
+        let roles = (!area).then(|| {
+            place
+                .roles_of(user_id)
+                .into_iter()
+                .map(|role| RoleBadge { name: role.name.clone(), colour: role.colour })
+                .collect()
+        });
         let admin = place.may_moderate(user_id).then(|| AdminPart {
             mute: Moderation::Mute(!place.held(user_id).unwrap_or(false)),
             take_out: Moderation::TakeOut,
@@ -303,7 +320,7 @@ impl Window {
                 pronouns: read.pronouns.clone(),
                 bio: read.bio.clone(),
                 banner: read.banner.map(|banner| banner.file),
-                member_since: self.member_since(read),
+                member_since: self.member_since(read).filter(|_| !area),
             },
             (Some(ProfileState::Failed(failed)), None) => CardProfile::Failed(words::failure::said(failed)),
             (Some(ProfileState::Loading) | None, None) => CardProfile::Loading,
@@ -314,15 +331,12 @@ impl Window {
             .and_then(|wall| place.directory().custom(user_id, wall))
             .map(|worded| CustomLine { words: worded.words().map(str::to_owned), emoji: worded.emoji().cloned() });
         let name_size = (NAME_SIZE_SPAN / name.chars().count() as f32).clamp(NAME_SIZE_LEAST, NAME_SIZE_MOST);
-        let form = match (edited, self.layout.shape) {
-            (Some(_), _) => CardForm::Preview,
-            (None, crate::viewport::Shape::Mobile) => CardForm::Sheet,
-            (None, crate::viewport::Shape::Desktop) => CardForm::Popout,
-        };
         let foot = match (form, own) {
             (CardForm::Preview, _) => Some(CardFoot::MessageWithheld),
-            (CardForm::Popout | CardForm::Sheet, true) => Some(CardFoot::EditProfile),
-            (CardForm::Popout | CardForm::Sheet, false) => place.offers_conversations().then_some(CardFoot::Message),
+            (CardForm::Popout | CardForm::Sheet | CardForm::UserArea, true) => Some(CardFoot::EditProfile),
+            (CardForm::Popout | CardForm::Sheet | CardForm::UserArea, false) => {
+                place.offers_conversations().then_some(CardFoot::Message)
+            }
         };
         Some(PersonCard {
             open: open.clone(),
@@ -331,6 +345,7 @@ impl Window {
             presence,
             status,
             roles,
+            username: place.identity().filter(|_| area).map(str::to_owned),
             admin,
             foot,
             profile,
@@ -393,8 +408,8 @@ impl Window {
         }
     }
 
-    /// A part of the open card pressed: Profile opens their profile, Copy user ID copies their id, and the foot's button
-    /// does what [`CardFoot`] says. One for a card no longer open does nothing.
+    /// A part of the open card pressed: Profile opens their profile, Copy user ID copies their id, Copy username the
+    /// username it shows, and the foot's button does what [`CardFoot`] says. One for a card no longer open does nothing.
     pub(super) fn person_card_pick(&mut self, pick: PersonCardPick, at: Moment) -> Vec<Ask> {
         let Some(card) = self.person() else { return Vec::new() };
         let (id, user_id) = (card.open.place, card.open.user_id);
@@ -402,6 +417,13 @@ impl Window {
             (PersonCardPick::Profile, _) => self.open_profile(id, user_id),
             (PersonCardPick::CopyUserId, _) => {
                 self.copy_user_id(id, &user_id);
+                Vec::new()
+            }
+            (PersonCardPick::CopyUsername, _) => {
+                if let Some(username) = card.username {
+                    self.desk.copying =
+                        Some(Copying { place: Some(id), text: Secret::new(username), what: Copied::Username });
+                }
                 Vec::new()
             }
             (PersonCardPick::Foot, Some(foot)) => {
@@ -701,6 +723,7 @@ mod tests {
         let badges: Vec<(&str, Option<String>)> = card
             .roles
             .iter()
+            .flatten()
             .map(|badge| (badge.name.as_str(), badge.colour.map(|colour| colour.to_string())))
             .collect();
         assert_eq!(
@@ -717,12 +740,12 @@ mod tests {
         };
         tell(&mut window, &clock, owls, place::Message::People(online));
         let card = window.person().expect("still open");
-        assert_eq!(card.roles.iter().map(|badge| badge.name.as_str()).collect::<Vec<_>>(), ["Admin"]);
+        assert_eq!(card.roles.iter().flatten().map(|badge| badge.name.as_str()).collect::<Vec<_>>(), ["Admin"]);
         assert_eq!(card.presence, StatusWord::Online);
         let lowered = place::PeopleMessage::Roles { user_id: member("grace"), roles: vec![role_id("5")] };
         tell(&mut window, &clock, owls, place::Message::People(lowered));
         let card = window.person().expect("still open");
-        assert!(card.roles.is_empty(), "a member holding only the default role holds none on their card");
+        assert_eq!(card.roles, Some(Vec::new()), "a member holding only the default role holds none on their card");
     }
 
     #[test]
@@ -927,9 +950,39 @@ mod tests {
         );
         assert_eq!(card.admin, None);
         assert!(card.own);
+        assert_eq!(card.form, CardForm::UserArea);
+        assert_eq!(card.roles, None, "Fluxer's user-area popover lists no roles");
+        assert!(
+            card.username.is_some() && card.username.as_deref() == window.places()[0].identity(),
+            "it says the account's username: {:?}",
+            card.username
+        );
+        assert!(matches!(card.profile, CardProfile::Shown { member_since: None, .. } | CardProfile::Loading));
         assert_eq!(card.presence, StatusWord::Online);
         window.update(Message::Person(owls, member("ada"), PersonFrom::AccountBar), clock.at());
         assert!(window.person().is_none(), "a second press closes it");
+    }
+
+    #[test]
+    fn copy_username_copies_the_account_s_username_and_a_toast_says_it_went() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = listed(&clock);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        assert_eq!(window.person().map(|card| (card.form, card.username)), Some((CardForm::Popout, None)));
+        assert!(window.update(Message::PersonCardPick(PersonCardPick::CopyUsername), clock.at()).is_empty());
+        assert_eq!(window.copying(), None, "another's card has no username to copy");
+        let me = window.places()[0].me().cloned().expect("signed in");
+        window.update(Message::Person(owls, me, PersonFrom::AccountBar), clock.at());
+        let username = window.places()[0].identity().map(str::to_owned);
+        assert!(username.is_some(), "signed in under a username");
+        assert_eq!(window.person().and_then(|card| card.username), username);
+        assert!(window.update(Message::PersonCardPick(PersonCardPick::CopyUsername), clock.at()).is_empty());
+        assert_eq!(window.copying().map(str::to_owned), username);
+        window.update(Message::Copied(Ok(())), clock.at());
+        assert_eq!(window.copying(), None);
+        let toast = window.toast().map(|toast| toast.said().in_english());
+        assert_eq!(toast.as_deref(), Some("Copied to clipboard"));
+        assert!(window.person().is_some(), "the popover stays open");
     }
 
     mod status {

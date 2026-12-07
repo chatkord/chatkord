@@ -1887,6 +1887,10 @@ more-actions-profile = More actions
 copy-user-id = Copy user ID
 # The toast after Copy user ID.
 user-id-copied = User ID copied
+# One's own popover over the account bar: puts the account's username on the clipboard.
+copy-username = Copy username
+# The toast after Copy username.
+copied-to-clipboard = Copied to clipboard
 # A member's menu: the slider that sets how loud this device plays them.
 user-volume = User volume
 # The footer button of the account's own card and profile.

@@ -67,6 +67,14 @@ export struct PersonCardView {
     roles-label: string,
     /// The line saying they hold none; empty while they hold some.
     no-roles: string,
+    /// The roles and their heading are drawn: not on the popover over the account bar.
+    roles-shown: bool,
+    /// The account's own username, under its name; empty for none.
+    username: string,
+    /// The Copy username action's name.
+    copy-username-label: string,
+    /// It is the popover over the account bar: its name presses nothing.
+    user-area: bool,
     /// The Note action's tooltip: the note, else "Add note".
     note-tip: string,
     /// The Copy user ID action's name.
@@ -300,7 +308,7 @@ export component PersonFacts inherits VerticalLayout {
             look: Type.row-note;
         }
     }
-    VerticalLayout {
+    if view.roles-shown: VerticalLayout {
         spacing: Size.space-xs;
         Label {
             text: view.roles-label;
@@ -416,7 +424,7 @@ component OwnActions inherits Rectangle {
     }
 }
 
-/// The card: `view` laid out down a column `Size.person-card-width` wide inside its edge in the person's accent.
+/// The card: `view` laid out down a column `Size.person-popout-width` wide (its preview `Size.person-card-width`), its edge inside that in the person's accent.
 export component PersonCard inherits Surface {
     /// What it shows.
     in property <PersonCardView> view;
@@ -425,6 +433,8 @@ export component PersonCard inherits Surface {
     callback profile();
     /// Copy user ID pressed.
     callback copy-id();
+    /// Copy username pressed.
+    callback copy-username();
     /// The footer's button pressed.
     callback act();
     /// A link in the bio pressed.
@@ -446,7 +456,7 @@ export component PersonCard inherits Surface {
     lift: preview ? Lift.none : Lift.menu;
     fill: Colors.surface-toast;
     radius: Size.radius-m;
-    width: Size.person-card-width + 2 * Size.person-card-edge;
+    width: preview ? Size.person-card-width : Size.person-popout-width;
     height: column.preferred-height;
     accessible-role: groupbox;
     accessible-label: view.name;
@@ -512,11 +522,9 @@ export component PersonCard inherits Surface {
                 padding-right: Size.person-card-side;
                 spacing: Size.person-card-gap;
                 VerticalLayout {
-                    spacing: Size.person-card-pronouns-above;
                     alignment: start;
                     HorizontalLayout {
                         spacing: Size.space-xxs;
-                        min-height: Size.person-card-action-icon + 2 * Size.space-xs;
                         Rectangle {
                             horizontal-stretch: 0;
                             min-width: 0;
@@ -534,7 +542,7 @@ export component PersonCard inherits Surface {
                                 wrap: no-wrap;
                                 overflow: elide;
                             }
-                            if !root.preview: TouchArea {
+                            if !root.preview && !view.user-area: TouchArea {
                                 mouse-cursor: pointer;
                                 accessible-role: button;
                                 accessible-label: view.name;
@@ -572,12 +580,51 @@ export component PersonCard inherits Surface {
                             horizontal-stretch: 1;
                         }
                     }
-                    if !view.loading && view.pronouns != "": Label {
-                        text: view.pronouns;
-                        look: Type.small;
-                        color: Colors.content-tertiary;
-                        wrap: no-wrap;
-                        overflow: elide;
+                    if view.username != "": HorizontalLayout {
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        Label {
+                            text: view.username;
+                            look: Type.card-username;
+                            color: Colors.content-tertiary;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+                        // Fluxer's 20 square; the target round it reaches past the row, so the row stays 20.
+                        Rectangle {
+                            horizontal-stretch: 0;
+                            width: Size.person-card-action-icon;
+                            height: Size.person-card-action-icon;
+                            opacity: root.actions ? 1 : 0;
+                            animate opacity {
+                                duration: Motion.reduced ? 0ms : Time.card-actions-fade;
+                            }
+                            IconButton {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                width: Size.small-target;
+                                height: Size.small-target;
+                                text: view.copy-username-label;
+                                icon: Icons.copy-fill;
+                                variant: ButtonVariant.faint;
+                                glyph-size: Size.icon-line;
+                                size: ButtonHeight.strip;
+                                clicked => {
+                                    root.copy-username();
+                                }
+                            }
+                        }
+                    }
+                    if !view.loading && view.pronouns != "": VerticalLayout {
+                        padding-top: Size.person-card-pronouns-above;
+                        Label {
+                            text: view.pronouns;
+                            look: Type.small;
+                            color: Colors.content-tertiary;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
                     }
                 }
                 if view.failed != "": Label {
@@ -593,7 +640,7 @@ export component PersonCard inherits Surface {
                     gap: Size.person-card-gap;
                     on-card: true;
                     pressable: !root.preview;
-                    about-gap: Size.space-xs;
+                    about-gap: Size.space-s;
                     since-gap: Size.space-xs;
                     profile => {
                         root.profile();

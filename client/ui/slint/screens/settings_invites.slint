@@ -265,13 +265,13 @@ component InviteCard inherits Rectangle {
                 y: 0;
                 width: parent.width;
                 height: parent.height;
-                padding: Size.space-m;
-                spacing: Size.space-s;
+                padding: Size.space-m + Size.border-width;
+                spacing: root.scoped ? Size.space-m : Size.space-s;
                 if !root.folded: Inviter {
                     invite: root.invite;
-                    min-width: Size.invite-inviter-width;
-                    max-width: Size.invite-inviter-width;
-                    preferred-width: Size.invite-inviter-width;
+                    min-width: root.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
+                    max-width: root.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
+                    preferred-width: root.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
                     horizontal-stretch: 0;
                 }
                 if !root.folded && !root.scoped: Landing {
@@ -343,22 +343,22 @@ component Head inherits Label {
     overflow: elide;
 }
 
-/// The page: its heading with the line under it (and Create invite in a channel's tab), the date checkbox, then the
-/// invites. Where the list is narrower than its columns, each card folds.
+/// The page: its heading with the line under it, Create invite under that in a channel's tab, the date checkbox, then
+/// the invites. Where the list is narrower than its columns, each card folds.
 export component InvitesPage inherits VerticalLayout {
     spacing: Size.space-l;
     TabHead {
         title: InvitesSheet.view.table;
         note: InvitesSheet.view.description;
-        if InvitesSheet.view.create != "": VerticalLayout {
-            alignment: center;
-            Button {
-                text: InvitesSheet.view.create;
-                variant: ButtonVariant.primary;
-                size: ButtonHeight.compact;
-                clicked => {
-                    InvitesSheet.create-invite();
-                }
+    }
+    if InvitesSheet.view.create != "": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: InvitesSheet.view.create;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.compact;
+            clicked => {
+                InvitesSheet.create-invite();
             }
         }
     }
@@ -374,9 +374,9 @@ export component InvitesPage inherits VerticalLayout {
         }
     }
     if InvitesSheet.view.loads != Loads.failed: fold := Rectangle {
-        property <length> columns: 2 * Size.space-m + Size.invite-inviter-width
+        property <length> columns: 2 * (Size.space-m + Size.border-width) + (InvitesSheet.view.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width)
             + (InvitesSheet.view.scoped ? 0 : Size.invite-channel-least) + Size.invite-uses-width
-            + Size.invite-expires-width + (InvitesSheet.view.scoped ? 2 : 3) * Size.space-s;
+            + Size.invite-expires-width + (InvitesSheet.view.scoped ? 3 * Size.space-m : 3 * Size.space-s);
         // Its width is its parent's to give, whatever it holds, so deciding by it loops on nothing.
         property <bool> folded: self.width < columns;
         min-width: 0;
@@ -394,12 +394,12 @@ export component InvitesPage inherits VerticalLayout {
             if !fold.folded && InvitesSheet.view.invites.length > 0: HorizontalLayout {
                 padding-left: Size.space-m + Size.border-width;
                 padding-right: Size.space-m + Size.border-width;
-                spacing: Size.space-s;
+                spacing: InvitesSheet.view.scoped ? Size.space-m : Size.space-s;
                 Head {
                     text: InvitesSheet.view.inviter-head;
-                    min-width: Size.invite-inviter-width;
-                    max-width: Size.invite-inviter-width;
-                    preferred-width: Size.invite-inviter-width;
+                    min-width: InvitesSheet.view.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
+                    max-width: InvitesSheet.view.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
+                    preferred-width: InvitesSheet.view.scoped ? Size.invite-inviter-wide : Size.invite-inviter-width;
                     horizontal-stretch: 0;
                 }
                 if !InvitesSheet.view.scoped: Head {

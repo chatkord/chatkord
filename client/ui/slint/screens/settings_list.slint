@@ -247,9 +247,11 @@ component ProfileCard {
 /// What this build is: its lines, which copy to the clipboard when pressed, and the link to the licenses.
 component ClientInfo inherits VerticalLayout {
     in property <length> inset: Size.space-m + Size.space-m;
-    padding-top: Size.space-l;
+    in property <length> room-above: Size.space-l;
+    in property <length> room-below: Size.space-l;
+    padding-top: root.room-above;
     // The link's box is a target taller than its words, so the bottom pad gives that back.
-    padding-bottom: Size.space-l - (Size.small-target - Type.footnote.line-height) / 2;
+    padding-bottom: root.room-below - (Size.small-target - Type.footnote.line-height) / 2;
     padding-left: root.inset;
     padding-right: Size.space-m;
     // Fluxer's 12 from the lines to the link's words, whose box is a target taller than they are.
@@ -316,7 +318,7 @@ component OverridePanel inherits Rectangle {
         }
     }
     stack := VerticalLayout {
-        spacing: Size.space-xs;
+        spacing: 0;
         HorizontalLayout {
             padding-left: Size.override-row-pad-x;
             padding-right: Size.override-row-pad-x;
@@ -376,180 +378,189 @@ component OverridePanel inherits Rectangle {
 /// project's links, Sign out and what this build is; or a tab's own list in its place.
 export component Sidebar inherits Rectangle {
     background: Colors.surface-overlay;
-    // The build's lines and Licenses come after the list and scroll with it, at the foot while there is room, as
-    // Fluxer's: never pinned over a list they would cut.
-    ScrollArea {
+    // The server's name, the search and the profile card stay above the list as Fluxer's `sidebarHeader`; the build's
+    // lines and Licenses scroll with the list, at the foot while there is room, never pinned over a list they would cut.
+    VerticalLayout {
         VerticalLayout {
-            VerticalLayout {
-                vertical-stretch: 0;
-                padding-top: Size.space-l;
-                padding-bottom: Size.space-m;
-                padding-left: Size.space-m;
-                padding-right: Size.space-m;
-                // The server's name heads its settings, as Fluxer's: 6 above and below, 10 in, 24 under it.
-                if Settings.view.owner == SettingsOwner.server: VerticalLayout {
-                    padding-top: Size.space-xs + Size.space-xxs;
-                    padding-bottom: Size.space-xs + Size.space-xxs + Size.space-xl;
-                    padding-left: Size.space-s + Size.space-xxs;
-                    padding-right: Size.space-xs;
-                    Label {
-                        text: Settings.view.title;
-                        look: Type.list-title;
-                        wrap: no-wrap;
-                        overflow: elide;
-                        accessible-role: AccessibleRole.text;
+            vertical-stretch: 0;
+            padding-top: Size.space-l;
+            padding-left: Size.space-m;
+            padding-right: Size.space-m;
+            // The server's name heads its settings, as Fluxer's: 6 above and below, 10 in, 24 under it.
+            if Settings.view.owner == SettingsOwner.server: VerticalLayout {
+                padding-top: Size.space-xs + Size.space-xxs;
+                padding-bottom: Size.space-xs + Size.space-xxs + Size.space-xl;
+                padding-left: Size.space-s + Size.space-xxs;
+                padding-right: Size.space-xs;
+                Label {
+                    text: Settings.view.title;
+                    look: Type.list-title;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+            // A channel's window: its kind's icon, then its name, in the same place.
+            if Settings.view.owner == SettingsOwner.channel: HorizontalLayout {
+                padding-top: Size.space-xs + Size.space-xxs;
+                padding-bottom: Size.space-xs + Size.space-xxs + Size.space-xl;
+                padding-left: Size.space-s + Size.space-xxs;
+                padding-right: Size.space-xs;
+                spacing: Size.space-xs + Size.space-xxs;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: Settings.view.title-mark == TitleMark.text ? Icons.hash-bold
+                            : Settings.view.title-mark == TitleMark.voice ? Icons.speaker-high-fill : Icons.folder;
+                        size: Size.icon-m;
+                        tint: Colors.content-muted;
                     }
                 }
-                // A channel's window: its kind's icon, then its name, in the same place.
-                if Settings.view.owner == SettingsOwner.channel: HorizontalLayout {
-                    padding-top: Size.space-xs + Size.space-xxs;
-                    padding-bottom: Size.space-xs + Size.space-xxs + Size.space-xl;
-                    padding-left: Size.space-s + Size.space-xxs;
-                    padding-right: Size.space-xs;
-                    spacing: Size.space-xs + Size.space-xxs;
+                Label {
+                    text: Settings.view.title;
+                    look: Type.list-title;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+            // Fluxer's room: 10 under the search, 8 under the profile, 8 under a group and the list's 3 between.
+            if Settings.view.owner == SettingsOwner.own: VerticalLayout {
+                padding-bottom: Size.space-s + Size.space-xxs;
+                SearchField {
+                    property <int> asked: Settings.search-asked;
+                    changed asked => {
+                        self.focus-field();
+                    }
+                    text: Settings.view.search;
+                    label: Settings.view.search-label;
+                    placeholder: Settings.view.search-placeholder;
+                    clear: Settings.view.search-clear;
+                    escape-blurs: true;
+                    field-height: Size.settings-search-height;
+                    look: Type.small;
+                    edited(text) => {
+                        Settings.search-edited(text);
+                    }
+                    cleared => {
+                        Settings.search-cleared();
+                    }
+                }
+            }
+            if Settings.view.profile.shown: VerticalLayout {
+                padding-bottom: Size.space-s;
+                ProfileCard {
+                    clicked => {
+                        Settings.profile();
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-right: Size.space-m - Size.space-s;
+            ScrollArea {
+                VerticalLayout {
                     VerticalLayout {
-                        alignment: center;
-                        Icon {
-                            source: Settings.view.title-mark == TitleMark.text ? Icons.hash-bold
-                                : Settings.view.title-mark == TitleMark.voice ? Icons.speaker-high-fill : Icons.folder;
-                            size: Size.icon-m;
-                            tint: Colors.content-muted;
-                        }
-                    }
-                    Label {
-                        text: Settings.view.title;
-                        look: Type.list-title;
-                        wrap: no-wrap;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                        accessible-role: AccessibleRole.text;
-                    }
-                }
-                // Fluxer's room: 10 under the search, 8 under the profile, 8 under a group and the list's 3 between.
-                if Settings.view.owner == SettingsOwner.own: VerticalLayout {
-                    padding-bottom: Size.space-s + Size.space-xxs;
-                    SearchField {
-                        property <int> asked: Settings.search-asked;
-                        changed asked => {
-                            self.focus-field();
-                        }
-                        text: Settings.view.search;
-                        label: Settings.view.search-label;
-                        placeholder: Settings.view.search-placeholder;
-                        clear: Settings.view.search-clear;
-                        escape-blurs: true;
-                        field-height: Size.settings-search-height;
-                        look: Type.small;
-                        edited(text) => {
-                            Settings.search-edited(text);
-                        }
-                        cleared => {
-                            Settings.search-cleared();
-                        }
-                    }
-                }
-                if Settings.view.profile.shown: VerticalLayout {
-                    padding-bottom: Size.space-s;
-                    ProfileCard {
-                        clicked => {
-                            Settings.profile();
-                        }
-                    }
-                }
-                if Settings.view.overrides.shown: OverridePanel { }
-                if Settings.view.overrides.dismissed: HorizontalLayout {
-                    padding-left: Size.override-row-pad-x;
-                    padding-right: Size.override-row-pad-x;
-                    padding-bottom: Size.space-s + Size.space-xxs;
-                    Button {
-                        text: Settings.view.overrides.back;
-                        size: ButtonHeight.control;
-                        icon-after: Icons.arrow-right;
-                        clicked => {
-                            Settings.show-overrides();
-                        }
-                    }
-                }
-                if !Settings.view.overrides.shown: VerticalLayout {
-                    for group in Settings.view.nav: Rectangle {
-                        accessible-role: groupbox;
-                        accessible-label: group.heading != "" ? group.heading : Settings.view.title;
-                        VerticalLayout {
-                            spacing: Size.settings-nav-gap;
-                            padding-bottom: Size.space-s + Size.settings-nav-gap;
-                            if group.heading != "": GroupHeading {
-                                text: group.heading;
+                        vertical-stretch: 0;
+                        padding-left: Size.space-m;
+                        padding-right: Size.space-s;
+                        if Settings.view.overrides.shown: OverridePanel { }
+                        if Settings.view.overrides.dismissed: HorizontalLayout {
+                            padding-left: Size.override-row-pad-x;
+                            padding-right: Size.override-row-pad-x;
+                            padding-bottom: Size.space-s + Size.space-xxs;
+                            Button {
+                                text: Settings.view.overrides.back;
+                                size: ButtonHeight.control;
+                                icon-after: Icons.arrow-right;
+                                clicked => {
+                                    Settings.show-overrides();
+                                }
                             }
-                            for item[index] in group.pages: VerticalLayout {
-                                NavPage {
-                                    text: item.label;
-                                    icon: NavIcons.of(item.icon);
-                                    chosen: item.current;
-                                    has-tree: item.has-tree;
-                                    tree-open: item.tree-open;
-                                    clicked => {
-                                        if item.has-tree && item.current {
-                                            Settings.fold();
-                                        } else {
-                                            Settings.nav(group.first + index);
+                        }
+                        if !Settings.view.overrides.shown: VerticalLayout {
+                            for group in Settings.view.nav: Rectangle {
+                                accessible-role: groupbox;
+                                accessible-label: group.heading != "" ? group.heading : Settings.view.title;
+                                VerticalLayout {
+                                    spacing: Size.settings-nav-gap;
+                                    padding-bottom: Size.space-s + Size.settings-nav-gap;
+                                    if group.heading != "": GroupHeading {
+                                        text: group.heading;
+                                    }
+                                    for item[index] in group.pages: VerticalLayout {
+                                        NavPage {
+                                            text: item.label;
+                                            icon: NavIcons.of(item.icon);
+                                            chosen: item.current;
+                                            has-tree: item.has-tree;
+                                            tree-open: item.tree-open;
+                                            clicked => {
+                                                if item.has-tree && item.current {
+                                                    Settings.fold();
+                                                } else {
+                                                    Settings.nav(group.first + index);
+                                                }
+                                            }
+                                        }
+                                        if item.has-tree: SectionTree {
+                                            open: item.tree-open;
+                                            items: item.tree;
+                                            pressed(at) => {
+                                                Settings.section(at);
+                                            }
                                         }
                                     }
                                 }
-                                if item.has-tree: SectionTree {
-                                    open: item.tree-open;
-                                    items: item.tree;
-                                    pressed(at) => {
-                                        Settings.section(at);
+                            }
+                            if Settings.view.searching && Settings.view.nav.length == 0: VerticalLayout {
+                                padding-left: Size.space-s;
+                                padding-right: Size.space-s;
+                                padding-top: Size.space-l;
+                                padding-bottom: Size.space-l;
+                                Label {
+                                    text: Settings.view.none-found;
+                                    look: Type.row-note;
+                                    horizontal-alignment: center;
+                                    color: Colors.content-tertiary;
+                                }
+                            }
+                            if Settings.view.links.length > 0: VerticalLayout {
+                                spacing: Size.settings-nav-gap;
+                                padding-bottom: Size.space-s + Size.settings-nav-gap;
+                                for link[index] in Settings.view.links: NavLink {
+                                    text: link.label;
+                                    icon: NavIcons.of(link.icon);
+                                    external-note: Settings.view.opens-in-browser;
+                                    clicked => {
+                                        Settings.link(index);
                                     }
+                                }
+                            }
+                            if Settings.view.sign-out != "": NavAction {
+                                text: Settings.view.sign-out;
+                                icon: Icons.sign-out-fill;
+                                clicked => {
+                                    Settings.sign-out();
+                                }
+                            }
+                            if Settings.view.foot != "": NavAction {
+                                text: Settings.view.foot;
+                                icon: Icons.trash-bold;
+                                clicked => {
+                                    Settings.delete-channel();
                                 }
                             }
                         }
                     }
-                    if Settings.view.searching && Settings.view.nav.length == 0: VerticalLayout {
-                        padding-left: Size.space-s;
-                        padding-right: Size.space-s;
-                        padding-top: Size.space-l;
-                        padding-bottom: Size.space-l;
-                        Label {
-                            text: Settings.view.none-found;
-                            look: Type.body;
-                            horizontal-alignment: center;
-                            color: Colors.content-tertiary;
-                        }
+                    Rectangle {
+                        vertical-stretch: 1;
                     }
-                    if Settings.view.links.length > 0: VerticalLayout {
-                        spacing: Size.settings-nav-gap;
-                        padding-bottom: Size.space-s + Size.settings-nav-gap;
-                        for link[index] in Settings.view.links: NavLink {
-                            text: link.label;
-                            icon: NavIcons.of(link.icon);
-                            external-note: Settings.view.opens-in-browser;
-                            clicked => {
-                                Settings.link(index);
-                            }
-                        }
-                    }
-                    if Settings.view.sign-out != "": NavAction {
-                        text: Settings.view.sign-out;
-                        icon: Icons.sign-out-fill;
-                        clicked => {
-                            Settings.sign-out();
-                        }
-                    }
-                    if Settings.view.foot != "": NavAction {
-                        text: Settings.view.foot;
-                        icon: Icons.trash-bold;
-                        clicked => {
-                            Settings.delete-channel();
-                        }
+                    if Settings.view.owner == SettingsOwner.own: ClientInfo {
+                        vertical-stretch: 0;
                     }
                 }
-            }
-            Rectangle {
-                vertical-stretch: 1;
-            }
-            if Settings.view.owner == SettingsOwner.own: ClientInfo {
-                vertical-stretch: 0;
             }
         }
     }
@@ -618,6 +629,8 @@ export component MobileHeader inherits Rectangle {
 
     property <bool> unsaved: Settings.view.unsaved.shown;
     height: Settings.view.bar-height;
+    // Fluxer's `.mobileHeaderContainer`, its page ground, which the danger flash takes over.
+    background: Settings.view.unsaved.flashing ? Colors.status-danger-fill : Colors.surface-toast;
 
     HorizontalLayout {
         padding-left: Size.space-l;
@@ -742,7 +755,7 @@ component ListPage {
             horizontal-stretch: 1;
             accessible-role: none;
         }
-        VerticalLayout {
+        if !root.danger: VerticalLayout {
             alignment: center;
             Icon {
                 source: root.external ? Icons.arrow-square-out-bold : Icons.arrow-right;
@@ -952,6 +965,8 @@ export component MobileList inherits VerticalLayout {
             }
             if Settings.view.owner == SettingsOwner.own: ClientInfo {
                 inset: Size.space-m;
+                room-above: 0;
+                room-below: Size.space-l-plus;
             }
         }
     }

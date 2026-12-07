@@ -61,29 +61,33 @@ export component SliderHead inherits HorizontalLayout {
     }
 }
 
-/// Under a rail, as Fluxer's marks: a dash at each, evenly apart along the handle's travel, its figure under it where
-/// it is labelled.
+/// Over a rail by default, as Fluxer's marks: a dash at each, evenly apart along the handle's travel, its figure beside
+/// it where it is labelled: over the dash above the rail, under it below.
 export component SliderMarks inherits Rectangle {
     /// The marks, from the least to the most.
     in property <[StepView]> steps;
     /// The colour of a dash that is not the default's.
     in property <color> rest;
+    /// Whether the marks stand above the rail, their figures over their dashes.
+    in property <bool> above: true;
     property <length> room: self.width - Size.slider-handle;
     property <int> last: steps.length - 1;
-    height: Size.slider-dash + Size.slider-dash-gap + Type.slider-mark.line-height;
+    height: root.above ? Size.slider-mark-space - Size.space-xs
+        : Size.slider-dash + Size.slider-dash-gap + Type.slider-mark.line-height;
     for step[index] in root.steps: Rectangle {
         property <length> at: Size.slider-handle / 2 + root.room * (root.last > 0 ? index / root.last : 0);
         Rectangle {
             x: parent.at - self.width / 2;
-            y: 0;
+            y: root.above ? Type.slider-mark.line-height + Size.slider-dash-gap : 0;
             width: Size.slider-dash-width;
             height: Size.slider-dash;
             border-radius: self.width / 2;
             background: step.default ? Colors.status-success-fill : root.rest;
         }
         Rectangle {
-            x: clamp(parent.at - self.width / 2, 0, root.width - self.width);
-            y: Size.slider-dash + Size.slider-dash-gap;
+            // The ends stand inside the handle's travel, the rest centred on their dash.
+            x: index == 0 ? parent.at : index == root.last ? parent.at - self.width : parent.at - self.width / 2;
+            y: root.above ? 0 : Size.slider-dash + Size.slider-dash-gap;
             width: mark.preferred-width;
             height: Type.slider-mark.line-height;
             mark := Label {

@@ -36,7 +36,8 @@ export enum PicturePreview {
     none,
 }
 
-/// The picture as `preview` shows it with its buttons, and under them what refused the last one.
+/// The picture as `preview` shows it with its buttons, and under them what refused the last one. A banner stands under
+/// the buttons, or at the top of the row beside them where `beside`, as Fluxer's from 640 wide.
 export component PictureRow inherits VerticalLayout {
     /// What it shows.
     in property <PictureRowView> view;
@@ -44,31 +45,42 @@ export component PictureRow inherits VerticalLayout {
     in property <PicturePreview> preview: PicturePreview.avatar;
     /// Whether the choosing button is the primary one, as a settings page's are.
     in property <bool> primary;
+    /// Whether a banner stands to the right of the buttons, not under them.
+    in property <bool> beside;
     /// Choose or Change pressed.
     callback choose();
     /// Remove pressed.
     callback remove();
     property <image> painted: view.avatar.pictured ? Pictures.slots[view.avatar.picture] : @image-url("");
+    property <bool> banner: root.preview == PicturePreview.banner;
+    property <bool> pictured: root.preview == PicturePreview.avatar || root.preview == PicturePreview.icon;
     spacing: Size.space-xs;
     padding-top: root.primary ? Size.space-xs : 0;
-    HorizontalLayout {
-        cross-axis-alignment: center;
-        spacing: root.preview == PicturePreview.icon ? Size.space-m : Size.space-s;
-        alignment: start;
+    GridLayout {
+        spacing-vertical: Size.space-xs;
+        spacing-horizontal: root.banner ? Size.space-l-plus : root.preview == PicturePreview.icon ? Size.space-m : Size.space-s;
         if root.preview == PicturePreview.avatar: Avatar {
+            row: 0;
+            col: 0;
             view: view.avatar;
             size: AvatarSize.profile;
         }
         if root.preview == PicturePreview.icon: Avatar {
+            row: 0;
+            col: 0;
             view: view.avatar;
             size: AvatarSize.brand;
         }
         VerticalLayout {
-            alignment: center;
+            row: 0;
+            col: root.pictured ? 1 : 0;
+            horizontal-stretch: 1;
+            alignment: root.banner ? LayoutAlignment.start : LayoutAlignment.center;
             if view.uploading != "": QuietLine {
                 text: view.uploading;
             }
             if view.uploading == "": HorizontalLayout {
+                alignment: start;
                 spacing: root.preview == PicturePreview.icon ? Size.space-m : root.primary ? Size.space-s : Size.space-xs;
                 Button {
                     text: view.choose;
@@ -90,11 +102,11 @@ export component PictureRow inherits VerticalLayout {
                 }
             }
         }
-    }
-    if root.preview == PicturePreview.banner: HorizontalLayout {
-        alignment: start;
-        // Its width at most, narrower in a window that has no room for it.
-        Rectangle {
+        if root.banner: Rectangle {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            horizontal-stretch: 0;
+            // Its width at most, narrower in a window that has no room for it.
             preferred-width: Size.banner-preview-width;
             max-width: Size.banner-preview-width;
             height: Size.banner-preview-height;

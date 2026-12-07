@@ -2,6 +2,7 @@
 // of overrides stands in the sidebar's place, and the popout adds one.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Callout, Tone } from "../components/callout.slint";
@@ -159,23 +160,33 @@ component Offers inherits VerticalLayout {
     in property <string> heading;
     in property <[WhomView]> offers;
     in property <bool> role;
-    if offers.length > 0: QuietLine {
-        text: heading;
+    if offers.length > 0: HorizontalLayout {
+        padding-left: Size.space-s;
+        padding-top: Size.space-xs;
+        padding-bottom: Size.space-xs;
+        Label {
+            text: heading;
+            look: Type.caption-strong;
+            color: Colors.content-tertiary;
+        }
     }
     for offer[index] in offers: ListRow {
         label: offer.name;
+        row-height: Size.override-offer-height;
         clicked => {
             AccessSheet.add-picked(root.role, index);
         }
         HorizontalLayout {
             spacing: Size.space-s;
             alignment: start;
+            cross-axis-alignment: center;
             WhomMark {
                 whom: offer;
+                size: AvatarSize.dot;
             }
             Label {
                 text: offer.name;
-                look: Type.body;
+                look: Type.small;
                 wrap: no-wrap;
                 overflow: elide;
             }
@@ -201,7 +212,7 @@ export component AddOverridePopup inherits Rectangle {
         // As wide as the button with the list's inset either side of it, as Fluxer's takes its padded holder's width.
         popup := PopupWindow {
             x: -Size.override-row-pad-x;
-            y: root.height + Size.space-xs;
+            y: root.height + 2 * Size.space-s;
             width: root.width + 2 * Size.override-row-pad-x;
             height: Size.picker-grid-height;
             close-policy: close-on-click-outside;

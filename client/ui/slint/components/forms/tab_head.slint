@@ -1,9 +1,9 @@
-// The head of a server's or a channel's tab: its title, the line under it, and what `@children` puts at its end.
+// The head of a server's or a channel's tab: its title and the line under it.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Label } from "../label.slint";
 
-/// A tab's title over its note, a button or two at the end where there are children.
+/// A tab's title over its note.
 export component TabHead inherits HorizontalLayout {
     /// The title.
     in property <string> title;
@@ -25,5 +25,4 @@ export component TabHead inherits HorizontalLayout {
             color: Colors.content-muted;
         }
     }
-    @children
 }

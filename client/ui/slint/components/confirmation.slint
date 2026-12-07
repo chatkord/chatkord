@@ -1,21 +1,61 @@
 // A confirmation's lines, fields and buttons.
 
-import { Colors, Type } from "@tokens/tokens.slint";
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { ActionView, Button } from "button.slint";
 import { CheckRow } from "check_row.slint";
 import { ActionRow, DialogBody } from "dialog.slint";
 import { FieldNote, NoteTone } from "field_note.slint";
+import { Icon } from "icon.slint";
 import { Label } from "label.slint";
 import { SecretField, SecretView } from "secret_field.slint";
 import { FieldView, TextField } from "text_field.slint";
 import { CopyField } from "forms/copy_field.slint";
 import { NamedField } from "forms/named_field.slint";
 
+/// What a confirmation explains: plain muted words, or where `warn` the words on a danger-edged box with a warning mark
+/// before them.
+component WarnedBody inherits Rectangle {
+    /// The words.
+    in property <string> text;
+    /// Whether it is a warning.
+    in property <bool> warn;
+    border-width: warn ? Size.border-width : 0;
+    border-color: Colors.status-danger-fill;
+    border-radius: Size.radius-m;
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+    row := HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding: root.warn ? Size.space-l : 0;
+        spacing: root.warn ? Size.space-m : 0;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.warning-fill;
+                size: root.warn ? Size.icon-m : 0;
+                tint: Colors.status-danger-fill;
+            }
+        }
+        Label {
+            text: root.text;
+            look: Type.row-note;
+            color: Colors.content-muted;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
 /// A confirmation, as Rust says it: what it asks, the lines it adds, the fields it holds and its two buttons.
 export struct ConfirmView {
     /// What it explains, under its title; empty for none.
     body: string,
+    /// Whether what it explains is a warning, boxed in the danger colour with a mark before it.
+    warn: bool,
     /// A line quoted from what it is about, in the body's place under it; empty for none.
     quote: string,
     /// What it adds, such as that confirming also leaves the call; empty for none.
@@ -68,10 +108,9 @@ export component Confirmation inherits DialogBody {
     /// The password field's eye.
     callback reveal();
 
-    if view.body != "": Label {
+    if view.body != "": WarnedBody {
         text: view.body;
-        look: Type.row-note;
-        color: Colors.content-muted;
+        warn: view.warn;
     }
     if view.quote != "" && view.copy == "": Label {
         text: view.quote;

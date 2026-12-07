@@ -168,7 +168,7 @@ fn statuses_opened(drawn: &mut headless::Drawn) -> Vec<slint::Rgb8Pixel> {
     use i_slint_backend_testing::AccessibleRole;
     use slint::platform::{PointerEventButton, WindowEvent};
     let shown = ui::headless::shown_elements(drawn);
-    let wide = design::PERSON_CARD_WIDTH + 2.0 * design::PERSON_CARD_EDGE;
+    let wide = design::PERSON_POPOUT_WIDTH;
     let card = shown
         .iter()
         .find(|found| {

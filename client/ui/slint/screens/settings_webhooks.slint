@@ -157,10 +157,11 @@ export component WebhooksPage inherits VerticalLayout {
         }
     }
     if WebhooksSheet.view.scoped && WebhooksSheet.view.loads == Loads.ready && WebhooksSheet.view.hooks.length == 0: VerticalLayout {
-        padding-top: Size.space-xxl;
-        padding-bottom: Size.space-xxl;
+        padding-top: Size.space-s;
+        padding-bottom: Size.space-s;
         spacing: Size.space-m;
         alignment: center;
+        min-height: Size.slate-full;
         HorizontalLayout {
             alignment: center;
             Icon {
@@ -190,7 +191,7 @@ export component WebhooksPage inherits VerticalLayout {
             Button {
                 text: WebhooksSheet.view.create;
                 variant: ButtonVariant.primary;
-                size: ButtonHeight.compact;
+                size: ButtonHeight.control;
                 clicked => {
                     WebhooksSheet.create();
                 }

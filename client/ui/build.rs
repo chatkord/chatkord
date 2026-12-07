@@ -542,14 +542,26 @@ fn looks() -> Result<String, std::fmt::Error> {
     for size in design::AvatarSize::ALL {
         cases.push((
             vec![named(size)],
-            vec![length(size.px()), format!("Type.{}", kebab(&format!("{:?}", size.initials())))],
+            vec![
+                length(size.px()),
+                format!("Type.{}", kebab(&format!("{:?}", size.initials()))),
+                length(size.presence().dot),
+                length(size.presence().cut),
+                length(size.presence().inset),
+            ],
         ));
     }
     let mut text = String::new();
     Look {
         function: "size",
         structure: "AvatarLook",
-        fields: &[("side", "length"), ("initials", "TypeLook")],
+        fields: &[
+            ("side", "length"),
+            ("initials", "TypeLook"),
+            ("dot", "length"),
+            ("cut", "length"),
+            ("inset", "length"),
+        ],
         params: &[("size", "AvatarSize")],
     }
     .write(&mut text, cases)?;

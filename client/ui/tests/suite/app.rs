@@ -1248,6 +1248,23 @@ fn the_colour_picker_sends_the_point_a_drag_is_at_and_names_its_parts() {
     assert!(matches!(picked[3], Picking::Hue(x) if near(x, 1.0)), "{picked:?}");
 }
 
+#[test]
+fn the_colour_picker_hangs_its_whole_card_from_the_swatch_inside_the_window() {
+    let size = PhysicalSize::new(SIZE.width, 2600);
+    let mut drawn = drawn_in(roles_page(true), Scheme::Dark, size);
+    let open = word(Phrase::ColourOpen);
+    for message in pressed(&drawn, BUTTON, &open) {
+        go(&mut drawn, message);
+    }
+    let (swatch, area) =
+        (control(&drawn, BUTTON, &open), control(&drawn, AccessibleRole::Slider, &word(Phrase::ColourArea)));
+    let room = screens::frame::Room { width: size.width as f32, height: size.height as f32 };
+    let edge = screens::viewport::Viewport::first(room, screens::viewport::Input::Pointer).overlay_edge();
+    let left = swatch.at.x.min(room.width - edge - design::COLOUR_POPOVER_WIDTH);
+    assert!(near(area.at.x, left + design::COLOUR_POPOVER_PAD), "{:?} from {:?}", area.at, swatch.at);
+    assert!(near(area.size.width, design::COLOUR_POPOVER_WIDTH - 2.0 * design::COLOUR_POPOVER_PAD), "{:?}", area.size);
+}
+
 fn appearance_page() -> Window {
     let mut window = listed(voices());
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Appearance), now());

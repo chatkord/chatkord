@@ -18,7 +18,7 @@ export component StatusDot inherits Rectangle {
     border-radius: size / 2;
     clip: true;
     background: look.cut == StatusCut.hollow ? ground : look.fill;
-    border-width: look.cut == StatusCut.hollow ? Size.ring-width : 0;
+    border-width: look.cut == StatusCut.hollow ? size * Size.status-hollow-share : 0;
     border-color: look.fill;
     accessible-role: none;
 

@@ -96,6 +96,8 @@ component Stage inherits Rectangle {
     property <length> turned-h: frame-h / max(0.001, view.frame-h);
     property <length> turned-x: frame-x - view.frame-x * turned-w;
     property <length> turned-y: frame-y - view.frame-y * turned-h;
+    // As wide as the stage, so the shade's ring reaches every edge of it.
+    property <length> reach: max(root.width, root.height);
     property <bool> odd: Math.mod(view.turns, 2) == 1;
     property <length> last-x;
     property <length> last-y;
@@ -157,34 +159,15 @@ component Stage inherits Rectangle {
             accessible-role: none;
         }
 
-        // The shade outside the frame, in four pieces so the frame itself is clear.
+        // The shade outside the frame: a ring whose hole is the frame, round for a picture.
         Rectangle {
-            x: 0;
-            y: 0;
-            width: parent.width;
-            height: root.frame-y;
-            background: Colors.crop-shade;
-        }
-        Rectangle {
-            x: 0;
-            y: root.frame-y + root.frame-h;
-            width: parent.width;
-            height: parent.height - self.y;
-            background: Colors.crop-shade;
-        }
-        Rectangle {
-            x: 0;
-            y: root.frame-y;
-            width: root.frame-x;
-            height: root.frame-h;
-            background: Colors.crop-shade;
-        }
-        Rectangle {
-            x: root.frame-x + root.frame-w;
-            y: root.frame-y;
-            width: parent.width - self.x;
-            height: root.frame-h;
-            background: Colors.crop-shade;
+            x: root.frame-x - root.reach;
+            y: root.frame-y - root.reach;
+            width: root.frame-w + 2 * root.reach;
+            height: root.frame-h + 2 * root.reach;
+            border-width: root.reach;
+            border-color: Colors.crop-shade;
+            border-radius: (view.round ? root.frame-w / 2 : Size.crop-banner-radius) + root.reach;
         }
         // The frame's edge lies outside the frame, which the shade stops at.
         FrameEdge {

@@ -15,6 +15,7 @@ import { PictureRow, PicturePreview, PictureRowView } from "../components/forms/
 import { PageStack, Section } from "../components/forms/section.slint";
 import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
 import { ListRow } from "../components/list_row.slint";
+import { Settings, SettingsShown } from "settings_state.slint";
 
 /// A switch of what the server offers.
 export struct FeatureView {
@@ -157,6 +158,7 @@ export component OverviewPage inherits PageStack {
                     view: OverviewSheet.view.banner;
                     preview: PicturePreview.banner;
                     primary: true;
+                    beside: Settings.view.shown == SettingsShown.beside;
                     choose => {
                         OverviewSheet.did(OverviewDid.banner-choose);
                     }
@@ -170,6 +172,7 @@ export component OverviewPage inherits PageStack {
     Section {
         heading: OverviewSheet.view.features-heading;
         description: OverviewSheet.view.features-note;
+        description-ink: Colors.content-muted;
         SettingGroup {
             for feature[index] in OverviewSheet.view.features: VerticalLayout {
                 SwitchRow {
@@ -190,6 +193,7 @@ export component OverviewPage inherits PageStack {
     if OverviewSheet.view.transfer: Section {
         heading: OverviewSheet.view.transfer-heading;
         description: OverviewSheet.view.transfer-note;
+        description-ink: Colors.content-muted;
         VerticalLayout {
             spacing: Size.space-s;
             if !OverviewSheet.view.has-picked: SearchField {

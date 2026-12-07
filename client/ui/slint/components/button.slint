@@ -23,7 +23,8 @@ export struct ActionView {
 
 /// How tall a button is: Fluxer's default, small, compact or super compact, a bar's hit target, or the glyph on a
 /// card in the strip, under a hit target so the card's bar keeps every control; or the square set in the end of a
-/// field that clears it, the one that shows its secret, or the one at the end of a member's row that opens its menu.
+/// field that clears it, the one that shows its secret, the one at the end of a banned member's row that opens its menu,
+/// or the round one that does so on a member's.
 export enum ButtonHeight {
     control,
     target,
@@ -34,6 +35,7 @@ export enum ButtonHeight {
     field,
     reveal,
     more,
+    member,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -71,7 +73,10 @@ export component Button {
 
     out property <bool> has-focus: scope.has-focus;
     property <bool> active: enabled && !loading;
-    property <Interaction> interaction: Interact.of(enabled, loading, touch.pressed, touch.has-hover);
+    // A chip with its menu open stands as under the pointer.
+    property <Interaction> interaction: variant == ButtonVariant.chip && opens == Opens.open && enabled && !loading
+        ? Interaction.hover
+        : Interact.of(enabled, loading, touch.pressed, touch.has-hover);
     property <ButtonLook> look: ButtonLooks.button(variant, interaction);
     // An icon is in the colour of the look's text, which changes with being disabled, never with the pointer.
     property <color> tone: ButtonLooks.button(variant, active ? Interaction.idle : Interaction.disabled).text;
@@ -83,6 +88,7 @@ export component Button {
         : size == ButtonHeight.field ? Size.field-clear
         : size == ButtonHeight.reveal ? Size.reveal-button
         : size == ButtonHeight.more ? Size.ban-more-button
+        : size == ButtonHeight.member ? Size.member-more-button
         : size == ButtonHeight.target ? Size.hit-target
         : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
     property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line : Size.icon-s;
@@ -131,7 +137,7 @@ export component Button {
                 : size == ButtonHeight.reveal ? Size.radius-s
                 : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
             animate background, border-color {
-                duration: Motion.reduced ? 0ms : Time.button-change;
+                duration: Motion.reduced ? 0ms : variant == ButtonVariant.chip ? Time.member-more-change : Time.button-change;
                 easing: ease;
             }
         }

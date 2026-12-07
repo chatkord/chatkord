@@ -1,7 +1,7 @@
 // A person's picture with the dot that says their status.
 
-import { Colors, Size } from "@tokens/tokens.slint";
-import { AvatarLooks, AvatarSize, StatusMark } from "@tokens/looks.slint";
+import { Colors } from "@tokens/tokens.slint";
+import { AvatarLook, AvatarLooks, AvatarSize, StatusMark } from "@tokens/looks.slint";
 import { Avatar, AvatarView } from "../avatar.slint";
 import { StatusDot } from "../status_dot.slint";
 
@@ -35,18 +35,22 @@ export component Face inherits Rectangle {
         size: root.size;
         side: root.side;
     }
+    // The dot's table is the size's; a picture drawn at another side scales it.
+    property <AvatarLook> look: AvatarLooks.size(root.size);
+    property <float> ratio: root.side / look.side;
     if view.dot: Rectangle {
-        width: Size.presence-dot + 2 * Size.ring-width;
+        width: 2 * look.cut * ratio;
         height: self.width;
-        x: parent.width - Size.presence-dot - Size.ring-width;
-        y: parent.height - Size.presence-dot - Size.ring-width;
+        x: parent.width - look.inset * ratio - look.cut * ratio;
+        y: parent.height - look.inset * ratio - look.cut * ratio;
         border-radius: self.width / 2;
         background: root.ground;
     }
     if view.dot: StatusDot {
         mark: view.mark;
         ground: root.ground;
-        x: parent.width - self.width;
-        y: parent.height - self.height;
+        size: look.dot * ratio;
+        x: parent.width - look.inset * ratio - self.width / 2;
+        y: parent.height - look.inset * ratio - self.height / 2;
     }
 }

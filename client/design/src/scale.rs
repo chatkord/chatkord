@@ -186,14 +186,43 @@ impl AvatarSize {
         match self {
             AvatarSize::Dot => TypeStyle::Pip,
             AvatarSize::Mark | AvatarSize::Xs | AvatarSize::S => TypeStyle::Caption,
-            AvatarSize::Row => TypeStyle::SmallStrong,
-            AvatarSize::M => TypeStyle::BodyStrong,
-            AvatarSize::Rail | AvatarSize::Author | AvatarSize::L => TypeStyle::Title,
+            AvatarSize::Row | AvatarSize::M => TypeStyle::SmallStrong,
+            AvatarSize::Author => TypeStyle::Title,
+            AvatarSize::Rail | AvatarSize::L => TypeStyle::Title,
             AvatarSize::Profile => TypeStyle::Heading,
-            AvatarSize::Tile | AvatarSize::Brand => TypeStyle::Display,
+            AvatarSize::Tile => TypeStyle::Display,
+            AvatarSize::Brand => TypeStyle::ProfileInitials,
             AvatarSize::Alone => TypeStyle::DisplayLarge,
         }
     }
+
+    /// Where a status dot sits on this picture, from Fluxer's table of its picture sizes; a size it has no row for takes
+    /// the next smaller row's.
+    pub const fn presence(self) -> DotPlace {
+        let (dot, cut, inset) = match self {
+            AvatarSize::Dot | AvatarSize::Mark => (10.0, 5.0, 3.0),
+            AvatarSize::Xs => (10.0, 6.0, 3.0),
+            AvatarSize::S | AvatarSize::Row => (10.0, 7.0, 4.0),
+            AvatarSize::M => (10.0, 8.0, 5.0),
+            AvatarSize::Author => (12.0, 9.0, 6.0),
+            AvatarSize::Rail | AvatarSize::L => (14.0, 10.0, 6.0),
+            AvatarSize::Profile | AvatarSize::Tile => (16.0, 11.0, 7.0),
+            AvatarSize::Brand | AvatarSize::Alone => (16.0, 11.2, 12.0),
+        };
+        DotPlace { dot, cut, inset }
+    }
+}
+
+/// A status dot's place on a picture: it and the cut round it in the colour of the ground are both centred `inset` in
+/// from the picture's lower right corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DotPlace {
+    /// The dot's side.
+    pub dot: f32,
+    /// The radius of the cut round the dot.
+    pub cut: f32,
+    /// How far the common centre is in from the picture's right and bottom edges.
+    pub inset: f32,
 }
 
 /// A ring that glows: its width, and a halo of its own colour at `alpha` blurred over `blur`.
@@ -430,8 +459,10 @@ listed! {
         PageHeaderNarrow,
         /// A settings row's name, a narrow list's row, Back.
         RowTitle,
-        /// A settings row's note, a section's or a page's description.
+        /// A settings row's note.
         RowNote,
+        /// A section's or a page's description under its title.
+        SectionNote,
         /// A person's bio on their card.
         Bio,
         /// The label over a card shown as a preview of what a form would save.
@@ -450,6 +481,8 @@ listed! {
         Display,
         /// The same, alone on it.
         DisplayLarge,
+        /// The initials on a person's picture on their card and profile.
+        ProfileInitials,
         /// The product's name beside its logo.
         Wordmark,
         /// What is typed in a field or shown in a select.
@@ -478,6 +511,12 @@ listed! {
         SheetName,
         /// An action's words in the group on one's own card: Fluxer's 13, 1.25 leading.
         CardAction,
+        /// The username under a person's name on their own popover: Fluxer's 14/18.
+        CardUsername,
+        /// The title of a settings page's empty state, "No settings found": Fluxer's 18/28.
+        EmptyTitle,
+        /// The words under an empty state's title: Fluxer's 14 at 1.5 leading.
+        EmptyNote,
         /// A line that says there is none: no roles; italic, as Fluxer's.
         Muted,
         /// The name over a run of one author's messages.
@@ -499,11 +538,14 @@ impl TypeStyle {
             TypeStyle::Section
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::SectionNote
             | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
             | TypeStyle::Field
             | TypeStyle::Bio
             | TypeStyle::MonoRow
+            | TypeStyle::CardUsername
+            | TypeStyle::EmptyNote
             | TypeStyle::Tab => 14.0,
             TypeStyle::PermissionNote => 12.0,
             TypeStyle::MemberName => 15.0,
@@ -511,7 +553,7 @@ impl TypeStyle {
             TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
             TypeStyle::ListTitle => 17.0,
             TypeStyle::OptionLabel | TypeStyle::SettingsSub => 15.0,
-            TypeStyle::PageHeader | TypeStyle::DialogTitle => 18.0,
+            TypeStyle::PageHeader | TypeStyle::DialogTitle | TypeStyle::EmptyTitle => 18.0,
             TypeStyle::Body
             | TypeStyle::BodyStrong
             | TypeStyle::HeaderTitle
@@ -526,6 +568,7 @@ impl TypeStyle {
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
             TypeStyle::Display => 28.0,
             TypeStyle::DisplayLarge => 40.0,
+            TypeStyle::ProfileInitials => 32.0,
         }
     }
 
@@ -533,7 +576,12 @@ impl TypeStyle {
     pub const fn line_height(self) -> f32 {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption | TypeStyle::Muted => 16.0,
-            TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::Tab => 18.0,
+            TypeStyle::Label
+            | TypeStyle::Small
+            | TypeStyle::SmallStrong
+            | TypeStyle::Mono
+            | TypeStyle::Tab
+            | TypeStyle::CardUsername => 18.0,
             TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
             TypeStyle::ListTitle => 22.0,
             TypeStyle::PermissionTitle => 17.5,
@@ -541,9 +589,11 @@ impl TypeStyle {
             TypeStyle::CardAction => 16.25,
             TypeStyle::SheetName => 32.0,
             TypeStyle::Pip => 9.0,
-            TypeStyle::TabTitle => 28.0,
+            TypeStyle::EmptyNote => 21.0,
+            TypeStyle::TabTitle | TypeStyle::EmptyTitle => 28.0,
             TypeStyle::Field | TypeStyle::MemberName | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
             TypeStyle::SettingsSub => 19.5,
+            TypeStyle::SectionNote => 18.9,
             TypeStyle::OptionLabel | TypeStyle::PreviewLabel | TypeStyle::Bio => 21.0,
             TypeStyle::Toast => 22.0,
             TypeStyle::Section
@@ -563,6 +613,7 @@ impl TypeStyle {
             TypeStyle::ProfileName => 30.0,
             TypeStyle::Display => 36.0,
             TypeStyle::DisplayLarge => 50.0,
+            TypeStyle::ProfileInitials => 40.0,
         }
     }
 
@@ -578,9 +629,12 @@ impl TypeStyle {
             | TypeStyle::Message
             | TypeStyle::Stamp
             | TypeStyle::RowNote
+            | TypeStyle::SectionNote
             | TypeStyle::PermissionNote
             | TypeStyle::Bio
             | TypeStyle::Field
+            | TypeStyle::CardUsername
+            | TypeStyle::EmptyNote
             | TypeStyle::Footnote => Weight::Regular,
             TypeStyle::Muted => Weight::Light,
             TypeStyle::Label
@@ -606,8 +660,10 @@ impl TypeStyle {
             | TypeStyle::SettingsSub
             | TypeStyle::ProfileName
             | TypeStyle::TabTitle
+            | TypeStyle::EmptyTitle
             | TypeStyle::MemberName
             | TypeStyle::Pip
+            | TypeStyle::ProfileInitials
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -657,6 +713,7 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
+            | TypeStyle::SectionNote
             | TypeStyle::Bio
             | TypeStyle::PreviewLabel
             | TypeStyle::PermissionTitle
@@ -672,13 +729,17 @@ impl TypeStyle {
             | TypeStyle::ProfileName
             | TypeStyle::SheetName
             | TypeStyle::CardAction
+            | TypeStyle::CardUsername
             | TypeStyle::PermissionNote
             | TypeStyle::TabTitle
+            | TypeStyle::EmptyTitle
+            | TypeStyle::EmptyNote
             | TypeStyle::MemberName
             | TypeStyle::Pip
             | TypeStyle::Muted
             | TypeStyle::Display
-            | TypeStyle::DisplayLarge => Face::Sans,
+            | TypeStyle::DisplayLarge
+            | TypeStyle::ProfileInitials => Face::Sans,
         }
     }
 }
@@ -797,7 +858,7 @@ mod tests {
             if style != TypeStyle::DialogTitle {
                 assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             }
-            if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge) {
+            if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge | TypeStyle::ProfileInitials) {
                 assert!(style.line_height() <= HIT_TARGET, "{style:?}: a line fits a target");
             }
         }
@@ -1037,8 +1098,14 @@ crate::sized! {
     pub const SLIDER_DASH_WIDTH: f32 = 2.0;
     /// The room between a stop's dash and its figure under it.
     pub const SLIDER_DASH_GAP: f32 = 3.0;
+    /// The room a slider's marks take above its rail, Fluxer's `--slider-mark-space`.
+    pub const SLIDER_MARK_SPACE: f32 = 24.0;
     /// The square reset button in a slider's heading.
     pub const SLIDER_RESET: f32 = 24.0;
+    /// The least width of a settings row's slider beside its name: Fluxer's 14rem.
+    pub const SLIDER_ROW_LEAST: f32 = 224.0;
+    /// The width it asks for there: Fluxer's 18rem.
+    pub const SLIDER_ROW_WANTED: f32 = 288.0;
     /// The figure beside a volume's slider, room for "100 %".
     pub const VOLUME_FIGURE: f32 = 44.0;
     /// A radio mark's ring.
@@ -1157,9 +1224,11 @@ crate::sized! {
     pub const RAIL_DIM: f32 = 0.45;
     /// How faint a member who is offline is drawn in the members column.
     pub const OFFLINE_DIM: f32 = 0.5;
-    /// The dot that says a person's status, one size wherever it is: beside a word in their popover and the status menu,
-    /// and on their picture ([`PRESENCE_PICTURE`]), flush with its bottom right corner.
+    /// The dot that says a person's status beside a word, in their popover and the status menu; on a picture it is
+    /// [`AvatarSize::presence`]'s, by the picture's size.
     pub const PRESENCE_DOT: f32 = 10.0;
+    /// The width of a hollow (offline) dot's ring, as a share of the dot's width: Fluxer's.
+    pub const STATUS_HOLLOW_SHARE: f32 = 0.2;
     /// The disc cut from an away dot's top left, as a share of the dot's width: a crescent, so away is told by its shape as
     /// well as its colour.
     pub const AWAY_NOTCH_SHARE: f32 = 0.8;
@@ -1245,8 +1314,8 @@ crate::sized! {
     pub const SECTION_ROW_RADIUS: f32 = 6.0;
     /// The room between section rows: Fluxer's.
     pub const SECTION_ROW_GAP: f32 = 2.0;
-    /// The room above a page's section rows in the tree: Fluxer's.
-    pub const SECTION_TREE_ABOVE: f32 = 3.0;
+    /// The room above a page's section rows in the tree: Fluxer's wrap margin 3 and its list's gap 3.
+    pub const SECTION_TREE_ABOVE: f32 = 6.0;
     /// The room below a page's section rows in the tree: Fluxer's.
     pub const SECTION_TREE_BELOW: f32 = 4.0;
     /// The chevron of a page in the section tree: Fluxer's.
@@ -1257,6 +1326,8 @@ crate::sized! {
     pub const SCROLL_SPY_EPSILON: f32 = 2.0;
     /// A role or member row in a channel's list of access overrides: Fluxer's.
     pub const OVERRIDE_ROW_HEIGHT: f32 = 32.0;
+    /// A row of the Add override popout's list: Fluxer's.
+    pub const OVERRIDE_OFFER_HEIGHT: f32 = 30.0;
     /// An override row's padding above and below: Fluxer's.
     pub const OVERRIDE_ROW_PAD_Y: f32 = 6.0;
     /// An override row's padding either side: Fluxer's.
@@ -1287,8 +1358,12 @@ crate::sized! {
     pub const SLATE_TEXT: f32 = 512.0;
     /// The icon atop an empty state: Fluxer's.
     pub const SLATE_ICON: f32 = 44.0;
+    /// The least height of an empty state that fills its page: Fluxer's 20rem.
+    pub const SLATE_FULL: f32 = 320.0;
     /// The button at the end of a banned member's row: Fluxer's.
     pub const BAN_MORE_BUTTON: f32 = 32.0;
+    /// The round button at the end of a member's row that opens its menu: Fluxer's.
+    pub const MEMBER_MORE_BUTTON: f32 = 28.0;
     /// The room between a colour field's swatch and the picker under it: Fluxer's.
     pub const COLOUR_PICKER_GAP: f32 = 8.0;
     /// The room a floating thing keeps from a window's edge in a window under 400 wide: Fluxer's.
@@ -1316,7 +1391,7 @@ crate::sized! {
     /// The role editor's colour popover: Fluxer's.
     pub const COLOUR_POPOVER_WIDTH: f32 = 260.0;
     /// The room inside that popover: Fluxer's.
-    pub const COLOUR_POPOVER_PAD: f32 = 16.0;
+    pub const COLOUR_POPOVER_PAD: f32 = Space::L.px() + Space::Xs.px();
     /// That popover's area of saturation and brightness, its height: Fluxer's.
     pub const COLOUR_AREA: f32 = 160.0;
     /// That popover's hue strip: Fluxer's.
@@ -1335,6 +1410,8 @@ crate::sized! {
     pub const PERMISSION_ROW_PAD_Y: f32 = 6.0;
     /// The invites table's Inviter column: Fluxer's.
     pub const INVITE_INVITER_WIDTH: f32 = 170.0;
+    /// The Inviter column of a channel's invites table, which has no Channel column: Fluxer's.
+    pub const INVITE_INVITER_WIDE: f32 = 190.0;
     /// The least width of the invites table's Channel column, which takes what the others leave: Fluxer's.
     pub const INVITE_CHANNEL_LEAST: f32 = 130.0;
     /// The invites table's Uses column: Fluxer's.
@@ -1388,6 +1465,8 @@ crate::sized! {
     pub const PERSON_CARD_WIDTH: f32 = 300.0;
     /// The coloured edge round a person's card: Fluxer's.
     pub const PERSON_CARD_EDGE: f32 = 2.5;
+    /// A person's card as a popout: Fluxer's 300 of content inside its edge on each side; the profile preview keeps 300.
+    pub const PERSON_POPOUT_WIDTH: f32 = PERSON_CARD_WIDTH + 2.0 * PERSON_CARD_EDGE;
     /// The height of a person's card's header, banner and picture: Fluxer's.
     pub const PERSON_CARD_HEADER: f32 = 140.0;
     /// The height of the banner in a person's card: Fluxer's.
@@ -1474,7 +1553,7 @@ crate::sized! {
     pub const PROFILE_SHEET_PICTURE: f32 = 80.0;
     /// The ring round that picture: Fluxer's.
     pub const PROFILE_SHEET_RING: f32 = 4.0;
-    /// How far in from the sheet's edge that picture stands: Fluxer's.
+    /// How far in from the sheet's edge the picture's ring stands, the picture inside it: Fluxer's.
     pub const PROFILE_SHEET_PICTURE_X: f32 = 16.0;
     /// How far that picture rises over the banner: Fluxer's.
     pub const PROFILE_SHEET_PICTURE_RISE: f32 = 40.0;
@@ -1597,6 +1676,8 @@ crate::sized! {
     pub const OVERRIDE_PANEL_FADE: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long a button's look takes to change under the pointer: Fluxer's.
     pub const BUTTON_CHANGE: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long a member's More takes to change its ground and ink: Fluxer's.
+    pub const MEMBER_MORE_CHANGE: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long a text field's edge and fill take to change: Fluxer's.
     pub const FIELD_CHANGE: std::time::Duration = std::time::Duration::from_millis(150);
     /// How long a dialog takes to open: Fluxer's.

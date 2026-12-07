@@ -60,7 +60,13 @@ export component Avatar {
         }
         if painted.width == 0: Label {
             text: view.letters;
-            look: look.initials;
+            look: {
+                size: look.initials.size * root.side / look.side,
+                line-height: look.initials.line-height * root.side / look.side,
+                weight: look.initials.weight,
+                family: look.initials.family,
+                italic: look.initials.italic,
+            };
             color: view.ink;
             wrap: no-wrap;
             horizontal-alignment: center;

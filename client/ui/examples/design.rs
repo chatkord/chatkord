@@ -12,7 +12,6 @@ use design::Scheme;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use proto::chatkord_v1::{InviteSummary, MemberEntry};
 use screens::colour::Message as Picking;
-use screens::frame::Room;
 use screens::{
     Channel, DialogMessage, Heard, InviteMessage, Jitter, MemberAction, Message, Moment, Opening, OverviewMessage,
     Page, Person, Pick, PlaceId, PlaceMessage, Report, RoomEvent, Server, Track, Window, WindowMessage,
@@ -126,14 +125,6 @@ struct Screen {
     /// The control pressed once drawn, by its label and which of those so labelled it is in reading order, so what it
     /// opens hangs where a press puts it: it needs the drawn window, which a fixture's steps do not have.
     press: Option<(&'static str, usize)>,
-}
-
-/// The window `screen` shows: its fixture with its steps done.
-fn made(screen: &Screen, size: Size) -> Window {
-    let mut window = screen.fixture.window();
-    (screen.then)(&mut window);
-    told_the_room(&mut window, size);
-    window
 }
 
 /// Whether the screens and the canvas's states name each other and the same fixtures: what is wrong, if anything.
@@ -384,7 +375,12 @@ const SCREENS: &[Screen] = &[
     Screen { name: "card.person.own", fixture: Fixture::OwlsGeneral, then: own_card, press: None },
     Screen { name: "card.person.noroles", fixture: Fixture::OwlsGeneral, then: sam_card, press: None },
     Screen { name: "dialog.profile", fixture: Fixture::OwlsGeneral, then: grace_profile, press: None },
-    Screen { name: "dialog.profile.note", fixture: Fixture::OwlsGeneral, then: grace_profile_noted, press: None },
+    Screen {
+        name: "dialog.profile.note",
+        fixture: Fixture::OwlsGeneral,
+        then: grace_profile_noted,
+        press: Some(("Note", 0)),
+    },
     Screen { name: "dialog.profile.more", fixture: Fixture::OwlsGeneral, then: grace_profile_more, press: None },
     Screen { name: "sheet.profile.mobile", fixture: Fixture::OwlsGeneral, then: grace_card, press: None },
     Screen {
@@ -619,8 +615,7 @@ fn both_listing(books: fn(&mut Window), listed: screens::ChannelList) -> Window 
     window.update(WindowMessage::TrayShown(choices::Tray::Shown), moment());
     let owls = window.places()[0].id();
     at(&mut window, owls, flow(token()));
-    let standing =
-        screens::Standing { colour: proto::rules::Colour::parse(ADA_ACCENT).ok(), ..screens::harness::standing_as(ME) };
+    let standing = ada_standing();
     at(&mut window, owls, flow(Report::Accepted { token: None, named: None, standing }));
     at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
     serves(&mut window, owls);
@@ -927,8 +922,41 @@ fn avatar(ground: [u8; 3], sun: [u8; 3], wave: [u8; 3]) -> slint::Image {
     })
 }
 
-/// A profile banner, which the host holds.
+/// The server's banner, which the host holds.
 const BANNER: proto::files::FileId = file_id(0x62);
+
+/// A member's profile banner, which the host holds.
+const PROFILE_BANNER: proto::files::FileId = file_id(0x63);
+
+/// The picture the canvas draws for a profile banner and for a picked picture: a gradient with two hills and a moon.
+fn hills(width: u32, height: u32) -> slint::Image {
+    // The drawing's own units are the picture's height; across, its width.
+    let aspect = width as f32 / height as f32;
+    let inside = |x: f32, y: f32, (x0, x1): (f32, f32), (y0, y1): (f32, f32)| {
+        const RADIUS: f32 = 0.45;
+        let dx = (x0 + RADIUS - x).max(x - (x1 - RADIUS)).max(0.0);
+        let dy = (y0 + RADIUS - y).max(y - (y1 - RADIUS)).max(0.0);
+        dx * dx + dy * dy <= RADIUS * RADIUS
+    };
+    raster(width, height, |u, v| {
+        let (x, y) = (u * aspect, v);
+        if (x - (0.72 * aspect + 0.08)).hypot(y - 0.24) <= 0.08 {
+            [0xF6, 0xBB, 0x09]
+        } else if inside(x, y, (-0.10 * aspect, 0.65 * aspect), (0.72, 1.62)) {
+            [0x00, 0x84, 0x73]
+        } else if inside(x, y, (0.40 * aspect, 1.20 * aspect), (0.58, 1.48)) {
+            [0x46, 0x41, 0xD9]
+        } else {
+            let (top, foot) = ([0xA4_u8, 0x3B, 0xF5], [0x18_u8, 0x6F, 0xEE]);
+            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to 0..=255 first")]
+            let channel = |at: usize| {
+                let (from, to) = (f32::from(top[at]), f32::from(foot[at]));
+                (from + (to - from) * v).round().clamp(0.0, 255.0) as u8
+            };
+            std::array::from_fn(channel)
+        }
+    })
+}
 
 /// A screen being shared, as the canvas draws one: window dots over a dark ground, a sun, a block and an arch on a floor.
 fn screen_sample(width: u32, height: u32) -> slint::Image {
@@ -995,6 +1023,9 @@ fn held(file: proto::files::FileId) -> Option<slint::Image> {
     if file == BANNER {
         return Some(screen_sample(680, 240));
     }
+    if file == PROFILE_BANNER {
+        return Some(hills(680, 240));
+    }
     (0..).zip(EMOJI).find(|(at, _)| emoji_file(*at) == file).map(|(_, (_, _, colour))| scene(32, 32, colour, colour))
 }
 
@@ -1020,7 +1051,7 @@ fn paint(painted: &ui::Painted) -> slint::Image {
             camera_sample([0x24, 0x1C, 0x38], if bo { [0x1F, 0x7A, 0x6E] } else { [0x6A, 0x4B, 0xC4] })
         }
         ui::Painted::OwnCamera(..) => camera_sample([0x24, 0x1C, 0x38], [0xA5, 0x5B, 0xC8]),
-        ui::Painted::Cropping => screen_sample(1200, 800),
+        ui::Painted::Cropping => hills(1200, 900),
         ui::Painted::Still(screens::Painting(at), _) if (100..200).contains(at) => app_icon(*at - 100),
         ui::Painted::Still(screens::Painting(2), _) => screen_sample(360, 640),
         _ => screen_sample(640, 360),
@@ -1076,11 +1107,20 @@ fn emoji_listed(window: &mut Window, owls: PlaceId, emoji: Vec<screens::ServerEm
     }
 }
 
+/// What the server says of Ada as it lets her in: her picked colour and the name she goes by.
+fn ada_standing() -> screens::Standing {
+    screens::Standing {
+        colour: proto::rules::Colour::parse(ADA_ACCENT).ok(),
+        shown: Some(ADA.into()),
+        ..screens::harness::standing_as(ME)
+    }
+}
+
 /// Book club signed in too, as the canvas has it.
 fn books_signed_in(window: &mut Window) {
     let id = books(window);
     at(window, id, flow(token()));
-    at(window, id, flow(Report::Accepted { token: None, named: None, standing: screens::harness::standing_as("ada") }));
+    at(window, id, flow(Report::Accepted { token: None, named: None, standing: ada_standing() }));
     at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&book_club())))));
     book_club_seated(window, id);
 }
@@ -1097,7 +1137,11 @@ fn books(window: &Window) -> PlaceId {
 fn in_call(window: &mut Window) {
     let owls = window.places()[0].id();
     at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Join(screens::harness::channel_id("lounge"))));
-    let mut members = vec![Person::new(screens::harness::member(ME), ADA)];
+    let ada = Person {
+        colour: proto::rules::Colour::parse(ADA_ACCENT).ok(),
+        ..Person::new(screens::harness::member(ME), ADA)
+    };
+    let mut members = vec![ada];
     members
         .extend(["grace", "Bo", "mira"].map(|name| Person::new(screens::harness::member(&name.to_lowercase()), name)));
     let streams = members.iter().map(|person| (person.user_id.clone(), Track::Microphone)).collect();
@@ -1192,8 +1236,10 @@ fn profile_typed(window: &mut Window) {
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Profile(typed)));
 }
 
+/// The Linux app page, Chatkord launched at login.
 fn startup(window: &mut Window) {
     window.update(WindowMessage::OpenDevice(screens::DevicePage::Desktop), moment());
+    window.update(WindowMessage::ToggleAtSignIn, moment());
 }
 
 /// `Fixture::OwlsBuilt`: Night Owls and Book club greeted with their releases, the build the design's, found up to date.
@@ -1495,6 +1541,7 @@ fn server_overview(window: &mut Window, typed: Option<&str>) {
 /// Server settings › Overview with a member picked to take the server over and the ask open.
 fn server_transfer(window: &mut Window) {
     server_overview(window, None);
+    pictured(window);
     let owls = owls_of(window);
     channel_people(window, owls);
     for message in [screens::TransferMessage::Pick(screens::harness::member("brook")), screens::TransferMessage::Ask] {
@@ -1613,17 +1660,16 @@ const ADA_ACCENT: &str = "#4641D9";
 /// January 2026, writing release notes.
 fn profile(window: &mut Window) {
     let owls = owls_of(window);
-    let ada = screens::Named { roles: vec![screens::harness::role_id(MODS_ROLE)], picture: Some(OWL), ..ada() };
+    let ada = screens::Named { roles: vec![screens::harness::role_id(MODS_ROLE)], ..ada() };
     let arrived = screens::PeopleMessage::Arrived { user_id: screens::harness::member(ME), person: ada };
     at(window, owls, PlaceMessage::People(arrived));
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(OWL)));
-    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(BANNER)));
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::PictureReady(PROFILE_BANNER)));
     at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenAccount(screens::AccountPage::Profile)));
     let bio = "Runs this server. Ask me anything about the rules.";
     let read = proto::chatkord_v1::Profile {
         pronouns: Some("she/her".into()),
         bio: Some(bio.into()),
-        banner: Some(BANNER.to_string()),
+        banner: Some(PROFILE_BANNER.to_string()),
         banner_width: 680,
         banner_height: 240,
         member_since: Some(1_767_960_000),
@@ -1729,6 +1775,8 @@ fn members_in(window: &mut Window, page: Page) {
     if page == Page::Bans {
         rows.push(member("sam", "Sam", &[], true));
     }
+    // The server lists its members by account id, which is the order the Bans page keeps.
+    rows.sort_by(|a, b| a.user_id.cmp(&b.user_id));
     at(window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles()))));
     at(window, owls, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(rows))));
 }
@@ -1983,7 +2031,10 @@ fn settle(drawn: &mut headless::Drawn) {
 
 /// `screen` drawn in `scheme` at the size of its canvas state, as the canvas draws it.
 fn staged(screen: &Screen, size: Size, scheme: Scheme) -> headless::Drawn {
-    let mut drawn = headless::Drawn::new(made(screen, size), scheme, size.physical());
+    let mut drawn = headless::Drawn::new(screen.fixture.window(), scheme, size.physical());
+    // Settings keep the app as it stood when they opened, so the app is drawn once before the steps open them.
+    settle(&mut drawn);
+    (screen.then)(&mut drawn.window);
     settle(&mut drawn);
     if let Some((label, nth)) = screen.press {
         pressed_named(&mut drawn, size, label, nth);
@@ -2321,18 +2372,13 @@ fn list_pick(window: &mut Window, owls: PlaceId, key: screens::ListKey, pick: sc
     window.update(WindowMessage::ListPick(owls, key, pick), moment());
 }
 
-/// `window` told the room the state's frame gives it, which a toggle needs to know whether the column docks.
-fn told_the_room(window: &mut Window, size: Size) {
-    window.set_room(Room { width: f32::from(size.width), height: f32::from(size.height) });
-}
-
 /// A profile as the server answers it for `who`: pronouns where given, a bio, the day they joined (seconds since the
 /// epoch) and the host's banner where `banner` says.
 fn read_profile(who: &str, pronouns: Option<&str>, bio: &str, since: i64, banner: bool) -> screens::PeopleMessage {
     let profile = proto::chatkord_v1::Profile {
         pronouns: pronouns.map(Into::into),
         bio: Some(bio.into()),
-        banner: banner.then(|| BANNER.to_string()),
+        banner: banner.then(|| PROFILE_BANNER.to_string()),
         banner_width: if banner { 680 } else { 0 },
         banner_height: if banner { 240 } else { 0 },
         member_since: Some(since),
@@ -2433,7 +2479,7 @@ fn grace_profile_more(window: &mut Window) {
     window.update(WindowMessage::Dialog(more), moment());
 }
 
-/// A picture picked and read at 1200 by 800 on the account's profile page, for its avatar or its banner.
+/// A picture picked and read at 1200 by 900 (a banner at 1920 by 1080) on the account's profile page, for its avatar or its banner.
 fn cropping_profile(window: &mut Window, banner: bool) {
     use screens::picture_row::{Message as Row, Picked};
     profile(window);
@@ -2445,11 +2491,19 @@ fn cropping_profile(window: &mut Window, banner: bool) {
     };
     at(window, owls, PlaceMessage::Page(choose));
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Picked(Picked::File(vec![0; 16])))));
-    at(window, owls, PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok((1200, 800))))));
+    at(
+        window,
+        owls,
+        PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok(if banner {
+            (1920, 1080)
+        } else {
+            (1200, 900)
+        })))),
+    );
 }
 
 /// A picture picked for the server's banner on Overview, read at 1920 by 1080 so it may go uncropped, or for its icon
-/// at 1200 by 800.
+/// at 1200 by 900.
 fn cropping_server(window: &mut Window, banner: bool) {
     use screens::picture_row::{Message as Row, Picked};
     server_overview(window, None);
@@ -2463,7 +2517,7 @@ fn cropping_server(window: &mut Window, banner: bool) {
         PlaceMessage::Page(screens::PageMessage::Picture(Row::Read(Ok(if banner {
             (1920, 1080)
         } else {
-            (1200, 800)
+            (1200, 900)
         })))),
     );
 }

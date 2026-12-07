@@ -155,6 +155,7 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                 Sentence::Phrase(Phrase::TransferServerOwnership),
                 ConfirmView {
                     body: said.say(&Sentence::TransferOwnershipBody(who)).into(),
+                    warn: true,
                     has_password: true,
                     password: said.password(proof),
                     problem: proof.refused().map(|refused| said.refusal(refused, None)).unwrap_or_default().into(),

@@ -1,6 +1,6 @@
 // The line under a field.
 
-import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Icon } from "icon.slint";
 import { Label } from "label.slint";
@@ -34,13 +34,15 @@ export component FieldNote inherits VerticalLayout {
     property <color> tint: note.tone == NoteTone.refusal ? Colors.status-danger-text
         : note.tone == NoteTone.warning ? Colors.status-warning-text
         : note.tone == NoteTone.met ? Colors.status-success-text : Colors.content-muted;
+    property <bool> stressed: note.tone == NoteTone.warning || note.tone == NoteTone.met;
+    property <TypeLook> look: stressed ? Type.caption-strong : Type.row-note;
     if note.tone != NoteTone.none: HorizontalLayout {
         accessible-role: AccessibleRole.text;
         accessible-label: note.said;
         spacing: Size.space-xs + Size.space-xxs;
         alignment: start;
         if note.tone == NoteTone.refusal || note.tone == NoteTone.warning: VerticalLayout {
-            padding-top: (Type.caption.line-height - Size.icon-field) / 2;
+            padding-top: (root.look.line-height - Size.icon-field) / 2;
             alignment: start;
             Icon {
                 source: note.tone == NoteTone.refusal ? Icons.warning-circle-fill : Icons.warning-fill;
@@ -50,7 +52,7 @@ export component FieldNote inherits VerticalLayout {
         }
         Label {
             text: note.said;
-            look: note.tone == NoteTone.warning || note.tone == NoteTone.met ? Type.caption-strong : Type.caption;
+            look: root.look;
             color: tint;
             vertical-alignment: top;
             horizontal-stretch: 1;

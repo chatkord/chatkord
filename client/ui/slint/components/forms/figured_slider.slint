@@ -48,6 +48,12 @@ export component FiguredSlider inherits VerticalLayout {
             root.reset-pressed();
         }
     }
+    // Dimmed with the rail, as Fluxer's whole slider is while it cannot be moved.
+    if view.marks.length > 0: SliderMarks {
+        steps: view.marks;
+        rest: SliderLooks.slider(Interact.of(true, false, false, false)).rest;
+        opacity: view.enabled ? 1 : Size.slider-dim;
+    }
     Slider {
         value: view.value;
         minimum: view.least;
@@ -63,11 +69,5 @@ export component FiguredSlider inherits VerticalLayout {
         released => {
             root.settled(root.last);
         }
-    }
-    // Dimmed with the rail, as Fluxer's whole slider is while it cannot be moved.
-    if view.marks.length > 0: SliderMarks {
-        steps: view.marks;
-        rest: SliderLooks.slider(Interact.of(true, false, false, false)).rest;
-        opacity: view.enabled ? 1 : Size.slider-dim;
     }
 }

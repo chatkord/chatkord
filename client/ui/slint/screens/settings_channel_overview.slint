@@ -8,6 +8,8 @@ import { FieldRow } from "../components/forms/form_row.slint";
 import { FiguredSlider, FiguredView } from "../components/forms/figured_slider.slint";
 import { PageStack } from "../components/forms/section.slint";
 import { SettingGroup } from "../components/forms/setting_card.slint";
+import { Label } from "../components/label.slint";
+import { Settings, SettingsShown } from "settings_state.slint";
 
 /// What the tab edits.
 export enum ChannelOverviewKind {
@@ -76,14 +78,28 @@ export component ChannelOverviewPage inherits PageStack {
                 }
             }
         }
-        if ChannelOverviewSheet.view.kind == ChannelOverviewKind.voice: FiguredSlider {
-            view: ChannelOverviewSheet.view.limit;
-            label: ChannelOverviewSheet.view.limit-label;
-            settled(value) => {
-                ChannelOverviewSheet.limit-set(value);
+        if ChannelOverviewSheet.view.kind == ChannelOverviewKind.voice: HorizontalLayout {
+            spacing: Size.space-m;
+            if Settings.view.shown == SettingsShown.beside: Label {
+                text: ChannelOverviewSheet.view.limit-label;
+                look: Type.row-title;
+                color: Colors.content-primary;
+                wrap: no-wrap;
+                accessible-role: none;
             }
-            tuned(value) => {
-                ChannelOverviewSheet.limit-set(value);
+            FiguredSlider {
+                view: ChannelOverviewSheet.view.limit;
+                label: ChannelOverviewSheet.view.limit-label;
+                titled: Settings.view.shown != SettingsShown.beside;
+                min-width: Settings.view.shown == SettingsShown.beside ? Size.slider-row-least : 0;
+                preferred-width: Settings.view.shown == SettingsShown.beside ? Size.slider-row-wanted : 0;
+                horizontal-stretch: 1;
+                settled(value) => {
+                    ChannelOverviewSheet.limit-set(value);
+                }
+                tuned(value) => {
+                    ChannelOverviewSheet.limit-set(value);
+                }
             }
         }
     }

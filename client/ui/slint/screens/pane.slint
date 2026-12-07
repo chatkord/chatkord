@@ -1,7 +1,7 @@
 // The open server's pane: its name, its channels and the people in its voice channels, and the account strip.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { AvatarSize, ButtonVariant, CallControl, RowKind } from "@tokens/looks.slint";
+import { AvatarLooks, AvatarSize, ButtonVariant, CallControl, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { RoundControl } from "../components/call/call_button.slint";
@@ -632,11 +632,11 @@ component Header inherits Rectangle {
 component Strip inherits Rectangle {
     background: Colors.surface-chrome;
     height: Size.account-strip-height;
-    // The account's popover stands on the strip, from its row's start.
+    // The account's popover stands from its row's start, hung from the picture as Fluxer's from its user area.
     MenuHost {
         origin: MenuOrigin.account-bar;
         x: Size.space-m - Size.space-xs;
-        y: 0;
+        y: (Size.account-strip-height - AvatarLooks.size(AvatarSize.m).side) / 2;
     }
     HorizontalLayout {
         padding-top: Size.border-width;

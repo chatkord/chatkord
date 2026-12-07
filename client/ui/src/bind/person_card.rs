@@ -80,7 +80,7 @@ pub(super) fn view(
     );
     super::rows(
         &models.roles,
-        card.roles.iter().map(|role| HeldRoleView {
+        card.roles.iter().flatten().map(|role| HeldRoleView {
             name: said(&role.name),
             colour: role.colour.map(|colour| rgb(screens::colour::rgb(colour))).unwrap_or_default(),
             coloured: role.colour.is_some(),
@@ -97,7 +97,15 @@ pub(super) fn view(
         name_size: card.name_size,
         roles: ModelRc::from(models.roles.clone()),
         roles_label: phrase(words, Phrase::Roles),
-        no_roles: if card.roles.is_empty() { said(words.text(Text::NoRoles)) } else { SharedString::default() },
+        roles_shown: card.roles.is_some(),
+        no_roles: if card.roles.as_deref() == Some(&[]) {
+            said(words.text(Text::NoRoles))
+        } else {
+            SharedString::default()
+        },
+        username: said(card.username.as_deref().unwrap_or_default()),
+        copy_username_label: phrase(words, Phrase::CopyUsername),
+        user_area: card.form == CardForm::UserArea,
         note_tip: match card.note.as_deref() {
             Some(note) if !note.is_empty() => said(note),
             Some(_) | None => phrase(words, Phrase::AddNote),

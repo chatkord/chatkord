@@ -120,7 +120,7 @@ export component SectionTree inherits Rectangle {
         y: Size.section-tree-above + root.at * (Size.section-row-height + Size.section-row-gap);
         width: Size.border-width;
         height: Size.section-row-height;
-        background: Colors.accent-fill;
+        background: Colors.content-primary;
         visible: root.shown.length > 0;
         animate y {
             duration: Motion.reduced ? 0ms : Time.section-mark-slide;

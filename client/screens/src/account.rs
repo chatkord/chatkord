@@ -1100,6 +1100,7 @@ mod tests {
         let card = window.profile_preview().expect("the preview");
         assert!(card.own && card.name == "Lady");
         assert_eq!(card.form, crate::CardForm::Preview);
+        assert!(card.roles.is_some() && card.username.is_none(), "the preview keeps the roles and says no username");
         assert_eq!(card.foot, Some(crate::CardFoot::MessageWithheld), "one's own preview offers no message to press");
         assert!(matches!(&card.profile, crate::CardProfile::Shown { bio: Some(bio), .. } if bio == "Writes engines"));
     }

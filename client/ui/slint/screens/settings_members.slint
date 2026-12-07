@@ -1,7 +1,7 @@
 // Server settings › Members: the members found by the search, each with what this account may do.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { AvatarSize } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Avatar, AvatarView } from "../components/avatar.slint";
 import { ButtonHeight } from "../components/button.slint";
@@ -158,9 +158,12 @@ component MemberRow inherits Rectangle {
                 if member.has-more: MenuButton {
                     text: member.more-label;
                     menu-title: member.name;
-                    icon: Icons.dots-three-bold;
+                    icon: Icons.dots-three-vertical-bold;
                     icon-only: true;
-                    size: ButtonHeight.compact;
+                    size: ButtonHeight.member;
+                    variant: ButtonVariant.chip;
+                    glyph-size: Size.icon-bar;
+                    round: true;
                     end-aligned: true;
                     headed: true;
                     choices: MembersSheet.view.menu-choices;

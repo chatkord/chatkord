@@ -115,7 +115,7 @@ export component PersonSheet inherits Rectangle {
                             }
                             // The ring is the sheet's ground drawn round the picture, as the card's is.
                             Rectangle {
-                                x: Size.profile-sheet-picture-x - Size.profile-sheet-ring;
+                                x: Size.profile-sheet-picture-x;
                                 y: parent.height - Size.profile-sheet-picture-rise;
                                 width: Size.profile-sheet-picture + 2 * Size.profile-sheet-ring;
                                 height: self.width;
@@ -123,7 +123,7 @@ export component PersonSheet inherits Rectangle {
                                 background: Colors.surface-toast;
                             }
                             Face {
-                                x: Size.profile-sheet-picture-x;
+                                x: Size.profile-sheet-picture-x + Size.profile-sheet-ring;
                                 y: parent.height - Size.profile-sheet-picture-rise + Size.profile-sheet-ring;
                                 size: AvatarSize.brand;
                                 side: Size.profile-sheet-picture;
@@ -273,6 +273,7 @@ export component PersonSheet inherits Rectangle {
                                     width: parent.width - 2 * Size.profile-sheet-side;
                                     height: self.preferred-height;
                                     spacing: Size.space-s;
+                                    cross-axis-alignment: center;
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: Size.person-card-pronouns-above;

@@ -1,11 +1,12 @@
 //! The members column: everyone on the open server, those online first, of which Slint builds the rows in view.
 
 use super::Held;
-use super::place_held::{Colouring, face, palette, person_avatar, phrase, said};
+use super::place_held::{Colouring, face, palette, person_avatar, phrase, rgb, said};
 use crate::picture::Painted;
 use crate::{AppWindow, MemberLineView, Members, MembersView, Send};
 use design::Palette;
 use proto::files::FileId;
+use proto::rules::Colour;
 use proto::status::Shown;
 use screens::{
     PersonFrom, PlaceId, PlaceMessage, ROSTER_BOTTOM, ROSTER_HEADING, ROSTER_HEADING_ABOVE, ROSTER_HEADING_BELOW,
@@ -44,19 +45,32 @@ struct Built {
 #[derive(PartialEq)]
 enum Facts {
     Heading(RosterGroup, usize),
-    Member { user_id: MemberId, name: String, colour: design::PersonColour, presence: Shown, picture: Option<FileId> },
+    Member {
+        user_id: MemberId,
+        name: String,
+        colour: design::PersonColour,
+        presence: Shown,
+        picture: Option<FileId>,
+        role_colour: Option<Colour>,
+        owner: bool,
+    },
 }
 
 impl Facts {
     fn is(&self, line: &RosterLine<'_>) -> bool {
         match (self, line) {
             (Facts::Heading(group, members), RosterLine::Heading(now, count)) => group == now && members == count,
-            (Facts::Member { user_id, name, colour, presence, picture }, RosterLine::Member(row)) => {
+            (
+                Facts::Member { user_id, name, colour, presence, picture, role_colour, owner },
+                RosterLine::Member(row),
+            ) => {
                 user_id == row.user_id
                     && name == row.name
                     && *colour == row.colour
                     && *presence == row.presence
                     && *picture == row.picture
+                    && *role_colour == row.role_colour
+                    && *owner == row.owner
             }
             _ => false,
         }
@@ -71,6 +85,8 @@ impl Facts {
                 colour: row.colour,
                 presence: row.presence,
                 picture: row.picture,
+                role_colour: row.role_colour,
+                owner: row.owner,
             },
         }
     }
@@ -111,6 +127,10 @@ fn build(
                 offline: false,
                 label: said(words.say(&heading)),
                 who: SharedString::default(),
+                name_colour: slint::Color::default(),
+                coloured: false,
+                owner: false,
+                crown_tip: SharedString::default(),
             };
             (view, Vec::new())
         }
@@ -127,6 +147,8 @@ fn build(
                 palette,
                 &mut pictures,
             );
+            // A role's colour, made readable, on the name only: never on the picture or anywhere else.
+            let ink = member.role_colour.map(|colour| rgb(palette.mark(screens::colour::rgb(colour)).text));
             let view = MemberLineView {
                 heading: false,
                 text: said(member.name),
@@ -134,6 +156,10 @@ fn build(
                 offline,
                 label: said(member.name),
                 who: said(member.user_id.as_str()),
+                name_colour: ink.unwrap_or_default(),
+                coloured: ink.is_some(),
+                owner: member.owner,
+                crown_tip: if member.owner { phrase(words, Phrase::ServerOwner) } else { SharedString::default() },
             };
             (view, pictures.named_since(mark))
         }

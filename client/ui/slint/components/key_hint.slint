@@ -1,0 +1,64 @@
+// The keys of a shortcut as a hint shows them: a row of caps, and a tooltip that names a control over them.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "label.slint";
+import { TooltipFrame } from "tooltip.slint";
+
+/// One key's cap: its letters on the cap ground, at least a square wide.
+export component KeyCap inherits Rectangle {
+    /// What the cap says: a key's word, or its letter or sign.
+    in property <string> text;
+    min-width: Size.key-cap-least;
+    height: Size.key-cap-height;
+    border-radius: Size.key-cap-radius;
+    background: Colors.shell-key-cap-ground;
+    accessible-role: none;
+
+    HorizontalLayout {
+        padding-left: Size.key-cap-pad-x;
+        padding-right: Size.key-cap-pad-x;
+        Label {
+            text: root.text;
+            look: Type.key-cap;
+            color: Colors.shell-key-cap-text;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A shortcut's keys, cap by cap in the order they are pressed.
+export component KeyHint inherits HorizontalLayout {
+    /// What each cap says.
+    in property <[string]> caps;
+    spacing: Size.key-hint-gap;
+    alignment: center;
+    for cap in caps: KeyCap {
+        text: cap;
+    }
+}
+
+/// A tooltip's bubble for the content of Slint's `Tooltip` element: a control's name with its shortcut's keys under it,
+/// the two centred in a column.
+export component KeyHintBubble {
+    /// The control's name, and the caps of its shortcut.
+    in property <string> text;
+    in property <[string]> caps;
+    TooltipFrame {
+        VerticalLayout {
+            spacing: Size.key-hint-tip-gap;
+            alignment: center;
+            Label {
+                text: root.text;
+                look: Type.label;
+                color: Colors.content-primary;
+                horizontal-alignment: center;
+                max-width: Size.tooltip-most;
+            }
+            if caps.length > 0: KeyHint {
+                caps: root.caps;
+            }
+        }
+    }
+}

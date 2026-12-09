@@ -47,6 +47,7 @@ pub use preview::*;
 use reactions::*;
 pub use reading::*;
 use rows::*;
+pub use rows::{Opened, TimelineLine};
 pub use search::*;
 pub use selecting::Spot;
 use send::*;

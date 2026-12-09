@@ -9,7 +9,7 @@ use crate::{
 use choices::{LookPick, ZoomPick};
 use screens::frame::{Fold, MembersColumn, PanePick, Room};
 use screens::viewport::{Overlay, OverlayForm};
-use screens::{Panel, Window, WindowMessage};
+use screens::{Panel, Tab, Window, WindowMessage};
 use slint::ComponentHandle;
 use std::rc::Rc;
 use words::Phrase;
@@ -19,7 +19,9 @@ pub(crate) fn content(window: &Window) -> ContentShows {
     if window.device().is_some() {
         return ContentShows::Settings;
     }
-    let Some(place) = window.open() else { return ContentShows::Nothing };
+    let Some(place) = window.open() else {
+        return if window.home_shown() { ContentShows::Place } else { ContentShows::Nothing };
+    };
     if place.settings().is_some() || place.account().is_some() {
         return ContentShows::Settings;
     }
@@ -29,8 +31,7 @@ pub(crate) fn content(window: &Window) -> ContentShows {
         | Panel::NotAnswering { .. }
         | Panel::Channels
         | Panel::Discussion
-        | Panel::Threads
-        | Panel::Conversations => ContentShows::Place,
+        | Panel::Threads => ContentShows::Place,
         Panel::Call => ContentShows::Call,
         Panel::SignedOut | Panel::Deleted | Panel::KeyChanged | Panel::NewPassword => ContentShows::DoorPanel,
         Panel::Settings | Panel::Account => ContentShows::Settings,
@@ -64,6 +65,9 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
     let (members, members_width) = column(members, zoom);
     let (call_chat, call_chat_width) = column(call_chat, zoom);
     let words = window.words();
+    let home = window.home_shown();
+    let shows_pane = place.is_some() || (home && content == ContentShows::Place);
+    let panel = frame.panel;
     FrameView {
         showing,
         shape: match frame.fold {
@@ -72,11 +76,21 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
             Fold::Drawer => FrameShape::Drawer,
         },
         rail: frame.fold != Fold::Drawer,
-        pane: place.is_some() && frame.pane.is_some() && !frame.folded(),
+        pane: shows_pane && frame.pane.is_some() && !frame.folded(),
         pane_width: frame.pane.unwrap_or(0.0) * zoom,
         pane_most: frame.pane_most * zoom,
         pane_splitter: phrase(words, Phrase::PaneWidth),
-        drawer: place.is_some() && frame.drawer_open(),
+        drawer: shows_pane && frame.drawer_open(),
+        home,
+        you: window.tabs().is_some_and(|tabs| tabs.chosen == Tab::You),
+        bottom: frame.bottom.unwrap_or(0.0) * zoom,
+        panel: panel.is_some(),
+        panel_x: panel.map_or(0.0, |panel| panel.x) * zoom,
+        panel_width: panel.map_or(0.0, |panel| panel.width) * zoom,
+        panel_bottom: panel.map_or(0.0, |panel| panel.bottom) * zoom,
+        panel_height: panel.map_or(0.0, |panel| panel.height) * zoom,
+        panel_rolls: panel.is_some_and(|panel| panel.rolls),
+        foot: frame.foot() * zoom,
         bar: window.bar(room).is_some(),
         top: frame.top * zoom,
         over_top: frame.top_room() * zoom,

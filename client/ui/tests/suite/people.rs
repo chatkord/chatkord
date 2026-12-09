@@ -13,7 +13,7 @@ use screens::{
     ProfileDialogMessage, Window, WindowMessage,
 };
 use slint::platform::Key;
-use slint::{LogicalPosition, PhysicalSize};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use ui::headless::Drawn;
 use words::Phrase;
 
@@ -342,4 +342,31 @@ fn the_member_menus_volume_slider_steps_by_one_and_ten_and_goes_to_its_ends() {
     for (pressed, wanted) in steps {
         assert_eq!(slid_by(&mut drawn, pressed), Some(wanted), "{pressed:?}");
     }
+}
+
+/// A person with no picture shows the user glyph on their colour, never their letters; a server shows its first letter.
+#[test]
+fn a_person_without_a_picture_shows_the_glyph() {
+    use slint::Model;
+    let (mut window, owls) = populated();
+    let page = screens::chat::Page {
+        messages: vec![harness::said(2, 2, "bo", "hi")],
+        older: false,
+        newer: false,
+        revision: 2,
+    };
+    drop(harness::tell(&mut window, &clock(), owls, harness::first_page(page)));
+    let drawn = shown(window);
+    let rows = drawn.shown.component().global::<ui::Chat<'_>>().get_content().list.rows;
+    let faces: Vec<_> = (0..rows.row_count())
+        .filter_map(|at| rows.row_data(at))
+        .filter(|row| row.kind == ui::TimelineRow::Message && row.starts_run)
+        .map(|row| row.face.avatar)
+        .collect();
+    assert!(!faces.is_empty(), "a run starts");
+    for face in &faces {
+        assert!(face.glyph && face.letters.is_empty() && !face.pictured, "the glyph alone: {face:?}");
+    }
+    let rail = drawn.window.open().map(|place| screens::Stand::server(place.server().shown())).expect("a server");
+    assert_eq!(rail, screens::Stand::Letter("NO".into()), "a server stands for each word's first letter");
 }

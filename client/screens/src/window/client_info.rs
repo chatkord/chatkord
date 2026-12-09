@@ -85,7 +85,7 @@ impl Window {
                 arch: self.system.arch.clone(),
             }));
         }
-        if let Some(place) = self.open().filter(|place| place.signed_in())
+        if let Some(place) = self.account().filter(|place| place.signed_in())
             && let Some(build) = place.build()
         {
             lines.push(Said::Sentence(Sentence::ServerBuildLine {

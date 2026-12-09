@@ -58,8 +58,8 @@ fn tokens() -> Result<String, std::fmt::Error> {
         .chain(design::EMOJI_PICKER_SIZES)
         .chain(design::PREVIEW_SIZES)
     {
-        // `SIZES` holds a few shares, scales and opacities beside its lengths; those are plain numbers, never zoomed.
-        if name.ends_with("_DIM") || name.ends_with("_SHARE") || name.ends_with("_SCALE") {
+        // `SIZES` holds a few shares, scales, opacities and angles beside its lengths; those are plain numbers, never zoomed.
+        if ["_DIM", "_SHARE", "_SCALE", "_OPACITY", "_DEGREES"].iter().any(|suffix| name.ends_with(suffix)) {
             writeln!(out, "    out property <float> {}: {value:?};", kebab(name))?;
         } else {
             writeln!(out, "    out property <length> {}: {value:?}px * Zoom.factor;", kebab(name))?;
@@ -87,6 +87,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
         writeln!(out, "    out property <length> {}: {px:?}px * Zoom.factor;", kebab(name))?;
     }
     writeln!(out, "    out property <int> composer-rows: {};", design::COMPOSER_ROWS)?;
+    writeln!(out, "    out property <int> rail-tip-faces: {};", design::RAIL_TIP_FACES)?;
     writeln!(out, "    out property <int> person-card-bio-lines: {};", design::PERSON_CARD_BIO_LINES)?;
     writeln!(out, "    out property <int> preview-title-lines: {};", design::PREVIEW_TITLE_LINES)?;
     writeln!(out, "    out property <int> preview-description-lines: {};", design::PREVIEW_DESCRIPTION_LINES)?;
@@ -152,7 +153,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
     )?;
     writeln!(out, "/// The layers of the shadow each kind of floating thing casts in the window's scheme, zoomed.")?;
     writeln!(out, "export global Shadows {{")?;
-    for kind in ["menu", "tooltip", "dialog", "toast", "knob", "handle", "thumb"] {
+    for kind in ["menu", "tooltip", "dialog", "toast", "knob", "handle", "thumb", "new-pill"] {
         writeln!(out, "    in property <[ShadowLook]> {kind};")?;
     }
     writeln!(out, "}}\n")?;
@@ -171,6 +172,14 @@ fn tokens() -> Result<String, std::fmt::Error> {
         out,
         "export struct TypeLook {{\n    size: length,\n    line-height: length,\n    weight: int,\n    family: string,\n    italic: bool,\n}}\n"
     )?;
+    writeln!(out, "/// Every easing curve `design` names; an easing is not part of a component's public interface.")?;
+    writeln!(out, "export global Easings {{")?;
+    for (name, curve) in design::CURVES {
+        let [x1, y1, x2, y2] = curve.points();
+        writeln!(out, "    out property <easing> {}: cubic-bezier({x1:?}, {y1:?}, {x2:?}, {y2:?});", kebab(name))?;
+    }
+    writeln!(out, "}}\n")?;
+
     writeln!(out, "/// The type scale, zoomed.")?;
     writeln!(out, "export global Type {{")?;
     for style in design::TypeStyle::ALL {

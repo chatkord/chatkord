@@ -1,5 +1,6 @@
-//! How good a call's connection is, from what the engine counted. One rule here; what the three words are
-//! drawn in comes from `design`'s status colours.
+//! How good a call's connection is, from what the engine counted: the verdict the connection popover words, and the
+//! signal the call card draws, both judged here from the same round trips. What each is drawn in comes from `design`'s
+//! status colours.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -106,9 +107,98 @@ impl Quality {
     }
 }
 
+/// How many of the latest round trips the card's signal is judged over.
+pub(crate) const PINGS_KEPT: usize = 30;
+
+// Fluxer's call card: the bars follow how far the latest round trip is above the usual one, not its size.
+const FOUR_BARS_BELOW: Duration = Duration::from_millis(70);
+const THREE_BARS_BELOW: Duration = Duration::from_millis(160);
+const TWO_BARS_BELOW: Duration = Duration::from_millis(300);
+
+/// How many bars of the call card's signal glyph are lit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignalLevel {
+    /// All four: the latest round trip is close to the usual one.
+    Four,
+    /// Three.
+    Three,
+    /// Two.
+    Two,
+    /// One: the latest round trip is far above the usual one.
+    One,
+}
+
+impl SignalLevel {
+    /// The status colour the lit bars are drawn in.
+    pub const fn status(self) -> design::Status {
+        match self {
+            Self::Four => design::Status::Success,
+            Self::Three | Self::Two => design::Status::Warning,
+            Self::One => design::Status::Danger,
+        }
+    }
+
+    /// How many bars are lit.
+    pub const fn bars(self) -> u8 {
+        match self {
+            Self::Four => 4,
+            Self::Three => 3,
+            Self::Two => 2,
+            Self::One => 1,
+        }
+    }
+}
+
+/// How the connection feels on the call card: the latest round trip against the middle of the last few, and that round
+/// trip itself for the tooltip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Signal {
+    /// How many bars are lit.
+    pub level: SignalLevel,
+    /// The latest round trip.
+    pub ping: Duration,
+}
+
+impl Signal {
+    /// The signal of `pings`, oldest first, the last of them the latest; none before one was measured.
+    pub fn of(pings: &[Duration]) -> Option<Signal> {
+        let ping = *pings.last()?;
+        let excess = ping.saturating_sub(median(pings));
+        let level = if excess < FOUR_BARS_BELOW {
+            SignalLevel::Four
+        } else if excess < THREE_BARS_BELOW {
+            SignalLevel::Three
+        } else if excess < TWO_BARS_BELOW {
+            SignalLevel::Two
+        } else {
+            SignalLevel::One
+        };
+        Some(Signal { level, ping })
+    }
+
+    /// The latest round trip in whole milliseconds, as the card says it.
+    pub fn ping_ms(self) -> u32 {
+        u32::try_from(self.ping.as_millis()).unwrap_or(u32::MAX)
+    }
+}
+
+/// The middle of `pings`, which are not empty: of an even number, the mean of the two in the middle rounded to a whole
+/// millisecond.
+fn median(pings: &[Duration]) -> Duration {
+    let mut sorted = pings.to_vec();
+    sorted.sort_unstable();
+    let middle = sorted.len() / 2;
+    if sorted.len() % 2 == 1 {
+        return sorted[middle];
+    }
+    let micros = (sorted[middle - 1] + sorted[middle]).as_micros() / 2;
+    Duration::from_millis(u64::try_from((micros + 500) / 1_000).unwrap_or(u64::MAX))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::call::health::{MeasuredOn, RoundTrip, RoundTrips};
 
     fn ms(millis: u64) -> Option<Duration> {
         Some(Duration::from_millis(millis))
@@ -211,5 +301,67 @@ mod tests {
         assert_eq!(looks.look(counts(950, 40)), counts(50, 0));
         assert_eq!(looks.look(counts(400, 10)), counts(0, 0), "a stream closed and its share left the sums");
         assert_eq!(looks.look(counts(450, 10)), counts(50, 0));
+    }
+
+    fn trips(millis: &[u64]) -> Vec<Duration> {
+        millis.iter().map(|millis| Duration::from_millis(*millis)).collect()
+    }
+
+    #[test]
+    fn the_signal_is_the_latency_over_the_median_of_30_pings() {
+        let steady = |latest: u64| {
+            let mut pings = vec![40; 29];
+            pings.push(latest);
+            Signal::of(&trips(&pings)).map(|signal| signal.level)
+        };
+        assert_eq!(steady(40), Some(SignalLevel::Four));
+        assert_eq!(steady(109), Some(SignalLevel::Four), "69 over the middle");
+        assert_eq!(steady(110), Some(SignalLevel::Three), "70 over it");
+        assert_eq!(steady(199), Some(SignalLevel::Three));
+        assert_eq!(steady(200), Some(SignalLevel::Two), "160 over it");
+        assert_eq!(steady(339), Some(SignalLevel::Two));
+        assert_eq!(steady(340), Some(SignalLevel::One), "300 over it");
+        assert_eq!(steady(5), Some(SignalLevel::Four), "below the middle is no excess");
+
+        let mut slow_all_along = RoundTrips::default();
+        for _ in 0..PINGS_KEPT {
+            slow_all_along.push(Some(RoundTrip { took: Duration::from_millis(400), on: MeasuredOn::Route }));
+        }
+        let signal = Signal::of(&slow_all_along.recent(PINGS_KEPT)).unwrap();
+        assert_eq!((signal.level, signal.ping_ms()), (SignalLevel::Four, 400), "a long delay is usual, not bad");
+
+        let mut moved_on = RoundTrips::default();
+        for took in std::iter::repeat_n(400, 40).chain(std::iter::repeat_n(40, 30)) {
+            moved_on.push(Some(RoundTrip { took: Duration::from_millis(took), on: MeasuredOn::Route }));
+        }
+        assert_eq!(moved_on.recent(PINGS_KEPT), trips(&[40; 30]), "only the last thirty are judged");
+    }
+
+    #[test]
+    fn the_middle_of_an_even_number_is_the_rounded_mean_and_one_ping_is_its_own_middle() {
+        assert_eq!(median(&trips(&[10, 21])), Duration::from_millis(16));
+        assert_eq!(median(&trips(&[30, 10, 20, 40])), Duration::from_millis(25));
+        assert_eq!(median(&trips(&[7])), Duration::from_millis(7));
+        let alone = Signal::of(&trips(&[500])).unwrap();
+        assert_eq!((alone.level, alone.ping_ms()), (SignalLevel::Four, 500));
+    }
+
+    #[test]
+    fn no_ping_is_loading() {
+        assert_eq!(Signal::of(&[]), None);
+        let mut gap = RoundTrips::default();
+        gap.push(Some(RoundTrip { took: Duration::from_millis(40), on: MeasuredOn::Route }));
+        gap.push(None);
+        assert_eq!(gap.recent(PINGS_KEPT), Vec::<Duration>::new(), "a look that measured none says nothing");
+        assert_eq!(Signal::of(&gap.recent(PINGS_KEPT)), None);
+    }
+
+    #[test]
+    fn each_level_has_its_bars_and_the_worst_is_the_danger_colour() {
+        let all = [SignalLevel::Four, SignalLevel::Three, SignalLevel::Two, SignalLevel::One];
+        assert_eq!(all.map(SignalLevel::bars), [4, 3, 2, 1]);
+        assert_eq!(SignalLevel::Four.status(), design::Status::Success);
+        assert_eq!(SignalLevel::Two.status(), design::Status::Warning);
+        assert_eq!(SignalLevel::One.status(), design::Status::Danger);
     }
 }

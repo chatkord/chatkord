@@ -118,12 +118,10 @@ fn mending() -> screens::Window {
 #[test]
 fn every_tile_state_is_the_reference_in_both_schemes() {
     for scheme in design::Scheme::ALL {
-        let frames = [
-            stage_of(every_state(), scheme, crate::common::SIZE),
-            stage_of(call(&["Ada"]), scheme, GRID_WINDOW),
-            stage_of(mending(), scheme, GRID_WINDOW),
-        ];
-        strip("tile", scheme, &frames);
+        // The whole stage apart from the two smaller ones, so no frame is padded to another's height.
+        strip("tile", scheme, &[stage_of(every_state(), scheme, crate::common::SIZE)]);
+        let frames = [stage_of(call(&["Ada"]), scheme, GRID_WINDOW), stage_of(mending(), scheme, GRID_WINDOW)];
+        strip("tile-grid", scheme, &frames);
     }
 }
 

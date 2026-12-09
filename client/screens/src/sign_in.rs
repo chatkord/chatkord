@@ -421,7 +421,7 @@ mod tests {
     }
 
     /// An account name, as the store would have made it.
-    const ADA: &str = "ada";
+    use crate::harness::ADA;
 
     /// One account at the one address of one server that greeted.
     fn target() -> Target {

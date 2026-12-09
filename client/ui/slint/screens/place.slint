@@ -1,4 +1,5 @@
-// The open server's content: its channels' panel, a discussion and its composer, the lists of threads and conversations.
+// The content: a server's channels' panel, a discussion and its composer, its list of threads, and at Home the
+// conversation open or the panel that says there is none.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
@@ -23,13 +24,15 @@ export enum PlaceShows {
     nothing,
     /// A panel: connecting, a server that does not answer, the channels with none open.
     centre,
-    /// A text channel, a conversation or a thread, and the thread beside it.
+    /// A text channel or a thread, and the thread beside it.
     discussion,
-    /// The list of the threads followed or of the conversations.
+    /// The conversation open at Home.
+    home,
+    /// The list of the threads followed.
     roll,
 }
 
-/// A row of the list of conversations or of threads.
+/// A row of the list of threads.
 export struct RollRowView {
     /// The person's picture.
     face: FaceView,
@@ -47,10 +50,8 @@ export struct RollRowView {
     said: string,
 }
 
-/// The list of conversations or of threads as Rust says it.
+/// The list of threads as Rust says it.
 export struct RollView {
-    /// Whether it lists threads rather than conversations.
-    threads: bool,
     /// Its title.
     title: string,
     /// The button that opens the folded pane; empty for none.
@@ -75,7 +76,7 @@ export struct PlaceView {
     line: string,
     /// Its tone.
     line-tone: Tone,
-    /// The list of conversations or threads.
+    /// The list of threads.
     roll: RollView,
     /// Whether a thread is open beside the channel.
     thread: bool,
@@ -103,11 +104,11 @@ export global Place {
     callback roll-open(index: int);
 }
 
-/// The list of conversations or threads: its header and a row each, newest and unread first.
+/// The list of threads: its header and a row each, newest and unread first.
 component Roll inherits VerticalLayout {
     PaneHeader {
         title: Place.view.roll.title;
-        glyph: Place.view.roll.threads ? Icons.chats : Icons.chat-circle-fill;
+        glyph: Icons.chats;
         side: Place.view.side;
         channels-name: Place.view.roll.channels;
         channels => {
@@ -157,6 +158,9 @@ export component PlaceContent inherits Rectangle {
             width: Place.view.thread-covers ? root.width : Place.view.thread-width;
             horizontal-stretch: Place.view.thread-covers ? 1 : 0;
         }
+    }
+    if Place.view.shows == PlaceShows.home: ChatPane {
+        slot: DiscussionSlot.home;
     }
     if Place.view.shows == PlaceShows.roll: Roll { }
     if Place.view.shows == PlaceShows.centre: VerticalLayout {

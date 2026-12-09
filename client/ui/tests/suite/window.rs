@@ -1,13 +1,19 @@
 //! The windows themselves: the least size each lays out to, which the host's windowing system holds them to, from the
 //! design's scale and grown with the zoom; the system's own scale is Slint's and multiplies it.
 
-use design::{POP_OUT_LEAST, WINDOW_LEAST, Zoom};
-use slint::ComponentHandle;
-use slint::platform::WindowEvent;
-use ui::headless::least;
+use std::time::Instant;
 
-use crate::common::shown;
-use crate::fixtures::launched;
+use design::{POP_OUT_LEAST, Scheme, WINDOW_LEAST, Zoom};
+use i_slint_backend_testing::AccessibleRole;
+use screens::harness::{self, ADA, Clock};
+use screens::{Opening, Tab, WindowMessage};
+use slint::platform::WindowEvent;
+use slint::{ComponentHandle, PhysicalSize};
+use ui::headless::least;
+use words::Phrase;
+
+use crate::common::{drawn_in, go, labels, now, pressed, shown, shows};
+use crate::fixtures::{WORDS, launched};
 
 #[test]
 fn each_window_has_its_least_from_the_design_and_it_grows_with_the_zoom() {
@@ -23,4 +29,42 @@ fn each_window_has_its_least_from_the_design_and_it_grows_with_the_zoom() {
     window.dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor: 1.6 });
     assert_eq!(least(drawn.shown.component()), grown(WINDOW_LEAST), "a move to another monitor keeps the zoom");
     assert_eq!(drawn.shown.component().global::<ui::Zoom<'_>>().get_factor(), zoom.factor());
+}
+
+#[test]
+fn the_bottom_bar_shows_on_the_navigation_page() {
+    let window = launched(1);
+    let owls = window.places()[0].id();
+    let mut drawn = drawn_in(window, Scheme::Dark, PhysicalSize::new(390, 844));
+    go(&mut drawn, WindowMessage::Rail(owls));
+    let [home, voice, you] =
+        [Phrase::TabHome, Phrase::TabVoice, Phrase::TabYou].map(|word| WORDS.phrase(word).to_string());
+    let tab = AccessibleRole::Tab;
+    assert!(shows(&drawn, tab, &home), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, tab, &you), "{:?}", labels(&drawn));
+    assert!(!shows(&drawn, tab, &voice), "Voice is a tab only while a call is live");
+    let sent = pressed(&drawn, tab, &you);
+    assert!(matches!(&sent[..], [WindowMessage::Tab(Tab::You)]), "{sent:?}");
+}
+
+#[test]
+fn homes_list_names_each_conversations_server() {
+    let clock = Clock(Instant::now());
+    let rows = vec![Opening::Account(harness::owls(), ADA.into()), Opening::Account(harness::books(), ADA.into())];
+    let (mut window, _) = screens::Window::launch(rows, None, clock.0);
+    let (owls, books) = (window.places()[0].id(), window.places()[1].id());
+    for (place, conversation, with) in [(owls, "c-bo", "bo"), (books, "c-mira", "mira")] {
+        // Signed in as the account the harness's conversations hold, beside `with`.
+        harness::tell(&mut window, &clock, place, harness::flow(harness::token()));
+        harness::tell(&mut window, &clock, place, harness::flow(harness::accepted_as(ADA)));
+        harness::people_listed(&mut window, &clock, place);
+        harness::every_switch_on(&mut window, &clock, place);
+        let told = harness::conversation_wire(conversation, Some(with), true);
+        harness::conversation_told(&mut window, &clock, place, told);
+    }
+    drop(window.update(WindowMessage::Home, now()));
+    let drawn = shown(window);
+    for label in ["Bo, Night Owls", "mira, Book club"] {
+        assert!(shows(&drawn, AccessibleRole::ListItem, label), "{label}: {:?}", labels(&drawn));
+    }
 }

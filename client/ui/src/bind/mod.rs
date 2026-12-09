@@ -3,6 +3,7 @@
 //! callbacks the window's message (`wire`). The `.slint` side lays out and looks; it decides nothing.
 
 mod bar;
+mod bottom_bar;
 mod call;
 mod call_cards;
 mod call_chat;
@@ -13,11 +14,13 @@ mod door;
 mod floating;
 mod frame;
 mod full_screen;
+mod home;
 mod keyed;
 mod members;
 mod menus;
 mod pane;
 mod person_card;
+mod picker;
 mod place;
 mod place_body;
 mod place_chat;
@@ -29,6 +32,7 @@ mod said;
 mod secret;
 mod settings;
 mod toast;
+mod user_panel;
 
 use crate::picture::Pictures;
 use crate::{AppWindow, Send};
@@ -54,6 +58,12 @@ pub(crate) struct Held {
     floating: RefCell<floating::Kept>,
     /// What the pop-out window holds.
     pop_out: RefCell<pop_out::Kept>,
+    /// What Home's pane holds.
+    home: RefCell<home::Kept>,
+    /// What the bottom bar and the person's own page hold.
+    bottom: RefCell<bottom_bar::Kept>,
+    /// What the user panel holds.
+    user_panel: RefCell<user_panel::Kept>,
     /// What the open dialog holds.
     dialogs: RefCell<dialogs::Kept>,
     /// What the settings' pages hold.
@@ -75,6 +85,9 @@ impl Held {
             full: RefCell::new(full_screen::Kept::new()),
             floating: RefCell::new(floating::Kept::new()),
             pop_out: RefCell::new(pop_out::Kept::new()),
+            home: RefCell::new(home::Kept::new()),
+            bottom: RefCell::new(bottom_bar::Kept::new()),
+            user_panel: RefCell::new(user_panel::Kept::new()),
             dialogs: RefCell::new(dialogs::Kept::new()),
             settings: settings::Kept::new(),
             zoom: Cell::new(design::Zoom::DEFAULT.factor()),
@@ -103,6 +116,9 @@ pub(crate) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     door::show(window, ui, room, held);
     rail::show(window, ui, held);
     pane::show(window, ui, held);
+    user_panel::show(window, ui, held);
+    home::show(window, ui, held);
+    bottom_bar::show(window, ui, held);
     bar::show(window, ui, held);
     place::show(window, ui, held);
     members::show(window, ui, held);
@@ -125,6 +141,9 @@ pub(crate) fn wire(ui: &AppWindow, send: &Send, held: &std::rc::Rc<Held>) {
     door::wire(ui, send, held);
     rail::wire(ui, send, held);
     pane::wire(ui, send, held);
+    user_panel::wire(ui, send, held);
+    home::wire(ui, send, held);
+    bottom_bar::wire(ui, send, held);
     bar::wire(ui, send, held);
     place::wire(ui, send, held);
     place_chat::wire(ui, send, held);

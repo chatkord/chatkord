@@ -119,6 +119,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{Clock, ada_in_call, tell};
 
     #[test]
@@ -128,7 +129,7 @@ mod tests {
         let mut seen = None;
         assert!(window.moved_since(&mut seen), "never seen");
         assert!(!window.moved_since(&mut seen), "nothing told since");
-        let silence = crate::RoomEvent::Levels(vec![(crate::harness::member("ada"), 0)]);
+        let silence = crate::RoomEvent::Levels(vec![(crate::harness::member(ADA), 0)]);
         tell(&mut window, &clock, owls, place::Message::Call(place::CallMessage::Room(silence)));
         assert!(!window.moved_since(&mut seen), "a level that changes nothing drawn");
         window.update(Message::Tick, clock.at());

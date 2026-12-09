@@ -14,7 +14,7 @@ use screens::{
     TransferMessage, UpdateFound, UpdateMessage, Window, WindowMessage,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
 use terms::{Ended, Secret};
 use ui::headless::{self, Drawn, Part};
 use words::{Phrase, Sentence};
@@ -221,9 +221,9 @@ fn the_rail_names_each_server_and_what_its_marks_say_and_a_press_opens_one() {
     let window = launched(1);
     let books = window.places()[1].id();
     let drawn = shown(window);
-    assert!(shows(&drawn, ITEM, "Night Owls"), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, ITEM, "Book club, connecting"), "{:?}", labels(&drawn));
-    let sent = acted(&drawn, ITEM, "Book club, connecting");
+    assert!(shows(&drawn, ITEM, "Night Owls, selected"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Book club"), "a server still connecting says nothing more: {:?}", labels(&drawn));
+    let sent = acted(&drawn, ITEM, "Book club");
     assert!(matches!(&sent[..], [WindowMessage::Rail(id)] if *id == books), "{sent:?}");
 }
 
@@ -257,28 +257,61 @@ fn a_call_has_one_tile_per_person_and_its_controls_mute_deafen_and_leave() {
     let muted = |todo: &[Ask]| {
         matches!(todo, [Ask::At(_, PlaceAsk::Call(screens::Control::Mute(true))), Ask::Chime(screens::Chime::Muted)])
     };
-    let leave = word(Phrase::LeaveTheCall);
-    let mute = word(Phrase::MuteMic);
-    let deafen = word(Phrase::DeafenSelf);
+    let leave = [word(Phrase::LeaveTheCall), word(Phrase::Disconnect)];
+    let mute = [word(Phrase::MuteMic), word(Phrase::MuteMicrophone)];
+    let deafen = word(Phrase::DeafenYourself);
+    let mutes_in = |drawn: &Drawn| mute.iter().flat_map(|label| all(drawn, BUTTON, label)).collect::<Vec<_>>();
     let drawn = shown(call(&["Ada", "Grace"]));
     assert!(shows(&drawn, ITEM, "Ada") && shows(&drawn, ITEM, "Grace"), "a row per person: {:?}", labels(&drawn));
-    let (leaves, mutes) = (all(&drawn, BUTTON, &leave).len(), all(&drawn, BUTTON, &mute).len());
+    let leaves_in = |drawn: &Drawn| leave.iter().flat_map(|label| all(drawn, BUTTON, label)).collect::<Vec<_>>();
+    let (leaves, mutes) = (leaves_in(&drawn).len(), mutes_in(&drawn).len());
     assert!(!all(&drawn, BUTTON, &deafen).is_empty(), "{:?}", labels(&drawn));
-    assert_eq!((leaves, mutes), (2, 2), "the panel and the call bar leave, the account strip and the call bar mute");
+    assert_eq!((leaves, mutes), (2, 2), "the call card and the call bar leave, the user panel and the call bar mute");
     for nth in 0..leaves {
         let mut drawn = shown(call(&["Ada", "Grace"]));
-        click(&drawn, all(&drawn, BUTTON, &leave)[nth].centre);
+        click(&drawn, leaves_in(&drawn)[nth].centre);
         let sent = said(&drawn);
         let todo = given(&mut drawn, sent);
         assert!(left(&todo), "leave {nth}: {todo:?}");
     }
     for nth in 0..mutes {
         let mut drawn = shown(call(&["Ada", "Grace"]));
-        click(&drawn, all(&drawn, BUTTON, &mute)[nth].centre);
+        click(&drawn, mutes_in(&drawn)[nth].centre);
         let sent = said(&drawn);
         let todo = given(&mut drawn, sent);
         assert!(muted(&todo), "mute {nth}: {todo:?}");
     }
+}
+
+/// `text` pressed and let go with Control and Shift held, the way the window's key handler reads a shortcut.
+fn control_shift(drawn: &Drawn, text: &str) {
+    let window = drawn.shown.component().window();
+    let (control, shift) = (SharedString::from(Key::Control), SharedString::from(Key::Shift));
+    window.dispatch_event(WindowEvent::KeyPressed { text: control.clone() });
+    window.dispatch_event(WindowEvent::KeyPressed { text: shift.clone() });
+    window.dispatch_event(WindowEvent::KeyPressed { text: text.into() });
+    window.dispatch_event(WindowEvent::KeyReleased { text: text.into() });
+    window.dispatch_event(WindowEvent::KeyReleased { text: shift });
+    window.dispatch_event(WindowEvent::KeyReleased { text: control });
+}
+
+#[test]
+fn ctrl_shift_m_mutes_and_ctrl_shift_d_deafens_the_call_whichever_text_the_key_makes() {
+    // The letter, either case, and the control character a Ctrl+letter can arrive as.
+    for (text, mutes) in [("m", true), ("M", true), ("\u{d}", true), ("d", false), ("\u{4}", false)] {
+        let drawn = shown(call(&["Ada", "Grace"]));
+        control_shift(&drawn, text);
+        let sent = said(&drawn);
+        let right = match &sent[..] {
+            [WindowMessage::Shortcut(screens::Shortcut::Mute)] => mutes,
+            [WindowMessage::Shortcut(screens::Shortcut::Deafen)] => !mutes,
+            _ => false,
+        };
+        assert!(right, "Ctrl+Shift+{text:?} {}: {sent:?}", if mutes { "mutes" } else { "deafens" });
+    }
+    let drawn = shown(call(&["Ada", "Grace"]));
+    control_shift(&drawn, "k");
+    assert!(said(&drawn).is_empty(), "no other key is one of them");
 }
 
 /// A call of Ada, Grace and Bo with Grace's card pinned.
@@ -744,7 +777,7 @@ fn a_strip_cards_bar_fits_its_card() {
     let id = first(&window);
     let sound = RoomEvent::Started { user_id: harness::member("grace"), track: Track::ScreenAudio };
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(sound)));
-    let ada = screens::Pinned::Person(harness::member("ada"));
+    let ada = screens::Pinned::Person(harness::member(ADA));
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Pin(ada)));
     let mut drawn = shown(window);
     let card = card_of(&drawn, STREAM).expect("Grace's screen in the strip");
@@ -821,7 +854,7 @@ fn down() -> Window {
 #[test]
 fn a_server_not_answering_counts_down_and_try_now_tries() {
     let mut drawn = shown(down());
-    assert!(shows(&drawn, ITEM, "Night Owls, not answering"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Night Owls, selected, temporarily unavailable"), "{:?}", labels(&drawn));
     let found = texts(&drawn);
     assert!(found.contains(&"Night Owls isn't answering".to_string()), "{found:?}");
     assert!(
@@ -1542,22 +1575,29 @@ fn in_call_elsewhere(taken: bool) -> Window {
 #[test]
 fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_open_one() {
     let drawn = shown(in_call_elsewhere(false));
-    assert!(shows(&drawn, ITEM, "Night Owls, you're in a call here"), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, ITEM, "Book club"), "{:?}", labels(&drawn));
-    assert!(shows(&drawn, BUTTON, "Leave the call"), "the pane keeps the call's panel: {:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Night Owls, voice activity"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Book club, selected"), "{:?}", labels(&drawn));
+    assert!(
+        shows(&drawn, BUTTON, &word(Phrase::Disconnect)),
+        "the user panel keeps the call card: {:?}",
+        labels(&drawn)
+    );
     let owls = first(&drawn.window);
-    let mutes = all(&drawn, BUTTON, "Mute").len();
+    let mutes_in = |drawn: &Drawn| {
+        ["Mute", "Mute microphone"].iter().flat_map(|label| all(drawn, BUTTON, label)).collect::<Vec<_>>()
+    };
+    let mutes = mutes_in(&drawn).len();
     let mut calls = 0;
     for nth in 0..mutes {
-        let drawn = shown(in_call_elsewhere(false));
-        click(&drawn, all(&drawn, BUTTON, "Mute")[nth].centre);
-        let sent = said(&drawn);
-        calls += sent
+        let mut drawn = shown(in_call_elsewhere(false));
+        click(&drawn, mutes_in(&drawn)[nth].centre);
+        // The call is asked to mute; it says it is muted only once the call's engine has done it.
+        let asked: Vec<Ask> =
+            said(&drawn).into_iter().flat_map(|message| drawn.window.update(message, now())).collect();
+        let reached = asked
             .iter()
-            .filter(|each| {
-                matches!(each, WindowMessage::At(a, PlaceMessage::Call(screens::CallMessage::ToggleMute)) if *a == owls)
-            })
-            .count();
+            .any(|ask| matches!(ask, Ask::At(at, PlaceAsk::Call(screens::Control::Mute(true))) if *at == owls));
+        calls += usize::from(reached);
     }
     assert_eq!(calls, 1, "mute is the call's, not the next call's");
 
@@ -1568,7 +1608,7 @@ fn a_call_on_another_server_is_marked_in_the_rail_and_its_end_is_said_on_the_ope
     assert!(matches!(&sent[..], [WindowMessage::ToastAct]), "{sent:?}");
     for scheme in Scheme::ALL {
         drawn_in(in_call_elsewhere(false), scheme, REFERENCE)
-            .matches_part(&Part::component("RailRegion"), &named_in("app-call-elsewhere-mark", scheme));
+            .matches_part(&rail_and_panel(), &named_in("app-call-elsewhere-mark", scheme));
         drawn_in(in_call_elsewhere(true), scheme, REFERENCE).matches_part(
             &Part::control(BUTTON, "An admin took you out of Booth on Night Owls."),
             &named_in("app-call-ended-elsewhere", scheme),
@@ -1772,22 +1812,33 @@ fn the_account_page_types_the_name_others_see_and_saves_it_from_the_unsaved_bar(
     assert!(matches!(&sent[..], [WindowMessage::Unsaved(screens::UnsavedMessage::Save)]), "{sent:?}");
 }
 
-/// The window's one gear, if it draws one: a button named Settings.
-fn gear_in(drawn: &Drawn) -> Option<Found> {
-    let mut gears = all(drawn, BUTTON, &word(Phrase::SettingsLabel));
-    assert!(gears.len() <= 1, "one way into the settings");
-    gears.pop()
+/// The window's one cog, if it draws one: the user panel's button named User settings.
+fn cog_in(drawn: &Drawn) -> Option<Found> {
+    let mut cogs = all(drawn, BUTTON, &word(Phrase::UserSettings));
+    assert!(cogs.len() <= 1, "one way into the settings");
+    cogs.pop()
 }
 
 #[test]
-fn the_gear_opens_this_devices_settings_from_the_rail() {
+fn the_user_panels_cog_opens_settings() {
     let mut drawn = shown(listed(voices()));
-    let gear = gear_in(&drawn).expect("the rail's gear");
-    assert!(gear.at.x < design::RAIL_WIDTH, "in the rail");
-    assert!(gear.at.y + gear.size.height > SIZE.height as f32 - design::Space::L.px(), "at its foot");
-    let sent = pressed(&drawn, BUTTON, &word(Phrase::SettingsLabel));
-    assert!(matches!(&sent[..], [WindowMessage::OpenSettings]), "{sent:?}");
-    go(&mut drawn, WindowMessage::OpenSettings);
+    let cog = cog_in(&drawn).expect("the user panel's cog");
+    let room = screens::frame::Room { width: SIZE.width as f32, height: SIZE.height as f32 };
+    let panel = drawn.window.frame(room).panel.expect("a user panel over the rail and the pane");
+    assert!(
+        cog.at.x >= panel.x && cog.at.x + cog.size.width <= panel.x + panel.width,
+        "in the user panel over the rail and the pane: {:?} {panel:?}",
+        cog.at
+    );
+    let foot = SIZE.height as f32 - panel.bottom;
+    assert!(
+        cog.at.y >= foot - panel.height && cog.at.y + cog.size.height <= foot,
+        "in the panel floated at the window's foot: {:?} {panel:?}",
+        cog.at
+    );
+    let sent = pressed(&drawn, BUTTON, &word(Phrase::UserSettings));
+    assert!(matches!(&sent[..], [WindowMessage::Shortcut(screens::Shortcut::Settings)]), "{sent:?}");
+    go(&mut drawn, WindowMessage::Shortcut(screens::Shortcut::Settings));
     assert_eq!(
         drawn.window.open().map(screens::Place::panel),
         Some(screens::Panel::Account),
@@ -1801,13 +1852,15 @@ fn the_gear_opens_this_devices_settings_from_the_rail() {
     let drawn = shown(window);
     assert!(shows(&drawn, TEXT, "Appearance"), "{:?}", labels(&drawn));
     assert!(!shows(&drawn, RADIO, "Profile"), "no account to show: {:?}", labels(&drawn));
-    assert!(gear_in(&drawn).is_none(), "the window behind settings is a still picture: no gear to press");
+    assert!(cog_in(&drawn).is_none(), "the window behind settings is a still picture: no cog to press");
 }
 
 #[test]
-fn the_gear_shows_with_the_rail_whatever_the_servers_state_and_opens_this_devices_pages() {
+fn the_user_panels_cog_shows_whatever_the_servers_state_and_opens_this_devices_pages() {
+    let drawn = shown(Window::launch(Vec::new(), None, Instant::now()).0);
+    assert!(cog_in(&drawn).is_none(), "no server added: no account for the panel to stand for");
     let drawn = shown(launched(0));
-    assert!(gear_in(&drawn).is_some_and(|gear| gear.at.x < design::RAIL_WIDTH), "no server signed in: still there");
+    assert!(cog_in(&drawn).is_some(), "no server signed in: the panel stands for the account it remembers");
     let mut window = launched(0);
     window.update(WindowMessage::OpenSettings, now());
     let drawn = shown(window);
@@ -1820,7 +1873,30 @@ fn the_gear_shows_with_the_rail_whatever_the_servers_state_and_opens_this_device
         assert!(!shows(&drawn, RADIO, page), "no account to show: {:?}", labels(&drawn));
     }
     let drawn = shown(listed(voices()));
-    assert!(gear_in(&drawn).is_some_and(|gear| gear.at.x < design::RAIL_WIDTH), "none in the account strip either");
+    assert!(cog_in(&drawn).is_some(), "a signed-in server: the panel's cog is there");
+    let mut connecting = launched(1);
+    connecting.update(WindowMessage::Open(connecting.places()[1].id()), now());
+    let drawn = shown(connecting);
+    assert!(cog_in(&drawn).is_some(), "the server still connecting: the cog is there whatever its state");
+}
+
+/// A call that could not be had leaves the user panel's row as it was, with no card over it.
+#[test]
+fn a_failed_join_leaves_the_user_row_alone() {
+    let mut window = call(&["Ada", "Grace"]);
+    let id = first(&window);
+    let before = shown(call(&["Ada", "Grace"]));
+    assert!(shows(&before, BUTTON, &word(Phrase::Disconnect)), "the card while joined: {:?}", labels(&before));
+    let unreached = End::Unreached(terms::LinkError::Connect);
+    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Ended(unreached))));
+    let drawn = shown(window);
+    assert!(
+        all(&drawn, BUTTON, &word(Phrase::AudioProcessingFocused)).is_empty(),
+        "no call card once the call ended: {:?}",
+        labels(&drawn)
+    );
+    assert!(shows(&drawn, BUTTON, &word(Phrase::MuteMicrophone)), "the row stays: {:?}", labels(&drawn));
+    assert!(shows(&drawn, BUTTON, &word(Phrase::UserSettings)), "{:?}", labels(&drawn));
 }
 
 #[test]
@@ -1883,7 +1959,7 @@ fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
     names
         .iter()
         .map(|name| screens::Occupant {
-            user_id: harness::member(&name.to_lowercase()),
+            user_id: harness::member_named(name),
             colour: None,
             name: (*name).into(),
             state: choices::State::default(),
@@ -2328,7 +2404,7 @@ pub(crate) fn members_page(owner: bool) -> Window {
     window.update(WindowMessage::Open(id), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Members)));
     let members = vec![
-        member("ada", ADA, owner, !owner),
+        member(ADA, ADA, owner, !owner),
         member("2", "grace", false, true),
         member("3", "Bo", false, false),
         member("4", "mira", !owner, false),
@@ -2741,13 +2817,11 @@ fn a_folded_header_ends_with_the_bars_controls_in_the_order_the_canvas_has() {
         "a text channel: Channels, #name, pins, magnifier, members, and no call controls while the call goes on"
     );
     at_the_edges(&drawn, "a text channel");
-    for roll in [screens::Roll::Threads, screens::Roll::Conversations] {
-        say(&mut drawn, id, PlaceMessage::Talk(screens::TalkMessage::Show(roll)));
-        let found = named_along_the_top(&drawn, folded);
-        assert!(searching(&found, 1), "{found:?}");
-        assert_eq!([&found[..1], &found[2..]].concat(), [channels.as_str(), show.as_str()], "{roll:?}");
-        at_the_edges(&drawn, "a list");
-    }
+    say(&mut drawn, id, PlaceMessage::Talk(screens::TalkMessage::Show(screens::Roll::Threads)));
+    let found = named_along_the_top(&drawn, folded);
+    assert!(searching(&found, 1), "{found:?}");
+    assert_eq!([&found[..1], &found[2..]].concat(), [channels.as_str(), show.as_str()]);
+    at_the_edges(&drawn, "a list");
 }
 
 #[test]
@@ -2908,9 +2982,11 @@ fn the_splitter_drags_steps_and_resets_the_pane() {
     );
 }
 
+/// The drawer a desktop window too narrow to dock the pane opens; at the mobile shape the pane is a page of its own,
+/// with no scrim.
 #[test]
 fn escape_and_the_scrim_put_the_drawer_away() {
-    let size = PhysicalSize::new(480, 360);
+    let size = PhysicalSize::new(screens::viewport::MOBILE_BELOW as u32, 400);
     let make = || sized(listed(voices()), size, true);
     let drawn = make();
     key(&drawn, Key::Escape);
@@ -2938,7 +3014,7 @@ fn ones_own_camera_card_opens_its_popover_from_its_info_button() {
     let mut say = |message| tell(&mut window, id, PlaceMessage::Call(message));
     let started = screens::CameraSent::Started { width: 1280, height: 720, encoder: screens::Route::Software };
     say(screens::CallMessage::Camera(started));
-    let on = RoomEvent::Started { user_id: harness::member("ada"), track: Track::Camera };
+    let on = RoomEvent::Started { user_id: harness::member(ADA), track: Track::Camera };
     say(screens::CallMessage::Room(on));
     let looked = screens::Outgoing {
         codec: "H.264".into(),
@@ -2982,8 +3058,8 @@ fn a_call_has_no_header_docked_and_a_folded_one_names_the_channel_without_a_coun
         let join = screens::LobbyMessage::Join(harness::channel_id("c"));
         tell(&mut window, id, PlaceMessage::Lobby(join));
         let joined = RoomEvent::Joined {
-            members: vec![Person::new(harness::member("ada"), "Ada"), Person::new(harness::member("bo"), "Bo")],
-            streams: vec![(harness::member("ada"), Track::Microphone), (harness::member("bo"), Track::Microphone)],
+            members: vec![Person::new(harness::member(ADA), ADA), Person::new(harness::member("bo"), "Bo")],
+            streams: vec![(harness::member(ADA), Track::Microphone), (harness::member("bo"), Track::Microphone)],
         };
         tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(joined)));
         tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(lanes_up())));
@@ -3152,7 +3228,7 @@ fn setting_up(picking: bool) -> Window {
     let standing = Standing {
         place: proto::rules::Place::OWNER,
         grants: proto::rules::Grant::ALL.into_iter().collect(),
-        ..harness::standing_as("ada")
+        ..harness::standing_as(ADA)
     };
     let admitted = screens::Admitted { token: None, named: None, standing };
     tell(&mut window, adding, door(Message::Reported(Heard::Registered(Ok(admitted)))));
@@ -3167,9 +3243,14 @@ fn setting_up(picking: bool) -> Window {
 /// fixture, built the way the state is reached: by messages.
 type State = (&'static str, Option<Part<'static>>, Window);
 
-/// The side pane of the open server, Night Owls.
+/// The side pane of the open server, Night Owls, with the user panel floated over its foot.
 fn side_pane() -> Part<'static> {
-    Part::control(AccessibleRole::Navigation, "Night Owls")
+    Part::control(AccessibleRole::Navigation, "Night Owls").span(Part::component("UserPanelRegion"))
+}
+
+/// The rail, with the user panel floated over its foot and the pane's.
+fn rail_and_panel() -> Part<'static> {
+    Part::component("RailRegion").span(Part::component("UserPanelRegion"))
 }
 
 /// A window of a fixture, for each state the person meets.
@@ -3239,8 +3320,8 @@ fn states() -> Vec<State> {
             Some(Part::component("SettingsContent")),
             overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up")),
         ),
-        ("in-call-elsewhere", Some(Part::component("RailRegion")), in_call_elsewhere(false)),
-        ("in-call-elsewhere-ended", Some(Part::component("RailRegion")), in_call_elsewhere(true)),
+        ("in-call-elsewhere", Some(rail_and_panel()), in_call_elsewhere(false)),
+        ("in-call-elsewhere-ended", Some(rail_and_panel()), in_call_elsewhere(true)),
         ("overview-picture-held", Some(Part::component("SettingsContent")), overview_picture(&Stage::Held)),
         ("overview-picture-uploading", Some(Part::component("SettingsContent")), overview_picture(&Stage::Uploading)),
         ("overview-picture-refused", Some(Part::component("SettingsContent")), overview_picture(&Stage::Refused)),
@@ -3513,7 +3594,7 @@ fn a_changed_key_shows_both_fingerprints_and_offers_remove_or_trust() {
     ] {
         assert!(found.iter().any(|name| name.contains(said)), "{said}: {found:?}");
     }
-    assert!(shows(&drawn, ITEM, "Book club, identity changed"), "{:?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "Book club, selected, temporarily unavailable"), "{:?}", labels(&drawn));
     click(&drawn, control(&drawn, BUTTON, "Remove from this device").centre);
     click(&drawn, control(&drawn, BUTTON, "Trust the new certificate").centre);
     let sent = said(&drawn);
@@ -4012,7 +4093,7 @@ fn about_chatkord_says_this_build_and_folds_a_group_open_on_a_press() {
 #[test]
 fn a_call_control_that_opens_something_says_whether_it_is_open() {
     let devices = word(Phrase::DeviceMenu);
-    let connection = word(Phrase::StatsTitle);
+    let connection = word(Phrase::InVoiceChat);
     let drawn = shown(call(&["Ada Lovelace", "Grace Hopper"]));
     for name in [&devices, &connection] {
         assert_eq!(control(&drawn, BUTTON, name).element.accessible_expanded(), Some(false), "{name} closed");
@@ -4061,7 +4142,7 @@ fn the_popover_about_a_picture_hangs_from_its_card_whole_and_closes_from_outside
     let sent = said(&drawn);
     assert!(asks(&sent, &screens::CallMessage::CloseOver), "a press outside closes it: {sent:?}");
 
-    let ada = screens::Pinned::Person(harness::member("ada"));
+    let ada = screens::Pinned::Person(harness::member(ADA));
     go(&mut drawn, WindowMessage::At(id, PlaceMessage::Call(screens::CallMessage::CloseOver)));
     say(&mut drawn, id, PlaceMessage::Call(screens::CallMessage::Pin(ada)));
     let card = card_of(&drawn, STREAM).expect("its card in the strip");
@@ -4088,7 +4169,7 @@ fn focus_in(drawn: &Drawn, found: &Found) -> bool {
 #[test]
 fn a_rail_menu_takes_the_focus_and_gives_it_back_to_the_server_that_had_it() {
     let asking = shown(listed(voices()));
-    right_press(&asking, control(&asking, ITEM, "Night Owls").centre);
+    right_press(&asking, control(&asking, ITEM, "Night Owls, selected").centre);
     let sent = said(&asking);
     assert!(
         matches!(&sent[..], [WindowMessage::Menu(at, MenuFrom::Rail)] if *at == first(&asking.window)),
@@ -4143,12 +4224,12 @@ fn crowded() -> Window {
 fn a_rail_menu_follows_the_rail_s_scroll() {
     let menu_beside = |scroll: bool| {
         let mut drawn = shown(crowded());
-        let before = control(&drawn, ITEM, "Server 5, connecting").at.y;
+        let before = control(&drawn, ITEM, "Server 5").at.y;
         if scroll {
-            wheel(&drawn, control(&drawn, ITEM, "Server 0, connecting").centre, -120.0);
+            wheel(&drawn, control(&drawn, ITEM, "Server 0, selected").centre, -120.0);
             settle(&mut drawn);
         }
-        let tile = control(&drawn, ITEM, "Server 5, connecting");
+        let tile = control(&drawn, ITEM, "Server 5");
         let sixth = drawn.window.places()[5].id();
         go(&mut drawn, WindowMessage::Menu(sixth, MenuFrom::Rail));
         let menu = control(&drawn, MENU, "Server 5");
@@ -4362,7 +4443,7 @@ fn bans_page() -> Window {
     window.update(WindowMessage::Open(id), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Bans)));
     let banned = proto::chatkord_v1::MemberEntry { banned: true, ..member("3", "Bo", false, false) };
-    let members = vec![member("ada", ADA, true, false), member("2", "grace", false, false), banned];
+    let members = vec![member(ADA, ADA, true, false), member("2", "grace", false, false), banned];
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::MembersListed(Ok(members))));
     window
 }

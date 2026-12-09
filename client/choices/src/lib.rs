@@ -39,7 +39,7 @@ pub use event_sounds::EventSounds;
 pub use facts::debug_section;
 pub use hearing::State;
 pub use language::LanguageTag;
-pub use look::{Look, LookPick, ZoomPick};
+pub use look::{HomeRail, Inline, Look, LookPick, ZoomPick};
 pub use members::{ColumnWidth, Members, MembersShown, Span};
 pub use message_sounds::MessageSounds;
 pub use motion::Motion;

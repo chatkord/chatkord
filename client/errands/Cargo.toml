@@ -44,6 +44,8 @@ keyring-core.workspace = true
 image = { workspace = true, features = ["png"] }
 # A kept look the runner's test writes.
 design = { path = "../design" }
+# The account every fixture signs in with.
+screens = { path = "../screens", features = ["testing"] }
 # The window a test's place is made in.
 words = { path = "../words", features = ["english"] }
 # `test-util`: a wake's time on a paused clock.

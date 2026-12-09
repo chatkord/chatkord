@@ -2,6 +2,7 @@
 //! answers to it.
 
 use super::*;
+use crate::custom_status::{ClearAfter, CustomDraft, CustomMessage, Outcome};
 use crate::place::ops;
 use crate::shortened::shortened;
 
@@ -46,6 +47,8 @@ pub enum Asking {
     DeleteMessage(DeletingMessage),
     /// A member's profile, with this account's note on them.
     Profile(Profiling),
+    /// The account's custom status being written.
+    CustomStatus(CustomDraft),
 }
 
 /// The widest a profile dialog is, in pixels: Fluxer's.
@@ -275,6 +278,36 @@ impl Confirming for DeletingEmoji {
     }
 }
 
+/// One choice of the custom status dialog's "Clear after".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClearOption {
+    /// What it is.
+    pub after: ClearAfter,
+    /// Its name, before the moment it clears is added.
+    pub phrase: words::Phrase,
+    /// When it clears, said by the day it falls on; none for never, or before the day is known.
+    pub ends: Option<words::Ends>,
+    /// It is the one chosen.
+    pub chosen: bool,
+}
+
+/// The custom status dialog as drawn.
+#[derive(Debug)]
+pub struct CustomStatusView<'a> {
+    /// The server whose account's status it is, and whose own emoji the picker lists.
+    pub place: PlaceId,
+    /// What is typed and picked.
+    pub draft: &'a CustomDraft,
+    /// The emoji picker while it is open: what its search holds and the section in view.
+    pub picker: Option<&'a crate::place::Picking>,
+    /// The account's own card as the status would show it, beside the field.
+    pub card: PersonCard,
+    /// The field's count.
+    pub length: words::Sentence,
+    /// The choices of "Clear after", in order.
+    pub options: Vec<ClearOption>,
+}
+
 /// A confirmation open over the window, about one server.
 #[derive(Debug)]
 pub struct Dialog {
@@ -349,7 +382,7 @@ impl Asking {
             Asking::DeleteEmoji(deleting) => Some(deleting),
             Asking::DeleteMessage(deleting) => Some(deleting),
             Asking::Profile(profiling) => Some(profiling),
-            Asking::SignOut | Asking::Remove | Asking::OwnerLeaves | Asking::Quit => None,
+            Asking::SignOut | Asking::Remove | Asking::OwnerLeaves | Asking::Quit | Asking::CustomStatus(_) => None,
         }
     }
 }
@@ -428,6 +461,81 @@ impl Window {
         let asking = Asking::Profile(Profiling::new(user_id, kept));
         self.desk.dialog = Some(Dialog { place: id, asking, call: None });
         ask.into_iter().collect()
+    }
+
+    /// The custom status dialog opens on the account's server, over its popover, which goes: its words and emoji start
+    /// as the status set now. Nothing where the account is not signed in.
+    pub(super) fn open_custom_status(&mut self, at: Moment) -> Vec<Ask> {
+        let Some(place) = self.account().filter(|place| place.signed_in()) else { return Vec::new() };
+        let current = place.me().and_then(|me| place.directory().custom(me, at.wall));
+        let draft = CustomDraft::new(current, at.wall);
+        let id = place.id();
+        self.desk.menu = None;
+        self.desk.dialog = Some(Dialog { place: id, asking: Asking::CustomStatus(draft), call: None });
+        Vec::new()
+    }
+
+    /// What is done in the custom status dialog; saving asks the server and closes it. One for a dialog no longer open
+    /// does nothing.
+    pub(super) fn on_custom_status(&mut self, message: CustomMessage, at: Moment) -> Vec<Ask> {
+        let Some(Dialog { place: id, asking: Asking::CustomStatus(draft), .. }) = self.desk.dialog.as_mut() else {
+            return Vec::new();
+        };
+        let id = *id;
+        if draft.take(message) == Outcome::Editing {
+            return Vec::new();
+        }
+        let status = draft.status(at.wall);
+        if !self.place(id).is_some_and(|place| place.signed_in()) {
+            return Vec::new();
+        }
+        self.desk.dialog = None;
+        vec![Ask::At(id, ops::set_custom_status(status.as_ref()))]
+    }
+
+    /// Clear custom status: the account's custom status is cleared at once, asked of the server its popover is on.
+    pub(super) fn clear_custom_status(&mut self) -> Vec<Ask> {
+        let Some(id) = self.account().filter(|place| place.signed_in()).map(Place::id) else { return Vec::new() };
+        self.desk.menu = None;
+        vec![Ask::At(id, ops::set_custom_status(None))]
+    }
+
+    /// The custom status dialog open, as drawn; none where none is.
+    pub fn custom_status_dialog(&self) -> Option<CustomStatusView<'_>> {
+        let dialog = self.desk.dialog.as_ref()?;
+        let Asking::CustomStatus(draft) = &dialog.asking else { return None };
+        let place = self.place(dialog.place)?;
+        let open = person::PersonOpen {
+            place: dialog.place,
+            user_id: place.me()?.clone(),
+            from: PersonFrom::Card,
+            picking: None,
+        };
+        let mut card = self.card_of(&open)?;
+        card.form = CardForm::Preview;
+        card.foot = Some(CardFoot::MessageWithheld);
+        card.custom_row = None;
+        card.custom = draft.holds_any().then(|| CustomLine {
+            words: Some(draft.words().trim().to_owned()).filter(|words| !words.is_empty()),
+            emoji: draft.emoji().cloned(),
+        });
+        let options = ClearAfter::ALL
+            .into_iter()
+            .map(|after| ClearOption {
+                after,
+                phrase: after.phrase(),
+                ends: draft.ends(after).and_then(|until| self.ends_at(until)),
+                chosen: draft.clear_after() == after,
+            })
+            .collect();
+        Some(CustomStatusView {
+            place: dialog.place,
+            draft,
+            picker: draft.picker(),
+            card,
+            length: draft.length(),
+            options,
+        })
     }
 
     /// The member's profile dialog open, as drawn; none where none is, or its member is no longer known.
@@ -643,7 +751,7 @@ impl Window {
             Some(DeletingMessage {
                 pane,
                 message: held.id.clone(),
-                author: place.author_shown(open, &held.author),
+                author: place.author(open, &held.author).name,
                 line: held.body.as_ref().and_then(first_line),
             })
         });
@@ -748,7 +856,8 @@ impl Window {
             | Asking::SetUp(_)
             | Asking::DeleteEmoji(_)
             | Asking::DeleteMessage(_)
-            | Asking::Profile(_) => Vec::new(),
+            | Asking::Profile(_)
+            | Asking::CustomStatus(_) => Vec::new(),
         }
     }
 

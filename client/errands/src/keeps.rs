@@ -2,7 +2,7 @@
 //! changes to one setting end on the later, and a change is never written over by one asked before it.
 
 use choices::{Audio, State, Volume};
-use screens::Keep;
+use screens::{Keep, LastOpen};
 use terms::{CategoryId, MemberId, ServerIdentity, ServerUrl};
 use tokio::sync::mpsc;
 
@@ -12,8 +12,8 @@ pub(crate) enum Keeping {
     Choice(Keep),
     /// How the next call starts.
     NextCall(State),
-    /// Which server is open.
-    Open(ServerUrl),
+    /// What the window shows: a server, or Home.
+    Open(LastOpen),
     /// How loud a member's sound plays at a server.
     Volume { server: ServerUrl, user_id: MemberId, audio: Audio, volume: Volume },
     /// Which categories of a server's channels are folded.
@@ -72,12 +72,12 @@ mod tests {
     use std::time::Duration;
 
     fn open(host: &str) -> Keeping {
-        Keeping::Open(ServerUrl::parse(&format!("wss://{host}/v1")).expect("a url"))
+        Keeping::Open(LastOpen::Server(ServerUrl::parse(&format!("wss://{host}/v1")).expect("a url")))
     }
 
     fn host(kept: &Keeping) -> String {
         match kept {
-            Keeping::Open(url) => url.as_str().to_owned(),
+            Keeping::Open(LastOpen::Server(url)) => url.as_str().to_owned(),
             _ => String::new(),
         }
     }

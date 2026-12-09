@@ -7,21 +7,11 @@
 macro_rules! listed {
     (
         $(#[$meta:meta])*
-        $vis:vis enum $name:ident { $($body:tt)* }
+        $vis:vis enum $name:ident { $( $(#[$variant_meta:meta])* $variant:ident ),+ $(,)? }
     ) => {
-        // The body goes through as written, so a diagnostic about a variant points at the variant.
         $(#[$meta])*
-        $vis enum $name { $($body)* }
+        $vis enum $name { $( $(#[$variant_meta])* $variant ),+ }
 
-        $crate::listed!(@all $vis $name [$($body)*] []);
-    };
-    (@all $vis:vis $name:ident [#[$variant_meta:meta] $($rest:tt)*] [$($variant:ident)*]) => {
-        $crate::listed!(@all $vis $name [$($rest)*] [$($variant)*]);
-    };
-    (@all $vis:vis $name:ident [$next:ident $(, $($rest:tt)*)?] [$($variant:ident)*]) => {
-        $crate::listed!(@all $vis $name [$($($rest)*)?] [$($variant)* $next]);
-    };
-    (@all $vis:vis $name:ident [] [$($variant:ident)+]) => {
         impl $name {
             /// Every variant once, in declaration order: a variant's place in it is `variant as usize`.
             $vis const ALL: [$name; [$(stringify!($variant)),+].len()] = [$($name::$variant),+];

@@ -755,36 +755,34 @@ mod tests {
 
     #[test]
     fn a_voice_channel_picked_over_a_list_shows_its_call() {
-        for roll in [place::Roll::Conversations, place::Roll::Threads] {
-            let clock = Clock(Instant::now());
-            let (mut window, owls) = rolled(&clock, roll);
-            in_call(&mut window, &clock, owls);
-            let place = &window.places()[0];
-            assert_eq!((place.panel(), place.roll()), (Panel::Call, None), "the list gave way, from {roll:?}");
-            assert_eq!(place.marked(), Some(Marked::Channel(crate::harness::channel_id("lounge"))), "one row marked");
-        }
+        let roll = place::Roll::Threads;
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = rolled(&clock, roll);
+        in_call(&mut window, &clock, owls);
+        let place = &window.places()[0];
+        assert_eq!((place.panel(), place.roll()), (Panel::Call, None), "the list gave way, from {roll:?}");
+        assert_eq!(place.marked(), Some(Marked::Channel(crate::harness::channel_id("lounge"))), "one row marked");
     }
 
     #[test]
     fn the_live_calls_channel_picked_over_a_list_shows_the_call_again() {
-        for roll in [place::Roll::Conversations, place::Roll::Threads] {
-            let clock = Clock(Instant::now());
-            let (mut window, owls) = chatting(&clock);
-            every_switch_on(&mut window, &clock, owls);
-            in_call(&mut window, &clock, owls);
-            tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(roll)));
-            assert_ne!(window.places()[0].panel(), Panel::Call, "the list shows over the call");
-            let todo = tell(
-                &mut window,
-                &clock,
-                owls,
-                place::Message::Lobby(place::LobbyMessage::Join(crate::harness::channel_id("lounge"))),
-            );
-            assert!(todo.is_empty(), "the call goes on: {todo:?}");
-            let place = &window.places()[0];
-            assert_eq!((place.panel(), place.roll()), (Panel::Call, None), "back at once, from {roll:?}");
-            assert_eq!(place.marked(), Some(Marked::Channel(crate::harness::channel_id("lounge"))), "one row marked");
-        }
+        let roll = place::Roll::Threads;
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        every_switch_on(&mut window, &clock, owls);
+        in_call(&mut window, &clock, owls);
+        tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(roll)));
+        assert_ne!(window.places()[0].panel(), Panel::Call, "the list shows over the call");
+        let todo = tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Lobby(place::LobbyMessage::Join(crate::harness::channel_id("lounge"))),
+        );
+        assert!(todo.is_empty(), "the call goes on: {todo:?}");
+        let place = &window.places()[0];
+        assert_eq!((place.panel(), place.roll()), (Panel::Call, None), "back at once, from {roll:?}");
+        assert_eq!(place.marked(), Some(Marked::Channel(crate::harness::channel_id("lounge"))), "one row marked");
     }
 
     #[test]
@@ -799,8 +797,8 @@ mod tests {
         let general = crate::harness::channel_id(GENERAL);
         tell(&mut window, &clock, owls, place::Message::Discussion(place::DiscussionMessage::Open(general.clone())));
         assert_eq!(marked(&window), Some(Marked::Channel(general)), "the call goes on, its row unmarked");
-        tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(place::Roll::Conversations)));
-        assert_eq!(marked(&window), Some(Marked::Roll(place::Roll::Conversations)));
+        tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(place::Roll::Threads)));
+        assert_eq!(marked(&window), Some(Marked::Roll(place::Roll::Threads)));
         tell(
             &mut window,
             &clock,
@@ -955,7 +953,7 @@ mod tests {
         let (mut window, _) = Window::launch(vec![Opening::Account(owls(), ADA.into())], None, clock.0);
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
-        tell(&mut window, &clock, place, flow(accepted_as("ada")));
+        tell(&mut window, &clock, place, flow(accepted_as(ADA)));
         tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
         let person = |user_id: &str, name: &str, muted: bool| place::Occupant {
             user_id: member(user_id),
@@ -973,7 +971,7 @@ mod tests {
             place,
             place::Message::Lobby(place::LobbyMessage::Occupancy {
                 channel_id: crate::harness::channel_id("lounge"),
-                people: vec![person("grace", "Grace", true), person("ada", ADA, false)],
+                people: vec![person("grace", "Grace", true), person(ADA, ADA, false)],
             }),
         );
         let channel = match window.places()[0].lobby() {
@@ -1029,7 +1027,7 @@ mod tests {
         };
         told(&mut window, event::Kind::ChannelChanged(renamed(1)));
         assert_eq!(window.open().unwrap().call().unwrap().channel.name, "Big room", "the call goes on, renamed");
-        let people = ["ada", "bo", "cy"].map(|user_id| MemberSummary { user_id: user_id.into(), ..Default::default() });
+        let people = [ADA, "bo", "cy"].map(|user_id| MemberSummary { user_id: user_id.into(), ..Default::default() });
         let occupied = VoiceOccupancy { channel_id: "movie".into(), people: people.to_vec() };
         told(&mut window, event::Kind::VoiceOccupancy(occupied));
         let movie = ChannelSummary {

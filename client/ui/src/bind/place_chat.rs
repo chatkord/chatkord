@@ -3,26 +3,26 @@
 //! a thread beside it and a call's chat are each one pane of the same view.
 
 use super::Held;
+use super::picker::{self, PickerHold};
 use super::place_body;
 use super::place_held::{
-    Colouring, author_colouring, author_name, author_picture, face, palette, person_avatar, phrase, said, unmarked,
+    Colouring, face, palette, person_avatar, phrase, said, shown_colouring, shown_ink, shown_name, unmarked,
 };
-use super::place_rows::{ListKey, Nested, Opened, RowHold, Rows};
+use super::place_rows::{ListKey, Nested, RowHold, Rows};
 use crate::flow;
 use crate::picture::Painted;
 use crate::{
     AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, DiscussionSlot,
     DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MessageRowView, PendingKind,
-    PendingView, PickerCellView, PickerTabKind, PickerTabView, PickerView, PinCardView, PinsView, PreviewBarView,
-    ReactionView, ReplyView, Send, TimelineRow, ViewerView,
+    PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow, ViewerView,
 };
 use proto::files::{AttachmentName, FileId};
-use screens::chat::emoji::{self, Group, SkinTone, TONES};
-use screens::chat::{Author, MessageId, Press, ReactionEmoji, Row, Scroll};
+use screens::chat::emoji::{self, SkinTone, TONES};
+use screens::chat::{Author, MessageId, Press, ReactionEmoji, Scroll};
 use screens::{
-    AttachState, Choice, Clicked, Discussion, DiscussionMessage, LinkPreviewShown, Owner, Pane, PersonFrom, PickFor,
-    PickerMessage, PickerSection, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, SearchMessage, TalkMessage, Title,
-    Typers, Upload, Window, WindowMessage,
+    AttachState, Choice, Clicked, Discussion, DiscussionMessage, LinkPreviewShown, Opened, Owner, Pane, PersonFrom,
+    PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, SearchMessage, TalkMessage, TimelineLine,
+    Title, Typers, Upload, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -41,6 +41,8 @@ pub(super) struct Around {
     pub(super) channel_width: f32,
     /// How wide a call's chat column is drawn.
     pub(super) call_chat_width: f32,
+    /// The room above and under the composer's field inside its box, which the frame's shape decides.
+    pub(super) composer_pad: f32,
 }
 
 /// What one pane holds that Slint may not.
@@ -57,15 +59,8 @@ struct Hold {
     files: Rc<VecModel<PendingView>>,
     choices: Rc<VecModel<ChooserRowView>>,
     problems: Rc<VecModel<SharedString>>,
-    /// The picker's tabs and cells.
-    tabs: Rc<VecModel<PickerTabView>>,
-    sections: Vec<PickerSection>,
-    cells: Rc<VecModel<PickerCellView>>,
-    /// What each cell picks, none for a heading.
-    emoji: Vec<Option<ReactionEmoji>>,
-    /// Where each section starts in the list, in unzoomed pixels, and the one the core has in view.
-    tops: Vec<(f32, PickerSection)>,
-    in_view: Option<PickerSection>,
+    /// The emoji picker's lists.
+    picker: PickerHold,
     /// The pins.
     pins: Rc<VecModel<PinCardView>>,
     pinned: Vec<(MessageId, u64)>,
@@ -87,12 +82,7 @@ impl Hold {
             files: Rc::new(VecModel::default()),
             choices: Rc::new(VecModel::default()),
             problems: Rc::new(VecModel::default()),
-            tabs: Rc::new(VecModel::default()),
-            sections: Vec::new(),
-            cells: Rc::new(VecModel::default()),
-            emoji: Vec::new(),
-            tops: Vec::new(),
-            in_view: None,
+            picker: PickerHold::new(),
             pins: Rc::new(VecModel::default()),
             pinned: Vec::new(),
             back_closes_thread: false,
@@ -107,18 +97,13 @@ impl Hold {
         self.which.0 = None;
         self.timeline.clear();
         self.uploads.clear();
-        self.sections.clear();
-        self.emoji.clear();
-        self.tops.clear();
-        self.in_view = None;
+        self.picker.clear();
         self.pinned.clear();
         self.follow = None;
         self.viewing = None;
         super::rows(&self.files, std::iter::empty());
         super::rows(&self.choices, std::iter::empty());
         super::rows(&self.problems, std::iter::empty());
-        super::rows(&self.tabs, std::iter::empty());
-        super::rows(&self.cells, std::iter::empty());
         super::rows(&self.pins, std::iter::empty());
     }
 }
@@ -128,6 +113,8 @@ pub(super) struct Kept {
     content: Hold,
     thread: Hold,
     call_chat: Hold,
+    /// The conversation Home shows.
+    home: Hold,
     /// The tone the skin-tone button changes to next.
     next_tone: SkinTone,
 }
@@ -135,7 +122,13 @@ pub(super) struct Kept {
 impl Kept {
     /// No pane shows a discussion.
     pub(super) fn new() -> Kept {
-        Kept { content: Hold::new(), thread: Hold::new(), call_chat: Hold::new(), next_tone: SkinTone::Default }
+        Kept {
+            content: Hold::new(),
+            thread: Hold::new(),
+            call_chat: Hold::new(),
+            home: Hold::new(),
+            next_tone: SkinTone::Default,
+        }
     }
 
     fn hold(&self, slot: DiscussionSlot) -> &Hold {
@@ -143,6 +136,7 @@ impl Kept {
             DiscussionSlot::Content => &self.content,
             DiscussionSlot::Thread => &self.thread,
             DiscussionSlot::CallChat => &self.call_chat,
+            DiscussionSlot::Home => &self.home,
         }
     }
 
@@ -151,6 +145,7 @@ impl Kept {
             DiscussionSlot::Content => &mut self.content,
             DiscussionSlot::Thread => &mut self.thread,
             DiscussionSlot::CallChat => &mut self.call_chat,
+            DiscussionSlot::Home => &mut self.home,
         }
     }
 }
@@ -159,7 +154,8 @@ impl Kept {
 #[cfg(feature = "testing")]
 pub(super) fn rows_made(held: &Held) -> u64 {
     let kept = held.placed.chat.borrow();
-    let timelines: u64 = [&kept.content, &kept.thread, &kept.call_chat].iter().map(|hold| hold.timeline.made).sum();
+    let timelines: u64 =
+        [&kept.content, &kept.thread, &kept.call_chat, &kept.home].iter().map(|hold| hold.timeline.made).sum();
     timelines + held.placed.members.borrow().made
 }
 
@@ -169,6 +165,7 @@ fn pane_of(slot: DiscussionSlot) -> Pane {
         DiscussionSlot::Content => Pane::Content,
         DiscussionSlot::Thread => Pane::Thread,
         DiscussionSlot::CallChat => Pane::CallChat,
+        DiscussionSlot::Home => Pane::Home,
     }
 }
 
@@ -213,24 +210,28 @@ fn header(
 ) -> HeaderView {
     let words = window.words();
     let text = |phrase_of: Phrase| phrase(words, phrase_of);
-    let folded = around.folded && pane == Pane::Content;
-    let channels = if folded { text(Phrase::ShowChannelsButton) } else { SharedString::default() };
+    let folded = around.folded && matches!(pane, Pane::Content | Pane::Home);
+    // The button that opens the folded pane: the server's channels, or at Home the conversations.
+    let channels = match (folded, pane) {
+        (false, _) => SharedString::default(),
+        (true, Pane::Home) => text(Phrase::DirectMessages),
+        (true, _) => text(Phrase::ShowChannelsButton),
+    };
     let list_back = open
         .from
         .map(|roll| {
             let list = words.phrase(match roll {
                 Roll::Threads => Phrase::Threads,
-                Roll::Conversations => Phrase::DirectMessages,
             });
             said(words.say(&Sentence::BackTo(list.into_owned())))
         })
         .unwrap_or_default();
-    let folded_search = if folded && place.search().is_some() {
+    let folded_search = if folded && pane == Pane::Content && place.search().is_some() {
         said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())))
     } else {
         SharedString::default()
     };
-    let folded_members = if folded {
+    let folded_members = if folded && pane == Pane::Content {
         text(if around.members { Phrase::HideMembers } else { Phrase::ShowMembers })
     } else {
         SharedString::default()
@@ -305,7 +306,8 @@ fn header(
             if pane == Pane::Thread && !around.covers {
                 header.close = text(Phrase::CloseThread);
             }
-            header.channels = if pane == Pane::Content { channels } else { SharedString::default() };
+            header.channels =
+                if matches!(pane, Pane::Content | Pane::Home) { channels } else { SharedString::default() };
         }
         (_, Title::Channel(name)) => {
             header.title = said(name);
@@ -320,7 +322,7 @@ fn header(
 }
 
 /// A picture's slot, for a file the host holds and has ready.
-fn slot(held: &Held, picture: FileId, radius: design::Radius) -> i32 {
+pub(super) fn slot(held: &Held, picture: FileId, radius: design::Radius) -> i32 {
     held.pictures.borrow_mut().slot(&Painted::Picture { picture, radius, faint: false })
 }
 
@@ -344,17 +346,12 @@ fn message_row(
 ) -> MessageRowView {
     let words = window.words();
     let palette = palette(held);
-    let name =
-        place.author_shown(open, &message.author).unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
+    let shown = place.author(open, &message.author);
+    let name = shown_name(&shown, words);
     let stamp = screens::chat::local(message.created_at, open.zone()).map(|at| words.clock(at)).unwrap_or_default();
-    let avatar = person_avatar(
-        &name,
-        author_colouring(place, &message.author),
-        author_picture(place, &message.author),
-        false,
-        &palette,
-        &mut held.pictures.borrow_mut(),
-    );
+    let avatar =
+        person_avatar(&name, shown_colouring(&shown), shown.picture, false, &palette, &mut held.pictures.borrow_mut());
+    let author_ink = shown_ink(&shown, &palette);
     let author_opens = !matches!(message.author, Author::Former(_));
     let author_card = starts_run && super::place_rows::carded(window, place) == Some(&message.id);
     let deleted = message.deleted();
@@ -362,16 +359,15 @@ fn message_row(
     // The quoted line.
     let quote =
         message.reply.as_ref().filter(|_| !deleted).and_then(|reply| open.quote(reply).map(|quoted| (reply, quoted)));
-    let (quoted, quote_name, quote_face, quote_text, quote_said) = match quote {
+    let (quoted, quote_name, quote_ink, quote_face, quote_text, quote_said) = match quote {
         Some((reply, Quoted::Message(quoted))) => {
             hold.quoted = Some(reply.place);
-            let who = place
-                .author_shown(open, &quoted.author)
-                .unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
+            let quoted_shown = place.author(open, &quoted.author);
+            let who = shown_name(&quoted_shown, words);
             let avatar = person_avatar(
                 &who,
-                author_colouring(place, &quoted.author),
-                author_picture(place, &quoted.author),
+                shown_colouring(&quoted_shown),
+                quoted_shown.picture,
                 false,
                 &palette,
                 &mut held.pictures.borrow_mut(),
@@ -382,16 +378,17 @@ fn message_row(
                 None => String::new(),
             };
             let line = said(format!("{who}: {text}"));
-            (true, said(who), face(avatar, None), said(text), line)
+            (true, said(who), shown_ink(&quoted_shown, &palette), face(avatar, None), said(text), line)
         }
         Some((reply, Quoted::Deleted)) => {
             hold.quoted = Some(reply.place);
             let gone = phrase(words, Phrase::OriginalDeleted);
-            (true, SharedString::default(), crate::FaceView::default(), gone.clone(), gone)
+            (true, SharedString::default(), None, crate::FaceView::default(), gone.clone(), gone)
         }
         None => (
             false,
             SharedString::default(),
+            None,
             crate::FaceView::default(),
             SharedString::default(),
             SharedString::default(),
@@ -516,6 +513,8 @@ fn message_row(
         spaced: starts_run && opened == Opened::Row,
         called: place.mentions_me(message),
         author: said(&name),
+        author_colour: author_ink.unwrap_or_default(),
+        author_coloured: author_ink.is_some(),
         face: face(avatar, None),
         app: if matches!(message.author, Author::App { .. }) {
             phrase(words, Phrase::AppBadge)
@@ -528,6 +527,8 @@ fn message_row(
         said: said(whole),
         quoted,
         quote_name,
+        quote_colour: quote_ink.unwrap_or_default(),
+        quote_coloured: quote_ink.is_some(),
         quote_face,
         quote_text,
         quote_said,
@@ -539,6 +540,7 @@ fn message_row(
         body_said,
         has_body,
         edited: if message.edited() { phrase(words, Phrase::Edited) } else { SharedString::default() },
+        edited_tip: edited_tip(message, open, words),
         editing: editing.is_some(),
         edit_text: editing.map(|editing| said(editing.draft.text())).unwrap_or_default(),
         edit_label: phrase(words, Phrase::EditMessage),
@@ -564,9 +566,6 @@ fn message_row(
             || open.picking.as_ref().is_some_and(|picking| picking.target == PickFor::Message(message.id.clone())),
     }
 }
-
-/// A part of the picker's list: its section's heading, none for a search's matches, and its cells with what each picks.
-type PickerGroup = (Option<PickerSection>, Vec<(PickerCellView, ReactionEmoji)>);
 
 /// A body laid out for its row under `key`: the key and revision the view lays it out by, and what it says.
 fn body_of(
@@ -597,12 +596,25 @@ fn body_of(
     (SharedString::from(made.key), made.revision, said(made.said))
 }
 
-/// A row with nothing but its day.
-fn day_row(day: screens::chat::Date, window: &Window) -> MessageRowView {
+/// What the "(edited)" mark says when the pointer rests on it: when the message was last edited, in the discussion's
+/// zone; nothing while it was not edited.
+fn edited_tip(message: &screens::chat::Message, open: &Discussion, words: &Words) -> SharedString {
+    message
+        .edited_at
+        .filter(|_| message.edited())
+        .and_then(|at| screens::chat::local(at, open.zone()))
+        .map(|at| said(words.say(&Sentence::EditedAt(at))))
+        .unwrap_or_default()
+}
+
+/// A row with nothing but its day, whole; `new` where the first unread message begins under it, which the line then
+/// says with its tag.
+fn day_row(day: screens::chat::Date, new: bool, window: &Window) -> MessageRowView {
     let words = window.words();
     MessageRowView {
         kind: TimelineRow::Day,
-        day: said(words.say(&Sentence::Day { day, today: window.today() })),
+        day: said(words.say(&Sentence::Day(day))),
+        new_mark: if new { phrase(words, Phrase::NewMark) } else { SharedString::default() },
         ..MessageRowView::default()
     }
 }
@@ -613,7 +625,7 @@ fn beginning(place: &Place, open: &Discussion, pane: Pane, words: &Words) -> (Sh
     match (&open.owner, pane) {
         (Owner::Thread { .. }, _) => (said(&name), SharedString::default()),
         (Owner::Conversation(_), _) => (said(&name), said(words.say(&Sentence::ConversationStart(name.clone())))),
-        (Owner::Channel(id), Pane::Content | Pane::Thread) => {
+        (Owner::Channel(id), Pane::Content | Pane::Thread | Pane::Home) => {
             let start = place.private_line(id).unwrap_or_else(|| Sentence::ChannelStart(name.clone()));
             (said(words.say(&Sentence::ChannelWelcome(name))), said(words.say(&start)))
         }
@@ -665,14 +677,16 @@ fn brief_row(
 ) -> MessageRowView {
     let words = window.words();
     let author = brief.from.clone().map(Author::Member);
-    let name = author
+    let shown = author.as_ref().map(|author| place.author(open, author));
+    let name = shown
         .as_ref()
-        .and_then(|author| place.author_shown(open, author))
+        .and_then(|shown| shown.name.clone())
         .unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
+    let author_ink = shown.as_ref().and_then(|shown| shown_ink(shown, &palette(held)));
     let avatar = person_avatar(
         &name,
-        author.as_ref().map_or(Colouring::Plain, |author| author_colouring(place, author)),
-        author.as_ref().and_then(|author| author_picture(place, author)),
+        shown.as_ref().map_or(Colouring::Plain, shown_colouring),
+        shown.as_ref().and_then(|shown| shown.picture),
         false,
         &palette(held),
         &mut held.pictures.borrow_mut(),
@@ -691,6 +705,8 @@ fn brief_row(
         starts_run: true,
         spaced: true,
         author: said(&name),
+        author_colour: author_ink.unwrap_or_default(),
+        author_coloured: author_ink.is_some(),
         face: face(avatar, None),
         stamp: said(stamp),
         said: said(whole),
@@ -734,10 +750,10 @@ fn list_state(
     if open.reading_older() {
         heads.push((ListKey::Loading, MessageRowView { kind: TimelineRow::Loading, ..MessageRowView::default() }));
     }
-    let mut build = |row: &Row<'_>, opened: Opened, nested: &Nested, kept: &mut RowHold| match row {
-        Row::Day(day) => day_row(*day, window),
-        Row::Message { message, starts_run } => {
-            message_row(window, place, open, pane, message, *starts_run, opened, nested, kept, held)
+    let mut build = |line: &TimelineLine<'_>, nested: &Nested, kept: &mut RowHold| match line {
+        TimelineLine::Day { day, new } => day_row(*day, *new, window),
+        TimelineLine::Message { message, starts_run, opened } => {
+            message_row(window, place, open, pane, message, *starts_run, *opened, nested, kept, held)
         }
     };
     hold.timeline.show(window, place, open, pane, heads, held, &mut build);
@@ -937,6 +953,7 @@ fn composer(
     place: &Place,
     open: &Discussion,
     pane: Pane,
+    pad: f32,
     hold: &mut Hold,
     held: &Held,
 ) -> ComposerView {
@@ -948,14 +965,14 @@ fn composer(
         (Owner::Conversation(_), _) => words.say(&Sentence::MessagePerson(title)),
         (Owner::Thread { .. }, _) => words.phrase(Phrase::ReplyInThread).into_owned(),
         (Owner::Channel(_), Pane::CallChat) => words.say(&Sentence::MessageVoiceChannel(title)),
-        (Owner::Channel(_), Pane::Content | Pane::Thread) => words.say(&Sentence::MessageChannel(title)),
+        (Owner::Channel(_), Pane::Content | Pane::Thread | Pane::Home) => words.say(&Sentence::MessageChannel(title)),
     };
     let text = draft.map_or("", screens::chat::Draft::text);
     // The reply.
     let reply = match composing.and_then(|composing| composing.reply.as_ref()) {
         Some(reply) => {
             let who = match open.quote(&screens::chat::Reply { id: reply.to.clone(), place: reply.place }) {
-                Some(Quoted::Message(message)) => author_name(place, &message.author, words),
+                Some(Quoted::Message(message)) => shown_name(&place.author(open, &message.author), words),
                 Some(Quoted::Deleted) | None => words.phrase(Phrase::FormerMember).into_owned(),
             };
             ReplyView {
@@ -1080,6 +1097,7 @@ fn composer(
     }) && composing.is_none_or(screens::Composing::files_ready);
     let over = draft.is_some_and(screens::chat::Draft::over);
     ComposerView {
+        pad,
         writable,
         gone,
         text: said(text),
@@ -1120,194 +1138,6 @@ fn fraction(sent: u64, of: u64) -> f32 {
     f32::from(u16::try_from(steps).unwrap_or(STEPS)) / f32::from(STEPS)
 }
 
-/// The tab of a picker section.
-fn tab_kind(section: PickerSection) -> PickerTabKind {
-    match section {
-        PickerSection::Recent => PickerTabKind::Recent,
-        PickerSection::Server => PickerTabKind::Server,
-        PickerSection::Group(Group::SmileysAndEmotion) => PickerTabKind::Smileys,
-        PickerSection::Group(Group::PeopleAndBody) => PickerTabKind::People,
-        PickerSection::Group(Group::AnimalsAndNature) => PickerTabKind::Nature,
-        PickerSection::Group(Group::FoodAndDrink) => PickerTabKind::Food,
-        PickerSection::Group(Group::Activities) => PickerTabKind::Activities,
-        PickerSection::Group(Group::Objects | Group::TravelAndPlaces | Group::Symbols | Group::Flags) => {
-            PickerTabKind::Objects
-        }
-    }
-}
-
-/// The tabs the picker lists: what was picked lately, the server's own, and the groups that have a tab.
-const TABBED: [Group; 6] = [
-    Group::SmileysAndEmotion,
-    Group::PeopleAndBody,
-    Group::AnimalsAndNature,
-    Group::FoodAndDrink,
-    Group::Activities,
-    Group::Objects,
-];
-
-/// The emoji picker.
-fn picker(window: &Window, place: &Place, open: &Discussion, hold: &mut Hold, held: &Held) -> PickerView {
-    let words = window.words();
-    let Some(picking) = open.picking.as_ref() else {
-        hold.sections.clear();
-        hold.emoji.clear();
-        hold.tops.clear();
-        hold.in_view = None;
-        super::rows(&hold.tabs, std::iter::empty());
-        super::rows(&hold.cells, std::iter::empty());
-        return PickerView::default();
-    };
-    let picks = window.emoji_picks();
-    let custom = place.emoji().all();
-    let mut sections = Vec::new();
-    if !picks.recent().is_empty() {
-        sections.push(PickerSection::Recent);
-    }
-    if !custom.is_empty() {
-        sections.push(PickerSection::Server);
-    }
-    sections.extend(TABBED.map(PickerSection::Group));
-    let server = super::place_held::server_avatar(place, false, &mut held.pictures.borrow_mut());
-    let label = |section: PickerSection| match section {
-        PickerSection::Recent => phrase(words, Phrase::EmojiRecent),
-        PickerSection::Server => said(place.server().shown()),
-        PickerSection::Group(group) => phrase(words, group_name(group)),
-    };
-    super::rows(
-        &hold.tabs,
-        sections.iter().map(|section| PickerTabView {
-            kind: tab_kind(*section),
-            label: label(*section),
-            chosen: *section == picking.section,
-            server: server.clone(),
-        }),
-    );
-    let tone = picks.tone;
-    let unicode = |each: &'static emoji::Emoji| {
-        let toned = emoji::toned(each, tone);
-        (
-            PickerCellView {
-                glyph: said(toned.as_str()),
-                label: said(words.say(&Sentence::EmojiName(each.name().to_owned()))),
-                ..PickerCellView::default()
-            },
-            ReactionEmoji::Unicode(toned.as_str().to_owned()),
-        )
-    };
-    let server = |own: &screens::ServerEmoji| {
-        (
-            PickerCellView {
-                picture: slot(held, own.file, design::Radius::None),
-                pictured: place.file_ready(&own.file),
-                label: said(own.written()),
-                ..PickerCellView::default()
-            },
-            ReactionEmoji::Custom(own.id.clone()),
-        )
-    };
-    // The list: every section one after the other, each under its heading; a search is one list of what it finds.
-    let mut groups: Vec<PickerGroup> = Vec::new();
-    if picking.query.is_empty() {
-        for section in &sections {
-            let cells: Vec<_> = match section {
-                PickerSection::Recent => picks
-                    .recent()
-                    .iter()
-                    .filter_map(|picked| match picked {
-                        ReactionEmoji::Unicode(glyph) => emoji::known(glyph).map(unicode),
-                        ReactionEmoji::Custom(id) => custom.iter().find(|own| own.id == *id).map(server),
-                    })
-                    .collect(),
-                PickerSection::Server => custom.iter().map(server).collect(),
-                PickerSection::Group(group) => emoji::in_group(*group).map(unicode).collect(),
-            };
-            groups.push((Some(*section), cells));
-        }
-    } else {
-        let wanted = picking.query.to_lowercase();
-        let mut found: Vec<_> =
-            custom.iter().filter(|own| own.name.as_str().to_lowercase().contains(&wanted)).map(server).collect();
-        found.extend(emoji::search(&picking.query).map(unicode));
-        groups.push((None, found));
-    }
-    let none = if groups.iter().all(|(_, cells)| cells.is_empty()) && !picking.query.is_empty() {
-        phrase(words, Phrase::NoEmojiMatch)
-    } else {
-        SharedString::default()
-    };
-    let columns = design::EMOJI_GRID_COLUMNS;
-    let (mut heads, mut rows) = (0_i32, 0_i32);
-    let mut entries: Vec<(PickerCellView, Option<ReactionEmoji>)> = Vec::new();
-    let mut tops = Vec::new();
-    for (section, cells) in groups {
-        if cells.is_empty() {
-            continue;
-        }
-        if let Some(section) = section {
-            let counted = |count: i32| f32::from(i16::try_from(count).unwrap_or(0));
-            tops.push((counted(heads) * design::EMOJI_PICKER_HEADING + counted(rows) * design::EMOJI_CELL, section));
-            entries.push((PickerCellView { heading: label(section), heads, rows, ..PickerCellView::default() }, None));
-            heads += 1;
-        }
-        let count = cells.len();
-        for (at, (cell, emoji)) in cells.into_iter().enumerate() {
-            let counted = |part: usize| i32::try_from(part).unwrap_or(0);
-            entries.push((
-                PickerCellView { heads, rows: rows + counted(at / columns), col: counted(at % columns), ..cell },
-                Some(emoji),
-            ));
-        }
-        rows += i32::try_from(count.div_ceil(columns)).unwrap_or(0);
-    }
-    let zoom = held.zoom.get();
-    let jump_to = tops.iter().find(|(_, section)| *section == picking.section).map_or(0.0, |(top, _)| *top) * zoom;
-    hold.sections = sections;
-    hold.tops = tops;
-    hold.in_view = Some(picking.section);
-    hold.emoji = entries.iter().map(|(_, emoji)| emoji.clone()).collect();
-    super::rows(&hold.cells, entries.into_iter().map(|(cell, _)| cell));
-    let sample = emoji::known("\u{270B}").map_or("\u{270B}", |hand| emoji::toned(hand, tone).as_str());
-    PickerView {
-        open: true,
-        for_message: matches!(picking.target, PickFor::Message(_)),
-        label: phrase(
-            words,
-            match picking.target {
-                PickFor::Message(_) => Phrase::AddReaction,
-                PickFor::Composer => Phrase::Emoji,
-            },
-        ),
-        search: phrase(words, Phrase::FindEmoji),
-        query: said(&picking.query),
-        tone: said(sample),
-        tone_label: phrase(words, Phrase::SkinTone),
-        tabs: ModelRc::from(hold.tabs.clone()),
-        cells: ModelRc::from(hold.cells.clone()),
-        columns: i32::try_from(columns).unwrap_or(1),
-        heads,
-        rows,
-        jump: i32::try_from(picking.jump).unwrap_or(i32::MAX),
-        jump_to,
-        none,
-    }
-}
-
-/// The name of an emoji group.
-const fn group_name(group: Group) -> Phrase {
-    match group {
-        Group::SmileysAndEmotion => Phrase::EmojiGroupSmileys,
-        Group::PeopleAndBody => Phrase::EmojiGroupPeople,
-        Group::AnimalsAndNature => Phrase::EmojiGroupNature,
-        Group::FoodAndDrink => Phrase::EmojiGroupFood,
-        Group::TravelAndPlaces => Phrase::EmojiGroupTravel,
-        Group::Activities => Phrase::EmojiGroupActivities,
-        Group::Objects => Phrase::EmojiGroupObjects,
-        Group::Symbols => Phrase::EmojiGroupSymbols,
-        Group::Flags => Phrase::EmojiGroupFlags,
-    }
-}
-
 /// The pinned messages.
 fn pins(window: &Window, place: &Place, open: &Discussion, pane: Pane, hold: &mut Hold, held: &Held) -> PinsView {
     let words = window.words();
@@ -1320,11 +1150,12 @@ fn pins(window: &Window, place: &Place, open: &Discussion, pane: Pane, hold: &mu
     let (mut cards, mut keys) = (Vec::new(), Vec::new());
     for message in pinned.pinned.items() {
         let Some(body) = message.body.as_ref() else { continue };
-        let name = author_name(place, &message.author, words);
+        let shown = place.author(open, &message.author);
+        let name = shown_name(&shown, words);
         let avatar = person_avatar(
             &name,
-            author_colouring(place, &message.author),
-            author_picture(place, &message.author),
+            shown_colouring(&shown),
+            shown.picture,
             false,
             &palette,
             &mut held.pictures.borrow_mut(),
@@ -1423,8 +1254,8 @@ fn pane_view(
     let header = header(window, place, open, pane, around, hold, held);
     let list = list_state(window, place, open, pane, hold, held);
     let list_place = list_place(open, hold, held.zoom.get());
-    let composer = composer(window, place, open, pane, hold, held);
-    let picker = picker(window, place, open, hold, held);
+    let composer = composer(window, place, open, pane, around.composer_pad * held.zoom.get(), hold, held);
+    let picker = picker::view(window, place, open.picking.as_ref(), &mut hold.picker, held);
     let pins = pins(window, place, open, pane, hold, held);
     let viewer = viewer(window, place, open, hold, held);
     let view = DiscussionView {
@@ -1444,7 +1275,7 @@ fn pane_view(
         side: screens::frame::message_side(
             pane,
             match pane {
-                Pane::Content => around.channel_width,
+                Pane::Content | Pane::Home => around.channel_width,
                 Pane::Thread => 0.0,
                 Pane::CallChat => around.call_chat_width,
             },
@@ -1457,6 +1288,18 @@ fn pane_view(
 pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around) {
     let global = ui.global::<Chat<'_>>();
     let mut kept = held.placed.chat.borrow_mut();
+    // The conversation Home shows is the seat of the one server that holds it.
+    let home_place =
+        window.places().iter().find(|place| place.home_discussion().is_some()).filter(|_| window.home_shown());
+    let (home, home_place_at) = match home_place {
+        Some(place) => pane_view(window, place, place.home_discussion(), Pane::Home, around, &mut kept.home, held),
+        None => {
+            kept.home.clear();
+            (DiscussionView::default(), ListPlace::default())
+        }
+    };
+    super::update(&global.get_home(), home, |now| global.set_home(now));
+    super::update(&global.get_home_place(), home_place_at, |now| global.set_home_place(now));
     let Some(place) = window.open() else {
         for slot in [DiscussionSlot::Content, DiscussionSlot::Thread, DiscussionSlot::CallChat] {
             kept.hold_mut(slot).clear();
@@ -1528,6 +1371,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
                 sent(WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::CloseThread)));
             }
         }
+        // A conversation at Home has no close: its header offers none.
+        DiscussionSlot::Home => {}
     });
     let sent = send.clone();
     global.on_channels(move || sent(WindowMessage::ToggleChannels));
@@ -1737,14 +1582,14 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_picker_tab(move |slot, index| {
-        let section = at(&kept, slot, |_, _, hold| hold.sections.get(usize::try_from(index).ok()?).copied());
+        let section = at(&kept, slot, |_, _, hold| hold.picker.tab(index));
         if let Some(section) = section {
             said_in(&sent, &kept, slot, DiscussionMessage::Picker(PickerMessage::Section(section)));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_picker_pick(move |slot, index| {
-        let picked = at(&kept, slot, |_, _, hold| hold.emoji.get(usize::try_from(index).ok()?).cloned().flatten());
+        let picked = at(&kept, slot, |_, _, hold| hold.picker.picked(index));
         if let Some(emoji) = picked {
             said_in(&sent, &kept, slot, DiscussionMessage::Picker(PickerMessage::Pick(emoji)));
         }
@@ -1752,10 +1597,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_picker_scrolled(move |slot, offset| {
         let offset = super::unzoomed(offset, kept.zoom.get());
-        let section = at(&kept, slot, |_, _, hold| {
-            let seen = hold.tops.iter().rev().find(|(top, _)| *top <= offset + 1.0).or(hold.tops.first())?.1;
-            (hold.in_view != Some(seen)).then_some(seen)
-        });
+        let section = at(&kept, slot, |_, _, hold| hold.picker.scrolled_to(offset));
         if let Some(section) = section {
             said_in(&sent, &kept, slot, DiscussionMessage::Picker(PickerMessage::InView(section)));
         }

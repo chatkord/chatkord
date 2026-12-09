@@ -28,6 +28,14 @@ export struct MemberLineView {
     label: string,
     /// Whose row it is, so their popover hangs beside it; empty for a heading.
     who: string,
+    /// The colour of the name, from the highest role they hold that has one, made readable; used while `coloured`.
+    name-colour: color,
+    /// Whether a role colours the name.
+    coloured: bool,
+    /// They hold the owner role: a crown follows the name.
+    owner: bool,
+    /// What the crown says when the pointer rests on it: that they are the server's owner.
+    crown-tip: string,
 }
 
 /// What the column shows, as Rust says it. The lengths are `screens`' tokens, zoomed.
@@ -134,7 +142,10 @@ export component MembersColumn inherits Rectangle {
                         person: line.face;
                         picture: AvatarSize.m;
                         name: line.text;
-                        name-tone: line.offline ? Colors.content-muted : Colors.content-primary;
+                        name-tone: line.coloured ? line.name-colour
+                            : line.offline ? Colors.content-muted : Colors.content-primary;
+                        crowned: line.owner;
+                        crown-tip: line.crown-tip;
                         clicked => {
                             Members.opened(index);
                         }

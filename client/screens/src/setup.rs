@@ -285,7 +285,7 @@ mod tests {
         let standing = Standing {
             place: proto::rules::Place::OWNER,
             grants: Grant::ALL.into_iter().collect(),
-            ..standing_as("ada")
+            ..standing_as(ADA)
         };
         let admitted = door::Admitted { token: None, named: None, standing };
         tell(&mut window, clock, adding, door(door::Message::Reported(Heard::Registered(Ok(admitted)))));

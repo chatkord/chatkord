@@ -3,17 +3,16 @@
 
 use super::Held;
 use super::person_card;
-use super::place_held::{Colouring, author_name, face, palette, person_avatar, phrase, said};
+use super::place_held::{Colouring, face, palette, person_avatar, phrase, said, shown_name};
 use crate::{
-    AppAboutView, AppWindow, MenuOrigin, MenuSpot, Menus, PersonMenuView, PersonView, RoleMemberView, RoleView, Send,
-    SheetItemView, SheetSubView, SheetView, StatusMark, StatusRowView,
+    AppAboutView, AppWindow, CustomRowKind, HomeEntryView, HomeMenuView, MenuOrigin, MenuSpot, Menus, PersonMenuView,
+    PersonView, RoleMemberView, RoleView, Send, SheetItemView, SheetSubView, SheetView, StatusMark, StatusRowView,
 };
 use proto::status::Choice;
-use screens::chat::Press;
 use screens::{
-    CardForm, Clicked, DiscussionMessage, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane, PersonCardPick,
-    PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick, SettingsRow, StatusFor,
-    StatusMessage, TalkMessage, Window, WindowMessage,
+    CardForm, Clicked, CustomRow, DiscussionMessage, HomePick, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane,
+    PersonCard, PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage,
+    RowPick, SettingsRow, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -78,6 +77,9 @@ pub(super) struct Kept {
     status: Rc<VecModel<StatusRowView>>,
     /// The durations the popover lists.
     duration_rows: Rc<VecModel<SharedString>>,
+    /// What each entry of Home's menu does, and the entries it lists.
+    home: Vec<HomePick>,
+    home_rows: Rc<VecModel<HomeEntryView>>,
 }
 
 impl Kept {
@@ -99,6 +101,8 @@ impl Kept {
             durations: Vec::new(),
             status: Rc::new(VecModel::default()),
             duration_rows: Rc::new(VecModel::default()),
+            home: Vec::new(),
+            home_rows: Rc::new(VecModel::default()),
         }
     }
 }
@@ -280,7 +284,7 @@ fn sheet(window: &Window) -> Sheet {
             let shown = SheetItemView { rule_before: true, danger: true, ..item(phrase(words, Phrase::Delete)) };
             add(shown, at(DiscussionMessage::Delete(id.clone())));
         }
-        let title = said(author_name(place, &message.author, words));
+        let title = said(shown_name(&place.author(open, &message.author), words));
         return Sheet {
             open: true,
             title,
@@ -309,7 +313,21 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
     let Some(place) = window.places().iter().find(|place| place.id() == card.open.place) else {
         return PersonView::default();
     };
-    let shown = person_card::view(window, place, held, &card, "card", &kept.card);
+    let with_status;
+    let drawn: &PersonCard = match &card.custom_row {
+        Some(CustomRow::Set(line)) => {
+            with_status = PersonCard { custom: Some(line.clone()), ..card.clone() };
+            &with_status
+        }
+        Some(CustomRow::Offer) | None => &card,
+    };
+    let mut shown = person_card::view(window, place, held, drawn, "card", &kept.card);
+    shown.custom_row = match &card.custom_row {
+        Some(CustomRow::Set(_)) => CustomRowKind::Set,
+        Some(CustomRow::Offer) => CustomRowKind::Offer,
+        None => CustomRowKind::None,
+    };
+    shown.custom_offer = phrase(words, Phrase::SetCustomStatus);
     let (mut choices, mut durations) = (Vec::new(), Vec::new());
     let mut has_status = false;
     let mut rows = Vec::new();
@@ -330,6 +348,8 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
                 mark,
                 chosen: row.chosen,
                 until: row.until.as_ref().map(|until| said(words.say(until))).unwrap_or_default(),
+                note: row.note.map(|note| phrase(words, note)).unwrap_or_default(),
+                opens: row.opens,
                 picking: row.picking,
             });
             if row.picking {
@@ -367,6 +387,11 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
         admin_take: card.admin.map(|_| phrase(words, Phrase::TakeOutOfVoice)).unwrap_or_default(),
         as_admin: card.admin.map(|_| phrase(words, Phrase::AsAnAdmin)).unwrap_or_default(),
         more_label: phrase(words, Phrase::MoreActionsProfile),
+        sheet_title: phrase(words, Phrase::SetStatus),
+        status_heading: phrase(words, Phrase::OnlineStatus),
+        custom_heading: phrase(words, Phrase::CustomStatus),
+        clear_custom: phrase(words, Phrase::ClearCustomStatus),
+        can_clear: matches!(card.custom_row, Some(CustomRow::Set(_))),
     }
 }
 
@@ -397,6 +422,27 @@ fn person_menu(window: &Window, kept: &mut Kept) -> PersonMenuView {
         muted: menu.muted,
         copy_id: phrase(words, Phrase::CopyUserId),
     }
+}
+
+/// Home's menu while it is open.
+fn home_menu(window: &Window, kept: &mut Kept) -> HomeMenuView {
+    let words = window.words();
+    let Some(entries) = window.home_menu() else {
+        kept.home.clear();
+        super::rows(&kept.home_rows, std::iter::empty());
+        return HomeMenuView::default();
+    };
+    kept.home = entries.iter().map(|entry| entry.pick).collect();
+    super::rows(
+        &kept.home_rows,
+        entries.iter().map(|entry| HomeEntryView {
+            label: phrase(words, entry.said),
+            disabled: entry.disabled,
+            switch: entry.checked.is_some(),
+            on: entry.checked == Some(true),
+        }),
+    );
+    HomeMenuView { open: true, title: phrase(words, Phrase::TabHome), entries: ModelRc::from(kept.home_rows.clone()) }
 }
 
 /// The card of the role open now.
@@ -464,6 +510,9 @@ fn spot(window: &Window) -> MenuSpot {
             MenuFrom::Pane => at(MenuOrigin::Pointer),
         };
     }
+    if window.home_menu().is_some() {
+        return at(MenuOrigin::Home);
+    }
     // A row's menu hangs where the row anchored it: at the press, or under the row from the keyboard.
     if window.list_menu().is_some() || window.row_menu().is_some() {
         return at(MenuOrigin::Pointer);
@@ -490,7 +539,8 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let menu = person_menu(window, &mut kept);
     let app = app(window);
     let role = role(window, held, &mut kept);
-    kept.closes = if person.open || menu.open || app.open {
+    let home = home_menu(window, &mut kept);
+    kept.closes = if person.open || menu.open || app.open || home.open {
         Closes::Window
     } else if role.open {
         Closes::Role
@@ -515,6 +565,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     super::update(&global.get_sheet(), view, |now| global.set_sheet(now));
     super::update(&global.get_person(), person, |now| global.set_person(now));
     super::update(&global.get_person_menu(), menu, |now| global.set_person_menu(now));
+    super::update(&global.get_home(), home, |now| global.set_home(now));
     super::update(&global.get_role(), role, |now| global.set_role(now));
     super::update(&global.get_app(), app, |now| global.set_app(now));
     super::update(&global.get_spot(), spot(window), |now| global.set_spot(now));
@@ -557,14 +608,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_bio_linked(move |key, at| {
         let Some(place) = kept.placed.menus.borrow().person else { return };
-        let Some(press) = usize::try_from(at).ok().and_then(|at| crate::flow::press(&key, at)) else { return };
-        let clicked = match press {
-            Press::Person(user_id) => Clicked::Mention(user_id),
-            Press::Role(role) => Clicked::Role(role),
-            Press::Channel(channel) => Clicked::Channel(channel),
-            Press::Link(link) => Clicked::Link(link),
-            Press::Spoiler(_) => return,
-        };
+        let pressed = usize::try_from(at).ok().and_then(|at| crate::flow::press(&key, at));
+        let Some(clicked) = pressed.and_then(Clicked::of) else { return };
         sent(WindowMessage::Clicked(place, clicked));
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -616,6 +661,17 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             sent(WindowMessage::Status(StatusMessage::Pick(choice)));
         }
     });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_home_picked(move |index| {
+        let pick = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().home.get(at).copied());
+        if let Some(pick) = pick {
+            sent(WindowMessage::HomePick(pick));
+        }
+    });
+    let sent = send.clone();
+    global.on_status_clear_custom(move || sent(WindowMessage::Status(StatusMessage::ClearCustom)));
+    let sent = send.clone();
+    global.on_person_custom_status(move || sent(WindowMessage::PersonCardPick(PersonCardPick::CustomStatus)));
     let (sent, kept) = (send.clone(), held.clone());
     global.on_status_for(move |index| {
         let length = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().durations.get(at).copied());

@@ -121,10 +121,17 @@ mod tests {
         let clock = Clock(Instant::now());
         let (window, _) = Window::launch(Vec::new(), None, clock.0);
         let mut window = window.remembering(Remembered::default(), BTreeMap::new());
-        assert_eq!(chimes(&window.update(WindowMessage::NextMute, clock.at())), [Chime::Muted], "outside a call too");
-        assert_eq!(chimes(&window.update(WindowMessage::NextDeafen, clock.at())), [Chime::Deafened]);
         assert_eq!(
-            chimes(&window.update(WindowMessage::NextMute, clock.at())),
+            chimes(&window.update(WindowMessage::Shortcut(crate::shortcut::Shortcut::Mute), clock.at())),
+            [Chime::Muted],
+            "outside a call too"
+        );
+        assert_eq!(
+            chimes(&window.update(WindowMessage::Shortcut(crate::shortcut::Shortcut::Deafen), clock.at())),
+            [Chime::Deafened]
+        );
+        assert_eq!(
+            chimes(&window.update(WindowMessage::Shortcut(crate::shortcut::Shortcut::Mute), clock.at())),
             [Chime::Undeafened],
             "mute undoes deafen"
         );
@@ -136,7 +143,7 @@ mod tests {
             &mut window,
             &clock,
             place,
-            call(place::CallMessage::Room(RoomEvent::State { user_id: member("ada"), state: State::default() })),
+            call(place::CallMessage::Room(RoomEvent::State { user_id: member(ADA), state: State::default() })),
         );
         assert_eq!(
             chimes(&tell(&mut window, &clock, place, call(place::CallMessage::ToggleDeafen))),
@@ -151,7 +158,7 @@ mod tests {
         let (mut window, _) = Window::launch(vec![Opening::Account(owls(), ADA.into())], None, clock.0);
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
-        tell(&mut window, &clock, place, flow(accepted_as("ada")));
+        tell(&mut window, &clock, place, flow(accepted_as(ADA)));
         tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
         let call = |message| place::Message::Call(message);
         tell(
@@ -161,7 +168,7 @@ mod tests {
             place::Message::Lobby(place::LobbyMessage::Join(crate::harness::channel_id("lounge"))),
         );
         let snapshot = || RoomEvent::Joined {
-            members: vec![Person::new(member("ada"), ADA), Person::new(member("bo"), "Bo")],
+            members: vec![Person::new(member(ADA), ADA), Person::new(member("bo"), "Bo")],
             streams: vec![(member("bo"), Track::ScreenVideo)],
         };
         let room =
@@ -173,12 +180,12 @@ mod tests {
         assert_eq!(room(&mut window, cy()), [], "said twice, sounded once");
         let shares = |user_id: &str| RoomEvent::Started { user_id: member(user_id), track: Track::ScreenVideo };
         assert_eq!(room(&mut window, shares("cy")), [Chime::MemberShareStarted]);
-        assert_eq!(room(&mut window, shares("ada")), [Chime::ShareStarted], "one's own share sounds its own");
+        assert_eq!(room(&mut window, shares(ADA)), [Chime::ShareStarted], "one's own share sounds its own");
         let sound = RoomEvent::Started { user_id: member("cy"), track: Track::ScreenAudio };
         assert_eq!(room(&mut window, sound), [], "a share's sound is part of the share");
         let stops = RoomEvent::Stopped { user_id: member("cy"), track: Track::ScreenVideo };
         assert_eq!(room(&mut window, stops), [Chime::MemberShareStopped]);
-        let mine = RoomEvent::Stopped { user_id: member("ada"), track: Track::ScreenVideo };
+        let mine = RoomEvent::Stopped { user_id: member(ADA), track: Track::ScreenVideo };
         assert_eq!(room(&mut window, mine), [Chime::ShareStopped]);
         let leaves = || RoomEvent::MemberLeft { user_id: member("cy") };
         assert_eq!(room(&mut window, leaves()), [Chime::MemberLeft]);
@@ -215,6 +222,10 @@ mod tests {
         let (window, _) = Window::launch(Vec::new(), None, clock.0);
         let remembered = Remembered { event_sounds: EventSounds::Off, ..Remembered::default() };
         let mut window = window.remembering(remembered, BTreeMap::new());
-        assert_eq!(chimes(&window.update(WindowMessage::NextMute, clock.at())), [], "as the last run left it");
+        assert_eq!(
+            chimes(&window.update(WindowMessage::Shortcut(crate::shortcut::Shortcut::Mute), clock.at())),
+            [],
+            "as the last run left it"
+        );
     }
 }

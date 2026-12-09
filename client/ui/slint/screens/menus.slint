@@ -2,7 +2,7 @@
 // and an app's About. One opened from a place the layout holds hangs from the `MenuHost` standing there; one opened by
 // a press at the pointer hangs from `Menus.anchor`, which that press sets. Whether it is open is the model's.
 
-import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Colors, Size, Time, Type } from "@tokens/tokens.slint";
 import { AvatarSize, RowKind, StatusMark } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Icon } from "../components/icon.slint";
@@ -15,8 +15,9 @@ import { Face, FaceView } from "../components/place/person_face.slint";
 import { SectionHeading } from "../components/section_heading.slint";
 import { Opening } from "../components/opening.slint";
 import { Later } from "../components/later.slint";
-import { HeldRoleView, PersonCard, PersonCardView } from "person_card.slint";
+import { CustomRowKind, HeldRoleView, PersonCard, PersonCardView } from "person_card.slint";
 import { PersonSheet } from "person_sheet.slint";
+import { Divider } from "../components/divider.slint";
 
 /// What a menu was opened from, which is where it hangs.
 export enum MenuOrigin {
@@ -27,13 +28,15 @@ export enum MenuOrigin {
     header,
     /// A server in the rail, to its right.
     rail,
+    /// Home's tile in the rail, to its right.
+    home,
     /// A row of the members column, to its left.
     members,
     /// A seat under a voice channel in the side pane, to its right.
     seat,
     /// A card in a call.
     card,
-    /// The account bar at the pane's foot, above it.
+    /// The person of the user panel, above it.
     account-bar,
 }
 
@@ -121,8 +124,33 @@ export struct StatusRowView {
     chosen: bool,
     /// Until when, said; empty for none.
     until: string,
-    /// Whether its durations are listed under it.
+    /// What the choice does, said under its words; empty for none.
+    note: string,
+    /// It opens the durations beside it, which a caret at its end says.
+    opens: bool,
+    /// Its durations are open beside it.
     picking: bool,
+}
+
+/// An entry of Home's menu as Rust says it.
+export struct HomeEntryView {
+    /// What it says.
+    label: string,
+    /// It cannot be chosen now.
+    disabled: bool,
+    /// It is a switch, and whether it is on.
+    switch: bool,
+    on: bool,
+}
+
+/// Home's menu as Rust says it.
+export struct HomeMenuView {
+    /// Whether the model has it open.
+    open: bool,
+    /// Its name, for a screen reader.
+    title: string,
+    /// Its entries.
+    entries: [HomeEntryView],
 }
 
 /// A person's popover as Rust says it: their card, and under it the account's own status menu or an administrator's
@@ -134,7 +162,7 @@ export struct PersonView {
     sheet: bool,
     /// The card.
     card: PersonCardView,
-    /// Whether the status menu is offered, which is their own from the account strip.
+    /// Whether the status menu is offered, which is their own from the user panel.
     has-status: bool,
     /// Its rows.
     status: [StatusRowView],
@@ -152,6 +180,13 @@ export struct PersonView {
     /// The status held now, said, and its mark, for the own card's status row.
     status-now: string,
     status-mark: StatusMark,
+    /// The mobile status sheet's words: its title, the heading over the statuses and over the custom status, the row
+    /// that clears the custom status and whether one is set to clear.
+    sheet-title: string,
+    status-heading: string,
+    custom-heading: string,
+    clear-custom: string,
+    can-clear: bool,
 }
 
 /// A member's menu as Rust says it: their profile, how loud this device plays them while heard, their id.
@@ -227,6 +262,8 @@ export global Menus {
     in property <PersonView> person;
     /// The open member's menu.
     in property <PersonMenuView> person-menu;
+    /// Home's menu.
+    in property <HomeMenuView> home;
     /// The open role's card.
     in property <RoleView> role;
     /// The open app's About.
@@ -253,10 +290,16 @@ export global Menus {
     callback person-take();
     /// A member of the open role's card pressed, by its place.
     callback role-member(index: int);
-    /// A row of the status menu pressed, by its place.
+    /// A row of the status menu pressed, or rested on: by its place.
     callback status-picked(index: int);
     /// A duration pressed, by its place.
     callback status-for(index: int);
+    /// Clear custom status: the account's custom status goes at once.
+    callback status-clear-custom();
+    /// The own card's custom status row pressed: the dialog that sets it opens.
+    callback person-custom-status();
+    /// An entry of Home's menu chosen, by its place.
+    callback home-picked(index: int);
     /// The member menu's volume slider moved to a whole percent.
     callback volume-moved(percent: int);
     /// The member menu's volume slider let go.
@@ -285,7 +328,8 @@ export global Menus {
     public pure function side-of(origin: MenuOrigin) -> MenuSide {
         origin == MenuOrigin.members ? MenuSide.left
             : origin == MenuOrigin.account-bar ? MenuSide.above
-            : origin == MenuOrigin.rail || origin == MenuOrigin.seat ? MenuSide.right : MenuSide.below
+            : origin == MenuOrigin.rail || origin == MenuOrigin.home || origin == MenuOrigin.seat ? MenuSide.right
+            : MenuSide.below
     }
 
     /// Where a menu `width` wide stands across from where it hangs, `host` from the window's left: on `side` of it, a
@@ -389,12 +433,34 @@ component PersonPopup inherits Rectangle {
     in property <bool> open;
     property <bool> showing: popup.is-open;
     property <bool> flying: fly.is-open;
-    // Where the statuses stand, from where the card stood when its status row was pressed: beside the card at the
+    // Where the statuses stand, from where the card stood when its status row was reached: beside the card at the
     // row's top, on its left where its right has no room.
     property <length> fly-x;
     property <length> fly-y;
+    // The pointer is on the card's status row, or on the statuses beside it.
+    property <bool> on-row;
+    property <bool> on-statuses;
     width: 0;
     height: 0;
+    /// The statuses open beside the card standing at `card-x`, `card-y` and `card-width`, from the status row `top`
+    /// down it. The card tells where it stands: a popup's place cannot be read from outside it.
+    function open-statuses(top: length, card-x: length, card-y: length, card-width: length) {
+        if !flying {
+            let right = card-x + card-width + Size.status-menu-away;
+            root.fly-x = root.absolute-position.x + right + Size.status-menu-width + Flyout.room > Hang.wide - Hang.edge
+                ? card-x - Size.status-menu-away - Size.status-menu-width : right;
+            root.fly-y = card-y + top;
+            fly.show();
+        }
+    }
+    // Left to themselves, the statuses go: neither the row nor they have the pointer for a moment.
+    Timer {
+        interval: Time.status-menu-close;
+        running: root.flying && !root.on-row && !root.on-statuses;
+        triggered => {
+            fly.close();
+        }
+    }
     /// Closed, unless it is open.
     public function shut() {
         if !open {
@@ -488,15 +554,20 @@ component PersonPopup inherits Rectangle {
                     bio-linked(at) => {
                         Menus.bio-linked(Menus.person.card.bio-key, at);
                     }
+                    custom-status => {
+                        Menus.person-custom-status();
+                    }
                     status-label: Menus.person.has-status ? Menus.person.status-now : "";
                     status-mark: Menus.person.status-mark;
                     status-open: root.flying;
                     status-opens(top) => {
-                        let right = popup.x + popup.width + Size.space-s;
-                        root.fly-x = root.absolute-position.x + right + Size.status-menu-width > Hang.wide - Hang.edge
-                            ? popup.x - Size.space-s - Size.status-menu-width : right;
-                        root.fly-y = popup.y + top;
-                        fly.show();
+                        root.open-statuses(top, popup.x, popup.y, popup.width);
+                    }
+                    status-hovered(over, top) => {
+                        root.on-row = over;
+                        if over {
+                            root.open-statuses(top, popup.x, popup.y, popup.width);
+                        }
                     }
                 }
                 if Menus.person.as-admin != "": Popover {
@@ -542,41 +613,62 @@ component PersonPopup inherits Rectangle {
     }
 
     // The statuses to choose from, opened from the own card's status row, beside the card. Not the card popup's
-    // sibling: Slint closes a popup's siblings when it opens.
+    // sibling: Slint closes a popup's siblings when it opens. Room is kept beside them for the durations of the status
+    // being chosen, which a popup is the only thing to draw and to hear the pointer in.
     Rectangle {
         fly := PopupWindow {
             x: root.fly-x;
-            y: Hang.within(root.absolute-position.y + root.fly-y, self.height, Hang.room) - root.absolute-position.y;
+            // Kept inside the window by the statuses alone, so their durations opening never moves them.
+            y: Hang.within(root.absolute-position.y + root.fly-y, statuses.preferred-height, Hang.room)
+                - root.absolute-position.y;
             close-policy: close-on-click-outside;
-            width: Size.status-menu-width;
+            width: Size.status-menu-width + Flyout.room;
+            height: max(statuses.preferred-height,
+                Menus.person.durations.length > 0 ? fkeys.durations-y + Flyout.height(Menus.person.durations.length) : 0px);
             forward-focus: fkeys;
             fkeys := FocusScope {
+                // The statuses' own width, at the popup's start: the room beside them is the durations'.
+                x: 0;
+                y: 0;
+                width: Size.status-menu-width;
+                height: fly.height;
                 focus-on-click: false;
                 focus-on-tab-navigation: false;
                 accessible-role: groupbox;
                 accessible-label: Menus.person.card.name;
                 accessible-delegate-focus: current;
-                property <int> statuses: Menus.person.status.length;
+                property <int> status-count: Menus.person.status.length;
                 property <int> durations: Menus.person.durations.length;
                 property <int> picked: Menus.person.picking;
-                property <int> count: statuses + durations;
-                // -1 for none, as Slint's own menus take it.
-                property <int> current: -1;
+                // How far down the statuses the row being chosen stands, which its durations stand level with.
+                in-out property <length> picked-top;
+                // The durations' top: level with the row being chosen, moved up only as far as the window needs.
+                property <length> durations-y: clamp(self.picked-top - Size.space-xs, 0px,
+                    max(0px, Hang.room - Hang.edge - (root.absolute-position.y + fly.y) - Flyout.height(self.durations)));
+                // The arrows walk one list: the statuses, the durations of the one being chosen coming next after it.
+                property <int> count: status-count + durations;
                 pure function status-place(index: int) -> int {
                     index + (durations > 0 && index > picked ? durations : 0)
                 }
-                function hovered(place: int, over: bool) {
+                pure function duration-place(at: int) -> int {
+                    picked + 1 + at
+                }
+                // -1 for none, as Slint's own menus take it.
+                property <int> current: -1;
+                // The status the pointer is on, by its index in `status`, -1 for none: one that opens durations opens
+                // them as the pointer rests.
+                property <int> eyed: -1;
+                /// The row at `place` of the arrows' list, the status `index` or -1 for a duration, has the pointer or
+                /// lost it.
+                function hovered(place: int, index: int, over: bool) {
                     if over {
                         current = place;
+                        eyed = index;
                     } else if current == place {
                         current = -1;
                     }
-                }
-                function activate(place: int) {
-                    if durations > 0 && place > picked && place <= picked + durations {
-                        Menus.status-for(place - picked - 1);
-                    } else {
-                        Menus.status-picked(place - (durations > 0 && place > picked + durations ? durations : 0));
+                    if !over && eyed == index && index >= 0 {
+                        eyed = -1;
                     }
                 }
                 init => {
@@ -595,82 +687,143 @@ component PersonPopup inherits Rectangle {
                         return accept;
                     }
                     if (event.text == Key.Return || event.text == " ") && current >= 0 {
-                        activate(current);
+                        if durations > 0 && current > picked && current <= picked + durations {
+                            Menus.status-for(current - picked - 1);
+                        } else {
+                            Menus.status-picked(current - (durations > 0 && current > picked + durations ? durations : 0));
+                        }
                         return accept;
                     }
                     reject
                 }
-                Popover {
-                    title: Menus.person.card.name;
-                    accessible-role: none;
-                    inset: Size.space-xs;
+                Timer {
+                    interval: Time.status-sub-open;
+                    running: fkeys.eyed >= 0 && Menus.person.status[fkeys.eyed].opens
+                        && !Menus.person.status[fkeys.eyed].picking;
+                    triggered => {
+                        Menus.status-picked(fkeys.eyed);
+                    }
+                }
+                // A parent TouchArea reads the pointer before the rows over it do: it is on the statuses wherever it is
+                // on them, their durations too.
+                inside := TouchArea {
+                    x: 0;
+                    y: 0;
+                    width: Size.status-menu-width + Flyout.room;
+                    height: fly.height;
+                    changed has-hover => {
+                        root.on-statuses = self.has-hover;
+                    }
                     VerticalLayout {
-                        spacing: Size.space-xxs;
-                        // No node of its own: a reader reaches the rows from the popover, where the arrows walk them.
-                        for row[index] in Menus.person.status: VerticalLayout {
-                            spacing: Size.space-xxs;
-                            ListRow {
-                                kind: RowKind.plain;
-                                in-menu: true;
-                                place: fkeys.status-place(index);
-                                highlighted: fkeys.current == fkeys.status-place(index);
-                                changed hovered => {
-                                    fkeys.hovered(fkeys.status-place(index), self.hovered);
-                                }
-                                selected: row.chosen || row.picking;
-                                label: row.until != "" ? row.label + " " + row.until : row.label;
-                                row-height: Size.menu-item-height;
-                                // One status is held at a time: a screen reader says which, as of a radio.
-                                accessible-checkable: true;
-                                accessible-checked: row.chosen;
-                                clicked => {
-                                    Menus.status-picked(index);
-                                }
-                                HorizontalLayout {
-                                    padding-left: Size.space-xxs;
-                                    padding-right: Size.space-xxs;
-                                    spacing: Size.space-s + Size.space-xxs;
-                                    cross-axis-alignment: center;
-                                    if row.dot: StatusDot {
-                                        mark: row.mark;
-                                        ground: Colors.surface-overlay;
+                        alignment: start;
+                        statuses := Popover {
+                            width: Size.status-menu-width;
+                            title: Menus.person.card.name;
+                            accessible-role: none;
+                            inset: Size.space-xs;
+                            VerticalLayout {
+                                spacing: Size.space-xxs;
+                                // No node of its own: a reader reaches the rows from the popover, where the arrows walk them.
+                                for row[index] in Menus.person.status: status-row := Rectangle {
+                                    // A row is as tall as it says: its least height, which its content does not reach.
+                                    height: item.min-height;
+                                    item := ListRow {
+                                        width: parent.width;
+                                        kind: RowKind.plain;
+                                        in-menu: true;
+                                        place: fkeys.status-place(index);
+                                        highlighted: fkeys.current == fkeys.status-place(index);
+                                        changed hovered => {
+                                            fkeys.hovered(fkeys.status-place(index), index, self.hovered);
+                                        }
+                                        selected: row.chosen || row.picking;
+                                        label: row.until != "" ? row.label + " " + row.until : row.label;
+                                        // A note wraps, the row growing with its lines.
+                                        row-height: row.note == "" ? Size.menu-item-height
+                                            : words.preferred-height + 2 * Size.space-s;
+                                        // One status is held at a time: a screen reader says which, as of a radio.
+                                        accessible-checkable: true;
+                                        accessible-checked: row.chosen;
+                                        accessible-expandable: row.opens;
+                                        accessible-expanded: row.picking;
+                                        clicked => {
+                                            Menus.status-picked(index);
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: Size.space-xxs;
+                                            padding-right: Size.space-xxs;
+                                            spacing: Size.space-s + Size.space-xxs;
+                                            cross-axis-alignment: center;
+                                            if row.dot: StatusDot {
+                                                mark: row.mark;
+                                                size: Size.status-menu-dot;
+                                                ground: Colors.surface-overlay;
+                                            }
+                                            words := VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 1;
+                                                Label {
+                                                    text: row.label;
+                                                    look: Type.label;
+                                                    wrap: no-wrap;
+                                                    overflow: elide;
+                                                    accessible-role: none;
+                                                }
+                                                if row.note != "": Label {
+                                                    text: row.note;
+                                                    look: Type.caption;
+                                                    color: Colors.content-tertiary;
+                                                    wrap: word-wrap;
+                                                    accessible-role: none;
+                                                }
+                                            }
+                                            if row.until != "": Label {
+                                                text: row.until;
+                                                look: Type.small;
+                                                color: Colors.content-muted;
+                                                wrap: no-wrap;
+                                                accessible-role: none;
+                                            }
+                                            if row.chosen: Icon {
+                                                source: Icons.check-bold;
+                                                size: Size.icon-s;
+                                                tint: Colors.accent-text;
+                                            }
+                                            if row.opens: Icon {
+                                                source: Icons.caret-right-bold;
+                                                size: Size.status-menu-caret;
+                                                tint: Colors.content-tertiary;
+                                            }
+                                        }
                                     }
-                                    Label {
-                                        text: row.label;
-                                        look: Type.small;
-                                        wrap: no-wrap;
-                                        overflow: elide;
-                                        horizontal-stretch: 1;
-                                        accessible-role: none;
-                                    }
-                                    if row.until != "": Label {
-                                        text: row.until;
-                                        look: Type.small;
-                                        color: Colors.content-muted;
-                                        wrap: no-wrap;
-                                        accessible-role: none;
-                                    }
-                                    if row.chosen: Icon {
-                                        source: Icons.check-bold;
-                                        size: Size.icon-s;
-                                        tint: Colors.accent-text;
+                                    // Where the row being chosen stands in the statuses, for its durations beside them.
+                                    if row.picking: Rectangle {
+                                        width: 0;
+                                        height: 0;
+                                        init => {
+                                            fkeys.picked-top = self.absolute-position.y - statuses.absolute-position.y;
+                                        }
                                     }
                                 }
                             }
-                            if row.picking: VerticalLayout {
-                                padding-left: Size.space-xl + Size.space-xs + Size.space-xxs;
-                                spacing: Size.space-xxs;
-                                for duration[at] in Menus.person.durations: MenuRow {
-                                    choice: { label: duration, note: "", chosen: false, danger: false };
-                                    place: fkeys.picked + 1 + at;
-                                    highlighted: fkeys.current == fkeys.picked + 1 + at;
-                                    changed hovered => {
-                                        fkeys.hovered(fkeys.picked + 1 + at, self.hovered);
-                                    }
-                                    clicked => {
-                                        Menus.status-for(at);
-                                    }
-                                }
+                        }
+                    }
+                    // Beside the statuses, not in them: the popover's scroll area clips what stands outside it.
+                    if Menus.person.durations.length > 0: Submenu {
+                        width: Size.status-expiry-width;
+                        x: statuses.width + Size.status-expiry-away;
+                        y: fkeys.durations-y;
+                        rows: Menus.person.durations.length;
+                        title: Menus.person.status[Menus.person.picking].label;
+                        for duration[at] in Menus.person.durations: MenuRow {
+                            choice: { label: duration, note: "", chosen: false, danger: false };
+                            place: fkeys.duration-place(at);
+                            highlighted: fkeys.current == fkeys.duration-place(at);
+                            changed hovered => {
+                                fkeys.hovered(fkeys.duration-place(at), -1, self.hovered);
+                            }
+                            clicked => {
+                                Menus.status-for(at);
                             }
                         }
                     }
@@ -902,7 +1055,58 @@ component RolePopup inherits Rectangle {
 }
 
 /// What is open of what hangs from one place.
-enum Hangs { none, sheet, person, person-menu, role, app }
+/// Home's menu: mark every conversation read, and what the rail's Home tile shows of them.
+component HomePopup inherits Rectangle {
+    /// Which side of where it hangs it opens on.
+    in property <MenuSide> side;
+    /// Whether the model has it open here.
+    in property <bool> open;
+    property <bool> showing: menu.is-open;
+    width: 0;
+    height: 0;
+    /// Closed, unless it is open.
+    public function shut() {
+        if !open {
+            menu.close();
+        }
+    }
+    /// Shown, if it is open.
+    public function hang() {
+        if open {
+            menu.show();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            Menus.dismissed();
+        }
+    }
+    menu := PopupMenu {
+        x: Menus.across(root.side, self.width, root.absolute-position.x);
+        y: Menus.down(root.side, self.height, root.absolute-position.y);
+        title: Menus.home.title;
+        count: Menus.home.entries.length;
+        activated(index) => {
+            if !Menus.home.entries[index].disabled {
+                Menus.home-picked(index);
+            }
+        }
+        for entry[index] in Menus.home.entries: MenuRow {
+            choice: { label: entry.label, boxed: entry.switch, chosen: entry.on };
+            enabled: !entry.disabled;
+            place: index;
+            highlighted: menu.current == index;
+            changed hovered => {
+                menu.hovered(index, self.hovered);
+            }
+            clicked => {
+                Menus.home-picked(index);
+            }
+        }
+    }
+}
+
+enum Hangs { none, sheet, person, person-menu, role, app, home }
 
 /// What hangs from one place, shown while `here` says it was opened from there: a menu of actions, a person's popover,
 /// a role's card, and an app's About where `with-app` says so.
@@ -917,6 +1121,7 @@ component Hung inherits Rectangle {
         : Menus.sheet.open ? Hangs.sheet
         : Menus.person.open && !Menus.person.sheet ? Hangs.person
         : Menus.person-menu.open ? Hangs.person-menu
+        : Menus.home.open ? Hangs.home
         : Menus.role.open ? Hangs.role
         : with-app && Menus.app.open ? Hangs.app : Hangs.none;
     width: 0;
@@ -927,6 +1132,7 @@ component Hung inherits Rectangle {
             sheet.hang();
             person.hang();
             person-menu.hang();
+            home.hang();
             role.hang();
             app.hang();
         }
@@ -936,11 +1142,13 @@ component Hung inherits Rectangle {
         sheet.shut();
         person.shut();
         person-menu.shut();
+        home.shut();
         role.shut();
         app.shut();
         sheet.hang();
         person.hang();
         person-menu.hang();
+        home.hang();
         role.hang();
         app.hang();
     }
@@ -956,6 +1164,10 @@ component Hung inherits Rectangle {
         side: root.side;
         open: root.hangs == Hangs.person-menu;
     }
+    home := HomePopup {
+        side: root.side;
+        open: root.hangs == Hangs.home;
+    }
     role := RolePopup {
         side: root.side;
         open: root.hangs == Hangs.role;
@@ -963,6 +1175,187 @@ component Hung inherits Rectangle {
     app := AppPopup {
         side: root.side;
         open: root.hangs == Hangs.app;
+    }
+}
+
+/// The mobile shape's Set status sheet: the statuses to choose from, each with its durations under it while chosen, then
+/// the custom status and the row that clears it. A press on the scrim or Escape closes it.
+component StatusSheet inherits Rectangle {
+    /// Closed by Escape or a press outside.
+    callback close();
+    init => {
+        layer.show();
+    }
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+            Rectangle {
+                background: Colors.scrim;
+                TouchArea {
+                    clicked => {
+                        root.close();
+                    }
+                }
+            }
+            Rectangle {
+                y: parent.height - self.height;
+                height: min(parent.height, stack.preferred-height + 2 * Size.space-l);
+                background: Colors.surface-toast;
+                border-top-left-radius: Size.profile-sheet-radius;
+                border-top-right-radius: Size.profile-sheet-radius;
+                accessible-role: groupbox;
+                accessible-label: Menus.person.sheet-title;
+                // A press on the sheet is not a press outside it.
+                TouchArea { }
+                stack := VerticalLayout {
+                    x: 0;
+                    y: Size.space-l;
+                    padding-left: Size.space-l;
+                    padding-right: Size.space-l;
+                    spacing: Size.space-xs;
+                    Label {
+                        text: Menus.person.sheet-title;
+                        look: Type.dialog-title;
+                    }
+                    Label {
+                        text: Menus.person.status-heading;
+                        look: Type.section;
+                        color: Colors.content-tertiary;
+                    }
+                    for row[index] in Menus.person.status: VerticalLayout {
+                        ListRow {
+                            kind: RowKind.plain;
+                            row-height: Size.hit-target;
+                            selected: row.chosen || row.picking;
+                            label: row.until != "" ? row.label + " " + row.until : row.label;
+                            accessible-checkable: true;
+                            accessible-checked: row.chosen;
+                            clicked => {
+                                Menus.status-picked(index);
+                            }
+                            HorizontalLayout {
+                                spacing: Size.space-m;
+                                cross-axis-alignment: center;
+                                if row.dot: StatusDot {
+                                    mark: row.mark;
+                                    size: Size.status-menu-dot;
+                                    ground: Colors.surface-toast;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Label {
+                                        text: row.label;
+                                        look: Type.body;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                        accessible-role: none;
+                                    }
+                                    if row.note != "": Label {
+                                        text: row.note;
+                                        look: Type.caption;
+                                        color: Colors.content-tertiary;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                        accessible-role: none;
+                                    }
+                                }
+                                if row.until != "": Label {
+                                    text: row.until;
+                                    look: Type.small;
+                                    color: Colors.content-muted;
+                                    wrap: no-wrap;
+                                    accessible-role: none;
+                                }
+                                if row.chosen: Icon {
+                                    source: Icons.check-bold;
+                                    size: Size.icon-s;
+                                    tint: Colors.accent-text;
+                                }
+                                if row.opens: Icon {
+                                    source: row.picking ? Icons.caret-down-bold : Icons.caret-right-bold;
+                                    size: Size.status-menu-caret;
+                                    tint: Colors.content-tertiary;
+                                }
+                            }
+                        }
+                        if row.picking: VerticalLayout {
+                            padding-left: Size.space-xl;
+                            for duration[at] in Menus.person.durations: MenuRow {
+                                choice: { label: duration, note: "", chosen: false, danger: false };
+                                row-height: Size.hit-target;
+                                clicked => {
+                                    Menus.status-for(at);
+                                }
+                            }
+                        }
+                    }
+                    Divider { }
+                    Label {
+                        text: Menus.person.custom-heading;
+                        look: Type.section;
+                        color: Colors.content-tertiary;
+                    }
+                    ListRow {
+                        kind: RowKind.plain;
+                        row-height: Size.hit-target;
+                        label: Menus.person.custom-heading;
+                        clicked => {
+                            Menus.person-custom-status();
+                        }
+                        HorizontalLayout {
+                            spacing: Size.space-m;
+                            cross-axis-alignment: center;
+                            Icon {
+                                source: Icons.smiley;
+                                size: Size.icon-s;
+                                tint: Colors.content-muted;
+                            }
+                            Label {
+                                text: Menus.person.card.custom-row == CustomRowKind.set ? Menus.person.card.custom : Menus.person.card.custom-offer;
+                                look: Type.body;
+                                wrap: no-wrap;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                    if Menus.person.can-clear: ListRow {
+                        kind: RowKind.danger;
+                        row-height: Size.hit-target;
+                        label: Menus.person.clear-custom;
+                        clicked => {
+                            Menus.status-clear-custom();
+                        }
+                        Label {
+                            text: Menus.person.clear-custom;
+                            look: Type.body;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -987,7 +1380,12 @@ export component MenuHost inherits Rectangle {
 /// pointer's press. What opened from a place of the layout hangs from the `MenuHost` there.
 export component MenuLayer inherits Rectangle {
     background: transparent;
-    if Menus.person.open && Menus.person.sheet: PersonSheet {
+    if Menus.person.open && Menus.person.sheet && Menus.person.has-status: StatusSheet {
+        close => {
+            Menus.dismissed();
+        }
+    }
+    if Menus.person.open && Menus.person.sheet && !Menus.person.has-status: PersonSheet {
         view: Menus.person.card;
         more-label: Menus.person.more-label;
         profile => {

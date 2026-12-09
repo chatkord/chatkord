@@ -47,11 +47,51 @@ impl ArrivalNote<'_> {
     }
 }
 
-/// The servers shown and what is open over them: the open one, the one being added, the menu, the dialog and the toast.
+/// What the pane and the content show: one server, or Home, the conversations of every server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Showing {
+    /// A server's channels, call and pages.
+    Server(PlaceId),
+    /// Home: the conversations of every server, and the one open.
+    Home,
+}
+
+/// What a run leaves for the next: the server shown, or Home with the conversation it showed. The one type the window
+/// asks to keep and the platform keeps and reads back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LastOpen {
+    /// A server, by its address.
+    Server(ServerUrl),
+    /// Home, with the conversation it showed, by the address of the server it is at, if one.
+    Home(Option<(ServerUrl, ConversationId)>),
+}
+
+/// Home's seat: the conversation open in it, and the last one, which Home's tile opens again.
+#[derive(Clone, Debug, Default)]
+pub(super) struct HomeSeat {
+    /// The conversation shown while Home is; none while Home shows its list alone.
+    pub(super) open: Option<(PlaceId, ConversationId)>,
+    /// The conversation Home showed last, which survives a visit to a server.
+    pub(super) last: Option<(PlaceId, ConversationId)>,
+}
+
+/// The servers shown and what is open over them: what the pane shows, the one being added, the menu, the dialog and
+/// the toast.
 #[derive(Debug, Default)]
 pub(super) struct Desk {
-    /// The server open in the pane.
-    pub(super) open: Option<PlaceId>,
+    /// What the pane and the content show; none while no server is added.
+    pub(super) showing: Option<Showing>,
+    /// The server the user panel speaks for: the server shown; at Home the open conversation's server, else the last
+    /// server shown.
+    pub(super) account: Option<PlaceId>,
+    /// Home's conversation.
+    pub(super) home: HomeSeat,
+    /// The conversations the rail showed at its last settling, which a conversation that is read leaves.
+    pub(super) rail_dms: Vec<(PlaceId, ConversationId)>,
+    /// The conversations leaving the rail, each since when.
+    pub(super) leaving: Vec<(PlaceId, ConversationId, Instant)>,
+    /// The row the rail is to scroll to, until it reports a scroll.
+    pub(super) reveal: Option<super::rail::RailKey>,
     /// The server being added, by the welcome steps or the add dialog.
     pub(super) adding: Option<Adding>,
     /// The toast, held until its time is past.
@@ -143,11 +183,28 @@ impl Window {
         Some(todo)
     }
 
-    /// A conversation opens in the content area: the popover and the drawer are done with.
+    /// A conversation opens at Home: the popover is done with.
     pub(super) fn on_conversation(&mut self, id: PlaceId, user_id: MemberId, at: Moment) -> Vec<Ask> {
         self.desk.menu = None;
-        self.layout.drawer = Drawer::Shut;
         self.at(id, place::Message::Talk(place::TalkMessage::Message(user_id)), at)
+    }
+
+    /// The server shown, if what is shown is one.
+    pub(super) fn open_id(&self) -> Option<PlaceId> {
+        match self.desk.showing {
+            Some(Showing::Server(id)) => Some(id),
+            Some(Showing::Home) | None => None,
+        }
+    }
+
+    /// The server `id` shown, which the account speaks for from now; Home's seats are left, their drafts and scroll kept.
+    pub(super) fn show_server(&mut self, id: PlaceId) {
+        self.desk.showing = Some(Showing::Server(id));
+        self.desk.account = Some(id);
+        self.desk.home.open = None;
+        for place in &mut self.places {
+            place.leave_home();
+        }
     }
 
     pub(super) fn welcome(&mut self) {
@@ -193,8 +250,9 @@ impl Window {
     /// view is not on screen. What a person did, or sees happen, is not told again.
     fn news_of(&mut self, id: PlaceId, had_back: bool, had_ended: bool) -> Vec<Ask> {
         let Some(place) = self.place(id) else { return Vec::new() };
-        let on_screen = self.desk.open == Some(id) && self.hardware.device.is_none() && place.panel() == Panel::Call;
-        let telling = match (place.back(), place.ended_telling(self.desk.open != Some(id))) {
+        let shown = self.open_id() == Some(id);
+        let on_screen = shown && self.hardware.device.is_none() && place.panel() == Panel::Call;
+        let telling = match (place.back(), place.ended_telling(!shown)) {
             (Some(channel), _) if !had_back => Some(
                 Telling::of(design::Status::Success, Sentence::Back(channel.name.clone()))
                     .offering(Action::Rejoin(channel.name.clone())),
@@ -225,10 +283,11 @@ impl Window {
 
     /// A message for one server, and what its change means for the window.
     pub(super) fn at(&mut self, id: PlaceId, message: place::Message, at: Moment) -> Vec<Ask> {
+        let next = self.voice.next_call;
         let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
         // A call that ends leaves the next one as it was, as one state in and out of a call.
         let left = matches!(message, place::Message::Call(place::CallMessage::CallOver(_)))
-            .then(|| place.call().map(place::Call::state))
+            .then(|| place.call().map(|call| call.wanted(next)))
             .flatten();
         let (had_back, had_ended) = (place.back().is_some(), place.ended_telling(false).is_some());
         let had_channels = matches!(place.lobby(), Some(Lobby::Ready(_)));
@@ -259,6 +318,7 @@ impl Window {
             Some(Told::PasswordChanged) => todo.extend(self.done(id, Sentence::Phrase(Phrase::PasswordChanged))),
             Some(Told::Raised) => todo.extend(self.done(id, Sentence::RaisedOn(server))),
             Some(Told::Toast(telling)) => todo.extend(self.tell(id, telling)),
+            Some(Told::Conversation(conversation)) => todo.extend(self.show_home(id, conversation)),
             Some(Told::Picked(emoji)) => {
                 self.voice.emoji.picked(emoji);
                 todo.push(Ask::Keep(Keep::Emoji(self.voice.emoji.clone())));
@@ -368,9 +428,9 @@ impl Window {
         // What the server said it offers while the door was open decides which lists are read.
         let reads = self.places.iter_mut().find(|place| place.id() == id).map(Place::first_reads).unwrap_or_default();
         self.tell_places();
-        self.desk.open = Some(id);
+        self.show_server(id);
         todo.extend(reads.into_iter().map(|read| Ask::At(id, read)));
-        todo.push(Ask::RememberOpen(url));
+        todo.push(Ask::RememberOpen(LastOpen::Server(url)));
         todo
     }
 
@@ -399,7 +459,7 @@ impl Window {
         let id = self.issue();
         let (place, shown) = Place::token_left(id, server, identity);
         self.places.push(place);
-        self.desk.open = Some(id);
+        self.show_server(id);
         self.desk.adding = None;
         shown.into_iter().map(|shown| Ask::At(id, shown)).collect()
     }
@@ -409,7 +469,7 @@ impl Window {
     pub(super) fn pane_share(&mut self, id: PlaceId, at: Moment) -> Vec<Ask> {
         let Some(place) = self.place(id) else { return Vec::new() };
         let Some(call) = place.call().filter(|call| call.live()) else { return Vec::new() };
-        let page_shown = self.hardware.device.is_none() && self.desk.open == Some(id) && place.panel() == Panel::Call;
+        let page_shown = self.hardware.device.is_none() && self.open_id() == Some(id) && place.panel() == Panel::Call;
         let mut todo = Vec::new();
         if *call.sending() == place::Sending::No && !page_shown {
             let channel = call.channel.id.clone();
@@ -423,7 +483,7 @@ impl Window {
     /// What a call's page opened over the call is closed while the page is not shown, whichever way it went: another
     /// page, another server, the settings.
     pub(super) fn settle_call_popover(&mut self) {
-        let shown = if self.hardware.device.is_none() { self.desk.open } else { None };
+        let shown = if self.hardware.device.is_none() { self.open_id() } else { None };
         for place in &mut self.places {
             place.settle_call_popover(shown == Some(place.id()));
         }
@@ -441,20 +501,29 @@ impl Window {
             menu::Opened::Row(menu) => menu.place != id,
             menu::Opened::Person(open) | menu::Opened::PersonMenu(open) => open.place != id,
             menu::Opened::App(open) => open.place != id,
-            menu::Opened::Language => true,
+            menu::Opened::Language | menu::Opened::Home => true,
         });
         self.desk.dialog = self.desk.dialog.take().filter(|dialog| dialog.place != id);
         self.desk.copying = self.desk.copying.take().filter(|copying| copying.place != Some(id));
+        self.desk.rail_dms.retain(|(held, _)| *held != id);
+        self.desk.leaving.retain(|(held, ..)| *held != id);
+        self.desk.home.last = self.desk.home.last.take().filter(|(held, _)| *held != id);
         if self.places.is_empty() {
-            self.desk.open = None;
-            self.desk.toast = None;
-            self.desk.adding = None;
+            self.desk = Desk { next: self.desk.next, ..Desk::default() };
             self.welcome();
             return todo;
         }
-        if self.desk.open == Some(id) {
-            self.desk.open = self.places.first().map(Place::id);
-            todo.extend(self.open().map(|open| Ask::RememberOpen(open.server().url.clone())));
+        if self.desk.account == Some(id) {
+            self.desk.account = self.places.first().map(Place::id);
+        }
+        let home_left = self.desk.home.open.take_if(|(held, _)| *held == id).is_some();
+        if self.open_id() == Some(id) {
+            let first = self.places.first().map(Place::id);
+            self.desk.showing = first.map(Showing::Server);
+            self.desk.account = first;
+            todo.extend(self.open().map(|open| Ask::RememberOpen(LastOpen::Server(open.server().url.clone()))));
+        } else if home_left {
+            todo.extend(self.remember_home());
         }
         todo.extend(self.join_pending(at));
         todo
@@ -472,9 +541,9 @@ impl Window {
     }
 
     /// A server's picture pressed in the rail: the pages over the open server and this one close, and it opens.
-    pub(super) fn rail(&mut self, id: PlaceId, at: Moment) -> Vec<Ask> {
+    pub(super) fn on_rail(&mut self, id: PlaceId, at: Moment) -> Vec<Ask> {
         self.hardware.device = None;
-        let left = [self.desk.open, Some(id)];
+        let left = [self.open_id(), Some(id)];
         let mut todo: Vec<Ask> = Vec::new();
         for place in self.places.iter_mut().filter(|place| left.contains(&Some(place.id()))) {
             let from = place.id();
@@ -493,9 +562,12 @@ impl Window {
         for place in self.places.iter_mut().filter(|place| place.id() != id) {
             place.leave_full_screen();
         }
-        self.desk.open = Some(id);
+        self.show_server(id);
         self.desk.toast = None;
-        self.place(id).map(|place| Ask::RememberOpen(place.server().url.clone())).into_iter().collect()
+        self.place(id)
+            .map(|place| Ask::RememberOpen(LastOpen::Server(place.server().url.clone())))
+            .into_iter()
+            .collect()
     }
 
     /// The add dialog opened, once a server is added and while it is not open already.
@@ -504,7 +576,7 @@ impl Window {
             return Vec::new();
         }
         let known = self.places.iter().map(Place::listed).collect();
-        let username = self.open().and_then(Place::identity).map(str::to_string);
+        let username = self.account().and_then(Place::identity).map(str::to_string);
         let id = self.issue();
         self.desk.adding = Some(Adding { id, door: Door::adding(known, username.as_deref()), told: Vec::new() });
         self.desk.menu = None;
@@ -585,7 +657,7 @@ mod tests {
         );
         tell(&mut window, &clock, adding, door(door::Message::Again(Secret::new("evening games with friends".into()))));
         tell(&mut window, &clock, adding, door(door::Message::Submit));
-        let admitted = door::Admitted { token: None, named: None, standing: standing_as("ada") };
+        let admitted = door::Admitted { token: None, named: None, standing: standing_as(ADA) };
         let todo = tell(&mut window, &clock, adding, door(door::Message::Reported(Heard::Registered(Ok(admitted)))));
         assert!(
             todo.iter().any(|done| matches!(done, Ask::At(at, ask1) if crate::harness::is(ask1, crate::harness::Op::ChannelsList) && (*at == adding))),
@@ -635,7 +707,7 @@ mod tests {
         let served = place::Served::read(&[proto::rules::Switch::LinkPreviews]);
         say(&mut window, place::Message::Server(place::ServerMessage::Serves(served.clone())));
         say(&mut window, place::Message::Server(place::ServerMessage::Built(build.clone())));
-        let admitted = door::Admitted { token: None, named: None, standing: standing_as("ada") };
+        let admitted = door::Admitted { token: None, named: None, standing: standing_as(ADA) };
         say(&mut window, door(door::Message::Reported(Heard::Registered(Ok(admitted)))));
         let place = window.place(adding).unwrap();
         assert_eq!(place.build(), build.as_ref(), "the build");
@@ -662,7 +734,7 @@ mod tests {
         say(&mut window, door(door::Message::Again(password())));
         say(&mut window, door(door::Message::Submit));
         say(&mut window, place::Message::Server(place::ServerMessage::Serves(served)));
-        let admitted = door::Admitted { token: None, named: None, standing: standing_as("ada") };
+        let admitted = door::Admitted { token: None, named: None, standing: standing_as(ADA) };
         say(&mut window, door(door::Message::Reported(Heard::Registered(Ok(admitted)))));
         (window, adding)
     }
@@ -687,7 +759,7 @@ mod tests {
             Opening::Server(books()),
             Opening::Account(server("garden.example.invalid", "Plant swap"), ADA.into()),
         ];
-        let (window, todo) = Window::launch(rows, Some(&books().url), clock.0);
+        let (window, todo) = Window::launch(rows, Some(&LastOpen::Server(books().url)), clock.0);
         let loads: Vec<PlaceId> = todo
             .iter()
             .filter_map(|done| match done {
@@ -706,7 +778,7 @@ mod tests {
     fn a_server_with_no_account_here_shows_no_pane_and_its_content_takes_the_room() {
         let clock = Clock(Instant::now());
         let rows = vec![Opening::Account(owls(), ADA.into()), Opening::Server(books())];
-        let (mut window, _) = Window::launch(rows, Some(&books().url), clock.0);
+        let (mut window, _) = Window::launch(rows, Some(&LastOpen::Server(books().url)), clock.0);
         let room = Room { width: 1280.0, height: 800.0 };
         window.set_room(room);
         assert_eq!(window.open().map(Place::panel), Some(Panel::SignedOut));
@@ -871,7 +943,7 @@ mod tests {
             matches!(&todo[..], [
                 Ask::At(at, place::Ask::EndAccount { identity: Some(_), sign_out: true, row: place::Row::Forgotten, .. }),
                 Ask::RememberOpen(url),
-            ] if *at == owls_id && *url == books().url),
+            ] if *at == owls_id && *url == LastOpen::Server(books().url)),
             "{todo:?}"
         );
         assert_eq!(window.toast().map(|toast| toast.said().in_english()).as_deref(), None, "the rail shows it gone");
@@ -1026,7 +1098,7 @@ mod tests {
         adding(&mut window, &clock, door::Message::Where(format!("https://books.example.invalid/join#{code}")));
         assert!(adding(&mut window, &clock, door::Message::Submit).is_empty(), "an invite to it is the same");
         let todo = adding(&mut window, &clock, door::Message::OpenListed);
-        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == books().url), "{todo:?}");
+        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == LastOpen::Server(books().url)), "{todo:?}");
         assert!(window.add_dialog().is_none());
     }
 
@@ -1078,7 +1150,7 @@ mod tests {
                 if *at == books_id),
             "{todo:?}"
         );
-        let admitted = door::Admitted { token: None, named: None, standing: standing_as("ada") };
+        let admitted = door::Admitted { token: None, named: None, standing: standing_as(ADA) };
         let todo = adding(&mut window, &clock, door::Message::Reported(Heard::Registered(Ok(admitted))));
         assert!(todo.iter().any(|done| matches!(done, Ask::At(at, ask1) if crate::harness::is(ask1, crate::harness::Op::ChannelsList) && (*at == books_id))));
         assert!(window.add_dialog().is_none());

@@ -1,4 +1,4 @@
-//! This device's settings: the window's pages, which no server owns, opened from the rail's gear and kept open
+//! This device's settings: the window's pages, which no server owns, opened from the user panel's cog and kept open
 //! whatever a server's state, until a press on a server or a page of its own leaves them.
 
 use super::*;
@@ -40,9 +40,9 @@ impl Window {
         self.hardware.device
     }
 
-    /// Whether the rail offers its gear, the one way into the person's settings: whenever the rail shows, whatever
-    /// the servers' state, since this device's pages need none of them.
-    pub fn gear(&self) -> bool {
+    /// Whether the user panel offers its cog, the one way into the person's settings: whenever the rail shows,
+    /// whatever the servers' state, since this device's pages need none of them.
+    pub fn cog(&self) -> bool {
         !self.places.is_empty()
     }
 
@@ -51,14 +51,24 @@ impl Window {
         self.hardware.device.is_some() || self.open().is_some_and(Place::page_open)
     }
 
-    /// The gear pressed: the open server's account while it is signed in, else this device's first page.
+    /// The cog pressed: the account's own page while it is signed in, its server shown first, else this device's first
+    /// page.
     pub(super) fn open_settings(&mut self, at: Moment) -> Vec<Ask> {
-        if !self.gear() {
+        if !self.cog() {
             return Vec::new();
         }
-        match self.open().filter(|place| place.signed_in()).map(Place::id) {
+        match self.account().filter(|place| place.signed_in()).map(Place::id) {
             Some(id) => {
-                self.at(id, place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)), at)
+                let mut todo = Vec::new();
+                if self.open_id() != Some(id) {
+                    todo.extend(self.update(Message::Open(id), at));
+                }
+                todo.extend(self.at(
+                    id,
+                    place::Message::Page(place::PageMessage::OpenAccount(crate::AccountPage::Account)),
+                    at,
+                ));
+                todo
             }
             None => self.open_device(DevicePage::Appearance),
         }
@@ -108,17 +118,17 @@ mod tests {
     }
 
     #[test]
-    fn the_gear_is_offered_whenever_the_rail_shows_and_opens_this_devices_pages_with_no_server_signed_in() {
+    fn the_cog_is_offered_whenever_the_rail_shows_and_opens_this_devices_pages_with_no_server_signed_in() {
         let clock = Clock(Instant::now());
         let (mut fresh, _) = Window::launch(vec![Opening::Fresh], None, clock.0);
-        assert!(!fresh.gear(), "the welcome steps are full-window: no rail");
+        assert!(!fresh.cog(), "the welcome steps are full-window: no rail");
         assert!(fresh.update(Message::OpenSettings, clock.at()).is_empty());
         assert_eq!(fresh.device(), None);
 
         let rows = vec![Opening::Account(owls(), ADA.into()), Opening::Account(books(), ADA.into())];
         let (mut window, _) = Window::launch(rows, None, clock.0);
         let (owls_id, books_id) = (id(&window, 0), id(&window, 1));
-        assert!(window.gear(), "no server signed in, and the rail shows");
+        assert!(window.cog(), "no server signed in, and the rail shows");
         window.update(Message::OpenSettings, clock.at());
         assert_eq!(window.device(), Some(DevicePage::Appearance), "this device's pages need no server");
         window.update(Message::OpenDevice(DevicePage::Licences), clock.at());
@@ -137,7 +147,29 @@ mod tests {
         signed_out(&mut window, &clock, books_id);
         assert_eq!(window.device(), Some(DevicePage::Notifications), "what is open stays");
         window.update(Message::CloseDevice, clock.at());
-        assert!(window.gear(), "none signed in, nothing open: the gear stays");
+        assert!(window.cog(), "none signed in, nothing open: the cog stays");
+    }
+
+    #[test]
+    fn at_home_the_cog_opens_the_account_of_the_open_conversations_server() {
+        let clock = Clock(Instant::now());
+        let mut window = crate::harness::two_signed_in(&clock);
+        let (owls_id, books_id) = (id(&window, 0), id(&window, 1));
+        window.update(Message::Rail(books_id), clock.at());
+        crate::harness::every_switch_on(&mut window, &clock, owls_id);
+        crate::harness::conversation_told(
+            &mut window,
+            &clock,
+            owls_id,
+            crate::harness::conversation_wire("c-bo", Some("bo"), true),
+        );
+        window.update(Message::Home, clock.at());
+        let conversation = terms::ConversationId::parse("c-bo").unwrap();
+        window.update(Message::HomeOpen(owls_id, conversation), clock.at());
+        assert!(window.open().is_none(), "Home shows no server");
+        window.update(Message::OpenSettings, clock.at());
+        assert_eq!(window.open().map(Place::id), Some(owls_id), "the conversation's server, not the last one shown");
+        assert_eq!(window.open().map(Place::panel), Some(Panel::Account));
     }
 
     #[test]

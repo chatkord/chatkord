@@ -252,8 +252,9 @@ fn a_context_menu_opens_where_the_pointer_pressed_and_stays_inside_the_screen() 
         window.dispatch_event(WindowEvent::PointerMoved { position: at });
         window.dispatch_event(WindowEvent::PointerPressed { position: at, button });
         window.dispatch_event(WindowEvent::PointerReleased { position: at, button });
-        let message = said(&drawn).into_iter().find(|message| matches!(message, WindowMessage::ListMenu(..)));
-        let message = message.unwrap_or_else(|| panic!("a right press on a row opens its menu at {at:?}"));
+        let heard = said(&drawn);
+        let message = heard.iter().find(|message| matches!(message, WindowMessage::ListMenu(..))).cloned();
+        let message = message.unwrap_or_else(|| panic!("a right press on a row opens its menu at {at:?}: {heard:?}"));
         let _ = drawn.window.update(message, now());
         show_again(&mut drawn);
         let open = drawn.window.list_menu().expect("the menu is open");
@@ -261,8 +262,12 @@ fn a_context_menu_opens_where_the_pointer_pressed_and_stays_inside_the_screen() 
     };
     let (at, there) = opened_at(SIZE.height);
     assert!((there.at.x - at.x).abs() < 2.0 && (there.at.y - at.y).abs() < 2.0, "at the press: {:?} {at:?}", there.at);
-    // A window that ends just under the row: the menu cannot hang down from the press, and is kept inside.
-    let short = at.y as u32 + 60;
+    // A window that ends just under the row and the user panel floated over the pane's foot: the menu cannot hang
+    // down from the press, and is kept inside.
+    let room = screens::frame::Room { width: SIZE.width as f32, height: SIZE.height as f32 };
+    let under = listed(voices()).frame(room).foot() + 20.0;
+    assert!(under < there.size.height, "the menu is taller than the room under the press: {under} {:?}", there.size);
+    let short = (at.y + under) as u32;
     let (_, corner) = opened_at(short);
     assert!(corner.at.y + corner.size.height <= short as f32 + 0.5, "not past the bottom: {:?}", corner.at);
 }

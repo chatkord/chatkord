@@ -3,6 +3,7 @@
 
 import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
 import { Pictures } from "avatar.slint";
+import { TooltipBubble } from "tooltip.slint";
 
 /// What a run of text is drawn in.
 export enum BodyInk {
@@ -95,14 +96,22 @@ export struct BodyLaid {
     strokes: [BodyStroke],
     /// Where each line ends, down from the top, in order.
     line-feet: [length],
+    /// The box of the "(edited)" mark, while `edited-shown`.
+    edited: BodyRect,
+    /// Whether the body has the mark.
+    edited-shown: bool,
 }
 
-/// What a body is set in: the message's words, code's typeface, the stamp, and what the stamp says; and how far a
-/// quote's lines stand in from its bar's left edge.
+/// What a body is set in: the message's words, code's typeface, the box the "(edited)" mark stands in (`stamp`), the
+/// mark's own style and what it says, and how far a quote's lines stand in from its bar's left edge.
 export struct BodySetting {
     words: TypeLook,
     code: TypeLook,
     stamp: TypeLook,
+    /// The mark's own style.
+    edited-mark: TypeLook,
+    /// The room between the box's space and the mark.
+    edited-gap: length,
     edited: string,
     quote-indent: length,
     /// How far a code block's lines stand in from each side of its box.
@@ -129,6 +138,8 @@ export component BodyFlow inherits Rectangle {
     in property <BodySetting> setting;
     /// What a screen reader says of it.
     in property <string> said;
+    /// What the "(edited)" mark says while the pointer rests on it.
+    in property <string> edited-tip;
     /// The selected stretch of its text, in bytes; none is selected while the end is not past the start.
     in property <int> selection-start: 0;
     in property <int> selection-end: 0;
@@ -231,6 +242,18 @@ export component BodyFlow inherits Rectangle {
             : run.ink == BodyInk.secondary ? Colors.content-muted
             : Colors.content-primary;
         accessible-role: none;
+    }
+    if root.laid.edited-shown && root.edited-tip != "": Rectangle {
+        x: root.laid.edited.x;
+        y: root.laid.edited.y;
+        width: root.laid.edited.width;
+        height: root.laid.edited.height;
+        // The tooltip only watches the pointer: a press on the mark still reaches the body's own touch area.
+        Tooltip {
+            TooltipBubble {
+                text: root.edited-tip;
+            }
+        }
     }
     for stroke in root.laid.strokes: Rectangle {
         // A font's decoration can be thinner than a device pixel, which draws nothing; it is never thinner than one.

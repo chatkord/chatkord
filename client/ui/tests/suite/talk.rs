@@ -8,7 +8,7 @@ use design::Scheme;
 use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1 as wire;
 use proto::status::Choice;
-use screens::harness::{self, Clock, every_switch_on, said as told_by};
+use screens::harness::{self, ADA, Clock, every_switch_on, said as told_by};
 use screens::{
     DiscussionMessage, PersonCardPick, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage, TalkMessage, Window,
     WindowMessage, chat,
@@ -19,7 +19,8 @@ use terms::{ConversationId, TimelineId};
 use ui::headless::{Drawn, Part};
 
 use crate::common::{
-    all, click, control, control_in, hover, key, labels, now, part_both, said, settle, shows, texts, typed, window_both,
+    all, click, control, control_in, hover, key, labels, now, part, part_both, parts, said, settle, shows, texts,
+    typed, window_both,
 };
 use ui::headless::Found;
 
@@ -225,92 +226,53 @@ fn with_status() -> (Drawn, PlaceId) {
 }
 
 #[test]
-fn the_side_pane_offers_direct_messages_then_threads_and_each_opens_its_list_and_says_its_unread() {
-    let (window, owls) = talkative();
-    let mut drawn = drawn(window, WINDOW);
+fn the_side_pane_offers_threads_which_open_their_list() {
+    let (window, _) = talkative();
+    let drawn = drawn(window, WINDOW);
     let rows = labels(&drawn);
-    let at = |name: &str| rows.iter().position(|said| said == &format!("ListItem {name}"));
-    assert!(
-        at("Direct messages").is_some() && at("Direct messages") < at("Threads"),
-        "direct messages first: {rows:#?}"
-    );
-    let pressing = pressed(&drawn, ITEM, "Direct messages");
-    assert!(sent(&pressing, &TalkMessage::Show(Roll::Conversations)), "{pressing:?}");
+    assert!(rows.iter().any(|said| said == "ListItem Threads"), "{rows:#?}");
     let pressing = pressed(&drawn, ITEM, "Threads");
     assert!(sent(&pressing, &TalkMessage::Show(Roll::Threads)), "{pressing:?}");
-    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-bo", Some("bo"), true, 2, "hi"));
-    drawn.shown.show(&drawn.window);
-    settle(&mut drawn);
-    assert!(shows(&drawn, ITEM, "Direct messages, 2 unread"), "the row follows the model: {:#?}", labels(&drawn));
-    assert!(!shows(&drawn, ITEM, "Direct messages"));
-
     let drawn = self::drawn(harness::chatting(&clock()).0, WINDOW);
-    assert!(!shows(&drawn, ITEM, "Direct messages") && !shows(&drawn, ITEM, "Threads"), "a server without them");
-}
-
-#[test]
-fn the_conversations_list_says_each_row_and_each_opens_its_own_as_rows_come() {
-    let (window, owls) = with_conversations();
-    let mut drawn = drawn(window, WINDOW);
-    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
-    assert!(shows(&drawn, TEXT, &word(words::Phrase::DirectMessages)), "{:#?}", labels(&drawn));
-    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-list");
-    let bo = "Bo, see you at the table, 2 unread";
-    let pressing = pressed(&drawn, ITEM, bo);
-    assert!(sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())), "{pressing:?}");
-    let gone = starting(&drawn, ITEM, "Former member");
-    let pressing = pressed(&drawn, ITEM, &gone);
-    assert!(sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse("c-cy").unwrap())), "{pressing:?}");
-    // A row that comes keeps every press on the conversation it names, the kept rows' among them.
-    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-gr", Some("grace"), true, 1, "new"));
-    drawn.shown.show(&drawn.window);
-    settle(&mut drawn);
-    let grace = starting(&drawn, ITEM, "grace, ");
-    for (row, id) in [(grace.as_str(), "c-gr"), (bo, "c-bo"), (gone.as_str(), "c-cy")] {
-        let pressing = pressed(&drawn, ITEM, row);
-        assert!(
-            sent(&pressing, &TalkMessage::OpenConversation(ConversationId::parse(id).unwrap())),
-            "{row}: {pressing:?}"
-        );
-    }
+    assert!(!shows(&drawn, ITEM, "Threads"), "a server without them");
 }
 
 #[test]
 fn a_list_with_no_rows_says_so() {
     let (window, owls) = talkative();
     let mut drawn = drawn(window, WINDOW);
-    say(&mut drawn, owls, talk(TalkMessage::Conversations(Ok(wire::Conversations::default()))));
     say(&mut drawn, owls, talk(TalkMessage::Followed(Ok(wire::FollowedThreads::default()))));
-    for roll in [Roll::Conversations, Roll::Threads] {
-        say(&mut drawn, owls, talk(TalkMessage::Show(roll)));
-        let main = labels(&drawn);
-        let members = format!("List {}", word(words::Phrase::Members));
-        let content = main.iter().skip_while(|said| !said.starts_with("Main")).take_while(|said| **said != members);
-        let rows = content.filter(|said| said.starts_with("ListItem"));
-        assert_eq!(rows.count(), 0, "{roll:?}: {main:#?}");
-        let panel = screens::CentrePanel::without(roll);
-        let said = crate::fixtures::WORDS.say(&panel.title.expect("a title"));
-        assert!(texts(&drawn).contains(&said.to_string()), "{roll:?} says {said:?}: {:#?}", texts(&drawn));
-        let name = if roll == Roll::Conversations { "talk-dm-list-empty" } else { "talk-thread-list-empty" };
-        part_both(&mut drawn, &Part::component("PlaceContent"), name);
-    }
+    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Threads)));
+    let main = labels(&drawn);
+    let members = format!("List {}", word(words::Phrase::Members));
+    let content = main.iter().skip_while(|said| !said.starts_with("Main")).take_while(|said| **said != members);
+    let rows = content.filter(|said| said.starts_with("ListItem"));
+    assert_eq!(rows.count(), 0, "{main:#?}");
+    let panel = screens::CentrePanel::without(Roll::Threads);
+    let said = crate::fixtures::WORDS.say(&panel.title.expect("a title"));
+    assert!(texts(&drawn).contains(&said.to_string()), "it says {said:?}: {:#?}", texts(&drawn));
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-thread-list-empty");
+}
+
+/// Home showing the conversation `id`, as a row of its list or the rail's tile opens it.
+fn at_home(drawn: &mut Drawn, owls: PlaceId, id: &str) {
+    go(drawn, WindowMessage::HomeOpen(owls, ConversationId::parse(id).unwrap()));
 }
 
 #[test]
-fn a_conversation_has_a_back_arrow_and_no_pins_and_one_whose_member_is_gone_has_no_composer_and_says_so() {
+fn a_conversation_at_home_has_no_way_back_and_no_pins_and_one_whose_member_is_gone_has_no_composer_and_says_so() {
     let (window, owls) = with_conversations();
     let mut drawn = drawn(window, WINDOW);
-    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
-    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())));
+    at_home(&mut drawn, owls, "c-bo");
     assert!(!shows(&drawn, BUTTON, &word(words::Phrase::PinnedMessages)));
-    assert!(shows(&drawn, BUTTON, &word(words::Phrase::HideMembers)), "the top bar's, the column shown");
     assert!(shows(&drawn, FIELD, "Message Bo"), "{:#?}", labels(&drawn));
+    assert!(
+        !labels(&drawn).iter().any(|said| said.starts_with("Button Back")),
+        "a conversation is no list's row, so it has no way back: {:#?}",
+        labels(&drawn)
+    );
     window_both(&mut drawn, "talk-dm-open");
-    let back = starting(&drawn, BUTTON, "Back");
-    let pressing = pressed(&drawn, BUTTON, &back);
-    assert!(sent(&pressing, &TalkMessage::Back), "{pressing:?}");
-    say(&mut drawn, owls, talk(TalkMessage::Back));
-    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-cy").unwrap())));
+    at_home(&mut drawn, owls, "c-cy");
     let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput")).count();
     assert_eq!(fields, 0, "no composer: {:#?}", labels(&drawn));
     assert!(shows(&drawn, TEXT, "Former member is no longer on this server."), "{:#?}", labels(&drawn));
@@ -322,10 +284,9 @@ fn a_conversation_has_a_back_arrow_and_no_pins_and_one_whose_member_is_gone_has_
 fn a_conversation_offers_the_channels_the_writer_sees() {
     let (window, owls) = with_conversations();
     let mut drawn = drawn(window, WINDOW);
-    say(&mut drawn, owls, talk(TalkMessage::Show(Roll::Conversations)));
-    say(&mut drawn, owls, talk(TalkMessage::OpenConversation(ConversationId::parse("c-bo").unwrap())));
+    at_home(&mut drawn, owls, "c-bo");
     let before = all(&drawn, ITEM, "general").len();
-    say(&mut drawn, owls, PlaceMessage::Discussion(DiscussionMessage::Draft("the rules are in #".into())));
+    say(&mut drawn, owls, PlaceMessage::Home(DiscussionMessage::Draft("the rules are in #".into())));
     assert_eq!(all(&drawn, ITEM, "general").len(), before + 1, "the chooser offers it: {:#?}", labels(&drawn));
     part_both(&mut drawn, &Part::component("Chooser"), "talk-dm-channels");
 }
@@ -501,8 +462,8 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
     let (window, owls) = talkative();
     let mut drawn = drawn(window, WINDOW);
     let me = drawn.window.open().and_then(|place| place.me().cloned()).expect("signed in");
-    let bar = "Ada, Online";
-    let pressing = pressed(&drawn, ITEM, bar);
+    let bar = "Open user menu for Ada";
+    let pressing = pressed(&drawn, BUTTON, bar);
     let opened: Vec<_> = pressing.iter().filter(|said| matches!(said, WindowMessage::Person(..))).collect();
     assert!(
         matches!(&opened[..], [WindowMessage::Person(_, who, PersonFrom::AccountBar)] if *who == me),
@@ -512,13 +473,11 @@ fn the_account_bar_opens_ones_own_popover_above_it_with_no_message_and_no_volume
     part_both(&mut drawn, &Part::component("PersonCard"), "talk-account-person");
     let found = labels(&drawn);
     assert!(!found.iter().any(|said| said.ends_with(" Message") || said.ends_with(" Volume")), "{found:#?}");
-    let bar = control(&drawn, ITEM, bar);
+    let bar = control(&drawn, BUTTON, bar);
     let card = control(&drawn, AccessibleRole::Groupbox, "Ada");
-    let strip = bar.at.y - (design::ACCOUNT_STRIP_HEIGHT - bar.size.height) / 2.0;
-    let margin = design::Space::M.px() - (design::ACCOUNT_STRIP_HEIGHT - design::AvatarSize::M.px()) / 2.0;
     assert!(
-        (strip - (card.at.y + card.size.height) - margin).abs() < 1.0,
-        "a margin above the strip: {:?} {:?} {:?}",
+        (bar.at.y - (card.at.y + card.size.height) - design::Space::M.px()).abs() < 1.0,
+        "a margin above the panel's person: {:?} {:?} {:?}",
         card.at,
         card.size,
         bar.at
@@ -549,7 +508,7 @@ fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
     own_popover(&mut drawn, owls);
     let menu = statuses(&mut drawn);
     part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-menu");
-    for (name, chosen) in [("Online", true), ("Away", false), ("Do not disturb", false), ("Invisible", false)] {
+    for (name, chosen) in [("Online", true), ("Idle", false), ("Do not disturb", false), ("Invisible", false)] {
         let radio = control_in(&drawn, &menu, ITEM, name);
         assert_eq!(radio.element.accessible_checked(), Some(chosen), "{name}");
     }
@@ -558,12 +517,12 @@ fn the_account_popover_lists_the_statuses_and_a_pick_opens_its_durations() {
         |message: &WindowMessage| matches!(message, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
     assert!(pressing.iter().any(picked), "{pressing:?}");
     go(&mut drawn, WindowMessage::Status(StatusMessage::Pick(Choice::DoNotDisturb)));
-    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Popover")), "talk-status-pick");
-    let pressing = pressed(&drawn, ITEM, "Until tomorrow");
-    let tomorrow = |message: &WindowMessage| {
-        matches!(message, WindowMessage::Status(StatusMessage::For(screens::StatusFor::Tomorrow)))
+    part_both(&mut drawn, &Part::component("PersonCard").span(Part::component("Submenu")), "talk-status-pick");
+    let pressing = pressed(&drawn, ITEM, &crate::fixtures::WORDS.phrase(words::Phrase::StatusForEightHours));
+    let eight_hours = |message: &WindowMessage| {
+        matches!(message, WindowMessage::Status(StatusMessage::For(screens::StatusFor::Hours8)))
     };
-    assert!(pressing.iter().any(tomorrow), "{pressing:?}");
+    assert!(pressing.iter().any(eight_hours), "{pressing:?}");
 }
 
 /// The status row opens the statuses beside the card, a gap to its right level with the row, and the card stays
@@ -579,7 +538,7 @@ fn the_own_cards_status_row_opens_the_statuses_beside_it_and_the_card_stays_open
     assert_eq!(status_row(&drawn).element.accessible_expanded(), Some(true), "it says the statuses are open");
     let card = own_card(&drawn);
     let gap = menu.at.x - (card.at.x + card.size.width);
-    assert!((gap - design::Space::S.px()).abs() < 1.0, "a gap right of the card: {:?} {:?}", menu.at, card.at);
+    assert!((gap - design::STATUS_MENU_AWAY).abs() < 1.0, "a gap right of the card: {:?} {:?}", menu.at, card.at);
     assert!((menu.at.y - row.at.y).abs() < 1.0, "level with the row: {:?} {:?}", menu.at, row.at);
     assert!(shows(&drawn, BUTTON, "Edit profile"), "the card's button still shows: {:#?}", labels(&drawn));
     key(&drawn, Key::Escape);
@@ -675,8 +634,9 @@ fn the_account_popovers_arrows_walk_its_statuses_and_the_durations_under_the_one
 fn the_account_bar_says_the_status_and_the_menu_marks_its_end_and_follows_a_new_one() {
     let (mut drawn, owls) = with_status();
     chosen(&mut drawn, owls, Choice::DoNotDisturb, Some(harness::WALL + 86_400));
-    assert!(shows(&drawn, ITEM, "Ada, Do not disturb"), "the account bar says it: {:#?}", labels(&drawn));
-    part_both(&mut drawn, &Part::control(ITEM, "Ada, Do not disturb"), "talk-status-dnd");
+    let row = part(&drawn, "UserRow");
+    drop(control_in(&drawn, &row, TEXT, "Do not disturb"));
+    part_both(&mut drawn, &Part::component("UserRow"), "talk-status-dnd");
     own_popover(&mut drawn, owls);
     let menu = statuses(&mut drawn);
     let marked = control_in(&drawn, &menu, ITEM, "Do not disturb Until tomorrow 12:00");
@@ -697,11 +657,13 @@ fn the_rail_says_what_is_unread_on_a_server() {
     let (window, owls) = talkative();
     let mut drawn = drawn(window, WINDOW);
     let name = starting(&drawn, ITEM, "Night Owls");
-    assert_eq!(name, "Night Owls", "nothing unread yet");
+    assert_eq!(name, "Night Owls, selected", "nothing unread yet");
     harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-bo", Some("bo"), true, 3, "hi"));
     drawn.shown.show(&drawn.window);
     settle(&mut drawn);
-    assert!(shows(&drawn, ITEM, "Night Owls, 3 mentions"), "{:#?}", labels(&drawn));
+    // A conversation is Home's, not its server's: the server's tile counts its channels alone.
+    assert!(shows(&drawn, ITEM, "Night Owls, selected"), "{:#?}", labels(&drawn));
+    assert!(shows(&drawn, ITEM, "1 unread DM"), "{:#?}", labels(&drawn));
     say(&mut drawn, owls, harness::told(told_by(5, 12, "bo", "hello")));
     part_both(&mut drawn, &Part::component("RailRegion"), "talk-rail-badge");
 }
@@ -884,7 +846,7 @@ fn channel_of(count: u64, body: fn(u64) -> String) -> (Drawn, PlaceId) {
     let (mut window, owls) = harness::chatting(&clock());
     window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
     tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
-    let messages = (1..=count).map(|place| told_by(place, place, "ada", &body(place))).collect();
+    let messages = (1..=count).map(|place| told_by(place, place, ADA, &body(place))).collect();
     let page = chat::Page { messages, older: false, newer: false, revision: count };
     tell(&mut window, owls, harness::first_page(page));
     (drawn(window, WINDOW), owls)
@@ -897,7 +859,7 @@ fn messages_arriving_mid_scroll_leave_the_rows_in_view_to_the_wheel() {
     let (mut drawn, owls) = channel_of(400, mixed_body);
     let up = wheeled_while(&mut drawn, 12, 60.0, 2, |drawn, step| {
         let place = 401 + step as u64;
-        tell(&mut drawn.window, owls, harness::told(told_by(place, place, "ada", &mixed_body(place))));
+        tell(&mut drawn.window, owls, harness::told(told_by(place, place, ADA, &mixed_body(place))));
         drawn.shown.show(&drawn.window);
     });
     assert!(up.iter().all(|(place, _)| *place < 400), "twelve notches leave the end as twelve arrive: {up:?}");
@@ -911,7 +873,7 @@ fn a_list_left_alone_after_a_scroll_comes_to_rest_at_every_scale() {
         let (mut window, owls) = harness::chatting(&clock());
         window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
         tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
-        let messages = (1..=400).map(|place| told_by(place, place, "ada", &mixed_body(place))).collect();
+        let messages = (1..=400).map(|place| told_by(place, place, ADA, &mixed_body(place))).collect();
         tell(
             &mut window,
             owls,
@@ -951,7 +913,7 @@ fn a_long_channel_moves_only_the_way_the_wheel_goes_and_keeps_to_its_end_as_mess
     let down = wheeled(&mut drawn, 60, -60.0);
     assert_eq!(down.last().map(|(place, _)| *place), Some(200), "and back down reach it: {down:?}");
     for place in 201..=205 {
-        say(&mut drawn, owls, harness::told(told_by(place, place, "ada", &long_body(place))));
+        say(&mut drawn, owls, harness::told(told_by(place, place, ADA, &long_body(place))));
         let shown = shown_at(&drawn);
         assert_eq!(newest(&drawn), Some(place), "the end follows what arrives: {shown:?}");
         let last = control_where(&drawn, place);
@@ -983,7 +945,7 @@ fn a_jump_puts_the_message_in_view_and_the_end_is_no_longer_followed() {
     go(&mut drawn, WindowMessage::At(owls, harness::discussion(DiscussionMessage::Jump(20))));
     let at = shown_at(&drawn).into_iter().find(|(place, _)| *place == 20);
     assert!(at.is_some_and(|(_, y)| y >= top - 0.5 && y < bottom), "message 20 at {at:?} in {top}..{bottom}");
-    say(&mut drawn, owls, harness::told(told_by(201, 201, "ada", "line 0201")));
+    say(&mut drawn, owls, harness::told(told_by(201, 201, ADA, "line 0201")));
     assert!(shown_at(&drawn).iter().any(|(place, _)| *place == 20), "a message arriving leaves the list where it was");
 }
 
@@ -995,7 +957,7 @@ fn an_older_page_read_above_leaves_the_messages_in_view_where_they_were() {
     window.set_room(screens::frame::Room { width: WINDOW.width as f32, height: WINDOW.height as f32 });
     tell(&mut window, owls, harness::discussion(DiscussionMessage::JumpToPresent));
     let page = |places: std::ops::RangeInclusive<u64>, older| chat::Page {
-        messages: places.map(|place| told_by(place, place, "ada", &long_body(place))).collect(),
+        messages: places.map(|place| told_by(place, place, ADA, &long_body(place))).collect(),
         older,
         newer: false,
         revision: 400,
@@ -1153,4 +1115,156 @@ fn control_where(drawn: &Drawn, place: u64) -> f32 {
         })
         .map(|element| element.absolute_position().y + element.size().height)
         .unwrap_or(f32::INFINITY)
+}
+
+/// The rows the content's list holds, as Rust said them: those built, then the one after the last.
+fn content_rows(drawn: &Drawn) -> Vec<ui::MessageRowView> {
+    use slint::Model;
+    let rows = drawn.shown.component().global::<ui::Chat<'_>>().get_content().list.rows;
+    (0..rows.row_count()).filter_map(|at| rows.row_data(at)).filter(|row| row.kind != ui::TimelineRow::Foot).collect()
+}
+
+/// The colour the one text named `label` inside `area` declares.
+fn ink_of(drawn: &Drawn, area: &Found, label: &str) -> slint::Color {
+    let named: Vec<Found> = parts(drawn, "Text")
+        .into_iter()
+        .filter(|found| found.inside(area) && found.element.accessible_label().is_some_and(|said| said == label))
+        .collect();
+    let [name] = named.as_slice() else { panic!("one {label:?} in the area: {}", named.len()) };
+    let ink = name.element.testable_property_value("ink");
+    let hex = ink.as_deref().and_then(|said| said.strip_prefix('#')).filter(|hex| hex.len() == 8);
+    let Some(rgba) = hex.and_then(|hex| u32::from_str_radix(hex, 16).ok()) else {
+        panic!("{label:?} declares no colour: {ink:?}")
+    };
+    let [red, green, blue, alpha] = rgba.to_be_bytes();
+    slint::Color::from_argb_u8(alpha, red, green, blue)
+}
+
+fn rgb_of(colour: slint::Color) -> design::Rgb {
+    design::Rgb::new(colour.red(), colour.green(), colour.blue())
+}
+
+/// Night Owls' #general, Ada the owner and Bo holding Admin, whose colour is `colour`; Bo has written there.
+fn coloured_by_role(colour: &str) -> (Window, PlaceId) {
+    let (mut window, owls) = harness::chatting(&clock());
+    harness::people_listed_as(
+        &mut window,
+        &clock(),
+        owls,
+        proto::status::Shown::Online,
+        &[(harness::ADA, &[harness::OWNER_ROLE]), ("bo", &[harness::ADMIN_ROLE])],
+    );
+    let mut roles = harness::server_roles();
+    roles[1].colour = Some(colour.to_owned());
+    tell(&mut window, owls, PlaceMessage::Server(screens::ServerMessage::RolesListed(Ok(roles))));
+    tell(&mut window, owls, harness::told(told_by(2, 6, "bo", "hi")));
+    (window, owls)
+}
+
+#[test]
+fn an_authors_name_wears_its_role_colour_made_readable() {
+    let picked = design::Rgb::hex(0x20_2020);
+    let (window, _) = coloured_by_role("#202020");
+    let drawn = drawn(window, WINDOW);
+    let palette = design::Palette::new(Scheme::Dark);
+    let made = palette.mark(picked).text;
+    assert_ne!(made, picked, "too dark to read on the ground as it stands");
+    let list = part(&drawn, "MessageList");
+    assert_eq!(rgb_of(ink_of(&drawn, &list, "Bo")), made, "the name is set in the role's colour, made readable");
+    let primary = palette.color(design::Role::Content(design::Content::Primary)).rgb;
+    assert_eq!(rgb_of(ink_of(&drawn, &list, harness::ADA)), primary, "Ada holds no role with a colour: plain");
+}
+
+#[test]
+fn a_conversations_author_is_plain() {
+    let (window, owls) = coloured_by_role("#e0a030");
+    let mut drawn = drawn(window, WINDOW);
+    harness::conversation_told(&mut drawn.window, &clock(), owls, conversation("c-bo", Some("bo"), true, 0, "hi"));
+    at_home(&mut drawn, owls, "c-bo");
+    let page = chat::Page { messages: vec![told_by(1, 1, "bo", "hello")], older: false, newer: false, revision: 1 };
+    let told = screens::DiscussionMessage::Page { timeline: harness::timeline_id("t-c-bo"), end: None, page: Ok(page) };
+    say(&mut drawn, owls, PlaceMessage::Home(told));
+    // The conversation's start names Bo too: the author is the name on the message's row.
+    let message = control(&drawn, ITEM, &starting(&drawn, ITEM, "Bo, "));
+    let primary = design::Palette::new(Scheme::Dark).color(design::Role::Content(design::Content::Primary)).rgb;
+    assert_eq!(rgb_of(ink_of(&drawn, &message, "Bo")), primary, "a conversation has no roles, so no colour");
+}
+
+#[test]
+fn the_owners_row_has_a_crown_saying_server_owner() {
+    use slint::Model;
+    let (window, _) = coloured_by_role("#e0a030");
+    let drawn = drawn(window, WINDOW);
+    let lines = drawn.shown.component().global::<ui::Members<'_>>().get_view().lines;
+    let line = |name: &str| {
+        (0..lines.row_count()).filter_map(|at| lines.row_data(at)).find(|line| line.text == name).expect(name)
+    };
+    let (ada, bo) = (line(harness::ADA), line("Bo"));
+    assert!(ada.owner && ada.crown_tip.as_str() == word(words::Phrase::ServerOwner), "the owner's crown");
+    assert!(!bo.owner && bo.crown_tip.is_empty(), "an admin has none");
+}
+
+#[test]
+fn the_edited_mark_has_its_date_in_a_tooltip() {
+    let (mut window, owls) = harness::chatting(&clock());
+    let mut edited = told_by(2, 6, "bo", "fixed it");
+    edited.edited_at = Some(harness::WALL + 3_600);
+    tell(&mut window, owls, harness::told(edited));
+    let drawn = drawn(window, WINDOW);
+    let open = drawn.window.open().and_then(|place| place.discussion()).expect("a channel");
+    let at = chat::local(harness::WALL + 3_600, open.zone()).expect("a time");
+    let said = crate::fixtures::WORDS.say(&words::Sentence::EditedAt(at)).to_string();
+    let tips: Vec<String> = content_rows(&drawn).iter().map(|row| row.edited_tip.to_string()).collect();
+    assert_eq!(tips.iter().filter(|tip| !tip.is_empty()).collect::<Vec<_>>(), [&said], "only the edited one: {tips:?}");
+    assert!(said.contains("2025"), "the whole date and the time: {said}");
+}
+
+#[test]
+fn the_new_line_merges_into_the_day_line() {
+    let clock = clock();
+    let (mut window, owls) = harness::chatting_read(&clock, 1, 2);
+    let next_day = told_by(2, 6, "bo", "morning");
+    let next_day = chat::Message { created_at: next_day.created_at + 24 * 3_600, ..next_day };
+    tell(&mut window, owls, harness::told(next_day.clone()));
+    tell(&mut window, owls, harness::told(chat::Message { place: 3, id: harness::message_id(3), ..next_day }));
+    let drawn = drawn(window, WINDOW);
+    let rows = content_rows(&drawn);
+    let shape: Vec<_> = rows.iter().map(|row| (row.kind, !row.new_mark.is_empty())).collect();
+    assert_eq!(
+        shape,
+        [
+            (ui::TimelineRow::Day, false),
+            (ui::TimelineRow::Message, false),
+            (ui::TimelineRow::Day, true),
+            (ui::TimelineRow::Message, false),
+            (ui::TimelineRow::Message, false),
+        ],
+        "the day the unread begin on carries the New mark and its message draws none of its own"
+    );
+    let days: Vec<String> =
+        rows.iter().filter(|row| row.kind == ui::TimelineRow::Day).map(|row| row.day.to_string()).collect();
+    assert!(
+        days.iter().all(|day| !day.contains("Today") && day.contains("2025")),
+        "the whole date, never Today: {days:?}"
+    );
+}
+
+#[test]
+fn the_new_line_stands_alone_between_two_messages_of_a_day() {
+    let clock = clock();
+    let (mut window, owls) = harness::chatting_read(&clock, 1, 2);
+    tell(&mut window, owls, harness::told(told_by(2, 6, "bo", "hi")));
+    tell(&mut window, owls, harness::told(told_by(3, 7, "bo", "there")));
+    let drawn = drawn(window, WINDOW);
+    let shape: Vec<_> = content_rows(&drawn).iter().map(|row| (row.kind, !row.new_mark.is_empty())).collect();
+    assert_eq!(
+        shape,
+        [
+            (ui::TimelineRow::Day, false),
+            (ui::TimelineRow::Message, false),
+            (ui::TimelineRow::Message, true),
+            (ui::TimelineRow::Message, false),
+        ],
+        "the first unread message draws the New line above itself, under no day line"
+    );
 }

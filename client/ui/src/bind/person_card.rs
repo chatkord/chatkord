@@ -166,20 +166,8 @@ pub(super) fn view(
 /// Their custom status in words and its emoji, set on `shown`.
 fn custom_line(custom: &CustomLine, place: &Place, held: &Held, shown: &mut PersonCardView) {
     shown.custom = said(custom.words.as_deref().unwrap_or_default());
-    match &custom.emoji {
-        Some(proto::rules::Reacted::Unicode(glyph)) => shown.custom_glyph = said(glyph),
-        Some(proto::rules::Reacted::Custom(id)) => {
-            let file = EmojiId::parse(id).and_then(|id| place.emoji_picture(&id));
-            if let Some(file) = file {
-                let slot = held.pictures.borrow_mut().slot(&Painted::Picture {
-                    picture: file,
-                    radius: design::Radius::None,
-                    faint: false,
-                });
-                shown.custom_pictured = slot != crate::picture::WITHHELD;
-                shown.custom_picture = slot.max(0);
-            }
-        }
-        None => {}
-    }
+    let emoji = super::place_held::status_emoji(custom.emoji.as_ref(), place, held);
+    shown.custom_glyph = emoji.glyph;
+    shown.custom_pictured = emoji.pictured;
+    shown.custom_picture = emoji.picture;
 }

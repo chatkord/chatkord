@@ -69,13 +69,13 @@ pub(crate) fn call(names: &[&str]) -> Window {
     let mut window = listed(voices());
     let id = first(&window);
     tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(harness::channel_id("a"))));
-    let ids = |name: &&str| Person::new(harness::member(&name.to_lowercase()), *name);
+    let ids = |name: &&str| Person::new(harness::member_named(name), *name);
     let members = names.iter().map(ids).collect();
-    let streams = names.iter().map(|name| (harness::member(&name.to_lowercase()), Track::Microphone)).collect();
+    let streams = names.iter().map(|name| (harness::member_named(name), Track::Microphone)).collect();
     let joined = RoomEvent::Joined { members, streams };
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(joined)));
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(lanes_up())));
-    let heard = RoomEvent::Levels(vec![(harness::member(&names[0].to_lowercase()), 90)]);
+    let heard = RoomEvent::Levels(vec![(harness::member_named(names[0]), 90)]);
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(heard)));
     window
 }

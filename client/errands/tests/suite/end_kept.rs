@@ -11,7 +11,7 @@ use testserver::Server;
 use tokio::time::Instant;
 
 const PASSWORD: &str = "a test password that is long enough";
-const ADA: &str = "ada";
+use screens::harness::ADA;
 const BEA: &str = "bea";
 const WAIT: Duration = Duration::from_secs(10);
 

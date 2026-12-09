@@ -18,7 +18,7 @@ export enum FrameShape {
     docked,
     /// The rail beside the content; the pane opens as a drawer at the rail's edge.
     pane-drawer,
-    /// The content alone; the rail and the pane open together as one drawer.
+    /// The content alone; the rail and the pane open together as the navigation page over the whole window.
     drawer,
 }
 
@@ -64,6 +64,26 @@ export struct FrameView {
     pane-splitter: string,
     /// Whether the folded frame's drawer is open over the content.
     drawer: bool,
+    /// Whether Home's list fills the pane's place: Home is shown, not a server.
+    home: bool,
+    /// Whether the person's own page fills the window above the bottom bar.
+    you: bool,
+    /// The room the mobile bottom bar and its rule take at the window's foot; nothing where it does not show.
+    bottom: length,
+    /// Whether the user panel floats over the rail's and the pane's foot.
+    panel: bool,
+    /// Where it starts from the window's left.
+    panel-x: length,
+    /// How wide it is.
+    panel-width: length,
+    /// The room under it to the window's foot.
+    panel-bottom: length,
+    /// How tall it is, with the call card over its row where one shows.
+    panel-height: length,
+    /// Its buttons roll in as the pointer comes.
+    panel-rolls: bool,
+    /// The room a list in the rail or the pane keeps at its foot, clear of the panel.
+    foot: length,
     /// Whether the top bar runs across the pane and the content.
     bar: bool,
     /// The room the top bar and its rule take.

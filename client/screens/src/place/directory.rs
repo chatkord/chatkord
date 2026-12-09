@@ -106,6 +106,20 @@ enum Newer {
     Strictly,
 }
 
+/// How many members a server has, and how many are online, as its directory knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Headcount {
+    /// The first reading of the members is under way: nothing is known to count.
+    Loading,
+    /// The members as last read and since told.
+    Known {
+        /// Those shown online.
+        online: usize,
+        /// Every member known.
+        members: usize,
+    },
+}
+
 /// The members, as last read and since told.
 #[derive(Clone, Debug, Default)]
 pub struct Directory {
@@ -154,6 +168,14 @@ impl Directory {
     /// Whether it knows none.
     pub fn is_empty(&self) -> bool {
         self.known.is_empty()
+    }
+
+    /// The members counted: loading while none is known and a listing is under way, else those online and all.
+    pub fn headcount(&self) -> Headcount {
+        if self.known.is_empty() && self.reading.is_some() {
+            return Headcount::Loading;
+        }
+        Headcount::Known { online: self.online.len(), members: self.by_name.len() }
     }
 
     /// Every member known, shown online then offline, each by name.
@@ -403,7 +425,7 @@ mod tests {
     use std::time::Instant;
     use terms::Ended;
 
-    const ADA: &str = "ada";
+    use crate::harness::ADA;
     const BO: &str = "bo";
 
     fn person(name: &str) -> Named {
@@ -413,6 +435,24 @@ mod tests {
     fn page(entries: Vec<(&str, Shown)>, presence: u64) -> PeoplePage {
         let entries = entries.into_iter().map(|(id, state)| (member(id), person(id), state.into())).collect();
         PeoplePage { entries, next: None, presence }
+    }
+
+    #[test]
+    fn the_headcount_loads_until_the_first_listing_ends_then_counts_who_is_online() {
+        let mut directory = Directory::default();
+        directory.begin();
+        assert_eq!(directory.headcount(), Headcount::Loading);
+        let first = PeoplePage {
+            entries: vec![(member(ADA), person("Ada"), Shown::Online.into())],
+            next: Some(ADA.into()),
+            presence: 1,
+        };
+        directory.page(first);
+        assert_eq!(directory.headcount(), Headcount::Loading, "a listing's pages replace the list only at its end");
+        directory.page(page(vec![(BO, Shown::Offline)], 1));
+        assert_eq!(directory.headcount(), Headcount::Known { online: 1, members: 2 });
+        directory.told(2, vec![(member(BO), Shown::Online.into())]);
+        assert_eq!(directory.headcount(), Headcount::Known { online: 2, members: 2 });
     }
 
     #[test]

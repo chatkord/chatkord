@@ -1,10 +1,11 @@
 //! The dialog layer: which dialog is open over the window, its frame's ✕ and scrim, the confirmation drawn from the
 //! model's `Dialog`, and the forms: inviting, making a channel, the set-up, a server's notifications, the debug report
-//! and the password, then a member's profile and the crop dialog over any of them. A password asked in one never reaches Slint: each key comes here and is added to the `Secret`
+//! and the password, then a member's profile, the custom status and the crop dialog over any of them. A password asked in one never reaches Slint: each key comes here and is added to the `Secret`
 //! kept in [`Kept`], whose whole goes back as the dialog's message.
 
 mod confirm;
 mod crop;
+mod custom_status;
 mod forms;
 mod notify;
 mod password;
@@ -34,6 +35,8 @@ pub(super) struct Kept {
     profile: profile::Kept,
     /// What the open crop dialog holds.
     crop: crop::Kept,
+    /// What the open custom status dialog holds.
+    custom: custom_status::Kept,
 }
 
 impl Kept {
@@ -47,6 +50,7 @@ impl Kept {
             report: report::Sends::default(),
             profile: profile::Kept::new(),
             crop: crop::Kept::new(),
+            custom: custom_status::Kept::new(),
         }
     }
 
@@ -93,6 +97,9 @@ fn view(window: &Window) -> DialogsView {
     if let Some(title) = profile::open(window) {
         return opened(DialogOpen::Profile, title);
     }
+    if let Some(title) = custom_status::open(window) {
+        return opened(DialogOpen::CustomStatus, title);
+    }
     DialogsView::default()
 }
 
@@ -120,6 +127,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         super::update(&form.get_view(), password::view(window, place, open), |now| form.set_view(now));
     }
     super::update(&global.get_profile(), profile::view(window, held, &kept.profile), |now| global.set_profile(now));
+    super::update(&global.get_custom(), custom_status::view(window, held, &kept.custom), |now| global.set_custom(now));
     super::update(&global.get_crop(), crop::view(window, held, &kept.crop), |now| global.set_crop(now));
 }
 
@@ -167,5 +175,6 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     report::wire(ui, send, held);
     password::wire(ui, send, held);
     profile::wire(ui, send, held);
+    custom_status::wire(ui, send, held);
     crop::wire(ui, send, held);
 }

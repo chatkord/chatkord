@@ -1,15 +1,15 @@
 //! What hangs over the call: the device menu, Audio controls, Voice options, the share panel, the popovers about a
-//! picture and a sound, and the window's own layers: the connection's popover, our own picker and the pane's panel.
+//! picture and a sound, and the window's own layers: the connection's popover and our own picker.
 
 use super::call::{Ctx, Kept, moved, said, tone};
 use super::call_cards;
 use super::{Held, rows};
 use crate::picture::{Painted, Pictures};
 use crate::{
-    AppView, AudioView, Call as Calls, CallButtonView, CallControl, CallPanelView, ChoiceRowView, DeviceSectionView,
-    DevicesView, GraphView, InfoLineView, InfoView, LineKind, MenuChoice, MinuteMark, Opens, OptionsView, OwnStats,
-    RateView, ShareSwitchView, ShareView, SoundRowView, SoundView, SourceCardView, SourcesView, StatColumn, StatRow,
-    StatTone, StatsView, SwitchRowView, VolumeView,
+    AppView, AudioView, Call as Calls, ChoiceRowView, DeviceSectionView, DevicesView, GraphView, InfoLineView,
+    InfoView, LineKind, MenuChoice, MinuteMark, OptionsView, OwnStats, RateView, ShareSwitchView, ShareView,
+    SoundRowView, SoundView, SourceCardView, SourcesView, StatColumn, StatRow, StatTone, StatsView, SwitchRowView,
+    VolumeView,
 };
 use choices::{Bounded, Ceiling, Codec, FrameRate, Kbits, PresetOrCustom, QualityPick, Resolution};
 use proto::video::Video;
@@ -606,61 +606,11 @@ fn sources(ctx: &Ctx<'_>, kept: &mut Kept, pictures: &mut Pictures) -> SourcesVi
     }
 }
 
-/// The call in the pane: where it is, the connection's bars, Share and Leave.
-fn panel(ctx: &Ctx<'_>) -> CallPanelView {
-    let (place, call, words) = (ctx.place, ctx.call, ctx.words);
-    let open = call.open() == Some(Over::Connection);
-    let status = call.health().and_then(|health| health.quality).map(screens::Quality::status);
-    let control = match (status, open) {
-        (Some(design::Status::Success), false) => CallControl::SignalStatusSomeSuccessOpenFalse,
-        (Some(design::Status::Warning), false) => CallControl::SignalStatusSomeWarningOpenFalse,
-        (Some(design::Status::Danger), false) => CallControl::SignalStatusSomeDangerOpenFalse,
-        (Some(design::Status::Info) | None, false) => CallControl::SignalStatusNoneOpenFalse,
-        (Some(design::Status::Success), true) => CallControl::SignalStatusSomeSuccessOpenTrue,
-        (Some(design::Status::Warning), true) => CallControl::SignalStatusSomeWarningOpenTrue,
-        (Some(design::Status::Danger), true) => CallControl::SignalStatusSomeDangerOpenTrue,
-        (Some(design::Status::Info) | None, true) => CallControl::SignalStatusNoneOpenTrue,
-    };
-    let bars = CallButtonView {
-        glyph: crate::Glyph::Signal,
-        control,
-        label: said(words.phrase(Phrase::StatsTitle)),
-        fault: SharedString::default(),
-        enabled: call.joined(),
-        arrow: SharedString::default(),
-        arrow_open: false,
-        opens: if open { Opens::Open } else { Opens::Shut },
-    };
-    let leave = CallButtonView {
-        glyph: crate::Glyph::PhoneOff,
-        control: CallControl::LeaveQuiet,
-        label: said(words.phrase(Phrase::LeaveTheCall)),
-        fault: SharedString::default(),
-        enabled: !call.leaving(),
-        arrow: SharedString::default(),
-        arrow_open: false,
-        opens: Opens::None,
-    };
-    CallPanelView {
-        shown: true,
-        place: said(words.say(&Sentence::In(call.channel.name.clone()))),
-        server: said(place.server().shown()),
-        open: said(words.phrase(Phrase::OpenTheCall)),
-        bars,
-        share: super::call::share(ctx),
-        leave,
-    }
-}
-
-/// What the window's layers and the pane's panel show of the live call.
-pub(super) fn over_window(
-    ctx: &Ctx<'_>,
-    kept: &mut Kept,
-    pictures: &mut Pictures,
-) -> (StatsView, SourcesView, CallPanelView) {
+/// What the window's layers show of the live call: the connection's popover and our own picker.
+pub(super) fn over_window(ctx: &Ctx<'_>, kept: &mut Kept, pictures: &mut Pictures) -> (StatsView, SourcesView) {
     let open = ctx.call.open();
     let shown_stats = if open == Some(Over::Connection) { stats(ctx, kept) } else { StatsView::default() };
-    (shown_stats, sources(ctx, kept, pictures), panel(ctx))
+    (shown_stats, sources(ctx, kept, pictures))
 }
 
 /// The messages of the panels' callbacks, sent to the call's place.

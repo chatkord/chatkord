@@ -62,6 +62,14 @@ pub(super) enum IdleSource {
     },
 }
 
+/// What a server holds unread, its channels' and its conversations' together.
+fn both(place: PlaceUnread) -> Unread {
+    Unread {
+        alerting: place.channels.alerting.saturating_add(place.conversations.alerting),
+        quiet: place.channels.quiet || place.conversations.quiet,
+    }
+}
+
 /// What the unread messages of every server make of the rail's badge and the launcher's count on the app's icon.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Badge {
@@ -84,16 +92,27 @@ pub enum BadgeShown {
 }
 
 impl Badge {
-    /// The badge of `places`' unread: the sum of those that alert, else a dot when some message that does not is
-    /// unread; an unconnected server keeps its last count, marked.
+    /// The badge of `places`' unread, channels and conversations both, as the launcher counts: the sum of those that
+    /// alert, else a dot when some message that does not is unread; an unconnected server keeps its last count,
+    /// marked.
     pub fn of(places: impl IntoIterator<Item = PlaceUnread>) -> Badge {
+        Badge::summed(places.into_iter().map(|place| (both(place), place.stale)))
+    }
+
+    /// The badge of `places`' channels alone, as a server's tile counts: its conversations are Home's.
+    pub fn of_channels(places: impl IntoIterator<Item = PlaceUnread>) -> Badge {
+        Badge::summed(places.into_iter().map(|place| (place.channels, place.stale)))
+    }
+
+    /// The badge of what each of several servers holds unread, and whether that count is the last one held.
+    fn summed(places: impl IntoIterator<Item = (Unread, bool)>) -> Badge {
         let mut counted = 0u32;
         let mut quiet = false;
         let mut stale = false;
-        for place in places {
-            counted = counted.saturating_add(place.unread.alerting);
-            quiet |= place.unread.quiet;
-            stale |= place.stale && (place.unread.alerting > 0 || place.unread.quiet);
+        for (unread, held) in places {
+            counted = counted.saturating_add(unread.alerting);
+            quiet |= unread.quiet;
+            stale |= held && (unread.alerting > 0 || unread.quiet);
         }
         let shown = match (counted, quiet) {
             (0, false) => BadgeShown::Nothing,
@@ -156,10 +175,10 @@ impl Window {
         Badge::of(self.places.iter().filter_map(|place| place.unread(wall)))
     }
 
-    /// One server's unread as the rail marks it.
+    /// One server's channels' unread as its tile in the rail marks it; its conversations are Home's.
     pub fn place_badge(&self, id: PlaceId) -> Badge {
         let Some(wall) = self.times.wall else { return Badge::default() };
-        Badge::of(self.place(id).and_then(|place| place.unread(wall)))
+        Badge::of_channels(self.place(id).and_then(|place| place.unread(wall)))
     }
 
     /// Whether this device shows a popup for what alerts.
@@ -235,11 +254,15 @@ impl Window {
         let (_, place, timeline) = self.alerts.popups.remove(at_place);
         let Some(zone) = self.place(place).map(|_| self.times.zone.clone()) else { return Vec::new() };
         let mut todo = vec![Ask::Show];
-        todo.extend(self.rail(place, at));
+        todo.extend(self.on_rail(place, at));
         self.desk.menu = None;
         self.layout.drawer = Drawer::Shut;
+        let mut told = None;
         if let Some(found) = self.places.iter_mut().find(|held| held.id() == place) {
-            todo.extend(found.open_timeline(&timeline, zone).into_iter().map(|asked| Ask::At(place, asked)));
+            todo.extend(found.open_timeline(&timeline, zone, &mut told).into_iter().map(|asked| Ask::At(place, asked)));
+        }
+        if let Some(Told::Conversation(conversation)) = told {
+            todo.extend(self.show_home(place, conversation));
         }
         todo
     }
@@ -324,10 +347,11 @@ impl Window {
         }
     }
 
-    /// The unread messages of every server are `Unread`; the badge of one is [`Window::place_badge`].
+    /// The unread messages of a server, channels and conversations both; the badge of its tile is
+    /// [`Window::place_badge`].
     pub fn unread_of(&self, id: PlaceId) -> Option<Unread> {
         let wall = self.times.wall?;
-        self.place(id).and_then(|place| place.unread(wall)).map(|held| held.unread)
+        self.place(id).and_then(|place| place.unread(wall)).map(both)
     }
 }
 

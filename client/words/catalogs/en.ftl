@@ -48,8 +48,6 @@ system-default = Default
 switch-here = Switch to this device
 # What a screen reader says after this account's own name.
 you-are = you
-# The side pane's call panel, which opens the call.
-open-the-call = Open the call
 # Beside this account in a channel it is in on another device.
 other-device = other device
 # Under the title of a call whose channel was deleted.
@@ -292,13 +290,6 @@ voice-section = Voice
 try-now = Try now
 pick-another = Pick another server in the list at any time.
 dismiss = Dismiss
-# After a server's name in the rail, for a screen reader: what its dot or ring says.
-rail-not-answering = not answering
-rail-signed-out = signed out
-rail-connecting = connecting
-rail-identity-changed = identity changed
-# After a server's name in the rail: the call this window is in is on it.
-rail-in-call = you're in a call here
 # Beside the username a signed-out server remembers: sign in as someone else.
 not-you = Not you? Use another account
 # A sign-in under way on a server's own panel.
@@ -595,7 +586,7 @@ on-this-device = On this device.
 leave-action = Leave
 # A toast.
 password-changed = Password changed. Your other devices are signed out.
-# The gear on the account strip, and the title over the settings pages.
+# The title over the settings pages.
 settings-label = Settings
 # The connection popover: its title (also the bars' name), the three grades, its two columns and their rows.
 stats-title = Connection
@@ -1173,7 +1164,7 @@ message-deleted = Message deleted
 edited = (edited)
 # The author of a message whose account is gone.
 former-member = Former member
-# The day lines between messages.
+# A day said against today, as a pin's time, a found file's day and a thread's last reply say it.
 today = Today
 yesterday = Yesterday
 day-line = { $weekday ->
@@ -1185,6 +1176,18 @@ day-line = { $weekday ->
     [6] Saturday
    *[7] Sunday
 } { day-month }
+# A day in full, as a day line and the edited tooltip say it: "Wednesday, 9 December 2026".
+day-full = { $weekday ->
+    [1] Monday
+    [2] Tuesday
+    [3] Wednesday
+    [4] Thursday
+    [5] Friday
+    [6] Saturday
+   *[7] Sunday
+}, { day-month } { $year }
+# The tooltip over "(edited)": the day in full, then the time to the minute.
+edited-at = { day-full } { $time }
 # At the top of the list while older messages are read.
 loading-older = Loading older messages…
 # Over the composer while the newest messages are not shown.
@@ -1524,12 +1527,20 @@ do-not-disturb = Do not disturb
 # the status.
 # The account's status, as its popover offers it and the account bar says it, and how long a status lasts.
 status = Status
-status-away = Away
+status-idle = Idle
 status-invisible = Invisible
+# How long a status lasts, as its submenu lists the choices.
+status-until-changed = Until I change it
+status-for-15-minutes = For 15 minutes
+status-for-30-minutes = For 30 minutes
 status-for-hour = For 1 hour
+status-for-3-hours = For 3 hours
+status-for-4-hours = For 4 hours
 status-for-eight-hours = For 8 hours
-status-until-tomorrow = Until tomorrow
-status-until-off = Until I turn it off
+status-for-24-hours = For 24 hours
+# Under a status in its menu.
+status-dnd-note = You won't receive notifications on desktop
+status-invisible-note = You'll appear offline
 # Under the status chosen while it has an end: a time today, else tomorrow's.
 status-until = Until { $when }
 status-until-tomorrow-at = Until tomorrow { $when }
@@ -1705,7 +1716,8 @@ settings-matches = { $count ->
     [one] { $count } match
    *[other] { $count } matches
 }
-settings-more = +{ $count }
+# Beyond what a row lists: chips in the settings search, faces in the rail's tooltip.
+more-count = +{ $count }
 open-page = Open
 go-back = Go back
 unsaved-changes = You have unsaved changes.
@@ -1933,3 +1945,102 @@ crop-avatar-failed = Failed to crop avatar. Try again.
 crop-icon-failed = Failed to crop icon. Try again.
 crop-banner-failed = Failed to crop banner. Try again.
 crop-failed = Couldn't crop image.
+
+# The servers rail and the Home tile, for a screen reader and the pointer.
+servers-sidebar = Servers sidebar
+# The Home tile's tooltip.
+direct-messages-tip = { $count ->
+    [one] { $count } unread DM
+   *[other] { $count } unread DMs
+}
+mark-all-dms-read = Mark all DMs as read
+show-inline-dms = Show inline DM list
+collapse-inline-dms = Collapse inline DM list
+show-dm-count-collapsed = Show unread DM count when collapsed
+# The mark over a tile that holds unread messages.
+new-pill = New
+# Lowercase fragments a screen reader adds after a tile's name.
+rail-selected = selected
+rail-unread = unread
+rail-muted = muted
+rail-voice-activity = voice activity
+rail-unavailable = temporarily unavailable
+# A tile's tooltip while its server is muted until a time.
+muted-until = Muted until { $when }
+rail-down = Something went wrong. We're working on it.
+# A server's tooltip: how many are online, and how many it has.
+online-count = { $count } online
+member-count = { $count ->
+    [one] { $count } member
+   *[other] { $count } members
+}
+# The user panel under the rail and the pane.
+user-settings = User settings
+user-controls = User controls
+open-user-menu-for = Open user menu for { $name }
+mute-microphone = Mute microphone
+unmute-microphone = Unmute microphone
+deafen-yourself = Deafen yourself
+undeafen-yourself = Undeafen yourself
+# The custom status: its dialog, its field and when it clears.
+set-custom-status = Set a custom status
+set-your-status = Set your status
+whats-happening = What's happening?
+# Beside the field: how many characters it holds of the most it takes.
+status-length = { $count }/{ $most }
+choose-an-emoji = Choose an emoji
+change-emoji = Change emoji
+clear-custom-status = Clear custom status
+clear-after = Clear after
+dont-clear = Don't clear
+# A duration's choice, with the moment it clears: "24 hours (tomorrow at 21:06)". `when` is today, tomorrow or other.
+clear-after-at = { $label } ({ $when ->
+    [today] today
+    [tomorrow] tomorrow
+   *[other] { day-month }
+} at { $time })
+update-my-status = Update my status
+# A duration as the custom status offers it standalone.
+after-15-minutes = 15 minutes
+after-30-minutes = 30 minutes
+after-1-hour = 1 hour
+after-3-hours = 3 hours
+after-4-hours = 4 hours
+after-8-hours = 8 hours
+after-24-hours = 24 hours
+after-3-days = 3 days
+# The call card above the user panel.
+in-voice-chat = In voice chat
+connecting-dots = Connecting...
+disconnected = Disconnected
+# The call card's button that leaves the call, and what its camera and share buttons say while the call is not yet joined.
+disconnect = Disconnect
+waiting-for-connection = Waiting for connection...
+# A rail tooltip's line for a server or a conversation muted with no end.
+muted-tip = Muted
+# A rail tile's mention badge, for a screen reader.
+mention-count = { $count ->
+    [one] { $count } mention
+   *[other] { $count } mentions
+}
+# The keys a tooltip's shortcut is shown as.
+key-ctrl = Ctrl
+key-shift = Shift
+ping = Ping: { $ms }ms
+audio-processing-focused = Audio processing (focused voice)
+audio-processing-raw = Audio processing (direct input, raw)
+turn-off-camera = Turn off camera
+share-your-screen = Share your screen
+configure-or-end-share = Configure or end screen share
+# A failed join: what its toast says.
+voice-connect-failed = Couldn't connect to voice. Please try again.
+# The card's line: the server, then the voice channel.
+call-place = { $server } / { $channel }
+# The mobile bottom bar and the pages it opens.
+primary-navigation = Primary navigation
+tab-home = Home
+tab-voice = Voice
+tab-you = You
+set-status = Set status
+online-status = Online status
+custom-status = Custom status

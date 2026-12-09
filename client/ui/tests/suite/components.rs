@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use i_slint_backend_testing::{AccessibleRole, ElementRoot};
 use proto::rules::Grant;
-use screens::harness;
+use screens::harness::{self, ADA};
 use screens::{
     CallMessage, LobbyMessage, PageMessage, Percent, PlaceId, PlaceMessage, UpdateFound, UpdateMessage, UpdateNotice,
     Window, WindowMessage,
@@ -744,14 +744,34 @@ pub(crate) fn pointer_states(drawn: &Drawn, role: AccessibleRole, label: &str, m
     vec![idle, hovered, pressed, tabbed]
 }
 
+/// The servers `names` remembered with Ada's account and signed in, the first open.
+fn servers_named(names: &[&str]) -> Window {
+    let rows = names
+        .iter()
+        .enumerate()
+        .map(|(n, name)| screens::Opening::Account(harness::server(&format!("s{n}.example.invalid"), name), ADA.into()))
+        .collect();
+    let (mut window, _) = Window::launch(rows, None, std::time::Instant::now());
+    for at in 0..names.len() {
+        let id = window.places()[at].id();
+        tell(&mut window, id, harness::flow(harness::token()));
+        tell(&mut window, id, harness::flow(harness::accepted(proto::rules::Grants::default())));
+    }
+    window
+}
+
 #[test]
-fn avatars_are_the_references() {
-    for (name, text) in [("latin", "Ada Lovelace"), ("greek", "Ελένη Παπά"), ("accent", "e\u{301}lan vital")] {
-        row_of(&format!("avatar-{name}"), |scheme| {
-            let drawn = drawn_in(call(&[text, "Bo"]), scheme);
-            let found = all(&drawn, AccessibleRole::Image, text);
-            assert!(found.len() >= 2, "{text}: {:#?}", crate::common::labels(&drawn));
-            found.iter().map(|found| cropped(&drawn, found, 4.0)).collect()
+fn a_servers_letters_in_each_script_are_the_references() {
+    let scripts = [("latin", "Ada Lovelace"), ("greek", "Ελένη Παπά"), ("accent", "e\u{301}lan vital")];
+    let names = scripts.map(|(_, name)| name);
+    for (script, name) in scripts {
+        row_of(&format!("server-letters-{script}"), |scheme| {
+            let drawn = drawn_in(servers_named(&names), scheme);
+            let tile = all_of(&drawn, AccessibleRole::ListItem)
+                .into_iter()
+                .find(|tile| tile.element.accessible_label().is_some_and(|said| said.starts_with(name)))
+                .unwrap_or_else(|| panic!("{name}'s tile: {:#?}", crate::common::labels(&drawn)));
+            vec![cropped(&drawn, &tile, 4.0)]
         });
     }
 }
@@ -778,7 +798,8 @@ fn statuses() -> Window {
 
 #[test]
 fn every_status_dot_is_the_reference() {
-    row_of("status-dots", |scheme| {
+    // The statuses as they stand, and the members' faces, each in a reference of cells as tall as one another.
+    let drawn_open = |scheme| {
         let mut drawn = drawn_in(statuses(), scheme);
         let card = control(&drawn, AccessibleRole::Groupbox, "Ada");
         let row = all_of(&drawn, AccessibleRole::ListItem)
@@ -787,19 +808,26 @@ fn every_status_dot_is_the_reference() {
             .expect("the card's status row");
         click(&drawn, row.centre);
         settle(&mut drawn);
+        drawn
+    };
+    row_of("status-dots", |scheme| {
+        let drawn = drawn_open(scheme);
         let menu = all(&drawn, AccessibleRole::Groupbox, "Ada")
             .into_iter()
             .find(|found| (found.size.width - design::STATUS_MENU_WIDTH).abs() < 0.5)
             .expect("the statuses beside the card");
-        let members = control(&drawn, AccessibleRole::List, "Members");
-        let mut cells: Vec<_> = ["Online", "Away", "Do not disturb", "Invisible"]
-            .iter()
-            .map(|word| cropped(&drawn, &control_in(&drawn, &menu, AccessibleRole::ListItem, word), 0.0))
-            .collect();
-        for name in ["Ada", "Bo", "grace", "mira"] {
-            cells.push(cropped(&drawn, &control_in(&drawn, &members, AccessibleRole::Image, name), 4.0));
+        for word in ["Online", "Idle", "Do not disturb", "Invisible"] {
+            control_in(&drawn, &menu, AccessibleRole::ListItem, word);
         }
-        cells
+        vec![cropped(&drawn, &menu, 0.0)]
+    });
+    row_of("status-dots-members", |scheme| {
+        let drawn = drawn_open(scheme);
+        let members = control(&drawn, AccessibleRole::List, "Members");
+        ["Ada", "Bo", "grace", "mira"]
+            .iter()
+            .map(|name| cropped(&drawn, &control_in(&drawn, &members, AccessibleRole::Image, name), 4.0))
+            .collect()
     });
 }
 
@@ -1165,19 +1193,17 @@ fn a_level_bar_at_each_end_and_between_is_the_reference() {
 
 #[test]
 fn audio_controls_with_others_and_alone_are_the_reference() {
-    row_of("audio-controls", |scheme| {
-        [&["Ada Lovelace", "Bo", "Grace"][..], &["Ada"][..]]
-            .into_iter()
-            .map(|names| {
-                let mut window = call(names);
-                let id = first(&window);
-                tell(&mut window, id, PlaceMessage::Call(CallMessage::AudioControls));
-                let drawn = drawn_in(window, scheme);
-                let heading = control(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::AudioControls));
-                cropped(&drawn, &within(&drawn, &heading, "Popover"), 8.0)
-            })
-            .collect()
-    });
+    // With others and alone apart: the two are of different heights, and a row would pad the shorter.
+    let open = |names: &[&str], scheme| {
+        let mut window = call(names);
+        let id = first(&window);
+        tell(&mut window, id, PlaceMessage::Call(CallMessage::AudioControls));
+        let drawn = drawn_in(window, scheme);
+        let heading = control(&drawn, AccessibleRole::Text, &WORDS.phrase(Phrase::AudioControls));
+        cropped(&drawn, &within(&drawn, &heading, "Popover"), 8.0)
+    };
+    row_of("audio-controls", |scheme| vec![open(&["Ada Lovelace", "Bo", "Grace"], scheme)]);
+    row_of("audio-controls-alone", |scheme| vec![open(&["Ada"], scheme)]);
 }
 
 /// #general with `body` said in it by Bo.
@@ -1277,7 +1303,7 @@ fn a_plain_field_in_each_state_is_the_reference() {
 fn a_secret_field_in_each_state_is_the_reference() {
     row_of("input-secret", |scheme| {
         let mut new_password = signing_in();
-        let standing = screens::Standing { must_change: true, ..harness::standing_as("ada") };
+        let standing = screens::Standing { must_change: true, ..harness::standing_as(ADA) };
         crate::door::told(
             &mut new_password,
             [

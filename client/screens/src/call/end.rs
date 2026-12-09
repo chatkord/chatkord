@@ -115,7 +115,7 @@ impl Place {
         }
     }
 
-    pub(super) fn call_over(&mut self, end: Option<End>, at: Moment) -> Vec<Ask> {
+    pub(super) fn call_over(&mut self, end: Option<End>, told: &mut Option<Told>, at: Moment) -> Vec<Ask> {
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         let mut todo = Vec::new();
         if let Some(call) = signed.call.as_mut() {
@@ -125,10 +125,18 @@ impl Place {
                 call.room.on(RoomEvent::Ended(end), at.now);
             }
             let leaving = call.leaving();
+            // A join that never connected has no call page worth keeping: it is put away and the toast says so.
+            let failed_join = !leaving && call.ended_why() == Some(Why::Failed) && !call.joined();
             call.ending = Ending::Over;
             // A call that ended by itself stays, to say so, until a person puts it away.
-            if call.live() || leaving {
+            if call.live() || leaving || failed_join {
                 todo = signed.end_call(&mut self.held, self.zone.clone());
+            }
+            if failed_join {
+                *told = Some(Told::Toast(Telling::of(
+                    design::Status::Danger,
+                    Sentence::Phrase(Phrase::VoiceConnectFailed),
+                )));
             }
         }
         todo.push(ops::list_channels());
@@ -350,5 +358,37 @@ mod tests {
             place::CallReturn::Faulted.told(),
             place::Message::Session(place::SessionMessage::CallFaulted)
         ));
+    }
+
+    #[test]
+    fn a_failed_join_puts_the_call_away_and_toasts_couldnt_connect() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let place = id(&window, 0);
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Lobby(place::LobbyMessage::Join(crate::harness::channel_id("lounge"))),
+        );
+        let unreached = End::Unreached(terms::LinkError::Timeout);
+        tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(Some(unreached))));
+        assert!(window.places()[0].call().is_none(), "no end card is kept for a join that never connected");
+        let toast = window.toast().expect("said in a toast");
+        assert_eq!(toast.said().in_english(), "Couldn't connect to voice. Please try again.");
+        assert_eq!(toast.kind(), design::Status::Danger);
+        assert_eq!(toast.action(), None);
+    }
+
+    #[test]
+    fn a_call_that_ends_after_joining_keeps_its_end_card() {
+        let clock = Clock(Instant::now());
+        let (mut window, place) = ada_in_call(&clock);
+        let unreached = End::Unreached(terms::LinkError::Timeout);
+        tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(Some(unreached))));
+        let call = window.places()[0].call().expect("a joined call that failed is kept to say so");
+        assert_eq!(call.ended_why(), Some(Why::Failed));
+        assert!(call.end_card(Grants::NONE).is_some());
+        assert!(window.toast().is_none());
     }
 }

@@ -71,7 +71,7 @@ design::listed! {
         Door,
         /// Ada, signed in to Night Owls (host `chat.example.invalid`) and Book club, her account at both, on a Linux
         /// desktop; a member of Night Owls with the default role's words, in the call in Lounge with grace speaking, Bo
-        /// muted and mira deafened, reading #general's three messages of 12 November 2026 (grace's, Bo's, mira's);
+        /// muted and mira deafened, reading #general's three messages of 9 December 2026 (grace's, Bo's, mira's);
         /// grace a host, Bo a regular and mira a moderator, all online; Night Owls's emoji and the device's recent
         /// picks listed.
         OwlsLounge,
@@ -122,9 +122,18 @@ struct Screen {
     name: &'static str,
     fixture: Fixture,
     then: fn(&mut Window),
-    /// The control pressed once drawn, by its label and which of those so labelled it is in reading order, so what it
-    /// opens hangs where a press puts it: it needs the drawn window, which a fixture's steps do not have.
-    press: Option<(&'static str, usize)>,
+    /// What is done to a control once drawn: it needs the drawn window, which a fixture's steps do not have.
+    press: Option<Reach>,
+}
+
+/// What is done to a control once the window is drawn, by its label and which of those so labelled it is in reading
+/// order.
+#[derive(Clone, Copy)]
+enum Reach {
+    /// Pressed, so what it opens hangs where a press puts it.
+    Press(&'static str, usize),
+    /// The pointer rested on it past a tooltip's delay.
+    Point(&'static str, usize),
 }
 
 /// Whether the screens and the canvas's states name each other and the same fixtures: what is wrong, if anything.
@@ -202,7 +211,7 @@ const SCREENS: &[Screen] = &[
         name: "settings.server.roles.back",
         fixture: Fixture::OwlsOwner,
         then: role_chosen,
-        press: Some(("Back to settings", 0)),
+        press: Some(Reach::Press("Back to settings", 0)),
     },
     Screen { name: "settings.server.roles.colour", fixture: Fixture::OwlsOwner, then: role_colour, press: None },
     Screen { name: "settings.server.roles.delete", fixture: Fixture::OwlsOwner, then: role_delete, press: None },
@@ -325,7 +334,7 @@ const SCREENS: &[Screen] = &[
         name: "settings.voice.video",
         fixture: Fixture::OwlsDevices,
         then: voice_video,
-        press: Some(("Video", 0)),
+        press: Some(Reach::Press("Video", 0)),
     },
     Screen {
         name: "settings.accessibility",
@@ -349,7 +358,7 @@ const SCREENS: &[Screen] = &[
         name: "settings.search.focused",
         fixture: Fixture::OwlsLounge,
         then: notifications,
-        press: Some(("Search settings", 0)),
+        press: Some(Reach::Press("Search settings", 0)),
     },
     Screen {
         name: "settings.search.results",
@@ -379,7 +388,7 @@ const SCREENS: &[Screen] = &[
         name: "dialog.profile.note",
         fixture: Fixture::OwlsGeneral,
         then: grace_profile_noted,
-        press: Some(("Note", 0)),
+        press: Some(Reach::Press("Note", 0)),
     },
     Screen { name: "dialog.profile.more", fixture: Fixture::OwlsGeneral, then: grace_profile_more, press: None },
     Screen { name: "sheet.profile.mobile", fixture: Fixture::OwlsGeneral, then: grace_card, press: None },
@@ -407,6 +416,26 @@ const SCREENS: &[Screen] = &[
         then: |window| cropping_server(window, false),
         press: None,
     },
+    Screen { name: "rail.home", fixture: Fixture::OwlsLounge, then: home_opened, press: None },
+    Screen {
+        name: "rail.hover",
+        fixture: Fixture::OwlsLounge,
+        then: |_| {},
+        press: Some(Reach::Point("Night Owls, selected, voice activity", 0)),
+    },
+    Screen { name: "rail.newpill", fixture: Fixture::OwlsLounge, then: more_servers, press: None },
+    Screen { name: "panel.call", fixture: Fixture::OwlsLounge, then: muted, press: None },
+    Screen { name: "panel.connecting", fixture: Fixture::OwlsLounge, then: joining_again, press: None },
+    Screen { name: "panel.failed", fixture: Fixture::OwlsGeneral, then: join_failed, press: None },
+    Screen {
+        name: "popover.own.status",
+        fixture: Fixture::OwlsGeneral,
+        then: own_card,
+        press: Some(Reach::Press("Online", 0)),
+    },
+    Screen { name: "dialog.customstatus", fixture: Fixture::OwlsGeneral, then: custom_status_dialog, press: None },
+    Screen { name: "mobile.bottombar", fixture: Fixture::OwlsLounge, then: |_| {}, press: None },
+    Screen { name: "mobile.you", fixture: Fixture::OwlsGeneral, then: you_page, press: None },
 ];
 
 /// Screens of the canvas not built yet, said instead of compared.
@@ -594,7 +623,28 @@ fn both(books: fn(&mut Window)) -> Window {
 
 /// Both servers, Night Owls listing `listed`, after `books`.
 fn both_listing(books: fn(&mut Window), listed: screens::ChannelList) -> Window {
-    let rows = vec![Opening::Account(night_owls(), ME.into()), Opening::Account(book_club(), ME.into())];
+    remembering(Vec::new(), books, listed)
+}
+
+/// Both servers and `more` after them, each signed in, after `books`.
+fn with_more(books: fn(&mut Window), more: Vec<Server>) -> Window {
+    let mut window = remembering(more.clone(), books, channels_of(&night_owls()));
+    for server in more {
+        let Some(id) = window.places().iter().find(|place| place.server().url == server.url).map(screens::Place::id)
+        else {
+            continue;
+        };
+        at(&mut window, id, flow(token()));
+        at(&mut window, id, flow(Report::Accepted { token: None, named: None, standing: ada_standing() }));
+        at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&server)))));
+    }
+    window
+}
+
+/// Night Owls, Book club and `more` remembered with Ada's account, Night Owls listing `listed`, after `books`.
+fn remembering(more: Vec<Server>, books: fn(&mut Window), listed: screens::ChannelList) -> Window {
+    let mut rows = vec![Opening::Account(night_owls(), ME.into()), Opening::Account(book_club(), ME.into())];
+    rows.extend(more.into_iter().map(|server| Opening::Account(server, ME.into())));
     let (window, _) = Window::launch(rows, None, Instant::now());
     // The emoji this device picked lately, as the canvas's picker lists them.
     let owl = screens::chat::ReactionEmoji::Custom(emoji_id("owlwave"));
@@ -670,8 +720,8 @@ fn arrive(window: &mut Window, owls: PlaceId, who: Vec<(&str, screens::Named)>) 
     at(window, owls, PlaceMessage::People(screens::PeopleMessage::Presence { generation: 2, shown }));
 }
 
-/// Today on the canvas, 12 November 2026, at its midnight in UTC.
-const TODAY: i64 = 1_794_441_600;
+/// Today on the canvas, 9 December 2026, at its midnight in UTC.
+const TODAY: i64 = 1_796_774_400;
 
 fn said(place: u64, author: &str, at: i64, body: &str) -> screens::chat::Message {
     screens::chat::Message {
@@ -805,7 +855,7 @@ fn in_general() -> Window {
     let mut window = both_listing(books_signed_in, listed);
     let owls = owls_of(&window);
     window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
+    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 12, 9)), moment());
     now_holding(&mut window, owls, proto::rules::Place::BOTTOM, member_words());
     lounge_seated(&mut window, owls);
     at(&mut window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Open(channel_id)));
@@ -841,6 +891,16 @@ fn pressed_named(drawn: &mut headless::Drawn, size: Size, label: &str, nth: usiz
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    settle(drawn);
+}
+
+/// The pointer rested on the `nth` control labelled `label`, past a tooltip's delay.
+fn pointed_named(drawn: &mut headless::Drawn, size: Size, label: &str, nth: usize) {
+    let Some(control) = survey(drawn, size).controls.into_iter().filter(|seen| seen.text == label).nth(nth) else {
+        panic!("no control {nth} labelled {label:?} to point at");
+    };
+    drawn.shown.window().dispatch_event(WindowEvent::PointerMoved { position: control.centre() });
+    headless::wait(std::time::Duration::from_millis(600));
     settle(drawn);
 }
 
@@ -1121,8 +1181,29 @@ fn books_signed_in(window: &mut Window) {
     let id = books(window);
     at(window, id, flow(token()));
     at(window, id, flow(Report::Accepted { token: None, named: None, standing: ada_standing() }));
-    at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&book_club())))));
-    book_club_seated(window, id);
+    let mut listed = channels_of(&book_club());
+    let reading = listed.standings.entry(screens::harness::channel_id("reading-list")).or_default();
+    (reading.unread, reading.mentions) = (3, 3);
+    at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    conversation(window, id, "mira", 0);
+    let owls = owls_of(window);
+    conversation(window, owls, "bo", 0);
+    conversation(window, owls, "grace", 3);
+}
+
+/// Ada's conversation with `with` on the server `id`, `mentions` of its messages unread, each mentioning her as any
+/// message in a conversation does.
+fn conversation(window: &mut Window, id: PlaceId, with: &str, mentions: u32) {
+    let mut told = screens::harness::conversation_wire(&format!("c-{with}"), Some(with), true);
+    told.user_ids = vec![ME.into(), with.into()];
+    told.standing = Some(proto::chatkord_v1::TimelineStanding {
+        timeline_id: told.timeline_id.clone(),
+        read: 1,
+        unread: mentions,
+        mentions,
+        followed: false,
+    });
+    at(window, id, PlaceMessage::Talk(screens::TalkMessage::Opened(Box::new(told))));
 }
 
 fn owls_of(window: &Window) -> PlaceId {
@@ -1379,7 +1460,7 @@ fn tonight_three() -> Vec<screens::chat::Message> {
 fn reading_general(window: &mut Window) {
     let owls = window.places()[0].id();
     window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
-    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 11, 12)), moment());
+    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 12, 9)), moment());
     let general = screens::harness::channel_id("general");
     at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
     let page = screens::chat::Page { messages: tonight_three(), older: false, newer: false, revision: 100 };
@@ -1495,13 +1576,6 @@ fn hosting_told() -> proto::chatkord_v1::ServerHosting {
         ..proto::rules::Hosting::DEFAULT.to_wire()
     };
     proto::chatkord_v1::ServerHosting { hosting: Some(hosting), switched_off: Vec::new() }
-}
-
-/// mira in Book club's Reading room, as the canvas has her.
-fn book_club_seated(window: &mut Window, id: PlaceId) {
-    let reading = screens::harness::channel_id("reading");
-    let people = occupants_placed(&["mira"]);
-    at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Occupancy { channel_id: reading, people }));
 }
 
 /// The two webhooks the canvas lists, or none.
@@ -2036,8 +2110,10 @@ fn staged(screen: &Screen, size: Size, scheme: Scheme) -> headless::Drawn {
     settle(&mut drawn);
     (screen.then)(&mut drawn.window);
     settle(&mut drawn);
-    if let Some((label, nth)) = screen.press {
-        pressed_named(&mut drawn, size, label, nth);
+    match screen.press {
+        Some(Reach::Press(label, nth)) => pressed_named(&mut drawn, size, label, nth),
+        Some(Reach::Point(label, nth)) => pointed_named(&mut drawn, size, label, nth),
+        None => {}
     }
     drawn
 }
@@ -2443,6 +2519,68 @@ fn own_card(window: &mut Window) {
     window.update(WindowMessage::Person(owls, screens::harness::member(ME), screens::PersonFrom::AccountBar), moment());
     let bio = "Runs this server. Ask me anything about the rules.";
     at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
+}
+
+/// Ada's microphone muted from her panel.
+fn muted(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Call(screens::CallMessage::ToggleMute));
+}
+
+/// Ada left Lounge and joined it again, its room not answered yet.
+fn joining_again(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Call(screens::CallMessage::Leave));
+    at(window, owls, PlaceMessage::Call(screens::CallMessage::CallOver(None)));
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Join(screens::harness::channel_id("lounge"))));
+}
+
+/// Lounge joined from #general and never reached.
+fn join_failed(window: &mut Window) {
+    let owls = owls_of(window);
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Join(screens::harness::channel_id("lounge"))));
+    let unreached = screens::End::Unreached(terms::LinkError::Timeout);
+    at(window, owls, PlaceMessage::Call(screens::CallMessage::CallOver(Some(unreached))));
+}
+
+/// Seven servers more remembered after Book club, each signed in, the last holding a mention: more than the rail shows.
+fn more_servers(window: &mut Window) {
+    let more = [
+        ("chess.example.invalid", "Chess Club"),
+        ("film.example.invalid", "Film Night"),
+        ("rust.example.invalid", "Rust Users"),
+        ("pixel.example.invalid", "Pixel Workshop"),
+        ("allotment.example.invalid", "Garden Allotment"),
+        ("quiz.example.invalid", "Quiz Zone"),
+        ("lantern.example.invalid", "Lantern Hall"),
+    ];
+    let servers: Vec<Server> = more.iter().map(|(host, name)| server(host, name, None)).collect();
+    *window = with_more(in_lounge_reading, servers);
+    let last = window.places().last().map(screens::Place::id).expect("the servers added");
+    let mut listed = channels_of(&book_club());
+    let general = listed.standings.entry(screens::harness::channel_id("general")).or_default();
+    (general.unread, general.mentions) = (1, 1);
+    at(window, last, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+}
+
+/// Home pressed on the rail: its list of conversations, the last one open.
+fn home_opened(window: &mut Window) {
+    window.update(WindowMessage::Home, moment());
+}
+
+/// One's own card's "Set a custom status": the dialog over #general, its draft the status held.
+fn custom_status_dialog(window: &mut Window) {
+    own_card(window);
+    window.update(WindowMessage::PersonCardPick(screens::PersonCardPick::CustomStatus), moment());
+}
+
+/// The mobile bottom bar's You: one's own page, with the custom status and the bio of `own_card`.
+fn you_page(window: &mut Window) {
+    let owls = owls_of(window);
+    custom_status(window, owls, ME, "Writing release notes");
+    let bio = "Runs this server. Ask me anything about the rules.";
+    at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
+    window.update(WindowMessage::Tab(screens::Tab::You), moment());
 }
 
 /// Sam, offline and holding no role but the default one, opened from the members column: a member since 21 September

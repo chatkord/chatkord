@@ -10,6 +10,48 @@ const OVERSCAN: f32 = 600.0;
 /// The rows built stand until the view comes this close to their edge.
 const STANDS: f32 = OVERSCAN / 2.0;
 
+/// What opens a message's line from above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opened {
+    /// The line before it, a message.
+    Row,
+    /// A day line, which says "New" itself when the message is the first unread.
+    Day,
+    /// The "New" line, drawn by the message's own row above it.
+    New,
+}
+
+/// One line of a discussion's list, as it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimelineLine<'a> {
+    /// The day the messages under it were sent.
+    Day {
+        /// The day, said whole.
+        day: chat::Date,
+        /// The first unread message is the one under it: the day line carries the "New" mark.
+        new: bool,
+    },
+    /// A message.
+    Message {
+        /// The message.
+        message: &'a chat::Message,
+        /// It starts a run: its author's name and picture are shown, else it carries one on.
+        starts_run: bool,
+        /// What opens it from above.
+        opened: Opened,
+    },
+}
+
+impl TimelineLine<'_> {
+    /// What the line is known by: the key of the row it is, so a list keeps its place across the change.
+    pub fn key(&self) -> RowKey {
+        match self {
+            TimelineLine::Day { day, .. } => RowKey::Day(*day),
+            TimelineLine::Message { message, .. } => RowKey::Message(message.place),
+        }
+    }
+}
+
 /// What a list's view is given that where the list says it is can change: a report that leaves it as it was is not
 /// drawn.
 #[derive(Debug, PartialEq)]
@@ -147,9 +189,35 @@ impl Discussion {
         self.stand();
     }
 
+    /// The list's lines, oldest first, as the list draws them: the rows with the "New" line decided. The first
+    /// message past the read mark `me` did not write opens with the "New" line, merged into the day line over it when
+    /// the day begins there, else drawn on its own; it stays while the discussion stays open.
+    pub fn lines(&self, me: Option<&MemberId>) -> Vec<TimelineLine<'_>> {
+        let first_unread = self.first_unread(me);
+        let mut lines = Vec::new();
+        for row in self.rows() {
+            match row {
+                Row::Day(day) => lines.push(TimelineLine::Day { day, new: false }),
+                Row::Message { message, starts_run } => {
+                    let unread = first_unread == Some(message.place);
+                    let opened = match (lines.last_mut(), unread) {
+                        (Some(TimelineLine::Day { new, .. }), unread) => {
+                            *new = unread;
+                            Opened::Day
+                        }
+                        (_, true) => Opened::New,
+                        (_, false) => Opened::Row,
+                    };
+                    lines.push(TimelineLine::Message { message, starts_run, opened });
+                }
+            }
+        }
+        lines
+    }
+
     /// The list's rows, oldest first. A thread's replies follow its root, so the day of the first is said only when
     /// it is not the root's.
-    pub fn rows(&self) -> Vec<Row<'_>> {
+    pub(super) fn rows(&self) -> Vec<Row<'_>> {
         let mut rows = self.timeline().map(|timeline| chat::rows(timeline, &self.zone)).unwrap_or_default();
         let root_day = self.root.as_ref().and_then(Root::sent_at).and_then(|at| chat::local(at, &self.zone));
         if let (Some(root), Some(Row::Day(first))) = (root_day, rows.first())
@@ -308,6 +376,54 @@ mod tests {
 
     fn open(window: &Window) -> super::Discussion {
         window.places()[0].discussion().cloned().unwrap()
+    }
+
+    /// The kind and opening of each line of #general's list: a day, said with whether it says "New", or a message
+    /// by its place and what opens it.
+    fn shape(window: &Window) -> Vec<String> {
+        let place = &window.places()[0];
+        let lines = place.discussion().map(|open| open.lines(place.me())).unwrap_or_default();
+        lines
+            .iter()
+            .map(|line| match line {
+                super::TimelineLine::Day { new, .. } => format!("day new={new}"),
+                super::TimelineLine::Message { message, opened, .. } => format!("m{} {opened:?}", message.place),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_new_line_merges_into_the_day_line_at_a_day_boundary() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting_read(&clock, 1, 2);
+        let next = chat::Message { created_at: 1_763_035_200 + 24 * 3_600, ..said(2, 6, "bo", "morning") };
+        tell(&mut window, &clock, owls, told(next));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            told(chat::Message { created_at: 1_763_035_200 + 24 * 3_600, ..said(3, 7, "bo", "hi") }),
+        );
+        assert_eq!(
+            shape(&window),
+            ["day new=false", "m1 Day", "day new=true", "m2 Day", "m3 Row"],
+            "the day line carries it and its message opens under the day"
+        );
+        let place = &window.places()[0];
+        let keys: Vec<_> = open(&window).lines(place.me()).iter().map(super::TimelineLine::key).collect();
+        let rows: Vec<_> = open(&window).rows().iter().map(chat::Row::key).collect();
+        assert_eq!(keys, rows, "a list keeps its place: the keys are the rows'");
+    }
+
+    #[test]
+    fn the_new_line_stands_alone_mid_day() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting_read(&clock, 1, 2);
+        tell(&mut window, &clock, owls, told(said(2, 6, "bo", "hi")));
+        tell(&mut window, &clock, owls, told(said(3, 7, "bo", "there")));
+        assert_eq!(shape(&window), ["day new=false", "m1 Day", "m2 New", "m3 Row"]);
+        window.update(crate::WindowMessage::Focused, clock.at());
+        assert_eq!(shape(&window), ["day new=false", "m1 Day", "m2 New", "m3 Row"], "reading it keeps the line");
     }
 
     #[test]

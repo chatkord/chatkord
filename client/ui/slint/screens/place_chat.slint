@@ -39,6 +39,8 @@ export enum DiscussionSlot {
     thread,
     /// The chat beside a call.
     call-chat,
+    /// The conversation Home shows.
+    home,
 }
 
 /// What a header is of.
@@ -194,6 +196,8 @@ export struct PreviewBarView {
 
 /// The composer and what stands over and under it, as Rust says it.
 export struct ComposerView {
+    /// The room above and under the field inside the box: the frame decides it, as the shape does.
+    pad: length,
     /// Whether a message may be written here; else `gone` says why not.
     writable: bool,
     /// Why nothing may be written.
@@ -480,10 +484,13 @@ export global Chat {
     in property <DiscussionView> thread;
     /// The call's chat's.
     in property <DiscussionView> call-chat;
+    /// The conversation Home shows.
+    in property <DiscussionView> home;
     /// Where each pane's list is, kept apart from its view so a scroll changes nothing else.
     in property <ListPlace> content-place;
     in property <ListPlace> thread-place;
     in property <ListPlace> call-chat-place;
+    in property <ListPlace> home-place;
 
     callback back(slot: DiscussionSlot);
     callback close(slot: DiscussionSlot);
@@ -852,17 +859,14 @@ component MessageList inherits Rectangle {
             if row.kind == TimelineRow.day: VerticalLayout {
                 padding-top: Size.day-line-above;
                 padding-bottom: Size.day-line-below;
-                padding-left: root.side;
-                padding-right: root.side;
                 DayLine {
                     day: row.day;
+                    mark: row.new-mark;
                 }
             }
             if row.kind == TimelineRow.message && row.new-mark != "": VerticalLayout {
-                padding-top: Size.space-s + Size.space-xxs;
-                padding-bottom: Size.space-xxs;
-                padding-left: root.side;
-                padding-right: root.side;
+                padding-top: Size.new-line-above;
+                padding-bottom: Size.new-line-below;
                 NewLine {
                     said: row.new-mark;
                     label: list.new-label;
@@ -1373,8 +1377,11 @@ component Bottom inherits VerticalLayout {
                 }
             }
             HorizontalLayout {
-                padding-right: Size.space-xs;
-                spacing: Size.space-xs;
+                padding-left: Size.composer-pad-x;
+                padding-right: Size.composer-pad-x;
+                padding-top: composer.pad;
+                padding-bottom: composer.pad;
+                spacing: Size.composer-gap;
                 ComposerField {
                     text: composer.text;
                     placeholder: composer.placeholder;
@@ -1406,9 +1413,11 @@ component Bottom inherits VerticalLayout {
                         Chat.chose-current(slot);
                     }
                 }
+                // The buttons stand at the top, beside the field's first line, as the field grows down.
                 if composer.count != "": VerticalLayout {
-                    alignment: end;
+                    alignment: start;
                     Label {
+                        height: Size.hit-target;
                         text: composer.count;
                         look: Type.stamp;
                         color: composer.over ? Colors.status-danger-text : Colors.content-muted;
@@ -1416,8 +1425,7 @@ component Bottom inherits VerticalLayout {
                     }
                 }
                 if composer.attach != "": VerticalLayout {
-                    alignment: end;
-                    padding-bottom: Size.space-xs;
+                    alignment: start;
                     IconButton {
                         text: composer.attach;
                         glyph-size: Size.icon-composer;
@@ -1428,8 +1436,7 @@ component Bottom inherits VerticalLayout {
                     }
                 }
                 VerticalLayout {
-                    alignment: end;
-                    padding-bottom: Size.space-xs;
+                    alignment: start;
                     IconButton {
                         text: composer.emoji;
                         glyph-size: Size.icon-composer;
@@ -1441,8 +1448,7 @@ component Bottom inherits VerticalLayout {
                     }
                 }
                 VerticalLayout {
-                    alignment: end;
-                    padding-bottom: Size.space-xs;
+                    alignment: start;
                     Button {
                         text: composer.send;
                         icon: Icons.paper-plane-right;
@@ -1461,9 +1467,16 @@ component Bottom inherits VerticalLayout {
 }
 
 /// The emoji picker: a search, the skin tone, the sections as tabs and every section's emoji in one list under its heading.
-component Picker inherits Surface {
-    in property <DiscussionSlot> slot;
+export component Picker inherits Surface {
     in property <PickerView> picker;
+    /// The search was edited to `text`, a tab was pressed by its place, an emoji by its place in the list, and the
+    /// list scrolled to `offset`.
+    callback query(text: string);
+    callback tab(index: int);
+    callback pick(index: int);
+    callback scrolled(offset: length);
+    /// Escape was pressed in it.
+    callback escaped();
     elevation: Elevation.overlay;
     radius: Size.radius-xl;
     edged: true;
@@ -1474,149 +1487,160 @@ component Picker inherits Surface {
     accessible-role: AccessibleRole.groupbox;
     accessible-label: picker.label;
     TouchArea { }
-    VerticalLayout {
-        padding: Size.space-s;
-        spacing: Size.space-xs;
-        HorizontalLayout {
-            spacing: Size.space-xs;
-            TextField {
-                text: picker.query;
-                label: picker.search;
-                placeholder: picker.search;
-                edited(text) => {
-                    Chat.picker-query(slot, text);
-                }
-                takes-focus: true;
+    // Keys not taken inside it come up here: Escape is the picker's to close.
+    FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.escaped();
+                return accept;
             }
-            Rectangle {
-                width: Size.field-height;
-                height: Size.field-height;
-                background: tone-touch.has-hover ? Colors.surface-hover : transparent;
-                border-radius: Size.input-radius;
-                accessible-role: button;
-                accessible-label: picker.tone-label;
-                accessible-action-default => {
-                    Chat.tone();
+            reject
+        }
+        VerticalLayout {
+            padding: Size.space-s;
+            spacing: Size.space-xs;
+            HorizontalLayout {
+                spacing: Size.space-xs;
+                TextField {
+                    text: picker.query;
+                    label: picker.search;
+                    placeholder: picker.search;
+                    edited(text) => {
+                        root.query(text);
+                    }
+                    takes-focus: true;
                 }
-                Text {
-                    text: picker.tone;
-                    font-family: Type.emoji-family;
-                    font-size: Type.body.size;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    accessible-role: none;
-                }
-                tone-touch := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
+                Rectangle {
+                    width: Size.field-height;
+                    height: Size.field-height;
+                    background: tone-touch.has-hover ? Colors.surface-hover : transparent;
+                    border-radius: Size.input-radius;
+                    accessible-role: button;
+                    accessible-label: picker.tone-label;
+                    accessible-action-default => {
                         Chat.tone();
                     }
-                }
-            }
-        }
-        HorizontalLayout {
-            spacing: Size.space-xxs;
-            alignment: start;
-            for tab[index] in picker.tabs: Rectangle {
-                width: Size.hit-target;
-                height: Size.hit-target;
-                background: tab.chosen ? Colors.surface-hover : transparent;
-                border-radius: Size.row-radius;
-                accessible-role: radio-button;
-                accessible-label: tab.label;
-                accessible-checkable: true;
-                accessible-checked: tab.chosen;
-                accessible-action-default => {
-                    Chat.picker-tab(slot, index);
-                }
-                Icon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    source: tab.kind == PickerTabKind.recent ? Icons.clock
-                        : tab.kind == PickerTabKind.smileys ? Icons.smiley
-                        : tab.kind == PickerTabKind.people ? Icons.hand-waving
-                        : tab.kind == PickerTabKind.nature ? Icons.leaf
-                        : tab.kind == PickerTabKind.food ? Icons.bowl-food
-                        : tab.kind == PickerTabKind.activities ? Icons.game-controller
-                        : tab.kind == PickerTabKind.objects ? Icons.magnet : Icons.hash-bold;
-                    size: Size.icon-bar;
-                    tint: tab.chosen ? Colors.content-primary : Colors.content-muted;
-                    visible: tab.kind != PickerTabKind.server;
-                }
-                if tab.kind == PickerTabKind.server: Avatar {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                    view: tab.server;
-                    size: AvatarSize.xs;
-                }
-                TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        Chat.picker-tab(slot, index);
+                    Text {
+                        text: picker.tone;
+                        font-family: Type.emoji-family;
+                        font-size: Type.body.size;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    tone-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            Chat.tone();
+                        }
                     }
                 }
             }
-        }
-        Divider { }
-        if picker.none != "": Label {
-            text: picker.none;
-            look: Type.small;
-            color: Colors.content-muted;
-        }
-        list := ScrollArea {
-            fill-height: false;
-            moved => {
-                Chat.picker-scrolled(slot, self.scrolled);
-            }
-            Rectangle {
-                property <length> cell-width: self.width / picker.columns;
-                height: picker.heads * Size.emoji-picker-heading + picker.rows * Size.emoji-cell;
-                for cell[index] in picker.cells: Rectangle {
-                    x: cell.col * parent.cell-width;
-                    y: cell.heads * Size.emoji-picker-heading + cell.rows * Size.emoji-cell;
-                    width: cell.heading != "" ? parent.width : parent.cell-width;
-                    height: cell.heading != "" ? Size.emoji-picker-heading : Size.emoji-cell;
-                    if cell.heading != "": SectionHeading {
-                        y: parent.height - self.height - Size.space-xs;
-                        text: cell.heading;
+            HorizontalLayout {
+                spacing: Size.space-xxs;
+                alignment: start;
+                for tab[index] in picker.tabs: Rectangle {
+                    width: Size.hit-target;
+                    height: Size.hit-target;
+                    background: tab.chosen ? Colors.surface-hover : transparent;
+                    border-radius: Size.row-radius;
+                    accessible-role: radio-button;
+                    accessible-label: tab.label;
+                    accessible-checkable: true;
+                    accessible-checked: tab.chosen;
+                    accessible-action-default => {
+                        root.tab(index);
                     }
-                    if cell.heading == "": Rectangle {
-                        background: cell-touch.has-hover ? Colors.surface-hover : transparent;
-                        border-radius: Size.row-radius;
-                        accessible-role: button;
-                        accessible-label: cell.label;
-                        accessible-action-default => {
-                            Chat.picker-pick(slot, index);
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: tab.kind == PickerTabKind.recent ? Icons.clock
+                            : tab.kind == PickerTabKind.smileys ? Icons.smiley
+                            : tab.kind == PickerTabKind.people ? Icons.hand-waving
+                            : tab.kind == PickerTabKind.nature ? Icons.leaf
+                            : tab.kind == PickerTabKind.food ? Icons.bowl-food
+                            : tab.kind == PickerTabKind.activities ? Icons.game-controller
+                            : tab.kind == PickerTabKind.objects ? Icons.magnet : Icons.hash-bold;
+                        size: Size.icon-bar;
+                        tint: tab.chosen ? Colors.content-primary : Colors.content-muted;
+                        visible: tab.kind != PickerTabKind.server;
+                    }
+                    if tab.kind == PickerTabKind.server: Avatar {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        view: tab.server;
+                        size: AvatarSize.xs;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.tab(index);
                         }
-                        if !cell.pictured && cell.glyph != "": Text {
-                            text: cell.glyph;
-                            font-family: Type.emoji-family;
-                            font-size: Size.emoji-cell-glyph;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                            accessible-role: none;
+                    }
+                }
+            }
+            Divider { }
+            if picker.none != "": Label {
+                text: picker.none;
+                look: Type.small;
+                color: Colors.content-muted;
+            }
+            list := ScrollArea {
+                fill-height: false;
+                moved => {
+                    root.scrolled(self.scrolled);
+                }
+                Rectangle {
+                    property <length> cell-width: self.width / picker.columns;
+                    height: picker.heads * Size.emoji-picker-heading + picker.rows * Size.emoji-cell;
+                    for cell[index] in picker.cells: Rectangle {
+                        x: cell.col * parent.cell-width;
+                        y: cell.heads * Size.emoji-picker-heading + cell.rows * Size.emoji-cell;
+                        width: cell.heading != "" ? parent.width : parent.cell-width;
+                        height: cell.heading != "" ? Size.emoji-picker-heading : Size.emoji-cell;
+                        if cell.heading != "": SectionHeading {
+                            y: parent.height - self.height - Size.space-xs;
+                            text: cell.heading;
                         }
-                        if cell.pictured: Image {
-                            source: Pictures.slots[cell.picture];
-                            width: Size.emoji-cell-picture;
-                            height: Size.emoji-cell-picture;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            image-fit: contain;
-                        }
-                        // A server's own whose picture the host does not hold yet keeps its place.
-                        if !cell.pictured && cell.glyph == "": Rectangle {
-                            width: Size.emoji-cell-picture;
-                            height: Size.emoji-cell-picture;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            background: Colors.surface-inset;
-                            border-radius: Size.radius-s;
-                        }
-                        cell-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                Chat.picker-pick(slot, index);
+                        if cell.heading == "": Rectangle {
+                            background: cell-touch.has-hover ? Colors.surface-hover : transparent;
+                            border-radius: Size.row-radius;
+                            accessible-role: button;
+                            accessible-label: cell.label;
+                            accessible-action-default => {
+                                root.pick(index);
+                            }
+                            if !cell.pictured && cell.glyph != "": Text {
+                                text: cell.glyph;
+                                font-family: Type.emoji-family;
+                                font-size: Size.emoji-cell-glyph;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            if cell.pictured: Image {
+                                source: Pictures.slots[cell.picture];
+                                width: Size.emoji-cell-picture;
+                                height: Size.emoji-cell-picture;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                image-fit: contain;
+                            }
+                            // A server's own whose picture the host does not hold yet keeps its place.
+                            if !cell.pictured && cell.glyph == "": Rectangle {
+                                width: Size.emoji-cell-picture;
+                                height: Size.emoji-cell-picture;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                background: Colors.surface-inset;
+                                border-radius: Size.radius-s;
+                            }
+                            cell-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.pick(index);
+                                }
                             }
                         }
                     }
@@ -1833,9 +1857,11 @@ export component ChatPane inherits Rectangle {
     /// Which discussion this is.
     in property <DiscussionSlot> slot: DiscussionSlot.content;
     property <DiscussionView> view: slot == DiscussionSlot.content ? Chat.content
-        : slot == DiscussionSlot.thread ? Chat.thread : Chat.call-chat;
+        : slot == DiscussionSlot.thread ? Chat.thread
+        : slot == DiscussionSlot.home ? Chat.home : Chat.call-chat;
     property <ListPlace> place: slot == DiscussionSlot.content ? Chat.content-place
-        : slot == DiscussionSlot.thread ? Chat.thread-place : Chat.call-chat-place;
+        : slot == DiscussionSlot.thread ? Chat.thread-place
+        : slot == DiscussionSlot.home ? Chat.home-place : Chat.call-chat-place;
     background: Colors.surface-base;
     VerticalLayout {
         Header {
@@ -1933,8 +1959,19 @@ export component ChatPane inherits Rectangle {
                 : root.height - self.height - Size.composer-room - Size.space-xxl;
             close-policy: close-on-click-outside;
             Picker {
-                slot: root.slot;
                 picker: view.picker;
+                query(text) => {
+                    Chat.picker-query(root.slot, text);
+                }
+                tab(index) => {
+                    Chat.picker-tab(root.slot, index);
+                }
+                pick(index) => {
+                    Chat.picker-pick(root.slot, index);
+                }
+                scrolled(offset) => {
+                    Chat.picker-scrolled(root.slot, offset);
+                }
             }
         }
     }

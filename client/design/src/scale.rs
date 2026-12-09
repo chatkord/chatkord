@@ -8,6 +8,8 @@ use crate::scheme::Scheme;
 
 /// The most lines the composer grows to before it scrolls.
 pub const COMPOSER_ROWS: u16 = 8;
+/// The most faces a rail tooltip's voice row shows before it counts the rest: Fluxer's `AvatarStack` maximum.
+pub const RAIL_TIP_FACES: usize = 3;
 /// The most lines of a bio a person's card shows, as Fluxer's `line-clamp` cuts it; the rest is the profile's.
 pub const PERSON_CARD_BIO_LINES: u16 = 5;
 /// A dashed edge's dash and the gap after it, as the rail's add tile draws them: an add button's edge.
@@ -47,6 +49,14 @@ pub const POP_OUT_MOST: (f32, f32) = (960.0, 540.0);
 pub fn pop_out_size(display: f32) -> (f32, f32) {
     let width = (display / 4.0).clamp(POP_OUT_LEAST.0, POP_OUT_MOST.0);
     (width, width * POP_OUT_MOST.1 / POP_OUT_MOST.0)
+}
+
+/// The size a server's letters are set at, as a share of its picture's side, by how many letters there are: one or two
+/// at 18 on a 48 picture, then 16, 14, 12 and, from six, 10.
+pub fn acronym_share(letters: usize) -> f32 {
+    const SIZES: [f32; 6] = [18.0, 18.0, 16.0, 14.0, 12.0, 10.0];
+    let at = letters.clamp(1, SIZES.len()) - 1;
+    SIZES.get(at).map_or(SIZES[0], |size| size / 48.0)
 }
 
 /// A card's corners in the picker.
@@ -523,6 +533,38 @@ listed! {
         Author,
         /// A message's time beside its author, and in the gutter of one that carries a run on.
         Stamp,
+        /// The heading over Home's list of conversations: Fluxer's 14/18 600.
+        HomeHeading,
+        /// A conversation's name on Home's list: 16/20 500.
+        HomeName,
+        /// A day line's label: Fluxer's `ChannelDivider` text, 12/16 500.
+        DayLabel,
+        /// The word on the New tag, set in capitals: 10/13 700 with its tracking.
+        NewTag,
+        /// The "+n" after a rail tooltip's faces: 10/13 600.
+        FaceCount,
+        /// A tab's label in the mobile bottom bar: 10/15 600, the 1.5 leading the body hands down.
+        TabLabel,
+        /// The box the "(edited)" mark is set in, which gives it its line: 12 on the message's line.
+        EditedBox,
+        /// The "(edited)" mark itself: 10 on the message's line.
+        EditedMark,
+        /// The name in the user panel: Fluxer's 14/18 500.
+        UserName,
+        /// The status line under that name: Fluxer's 11/14 500.
+        UserStatus,
+        /// The call card's state, "Connected": Fluxer's 14/18 600.
+        CallState,
+        /// The count in a rail tile's mention badge: 11 at 600 on the body's 1.5 leading.
+        MentionBadge,
+        /// A rail tile's tooltip name: Fluxer's 16 at 1.4, 600.
+        RailTipName,
+        /// A rail tile's tooltip counts: Fluxer's 13 at 1.2, on the tooltip's 500.
+        RailTipStat,
+        /// A key's cap in a key hint: Fluxer's 11 on a line of its own height, 600.
+        KeyCap,
+        /// A line under the name in a rail tile's tooltip: Fluxer's 14 on the tooltip's 18, 500.
+        RailTipNote,
     }
 }
 
@@ -531,7 +573,8 @@ impl TypeStyle {
     pub const fn size(self) -> f32 {
         match self {
             TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption => 12.0,
-            TypeStyle::Stamp | TypeStyle::Muted => 12.0,
+            TypeStyle::Stamp | TypeStyle::Muted | TypeStyle::DayLabel | TypeStyle::EditedBox => 12.0,
+            TypeStyle::NewTag | TypeStyle::FaceCount | TypeStyle::TabLabel | TypeStyle::EditedMark => 10.0,
             TypeStyle::Label | TypeStyle::Small | TypeStyle::SmallStrong | TypeStyle::Mono | TypeStyle::CardAction => {
                 13.0
             }
@@ -546,11 +589,20 @@ impl TypeStyle {
             | TypeStyle::MonoRow
             | TypeStyle::CardUsername
             | TypeStyle::EmptyNote
+            | TypeStyle::HomeHeading
+            | TypeStyle::UserName
+            | TypeStyle::CallState
+            | TypeStyle::RailTipNote
             | TypeStyle::Tab => 14.0,
+            TypeStyle::RailTipStat => 13.0,
             TypeStyle::PermissionNote => 12.0,
             TypeStyle::MemberName => 15.0,
             TypeStyle::Pip => 7.0,
-            TypeStyle::SliderMark | TypeStyle::Footnote => 11.0,
+            TypeStyle::SliderMark
+            | TypeStyle::Footnote
+            | TypeStyle::UserStatus
+            | TypeStyle::MentionBadge
+            | TypeStyle::KeyCap => 11.0,
             TypeStyle::ListTitle => 17.0,
             TypeStyle::OptionLabel | TypeStyle::SettingsSub => 15.0,
             TypeStyle::PageHeader | TypeStyle::DialogTitle | TypeStyle::EmptyTitle => 18.0,
@@ -560,6 +612,8 @@ impl TypeStyle {
             | TypeStyle::PanelTitle
             | TypeStyle::Message
             | TypeStyle::Author
+            | TypeStyle::HomeName
+            | TypeStyle::RailTipName
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Toast => 16.0,
             TypeStyle::Subheading => 17.0,
@@ -575,14 +629,28 @@ impl TypeStyle {
     /// The height of one line of it, in logical pixels.
     pub const fn line_height(self) -> f32 {
         match self {
-            TypeStyle::Caption | TypeStyle::CaptionStrong | TypeStyle::MonoCaption | TypeStyle::Muted => 16.0,
+            TypeStyle::Caption
+            | TypeStyle::CaptionStrong
+            | TypeStyle::MonoCaption
+            | TypeStyle::Muted
+            | TypeStyle::DayLabel => 16.0,
+            TypeStyle::NewTag | TypeStyle::FaceCount => 13.0,
+            TypeStyle::TabLabel => 15.0,
             TypeStyle::Label
             | TypeStyle::Small
             | TypeStyle::SmallStrong
             | TypeStyle::Mono
             | TypeStyle::Tab
+            | TypeStyle::HomeHeading
+            | TypeStyle::UserName
+            | TypeStyle::CallState
+            | TypeStyle::RailTipNote
             | TypeStyle::CardUsername => 18.0,
-            TypeStyle::SliderMark | TypeStyle::Footnote => 14.0,
+            TypeStyle::SliderMark | TypeStyle::Footnote | TypeStyle::UserStatus => 14.0,
+            TypeStyle::MentionBadge => 16.5,
+            TypeStyle::KeyCap => 11.0,
+            TypeStyle::RailTipName => 22.4,
+            TypeStyle::RailTipStat => 15.6,
             TypeStyle::ListTitle => 22.0,
             TypeStyle::PermissionTitle => 17.5,
             TypeStyle::PermissionNote => 15.6,
@@ -591,7 +659,11 @@ impl TypeStyle {
             TypeStyle::Pip => 9.0,
             TypeStyle::EmptyNote => 21.0,
             TypeStyle::TabTitle | TypeStyle::EmptyTitle => 28.0,
-            TypeStyle::Field | TypeStyle::MemberName | TypeStyle::DialogTitle | TypeStyle::MonoRow => 20.0,
+            TypeStyle::Field
+            | TypeStyle::MemberName
+            | TypeStyle::DialogTitle
+            | TypeStyle::MonoRow
+            | TypeStyle::HomeName => 20.0,
             TypeStyle::SettingsSub => 19.5,
             TypeStyle::SectionNote => 18.9,
             TypeStyle::OptionLabel | TypeStyle::PreviewLabel | TypeStyle::Bio => 21.0,
@@ -602,7 +674,11 @@ impl TypeStyle {
             | TypeStyle::PanelTitle
             | TypeStyle::RowTitle
             | TypeStyle::RowNote => 20.0,
-            TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp => 22.0,
+            TypeStyle::Message
+            | TypeStyle::Author
+            | TypeStyle::Stamp
+            | TypeStyle::EditedBox
+            | TypeStyle::EditedMark => 22.0,
             TypeStyle::HeaderTitle
             | TypeStyle::Title
             | TypeStyle::CardName
@@ -635,6 +711,7 @@ impl TypeStyle {
             | TypeStyle::Field
             | TypeStyle::CardUsername
             | TypeStyle::EmptyNote
+            | TypeStyle::EditedMark
             | TypeStyle::Footnote => Weight::Regular,
             TypeStyle::Muted => Weight::Light,
             TypeStyle::Label
@@ -646,6 +723,12 @@ impl TypeStyle {
             | TypeStyle::PreviewLabel
             | TypeStyle::CardName
             | TypeStyle::CardAction
+            | TypeStyle::HomeName
+            | TypeStyle::DayLabel
+            | TypeStyle::UserName
+            | TypeStyle::UserStatus
+            | TypeStyle::RailTipNote
+            | TypeStyle::RailTipStat
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -664,6 +747,14 @@ impl TypeStyle {
             | TypeStyle::MemberName
             | TypeStyle::Pip
             | TypeStyle::ProfileInitials
+            | TypeStyle::HomeHeading
+            | TypeStyle::FaceCount
+            | TypeStyle::TabLabel
+            | TypeStyle::EditedBox
+            | TypeStyle::CallState
+            | TypeStyle::MentionBadge
+            | TypeStyle::RailTipName
+            | TypeStyle::KeyCap
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -671,6 +762,7 @@ impl TypeStyle {
             | TypeStyle::Subheading
             | TypeStyle::Wordmark
             | TypeStyle::SheetName
+            | TypeStyle::NewTag
             | TypeStyle::Display
             | TypeStyle::DisplayLarge => Weight::Bold,
         }
@@ -678,7 +770,10 @@ impl TypeStyle {
 
     /// Whether it is one of a message's own styles, which [`crate::MessageSize`] sets at the person's size.
     pub const fn in_message(self) -> bool {
-        matches!(self, TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp)
+        matches!(
+            self,
+            TypeStyle::Message | TypeStyle::Author | TypeStyle::Stamp | TypeStyle::EditedBox | TypeStyle::EditedMark
+        )
     }
 
     /// Whether the style is slanted.
@@ -737,6 +832,22 @@ impl TypeStyle {
             | TypeStyle::MemberName
             | TypeStyle::Pip
             | TypeStyle::Muted
+            | TypeStyle::HomeHeading
+            | TypeStyle::HomeName
+            | TypeStyle::DayLabel
+            | TypeStyle::NewTag
+            | TypeStyle::FaceCount
+            | TypeStyle::TabLabel
+            | TypeStyle::EditedBox
+            | TypeStyle::EditedMark
+            | TypeStyle::UserName
+            | TypeStyle::UserStatus
+            | TypeStyle::CallState
+            | TypeStyle::MentionBadge
+            | TypeStyle::RailTipNote
+            | TypeStyle::RailTipName
+            | TypeStyle::RailTipStat
+            | TypeStyle::KeyCap
             | TypeStyle::Display
             | TypeStyle::DisplayLarge
             | TypeStyle::ProfileInitials => Face::Sans,
@@ -792,6 +903,7 @@ const TOAST: [Shadow; 2] = [layer(4.0, 6.0, -4.0, 26), layer(10.0, 15.0, -3.0, 2
 const KNOB: [Shadow; 1] = [layer(1.0, 2.0, 0.0, 51)];
 const HANDLE: [Shadow; 1] = [layer(6.0, 14.0, 0.0, 46)];
 const THUMB: [Shadow; 1] = [layer(1.0, 2.0, 0.0, 20)];
+const NEW_PILL: [Shadow; 2] = [layer(10.0, 20.0, -12.0, 191), layer(4.0, 6.0, -2.0, 115)];
 
 listed! {
     /// What a floating thing is, which sets the shadow it casts, as Fluxer's.
@@ -811,6 +923,8 @@ listed! {
         Handle,
         /// The chosen tab's thumb on a segmented track.
         Thumb,
+        /// The rail's "New" pill.
+        NewPill,
     }
 }
 
@@ -827,6 +941,7 @@ impl Lift {
             (Lift::Knob, _) => &KNOB,
             (Lift::Handle, _) => &HANDLE,
             (Lift::Thumb, _) => &THUMB,
+            (Lift::NewPill, _) => &NEW_PILL,
         }
     }
 }
@@ -848,14 +963,20 @@ mod tests {
     }
 
     #[test]
+    fn a_servers_letters_shrink_as_they_grow_in_number() {
+        let at_48 = [0, 1, 2, 3, 4, 5, 6, 9].map(|count| acronym_share(count) * 48.0);
+        assert_eq!(at_48, [18.0, 18.0, 18.0, 16.0, 14.0, 12.0, 10.0, 10.0]);
+    }
+
+    #[test]
     fn the_scales_grow_and_text_fits_its_line() {
         let spaces =
             [Space::Xxs, Space::Xs, Space::XsPlus, Space::S, Space::M, Space::L, Space::LPlus, Space::Xl, Space::Xxl]
                 .map(Space::px);
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
-            // Fluxer sets a dialog's title on a line tighter than the rest.
-            if style != TypeStyle::DialogTitle {
+            // Fluxer sets a dialog's title and a key's cap (`line-height: 1`) on a line tighter than the rest.
+            if !matches!(style, TypeStyle::DialogTitle | TypeStyle::KeyCap) {
                 assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             }
             if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge | TypeStyle::ProfileInitials) {
@@ -893,12 +1014,22 @@ crate::sized! {
     pub const STATUS_DOT: f32 = 8.0;
     /// The room inside a callout's edge.
     pub const CALLOUT_PAD: f32 = Space::M.px();
-    /// The height the user panel and the composer's one-line box share.
-    pub const FOOTER_HEIGHT: f32 = 58.0;
     /// The room round the composer's box, on every side.
     pub const FOOTER_INSET: f32 = 6.0;
     /// What a one-line composer takes at the foot of a channel, with its gutters, which a toast floats above.
-    pub const COMPOSER_ROOM: f32 = FOOTER_HEIGHT + 2.0 * FOOTER_INSET;
+    pub const COMPOSER_ROOM: f32 = 2.0 * COMPOSER_PAD_Y + HIT_TARGET + 2.0 * FOOTER_INSET;
+    /// The room above and below the composer's field inside its box, at the desktop shape: Fluxer's textarea wrapper.
+    pub const COMPOSER_PAD_Y: f32 = 13.0;
+    /// The same at the mobile shape.
+    pub const COMPOSER_PAD_Y_MOBILE: f32 = 8.0;
+    /// The room each side of the composer's field and buttons inside its box.
+    pub const COMPOSER_PAD_X: f32 = 8.0;
+    /// The room between the composer's field and its buttons, and between the buttons.
+    pub const COMPOSER_GAP: f32 = 4.0;
+    /// The room above and below the field's one line of text inside the field: a one-line field is a hit target.
+    pub const COMPOSER_TEXT_INSET: f32 = 5.0;
+    /// The room each side of the words inside the composer's field: Fluxer's textarea.
+    pub const COMPOSER_FIELD_PAD_X: f32 = 4.0;
     /// The room a discussion's list keeps under its last message, where the typing line is drawn over it.
     pub const TYPING_LINE_HEIGHT: f32 = Space::Xl.px();
     /// The widest a toast grows, so a long sentence wraps rather than crossing a window.
@@ -975,13 +1106,23 @@ crate::sized! {
     pub const UNREAD_DOT: f32 = 8.0;
     /// The accent bar down the left of a message that calls the reader.
     pub const CALLED_BAR: f32 = 2.0;
-    /// A count of mentions on its pill: its height.
-    pub const MENTION_BADGE: f32 = 18.0;
+    /// A count of mentions on its pill: its height, and its least width: Fluxer's small mention badge.
+    pub const MENTION_BADGE: f32 = 20.0;
+    /// The room each side of a mention count inside its pill.
+    pub const MENTION_BADGE_PAD_X: f32 = 6.0;
+    /// The corners of a mention pill.
+    pub const MENTION_BADGE_RADIUS: f32 = 6.0;
+    /// How far a mention pill stands out past its tile's bottom end.
+    pub const MENTION_BADGE_OUT: f32 = 4.0;
+    /// The size a mention pill grows from as it arrives, as a share of its own.
+    pub const MENTION_BADGE_FROM_SCALE: f32 = 0.85;
+    /// The ring of the rail's ground cut round a badge, parting it from its tile.
+    pub const BADGE_CUTOUT: f32 = 3.0;
     /// A menu item's height.
     pub const MENU_ITEM_HEIGHT: f32 = 32.0;
     /// The server rail at the window's edge.
     pub const RAIL_WIDTH: f32 = 72.0;
-    /// The server pane beside the rail at its narrowest: what its account strip's controls need.
+    /// The server pane beside the rail at its narrowest: what its user panel's controls need.
     pub const PANE_LEAST: f32 = 248.0;
     /// The server pane's width before a person drags it.
     pub const PANE_WIDTH: f32 = 320.0;
@@ -1022,10 +1163,38 @@ crate::sized! {
     pub const MESSAGE_SIDE_NARROW_BELOW: f32 = 480.0;
     /// The space above and below each message, inside what its row measures.
     pub const MESSAGE_PAD: f32 = 2.0;
+    /// A day line's height: Fluxer's `ChannelDivider` container.
+    pub const DAY_LINE: f32 = 20.0;
+    /// The room each side of a day line.
+    pub const DAY_LINE_PAD: f32 = 20.0;
     /// The space above a day line; the message under it adds none of its own between runs.
-    pub const DAY_LINE_ABOVE: f32 = 14.0;
+    pub const DAY_LINE_ABOVE: f32 = 16.0;
     /// The space under a day line, above the message it opens.
-    pub const DAY_LINE_BELOW: f32 = 6.0;
+    pub const DAY_LINE_BELOW: f32 = 16.0;
+    /// The room each side of a day line's label, between it and the rules.
+    pub const DAY_LABEL_PAD: f32 = 12.0;
+    /// The thickness of the rules of a day line and of the New line.
+    pub const DIVIDER_RULE: f32 = 2.0;
+    /// How strongly a day line's rules show, as a share of their colour.
+    pub const DIVIDER_RULE_OPACITY: f32 = 0.3;
+    /// How strongly the rules of a day line that carries New, and of the New line, show.
+    pub const UNREAD_RULE_OPACITY: f32 = 0.4;
+    /// The New line's height when it stands alone.
+    pub const NEW_LINE: f32 = 16.0;
+    /// The room each side of the New line.
+    pub const NEW_LINE_PAD: f32 = 16.0;
+    /// The space above the New line.
+    pub const NEW_LINE_ABOVE: f32 = 9.0;
+    /// The space under the New line, above the message it opens.
+    pub const NEW_LINE_BELOW: f32 = 9.0;
+    /// The room each side of the New tag's word.
+    pub const NEW_TAG_PAD: f32 = 8.0;
+    /// The corners of the New tag.
+    pub const NEW_TAG_RADIUS: f32 = 3.0;
+    /// How strongly the New tag's ground shows.
+    pub const NEW_TAG_OPACITY: f32 = 0.9;
+    /// The room between the New tag's letters.
+    pub const NEW_TAG_TRACKING: f32 = 0.5;
     /// The grip over the rule between the pane and the content that a pointer drags to resize the pane.
     pub const SPLITTER_GRIP: f32 = 8.0;
     /// The accent line a drag draws where it would land: down a splitter's grip while held, across a list's gap.
@@ -1042,8 +1211,6 @@ crate::sized! {
     pub const SETTINGS_MOBILE_PAGE_MOST: f32 = 696.0;
     /// The pane's header (the server's name) and the content's header.
     pub const PANE_HEADER_HEIGHT: f32 = 56.0;
-    /// The account strip under the server pane.
-    pub const ACCOUNT_STRIP_HEIGHT: f32 = FOOTER_HEIGHT;
     /// The height of a settings card's header, beside the page's list.
     pub const SETTINGS_HEADER_HEIGHT: f32 = 60.0;
     /// The same where the card is the whole window and the header is narrower.
@@ -1210,18 +1377,201 @@ crate::sized! {
     pub const RAIL_TILE: f32 = 48.0;
     /// The room between the rail's tiles.
     pub const RAIL_GAP: f32 = 6.0;
-    /// The bar's height at the open server's edge on the rail.
-    pub const RAIL_BAR_OPEN: f32 = 40.0;
-    /// The bar's height beside an item the pointer, or the keyboard's focus, is on.
-    pub const RAIL_BAR_HOVER: f32 = 8.0;
-    /// The dot on a server that needs a look.
-    pub const RAIL_DOT: f32 = 10.0;
+    /// The pill's height at the chosen item's edge on the rail: Fluxer's `GuildListIndicator`.
+    pub const RAIL_PILL_CHOSEN: f32 = 40.0;
+    /// The pill's height beside an item the pointer, or the keyboard's focus, is on.
+    pub const RAIL_PILL_POINTED: f32 = 20.0;
+    /// The pill's height beside an item with unread messages.
+    pub const RAIL_PILL_UNREAD: f32 = 8.0;
+    /// The width of the track the pill moves in, at the rail's start edge.
+    pub const RAIL_PILL_TRACK: f32 = 8.0;
+    /// The pill's width.
+    pub const RAIL_PILL_WIDTH: f32 = 5.6;
+    /// How far the track stands outside the rail's start edge.
+    pub const RAIL_PILL_OUT: f32 = 2.4;
+    /// The share of a tile's side its corners are rounded by while it is chosen, pointed at or has its menu open.
+    pub const RAIL_SQUARE_SHARE: f32 = 0.3;
+    /// The room above the rail's first row.
+    pub const RAIL_TOP_PAD: f32 = 4.0;
+    /// The room under the rail's last row, beside what the user panel covers.
+    pub const RAIL_FOOT_PAD: f32 = 8.0;
+    /// The rule between the conversations and the servers: its width.
+    pub const RAIL_DIVIDER_WIDTH: f32 = 32.0;
+    /// Its height.
+    pub const RAIL_DIVIDER_HEIGHT: f32 = 2.0;
+    /// Its corners.
+    pub const RAIL_DIVIDER_RADIUS: f32 = 1.0;
+    /// How far above its place a conversation's row starts as it arrives and ends as it leaves.
+    pub const RAIL_DM_SLIDE: f32 = 88.0;
+    /// The ring of a badge on a server that cannot be reached: its size.
+    pub const RAIL_ERROR_MARK: f32 = 16.0;
+    /// How far the call badge stands out past its tile's top end.
+    pub const RAIL_CALL_OUT: f32 = 6.0;
+    /// The icon in the call badge.
+    pub const RAIL_CALL_ICON: f32 = 12.0;
+    /// The "New" pill's distance from the rail's edge.
+    pub const NEW_PILL_EDGE: f32 = 8.0;
+    /// The room above and below the "New" pill's word.
+    pub const NEW_PILL_PAD_Y: f32 = 4.0;
+    /// The room each side of the "New" pill's word.
+    pub const NEW_PILL_PAD_X: f32 = 12.0;
+    /// How far the "New" pill starts off its edge as it arrives.
+    pub const NEW_PILL_SHIFT: f32 = 10.0;
+    /// The size the "New" pill grows from as it arrives, as a share of its own.
+    pub const NEW_PILL_FROM_SCALE: f32 = 0.96;
+    /// The size the "New" pill grows to under the pointer, as a share of its own.
+    pub const NEW_PILL_POINTED_SCALE: f32 = 1.05;
+    /// How far clear of the rail's edge a click on the "New" pill scrolls its row.
+    pub const NEW_PILL_CLEAR: f32 = 12.0;
+    /// The widest a rail tile's tooltip content is, and the fixed width it is set at.
+    pub const RAIL_TIP_WIDTH: f32 = 260.0;
+    /// The least it is.
+    pub const RAIL_TIP_LEAST: f32 = 220.0;
+    /// The room between the lines of a rail tooltip.
+    pub const RAIL_TIP_GAP: f32 = 6.0;
+    /// A face in a rail tooltip's voice rows.
+    pub const RAIL_TIP_FACE: f32 = 28.0;
+    /// How far apart a rail tooltip's faces start: the face less its overlap.
+    pub const RAIL_TIP_STEP: f32 = 18.0;
+    /// The ring of the tooltip's ground round each face.
+    pub const RAIL_TIP_RING: f32 = 1.0;
+    /// The room between a rail tooltip's rows.
+    pub const RAIL_TIP_ROW_GAP: f32 = 6.0;
     /// A role's colour as a dot: in the list of roles, in a member's Roles menu and at the head of the role's editor.
     pub const COLOUR_DOT: f32 = 10.0;
-    /// The mark on the picture of the server this window's call is on.
-    pub const RAIL_CALL_MARK: f32 = 18.0;
+    /// The badge for voice activity on a server, at its tile's top end.
+    pub const RAIL_CALL_MARK: f32 = 20.0;
     /// How faint a server not signed in is drawn.
     pub const RAIL_DIM: f32 = 0.45;
+    /// How faint a muted conversation's tile is drawn: Fluxer's, which is not the dim of a server not signed in.
+    pub const RAIL_MUTED_DIM: f32 = 0.5;
+    /// The room between the online count and the member count in a rail tooltip.
+    pub const RAIL_TIP_STAT_GAP: f32 = 10.0;
+    /// The bar that stands for the online count while it loads: its width.
+    pub const RAIL_TIP_ONLINE_BAR: f32 = 34.0;
+    /// The bar that stands for the member count while it loads: its width.
+    pub const RAIL_TIP_MEMBERS_BAR: f32 = 40.0;
+    /// The height of both bars; their corners are a pill's, half of it.
+    pub const RAIL_TIP_BAR_HEIGHT: f32 = 11.0;
+    /// The corners of both bars.
+    pub const RAIL_TIP_BAR_RADIUS: f32 = RAIL_TIP_BAR_HEIGHT / 2.0;
+    /// The room beside the rail and the pane's edge the floating user panel keeps, at its sides.
+    pub const USER_PANEL_SIDE: f32 = 6.0;
+    /// The room under the floating user panel.
+    pub const USER_PANEL_BOTTOM: f32 = 7.0;
+    /// The user panel's corners.
+    pub const USER_PANEL_RADIUS: f32 = 8.0;
+    /// The user panel's person row: its least height.
+    pub const USER_PANEL_ROW: f32 = 58.0;
+    /// The room above and below the user panel's row.
+    pub const USER_PANEL_PAD_Y: f32 = 13.0;
+    /// The room before the user panel's picture.
+    pub const USER_PANEL_PAD_START: f32 = 14.0;
+    /// The room after the user panel's last button.
+    pub const USER_PANEL_PAD_END: f32 = 8.0;
+    /// The room between the user panel's person and its buttons.
+    pub const USER_PANEL_GAP: f32 = 12.0;
+    /// A user panel button, a square.
+    pub const USER_PANEL_BUTTON: f32 = 32.0;
+    /// The corners of a user panel button.
+    pub const USER_PANEL_BUTTON_RADIUS: f32 = 6.0;
+    /// The room between the user panel's buttons.
+    pub const USER_PANEL_BUTTON_GAP: f32 = 4.0;
+    /// The icon in a user panel button.
+    pub const USER_PANEL_BUTTON_ICON: f32 = 20.0;
+    /// The picture in the user panel.
+    pub const USER_PANEL_AVATAR: f32 = 32.0;
+    /// How far the wash under the pointer reaches past the user panel's person, on every side.
+    pub const USER_PANEL_WASH_INSET: f32 = 4.0;
+    /// The corners of that wash.
+    pub const USER_PANEL_WASH_RADIUS: f32 = 10.0;
+    /// The room inside the call card, on every side.
+    pub const CALL_CARD_PAD: f32 = 8.0;
+    /// The room between the call card's lines.
+    pub const CALL_CARD_GAP: f32 = 12.0;
+    /// The room between the call card's signal and its words.
+    pub const CALL_CARD_ROW_GAP: f32 = 8.0;
+    /// The box the signal's glyph stands in.
+    pub const SIGNAL_BOX: f32 = 24.0;
+    /// A button of the call card, a square.
+    pub const CALL_CARD_BUTTON: f32 = 32.0;
+    /// The room between the call card's buttons.
+    pub const CALL_CARD_BUTTON_GAP: f32 = 8.0;
+    /// A camera or share button of the call card, a square.
+    pub const CALL_CARD_MEDIA: f32 = 32.0;
+    /// The room between those.
+    pub const CALL_CARD_MEDIA_GAP: f32 = 4.0;
+    /// The custom status dialog's width, as Fluxer's medium.
+    pub const CUSTOM_STATUS_WIDTH: f32 = 457.0;
+    /// The round button that opens the custom status' emoji picker.
+    pub const CUSTOM_STATUS_EMOJI: f32 = 32.0;
+    /// The bottom bar at the mobile shape, its edge not counted.
+    pub const BOTTOM_BAR_HEIGHT: f32 = 60.0;
+    /// The icon of a bottom bar tab.
+    pub const BOTTOM_TAB_ICON: f32 = 24.0;
+    /// The room between a tab's icon and its label.
+    pub const BOTTOM_TAB_GAP: f32 = 4.0;
+    /// The room round a tab.
+    pub const BOTTOM_TAB_PAD: f32 = 8.0;
+    /// The room above Home's list of conversations.
+    pub const HOME_LIST_PAD_TOP: f32 = 16.0;
+    /// The room each side of and under Home's list.
+    pub const HOME_LIST_PAD: f32 = 8.0;
+    /// The room between Home's heading and its rows, and between rows.
+    pub const HOME_LIST_GAP: f32 = 8.0;
+    /// Home's heading row's height.
+    pub const HOME_HEADING: f32 = 24.0;
+    /// A conversation's row on Home.
+    pub const HOME_ROW: f32 = 42.0;
+    /// The room each side of a row's contents.
+    pub const HOME_ROW_PAD: f32 = 8.0;
+    /// The room between a row's picture and its words.
+    pub const HOME_ROW_GAP: f32 = 12.0;
+    /// The dot of a row of the status menu.
+    pub const STATUS_MENU_DOT: f32 = 14.0;
+    /// The caret that ends a status menu row that opens its durations.
+    pub const STATUS_MENU_CARET: f32 = 14.0;
+    /// How far the status menu stands from the card whose status row opens it: Fluxer's 8 from the row's end and its
+    /// 16 margin, less the room the row stands inside the card's foot.
+    pub const STATUS_MENU_AWAY: f32 = 8.0 + 16.0 - PERSON_CARD_FOOT_SIDE;
+    /// How far the durations of a status stand from the status menu's row that opens them: Fluxer's.
+    pub const STATUS_EXPIRY_AWAY: f32 = 6.0;
+    /// The room between the keys of a key hint.
+    pub const KEY_HINT_GAP: f32 = 2.0;
+    /// A key's cap: its least width and its height.
+    pub const KEY_CAP_LEAST: f32 = 20.0;
+    /// A key's cap: its height.
+    pub const KEY_CAP_HEIGHT: f32 = 20.0;
+    /// The room each side of a key's letters.
+    pub const KEY_CAP_PAD_X: f32 = 5.0;
+    /// A key cap's corners.
+    pub const KEY_CAP_RADIUS: f32 = 4.0;
+    /// The room between a tooltip's label and its key hint.
+    pub const KEY_HINT_TIP_GAP: f32 = 6.0;
+    /// How faint a loading bar is drawn: Fluxer's default.
+    pub const SKELETON_OPACITY: f32 = 0.45;
+    /// The angle of the light that crosses a loading bar, in degrees.
+    pub const SKELETON_SHIMMER_DEGREES: f32 = 105.0;
+    /// How much of the primary text colour the light is at its middle.
+    pub const SKELETON_SHIMMER_SHARE: f32 = 0.07;
+    /// How wide the light's band is, in bars' widths.
+    pub const SKELETON_SHIMMER_WIDTH_SHARE: f32 = 2.0;
+    /// Where the band's start stands as a pass begins, in bars' widths from the bar's start.
+    pub const SKELETON_SHIMMER_FROM_SHARE: f32 = -0.5;
+    /// Where it stands as a pass ends.
+    pub const SKELETON_SHIMMER_TO_SHARE: f32 = 1.5;
+    /// The share of a letterless picture's side the person glyph is drawn at.
+    pub const AVATAR_GLYPH_SHARE: f32 = 0.625;
+    /// The most of a picture's side a server's letters may span: 40 of 48, scaled down to fit past it.
+    pub const ACRONYM_FIT_SHARE: f32 = 40.0 / 48.0;
+    /// The crown after the owner's name in the members list.
+    pub const OWNER_CROWN: f32 = 14.0;
+    /// The room between the name and the crown.
+    pub const OWNER_CROWN_GAP: f32 = 4.0;
+    /// How far the crown is moved down from the name's line: a tenth of its size.
+    pub const OWNER_CROWN_DROP: f32 = 1.4;
+    /// The room between a message and the "(edited)" mark after it.
+    pub const EDITED_GAP: f32 = 1.0;
     /// How faint a member who is offline is drawn in the members column.
     pub const OFFLINE_DIM: f32 = 0.5;
     /// The dot that says a person's status beside a word, in their popover and the status menu; on a picture it is
@@ -1254,10 +1604,6 @@ crate::sized! {
     pub const SHARE_CARD_WIDTH: f32 = 300.0;
     /// Where a name's pill sits from the corner of a person's tile or a screen's card.
     pub const PILL_INSET: f32 = 10.0;
-    /// The call panel in the side pane: its two lines of words, or a control if that is taller, between its padding. Fixed,
-    /// so what hangs over it (the connection popover) is placed from tokens alone.
-    pub const CALL_PANEL_HEIGHT: f32 =
-        (TypeStyle::SmallStrong.line_height() + TypeStyle::Caption.line_height()).max(HIT_TARGET) + 2.0 * Space::S.px();
     /// The call bar's padding, and the gap between its controls.
     pub const STAGE_BAR_PAD: f32 = 6.0;
     /// The room the stage leaves under its grid for the call bar, after the gutter the grid keeps on every side.
@@ -1509,6 +1855,8 @@ crate::sized! {
     pub const OWN_CARD_RULE_DIM: f32 = 0.3;
     /// The statuses to choose from, beside one's own card: Fluxer's width.
     pub const STATUS_MENU_WIDTH: f32 = 280.0;
+    /// The durations of a status, beside the row that opens them: Fluxer's width.
+    pub const STATUS_EXPIRY_WIDTH: f32 = 220.0;
     /// The widest a person's profile dialog is: Fluxer's.
     pub const PROFILE_DIALOG_MOST: f32 = 640.0;
     /// The coloured edge round a person's profile dialog: Fluxer's.
@@ -1688,4 +2036,62 @@ crate::sized! {
     pub const SCROLLER_FADE: std::time::Duration = std::time::Duration::from_millis(150);
     /// How long a person card's actions take to show under the pointer, or to go: Fluxer's.
     pub const CARD_ACTIONS_FADE: std::time::Duration = std::time::Duration::from_millis(300);
+    /// How long a rail tile takes to change its corners, round to square and back: Fluxer's.
+    pub const RAIL_SHAPE: std::time::Duration = std::time::Duration::from_millis(70);
+    /// How long the rail's pill takes to grow or shrink: Fluxer's.
+    pub const RAIL_PILL: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long an unread conversation's row takes to slide in under Home: Fluxer's.
+    pub const RAIL_DM_IN: std::time::Duration = std::time::Duration::from_millis(260);
+    /// How long a read conversation's row takes to slide out: Fluxer's.
+    pub const RAIL_DM_OUT: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long after a conversation is read its row is removed, once it has slid out: Fluxer's.
+    pub const RAIL_DM_GONE: std::time::Duration = std::time::Duration::from_millis(320);
+    /// How long the "New" pill takes to arrive at the rail's edge: Fluxer's.
+    pub const NEW_PILL_IN: std::time::Duration = std::time::Duration::from_millis(180);
+    /// How long the "New" pill takes to leave: Fluxer's.
+    pub const NEW_PILL_OUT: std::time::Duration = std::time::Duration::from_millis(160);
+    /// How long the add tile's edge takes to change under the pointer: Fluxer's.
+    pub const ADD_EDGE: std::time::Duration = std::time::Duration::from_millis(70);
+    /// How long the user panel's status takes to roll up to the username under the pointer: Fluxer's.
+    pub const USER_ROLL: std::time::Duration = std::time::Duration::from_millis(220);
+    /// How long the pointer rests on a status menu row before its durations open: Fluxer's.
+    pub const STATUS_SUB_OPEN: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long the status menu stays after the pointer leaves it: Fluxer's.
+    pub const STATUS_MENU_CLOSE: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long one pass of the light over a loading bar takes, at a constant speed: Fluxer's.
+    pub const SKELETON_SHIMMER: std::time::Duration = std::time::Duration::from_millis(3200);
+    /// How long a mention pill takes to arrive: the settling of Fluxer's spring, as its curve draws it.
+    pub const MENTION_BADGE_IN: std::time::Duration = std::time::Duration::from_millis(300);
+}
+
+/// A cubic Bezier easing: the two control points of a CSS `cubic-bezier(x1, y1, x2, y2)`, from (0, 0) to (1, 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Curve([f32; 4]);
+
+impl Curve {
+    /// The curve through control points (`x1`, `y1`) and (`x2`, `y2`).
+    pub const fn bezier(x1: f32, y1: f32, x2: f32, y2: f32) -> Curve {
+        Curve([x1, y1, x2, y2])
+    }
+
+    /// The control points as `[x1, y1, x2, y2]`.
+    pub const fn points(self) -> [f32; 4] {
+        self.0
+    }
+}
+
+crate::sized! {
+    /// Every curve above by its name, as a toolkit's easings are generated from.
+    CURVES: Curve;
+    /// The curve of [`RAIL_SHAPE`]: CSS `ease-out`.
+    pub const RAIL_SHAPE_CURVE: Curve = Curve::bezier(0.0, 0.0, 0.58, 1.0);
+    /// The curve of [`RAIL_PILL`]: Fluxer's.
+    pub const RAIL_PILL_CURVE: Curve = Curve::bezier(0.25, 0.1, 0.25, 1.0);
+    /// The curve of [`RAIL_DM_IN`]: Fluxer's.
+    pub const RAIL_DM_IN_CURVE: Curve = Curve::bezier(0.165, 0.84, 0.44, 1.0);
+    /// The curve of [`RAIL_DM_OUT`]: Fluxer's.
+    pub const RAIL_DM_OUT_CURVE: Curve = Curve::bezier(0.645, 0.045, 0.355, 1.0);
+    /// The curve of [`MENTION_BADGE_IN`]: ease-out-back, since a toolkit has no spring: it overshoots a little as
+    /// Fluxer's does.
+    pub const MENTION_BADGE_CURVE: Curve = Curve::bezier(0.34, 1.56, 0.64, 1.0);
 }

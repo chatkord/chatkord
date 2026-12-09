@@ -174,9 +174,9 @@ impl Window {
         }
     }
 
-    /// The open server's account shown on `page`.
+    /// The account server's account shown on `page`.
     pub(super) fn open_account_page(&mut self, page: AccountPage, at: Moment) -> Vec<Ask> {
-        match self.open().map(Place::id) {
+        match self.account().map(Place::id) {
             Some(id) => self.at(id, place::Message::Page(place::PageMessage::OpenAccount(page)), at),
             None => Vec::new(),
         }

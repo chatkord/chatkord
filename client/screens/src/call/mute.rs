@@ -8,6 +8,12 @@ impl Call {
         self.me.as_ref().map(|me| self.room.state_of(me)).unwrap_or_default()
     }
 
+    /// What the person wants of hearing and being heard on this call: the call's own once joined; while it is being
+    /// joined, what they pressed since, else `next`, how the next call starts, which it was joined with.
+    pub fn wanted(&self, next: State) -> State {
+        if self.joined() { self.state() } else { self.pressed.unwrap_or(next) }
+    }
+
     /// Whether an administrator has this account muted for everyone: its microphone stays off whatever its own mute,
     /// which stays its own.
     pub fn held(&self) -> bool {
@@ -35,6 +41,16 @@ impl Place {
         }
     }
 
+    /// A press while the call here is being joined: the call is asked to start as `next` instead of `now`.
+    pub(crate) fn press_joining(&mut self, now: State, next: State) -> Vec<Ask> {
+        let Status::Signed(signed) = &mut self.status else { return Vec::new() };
+        let Some(call) = signed.call.as_mut().filter(|call| call.live() && !call.joined()) else { return Vec::new() };
+        call.pressed = Some(next);
+        let deafen = (now.deafened != next.deafened).then_some(Ask::Call(Control::Deafen(next.deafened)));
+        let mute = (now.mic_muted != next.mic_muted).then_some(Ask::Call(Control::Mute(next.mic_muted)));
+        deafen.into_iter().chain(mute).collect()
+    }
+
     pub(super) fn toggle_deafen(&mut self, told: &mut Option<Told>) -> Vec<Ask> {
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         match signed.call.as_ref() {
@@ -51,6 +67,7 @@ impl Place {
 #[cfg(test)]
 mod tests {
     use crate::call::room::Event as RoomEvent;
+    use crate::harness::ADA;
     use crate::harness::{Clock, ada_in_call, member, tell};
     use crate::place;
     use crate::window::Window;
@@ -72,7 +89,7 @@ mod tests {
             &clock,
             place,
             place::Message::Call(place::CallMessage::Room(RoomEvent::State {
-                user_id: member("ada"),
+                user_id: member(ADA),
                 state: choices::State { mic_muted: true, deafened: false },
             })),
         );
@@ -80,7 +97,7 @@ mod tests {
             &mut window,
             &clock,
             place,
-            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member("ada"), held: true })),
+            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member(ADA), held: true })),
         );
         let said = |window: &Window| -> Option<(design::Status, String)> {
             crate::StateLine::of(&window.places()[0]).map(|line| (line.kind, line.said.in_english()))
@@ -109,7 +126,7 @@ mod tests {
             &clock,
             place,
             place::Message::Call(place::CallMessage::Room(RoomEvent::State {
-                user_id: member("ada"),
+                user_id: member(ADA),
                 state: choices::State::default(),
             })),
         );
@@ -123,7 +140,7 @@ mod tests {
             &clock,
             place,
             place::Message::Call(place::CallMessage::Room(RoomEvent::State {
-                user_id: member("ada"),
+                user_id: member(ADA),
                 state: choices::State { mic_muted: true, deafened: false },
             })),
         );
@@ -136,7 +153,7 @@ mod tests {
             &mut window,
             &clock,
             place,
-            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member("ada"), held: false })),
+            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member(ADA), held: false })),
         );
         assert!(said(&window).is_none(), "lifted: the words go");
         assert_eq!(
@@ -163,7 +180,7 @@ mod tests {
         );
         let state = |mic_muted, deafened| {
             place::Message::Call(place::CallMessage::Room(RoomEvent::State {
-                user_id: member("ada"),
+                user_id: member(ADA),
                 state: choices::State { mic_muted, deafened },
             }))
         };

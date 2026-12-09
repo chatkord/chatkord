@@ -494,24 +494,6 @@ export struct SourcesView {
     close: string,
 }
 
-/// The call in the pane: where it is and the way out.
-export struct CallPanelView {
-    /// Whether a call is live.
-    shown: bool,
-    /// "In Lounge".
-    place: string,
-    /// The server's name.
-    server: string,
-    /// What pressing the place and server does: "Open the call".
-    open: string,
-    /// The bars of the connection.
-    bars: CallButtonView,
-    /// Share.
-    share: CallButtonView,
-    /// Leave.
-    leave: CallButtonView,
-}
-
 /// What a press on one of the call's controls is.
 export enum CallDid {
     mute,
@@ -521,9 +503,13 @@ export enum CallDid {
     share,
     leave,
     close-over,
+    /// The call card's status: the connection's details.
     stats,
+    /// The call card's share button.
     panel-share,
+    /// The call card's leave button.
     panel-leave,
+    /// The call card's place line: jump to the call.
     open-call,
     end-again,
     end-back,
@@ -560,8 +546,6 @@ export global Call {
     in property <StatsView> stats;
     /// Our own picker.
     in property <SourcesView> sources;
-    /// The call in the pane.
-    in property <CallPanelView> panel;
 
     /// A control pressed.
     callback did(what: CallDid);

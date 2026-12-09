@@ -3,15 +3,16 @@
 
 use crate::failure::{self, Failure};
 use crate::words::{
-    BanBodyValues, ChannelMentionsValues, ChannelMutedMentionsValues, CountdownValues, CropBannerDescriptionValues,
-    DayLineValues, DayMonthValues, DesktopBuildValues, DropNoteValues, EmojiFullValues, EmojiNoteValues,
-    FileNoteValues, FoundFileValues, FrozeValues, InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues,
-    ListCommaValues, OpenPreviewValues, Phrase, PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues,
-    PopupBodyChannelValues, PopupBodyDirectValues, PopupBodyThreadValues, PopupTitleValues, ReactionChipValues,
-    ReactionChipYoursValues, ReducedBusyValues, ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues,
-    SettingsFoundValues, ShareRateOutOfRangeValues, SinceDayValues, SoundGoneValues, SystemLineValues,
-    TakenOutOnValues, TakenValues, TransferTitleValues, TwoTypingValues, UnbanBodyValues, UnreadCountValues,
-    UntilValues, UploadProgressValues, UsedValues, UsesOfValues, VoiceUnreachedValues, WebhookPostedInValues, Words,
+    BanBodyValues, CallPlaceValues, ChannelMentionsValues, ChannelMutedMentionsValues, ClearAfterAtValues,
+    CountdownValues, CropBannerDescriptionValues, DayFullValues, DayLineValues, DayMonthValues, DesktopBuildValues,
+    DropNoteValues, EditedAtValues, EmojiFullValues, EmojiNoteValues, FileNoteValues, FoundFileValues, FrozeValues,
+    InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues, ListCommaValues, OpenPreviewValues, Phrase,
+    PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues,
+    PopupBodyThreadValues, PopupTitleValues, ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues,
+    ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues, SettingsFoundValues, ShareRateOutOfRangeValues,
+    SinceDayValues, SoundGoneValues, StatusLengthValues, SystemLineValues, TakenOutOnValues, TakenValues,
+    TransferTitleValues, TwoTypingValues, UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues,
+    UsedValues, UsesOfValues, VoiceUnreachedValues, WebhookPostedInValues, Words,
 };
 use proto::chatkord_v1::CloseReason;
 use proto::rules::{HostingField, HostingRefused, Switch, TextRefused};
@@ -181,8 +182,8 @@ pub enum Sentence {
     },
     /// The count of matches a settings page holds for the search.
     SettingsMatches(u32),
-    /// The count of matches beyond those a settings row lists, as `+3`.
-    SettingsMore(u32),
+    /// A count beyond those shown, as `+3`: the chips a settings search row lists, the faces a rail tooltip shows.
+    MoreCount(u32),
     /// A size or a space in pixels, as a screen reader names a choice of Appearance's text size and spacing.
     Pixels(u32),
     /// A spoiler shown in a message, for a screen reader: its words.
@@ -744,12 +745,50 @@ pub enum Sentence {
     VoiceChatWelcome(String),
     /// Under it, what the chat's top is.
     VoiceChatStart(String),
-    /// A day line: `day`, said against `today`.
-    Day {
-        /// The day the messages under it were sent.
-        day: chat::Date,
+    /// A day line, and a day wherever the whole date is said: "Wednesday, 9 December 2026", never Today or Yesterday,
+    /// so it is the same at midnight as before it.
+    Day(chat::Date),
+    /// The tooltip over "(edited)": the day in full and the time to the minute, where the person is.
+    EditedAt(chat::DateTime),
+    /// The server and the voice channel a call is in, as the call card says its place.
+    CallPlace {
+        /// The server's name.
+        server: String,
+        /// The voice channel's name.
+        channel: String,
+    },
+    /// The Home tile's tooltip: how many conversations hold unread messages.
+    UnreadDms(u32),
+    /// A rail tile's mention badge, for a screen reader: how many mentions it counts.
+    Mentions(u32),
+    /// A tile's tooltip while its server is muted until `at`: the time on the day it is, else the day.
+    MutedUntil {
+        /// The moment the mute ends, where the person is.
+        at: chat::DateTime,
         /// The day it is now, where the person is; `None` until it is known, when the day is said in full.
         today: Option<chat::Date>,
+    },
+    /// A server's tooltip: how many are online.
+    OnlineCount(u32),
+    /// A server's tooltip: how many members it has.
+    MemberCount(u32),
+    /// The user panel's name button, for a screen reader: whose menu it opens.
+    OpenUserMenuFor(String),
+    /// The call card's round trip, in whole milliseconds.
+    Ping(u32),
+    /// The custom status field's count: what it holds of the most it takes.
+    StatusLength {
+        /// How many characters it holds.
+        count: u32,
+        /// The most it takes.
+        most: u32,
+    },
+    /// A custom status duration with the moment it clears: "24 hours (tomorrow at 21:06)".
+    ClearAfterAt {
+        /// The duration as the choice names it.
+        label: String,
+        /// The moment it clears, and the day it is now, where the person is.
+        ends: Ends,
     },
     /// The server holds as many categories as it may.
     TooManyCategories,
@@ -857,7 +896,31 @@ impl Sentence {
 impl Words {
     /// `at` said by the clock when it is on `today`, else by its day.
     fn when(&self, at: chat::DateTime, today: Option<chat::Date>) -> String {
-        if today == Some(at.date()) { self.clock(at) } else { self.say(&Sentence::Day { day: at.date(), today }) }
+        if today == Some(at.date()) { self.clock(at) } else { self.day_against(at.date(), today) }
+    }
+
+    /// `day` as "Today", "Yesterday" or its weekday, day and month, said against `today`; the date alone while
+    /// `today` is not known.
+    fn day_against(&self, day: chat::Date, today: Option<chat::Date>) -> String {
+        match today {
+            Some(today) if today == day => self.phrase(Phrase::Today).into_owned(),
+            Some(today) if day.tomorrow().ok() == Some(today) => self.phrase(Phrase::Yesterday).into_owned(),
+            _ => self.day_line(DayLineValues {
+                weekday: day.weekday().to_monday_one_offset().into(),
+                day: day.day().into(),
+                month: day.month().into(),
+            }),
+        }
+    }
+
+    /// `day` in full, where the date is the only thing said: "Wednesday, 9 December 2026".
+    fn day_in_full(&self, day: chat::Date) -> String {
+        self.day_full(DayFullValues {
+            weekday: day.weekday().to_monday_one_offset().into(),
+            day: day.day().into(),
+            month: day.month().into(),
+            year: day.year().into(),
+        })
     }
 
     /// `names` said as a list joined by commas: "Regulars, Game hosts, Helpers".
@@ -915,7 +978,7 @@ impl Words {
             Sentence::FoundFile { size, place, at, today } => self.found_file(FoundFileValues {
                 size: self.bytes(*size).into(),
                 place: place.into(),
-                day: self.say(&Sentence::Day { day: at.date(), today: *today }).into(),
+                day: self.day_against(at.date(), *today).into(),
             }),
             Sentence::JumpTo(name) => self.jump_to(name),
             Sentence::CameraOf(name) => self.camera_of(name),
@@ -963,7 +1026,7 @@ impl Words {
                 self.popup_body_thread(PopupBodyThreadValues { channel: channel.into(), text: text.into() })
             }
             Sentence::PinnedAt { at, today } => self.pinned_at(PinnedAtValues {
-                day: self.say(&Sentence::Day { day: at.date(), today: *today }).into(),
+                day: self.day_against(at.date(), *today).into(),
                 time: self.clock(*at).into(),
             }),
             Sentence::PictureNote { width, height, size } => self.picture_note(PictureNoteValues {
@@ -975,15 +1038,47 @@ impl Words {
             Sentence::VoiceChatStart(channel) => self.voice_chat_start(channel),
             Sentence::ChannelWelcome(channel) => self.channel_welcome(channel),
             Sentence::VoiceChatWelcome(channel) => self.voice_chat_welcome(channel),
-            Sentence::Day { day, today } if today.as_ref() == Some(day) => self.phrase(Phrase::Today).into_owned(),
-            Sentence::Day { day, today: Some(today) } if day.tomorrow().ok().as_ref() == Some(today) => {
-                self.phrase(Phrase::Yesterday).into_owned()
+            Sentence::Day(day) => self.day_in_full(*day),
+            Sentence::EditedAt(at) => {
+                let day = at.date();
+                self.edited_at(EditedAtValues {
+                    weekday: day.weekday().to_monday_one_offset().into(),
+                    day: day.day().into(),
+                    month: day.month().into(),
+                    year: day.year().into(),
+                    time: self.clock(*at).into(),
+                })
             }
-            Sentence::Day { day, .. } => self.day_line(DayLineValues {
-                weekday: day.weekday().to_monday_one_offset().into(),
-                day: day.day().into(),
-                month: day.month().into(),
-            }),
+            Sentence::CallPlace { server, channel } => {
+                self.call_place(CallPlaceValues { server: server.into(), channel: channel.into() })
+            }
+            Sentence::UnreadDms(count) => self.direct_messages_tip(*count),
+            Sentence::Mentions(count) => self.mention_count(*count),
+            Sentence::MutedUntil { at, today } => self.muted_until(self.when(*at, *today)),
+            Sentence::OnlineCount(count) => self.online_count(*count),
+            Sentence::MemberCount(count) => self.member_count(*count),
+            Sentence::OpenUserMenuFor(name) => self.open_user_menu_for(name),
+            Sentence::Ping(ms) => self.ping(*ms),
+            Sentence::StatusLength { count, most } => {
+                self.status_length(StatusLengthValues { count: (*count).into(), most: (*most).into() })
+            }
+            Sentence::ClearAfterAt { label, ends } => {
+                let day = ends.at.date();
+                let when = if ends.today() {
+                    "today"
+                } else if ends.today.tomorrow().ok() == Some(day) {
+                    "tomorrow"
+                } else {
+                    "other"
+                };
+                self.clear_after_at(ClearAfterAtValues {
+                    label: label.into(),
+                    when: when.into(),
+                    day: day.day().into(),
+                    month: day.month().into(),
+                    time: self.clock(ends.at).into(),
+                })
+            }
             Sentence::MadeOn { day, today } if today.as_ref() == Some(day) => self.phrase(Phrase::Today).into_owned(),
             Sentence::MadeOn { day, .. } => {
                 self.day_month(DayMonthValues { day: day.day().into(), month: day.month().into() })
@@ -1063,7 +1158,7 @@ impl Words {
                 self.settings_found(SettingsFoundValues { results: (*results).into(), pages: (*pages).into() })
             }
             Sentence::SettingsMatches(count) => self.settings_matches(*count),
-            Sentence::SettingsMore(count) => self.settings_more(*count),
+            Sentence::MoreCount(count) => self.more_count(*count),
             Sentence::Pixels(count) => self.pixels(*count),
             Sentence::SpoilerShown(text) => self.spoiler_shown(text),
             Sentence::Reaction { emoji, count, yours: false } => {
@@ -1430,11 +1525,50 @@ mod tests {
     }
 
     #[test]
+    fn the_edited_tooltip_says_the_whole_date_and_time_to_the_minute() {
+        let words = Words::english();
+        let at = chat::DateTime::constant(2026, 1, 5, 21, 2, 41, 0);
+        assert_eq!(words.said(&Sentence::EditedAt(at)), "Monday, 5 January 2026 21:02");
+    }
+
+    #[test]
+    fn the_day_line_says_the_whole_date_even_today() {
+        let words = Words::english();
+        let day = chat::DateTime::constant(2026, 12, 9, 8, 0, 0, 0).date();
+        assert_eq!(words.said(&Sentence::Day(day)), "Wednesday, 9 December 2026");
+        let yesterday = chat::DateTime::constant(2026, 12, 8, 8, 0, 0, 0).date();
+        assert_eq!(words.said(&Sentence::Day(yesterday)), "Tuesday, 8 December 2026");
+    }
+
+    #[test]
+    fn the_call_place_reads_server_then_channel() {
+        let words = Words::english();
+        let place = Sentence::CallPlace { server: "Game night".into(), channel: "Lounge".into() };
+        assert_eq!(words.said(&place), "Game night / Lounge");
+    }
+
+    #[test]
+    fn a_custom_status_clears_at_a_moment_said_by_its_day() {
+        let words = Words::english();
+        let on = |day: i8, hour: i8| chat::DateTime::constant(2026, 11, day, hour, 6, 0, 0);
+        let day = on(15, 0).date();
+        let clears = |at| Sentence::ClearAfterAt { label: "4 hours".into(), ends: Ends { at, today: day } };
+        assert_eq!(words.said(&clears(on(15, 22))), "4 hours (today at 22:06)");
+        assert_eq!(words.said(&clears(on(16, 8))), "4 hours (tomorrow at 08:06)");
+        assert_eq!(words.said(&clears(on(17, 8))), "4 hours (17 November at 08:06)");
+        assert_eq!(words.said(&Sentence::MoreCount(3)), "+3");
+        assert_eq!(words.said(&Sentence::UnreadDms(1)), "1 unread DM");
+        assert_eq!(words.said(&Sentence::UnreadDms(4)), "4 unread DMs");
+        assert_eq!(words.said(&Sentence::Mentions(1)), "1 mention");
+        assert_eq!(words.said(&Sentence::Mentions(12)), "12 mentions");
+        assert_eq!(words.said(&Sentence::StatusLength { count: 12, most: 128 }), "12/128");
+    }
+
+    #[test]
     fn a_day_said_before_today_is_known_is_its_date_never_today_or_yesterday() {
         let words = Words::english();
         let on = |day: i8, hour: i8| chat::DateTime::constant(2026, 11, day, hour, 6, 0, 0);
         let today = None;
-        assert_eq!(words.said(&Sentence::Day { day: on(14, 0).date(), today }), "Saturday 14 November");
         assert_eq!(words.said(&Sentence::When { at: on(15, 21), today }), "Sunday 15 November");
         assert_eq!(words.said(&Sentence::LastReply { at: on(15, 21), today }), "last Sunday 15 November");
         assert_eq!(words.said(&Sentence::MadeOn { day: on(15, 0).date(), today }), "15 November");
@@ -1443,8 +1577,8 @@ mod tests {
         assert!(words.said(&found).ends_with("· #general · Sunday 15 November"));
         for edge in [chat::Date::MAX, chat::Date::MIN] {
             for day in [Some(edge), edge.yesterday().ok(), edge.tomorrow().ok()].into_iter().flatten() {
-                let said = words.said(&Sentence::Day { day, today });
-                assert!(said != "Today" && said != "Yesterday", "{day} said {said}");
+                let found = Sentence::FoundFile { size: 0, place: String::new(), at: day.at(0, 0, 0, 0), today };
+                assert!(!words.said(&found).contains("Today"), "{day}");
                 assert_ne!(words.said(&Sentence::MadeOn { day, today }), "Today", "{day}");
             }
         }

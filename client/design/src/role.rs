@@ -13,7 +13,7 @@ listed! {
         Raised,
         /// A settings page beside its list: the raised ground in dark, the lightest in light, as Fluxer's.
         Page,
-        /// The frame round the panes: the server rail and the account strip.
+        /// The frame round the panes: the server rail.
         Chrome,
         /// What floats or is filled in: a menu, popover, tooltip, field, select, a secondary button.
         Overlay,
@@ -212,6 +212,57 @@ listed! {
     }
 }
 
+listed! {
+    /// The colours of the shell's own parts: the rail, the user panel, the call card and the "New" pill.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum ShellRole {
+        /// A rail tile's ground where it has no picture, and the add and Home tiles'.
+        RailItem,
+        /// The user panel's ground.
+        PanelControl,
+        /// The 1 px ring inset in the user panel's edge.
+        PanelRing,
+        /// A user panel button's icon at rest.
+        ControlButtonText,
+        /// A muted or deafened user panel button's icon.
+        DangerText,
+        /// A muted conversation's tile on the rail, and its tooltip's fainter words.
+        TertiaryMuted,
+        /// The "New" pill for an unread row out of view; a mention's is the danger status.
+        NewPill,
+        /// The edge under the call card, between it and the user panel's person.
+        CallCardEdge,
+        /// A user panel button's icon under the pointer.
+        ControlButtonHoverText,
+        /// Under the user panel's person while the pointer is on it or its card is open: the primary text at 3 %.
+        PanelPersonHover,
+        /// Under a user panel or call card button the pointer is on: its resting icon colour at 10 %.
+        ControlButtonHover,
+        /// Under a muted or deafened user panel button: the danger text at 10 %.
+        DangerWash,
+        /// The same while the pointer is on it: 20 %.
+        DangerWashHover,
+        /// Under a user panel button that cannot be used while the pointer is on it: the danger text at 15 %.
+        DangerWashDisabledHover,
+        /// Under a selected call card button while the pointer is on it: the primary text at 12 %. Selected itself is
+        /// [`Surface::Pressed`] with the primary text.
+        SelectedHover,
+        /// A call card camera or share button at rest: the hover surface at 70 %, edged by [`Surface::Hover`] and,
+        /// under the pointer, by [`Surface::Pressed`].
+        MediaRest,
+        /// A call card camera or share button that is on: the success colour at 15 %.
+        MediaOn,
+        /// The edge of one that is on: the success colour at 30 %.
+        MediaOnEdge,
+        /// An on one under the pointer: the success colour at 20 %.
+        MediaOnHover,
+        /// A key's cap in a key hint: the secondary ground in dark, near black in light.
+        KeyCapGround,
+        /// The letters on it: the secondary text in dark, the text on dark in light.
+        KeyCapText,
+    }
+}
+
 /// One colour a screen may paint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Role {
@@ -245,6 +296,10 @@ pub enum Role {
     OnScrim,
     /// A muted or deafened mark on a picture.
     OnScrimDanger,
+    /// A colour of the shell's own parts.
+    Shell(ShellRole),
+    /// The crown after the owner's name in the members list: the same in both schemes.
+    OwnerCrown,
     /// A control on a picture that cannot be used.
     OnScrimDisabled,
     /// Under a control on a picture while the pointer is on it.
@@ -282,6 +337,7 @@ impl Role {
         let buttons = ButtonRole::ALL.into_iter().map(Role::Button);
         let controls = ControlRole::ALL.into_iter().map(Role::Control);
         let markup = MarkupRole::ALL.into_iter().map(Role::Markup);
+        let shell = ShellRole::ALL.into_iter().map(Role::Shell);
         surfaces
             .chain(content)
             .chain(borders)
@@ -292,7 +348,9 @@ impl Role {
             .chain(buttons)
             .chain(controls)
             .chain(markup)
+            .chain(shell)
             .chain([
+                Role::OwnerCrown,
                 Role::Focus,
                 Role::NoColour,
                 Role::Speaking,

@@ -247,6 +247,7 @@ fn unmute_after_test(testing: Option<Testing>) -> Option<Ask> {
 mod tests {
     use super::*;
     use crate::call::room::Event as RoomEvent;
+    use crate::harness::ADA;
     use crate::harness::{Clock, ada_in_call, id, in_call, in_call_offering_a_camera, member, tell, two_signed_in};
     use proto::rules::Grants;
 
@@ -560,7 +561,7 @@ mod tests {
         assert!(mutes(&closed, owls_id, false), "{closed:?}");
         let (mut window, place) = ada_in_call(&clock);
         let state = choices::State { mic_muted: true, deafened: false };
-        let muted = place::Message::Call(place::CallMessage::Room(RoomEvent::State { user_id: member("ada"), state }));
+        let muted = place::Message::Call(place::CallMessage::Room(RoomEvent::State { user_id: member(ADA), state }));
         tell(&mut window, &clock, place, muted);
         window.update(Message::OpenDevice(DevicePage::VoiceAndVideo), clock.at());
         probed(&mut window, &clock, ProbeHeard::Sound(listed_sound()));

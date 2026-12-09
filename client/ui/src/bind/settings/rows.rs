@@ -283,7 +283,7 @@ fn previewed(window: &Window, look: SectionLook, models: &Models, held: &Held, f
     if look != SectionLook::Previewed {
         return nothing;
     }
-    let (Some(place), Some(card)) = (window.open(), window.profile_preview()) else { return nothing };
+    let (Some(place), Some(card)) = (window.account(), window.profile_preview()) else { return nothing };
     let shown = person_card::view(window, place, held, &card, "preview", &models.card);
     let stand = frame.profile_stand();
     let (gap, zoom) = (stand.gap(frame.view.room.width), held.zoom.get());

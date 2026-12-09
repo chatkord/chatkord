@@ -5,13 +5,15 @@
 
 use super::Held;
 use super::keyed::Keyed;
-use super::place_held::{Colouring, author_colouring, author_picture};
 use crate::flow;
 use crate::picture::Painted;
 use crate::{AttachmentView, MessageRowView, ReactionView, TimelineRow};
 use proto::files::{AttachmentName, FileId};
-use screens::chat::{Author, MessageId, ReactionEmoji, Row, RowKey};
-use screens::{Discussion, Pane, PersonFrom, PickFor, Place, Quoted, Revision, TimelineStanding, Window};
+use screens::chat::{Author, MessageId, ReactionEmoji, RowKey};
+use screens::{
+    AuthorShown, Discussion, Opened, Pane, PersonFrom, PickFor, Place, Quoted, Revision, TimelineLine,
+    TimelineStanding, Window,
+};
 use slint::VecModel;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -114,29 +116,11 @@ impl Context {
     }
 }
 
-/// What a person's face in a row is drawn from.
-#[derive(Clone, PartialEq)]
-struct Who {
-    name: Option<String>,
-    colouring: Colouring,
-    picture: Option<FileId>,
-}
-
-impl Who {
-    fn of(place: &Place, open: &Discussion, author: &Author) -> Who {
-        Who {
-            name: place.author_shown(open, author),
-            colouring: author_colouring(place, author),
-            picture: author_picture(place, author),
-        }
-    }
-}
-
 /// What one row is built from besides its pane's [`Context`].
 #[derive(Clone, PartialEq)]
 enum Facts {
-    /// A day line: its day, which is its key.
-    Day,
+    /// A day line: its day is its key, and whether it carries the "New" mark is what it is built from.
+    Day { new: bool },
     /// A message.
     Message(Box<MessageFacts>),
 }
@@ -147,8 +131,8 @@ struct MessageFacts {
     starts_run: bool,
     opened: Opened,
     near: bool,
-    author: Who,
-    quote: Option<Option<(u64, Who)>>,
+    author: AuthorShown,
+    quote: Option<Option<(u64, AuthorShown)>>,
     editing: Option<String>,
     selected: Option<Range<usize>>,
     held: bool,
@@ -171,33 +155,28 @@ pub(super) fn carded<'a>(window: &'a Window, place: &Place) -> Option<&'a Messag
     }
 }
 
-/// The facts of `row`, a message near the view or not, `carded` naming the message whose author's card is open.
-fn facts(
-    place: &Place,
-    open: &Discussion,
-    row: &Row<'_>,
-    opened: Opened,
-    near: bool,
-    carded: Option<&MessageId>,
-) -> Facts {
-    let Row::Message { message, starts_run } = row else { return Facts::Day };
+/// The facts of `line`, a message near the view or not, `carded` naming the message whose author's card is open.
+fn facts(place: &Place, open: &Discussion, line: &TimelineLine<'_>, near: bool, carded: Option<&MessageId>) -> Facts {
+    let TimelineLine::Message { message, starts_run, opened } = line else {
+        return Facts::Day { new: matches!(line, TimelineLine::Day { new: true, .. }) };
+    };
     let quote = message.reply.as_ref().map(|reply| match open.quote(reply) {
-        Some(Quoted::Message(quoted)) => Some((quoted.revision, Who::of(place, open, &quoted.author))),
+        Some(Quoted::Message(quoted)) => Some((quoted.revision, place.author(open, &quoted.author))),
         Some(Quoted::Deleted) | None => None,
     });
     Facts::Message(Box::new(MessageFacts {
         revision: message.revision,
         starts_run: *starts_run,
-        opened,
+        opened: *opened,
         near,
-        author: Who::of(place, open, &message.author),
+        author: place.author(open, &message.author),
         quote,
         editing: open
             .editing
             .as_ref()
             .filter(|editing| editing.id == message.id)
             .map(|editing| editing.draft.text().to_owned()),
-        selected: open.selection_in(&row.key(), &|emoji| place.emoji_picture(emoji).is_some()),
+        selected: open.selection_in(&line.key(), &|emoji| place.emoji_picture(emoji).is_some()),
         held: open.menu.as_ref() == Some(&message.id)
             || open.picking.as_ref().is_some_and(|picking| picking.target == PickFor::Message(message.id.clone())),
         carded: *starts_run && carded == Some(&message.id),
@@ -230,31 +209,8 @@ struct Built {
     painted: Vec<Painted>,
 }
 
-/// What builds one row's view: its row, what opens it from above, its nested models and its hold.
-pub(super) type Build<'a> = dyn FnMut(&Row<'_>, Opened, &Nested, &mut RowHold) -> MessageRowView + 'a;
-
-/// What opens a message's row from above: the row before it, a day line, or the line where the unread begin (drawn
-/// above it, under a day line or not).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Opened {
-    /// The row before it.
-    Row,
-    /// A day line.
-    Day,
-    /// The "New" line, which this row draws.
-    New,
-}
-
-impl Opened {
-    /// What opens the message at `at` among `keys`, the first unread being `first_unread`.
-    fn of(keys: &[RowKey], at: usize, first_unread: Option<u64>) -> Opened {
-        match (keys.get(at), at.checked_sub(1).and_then(|before| keys.get(before))) {
-            (Some(RowKey::Message(place)), _) if first_unread == Some(*place) => Opened::New,
-            (_, Some(RowKey::Day(_))) => Opened::Day,
-            _ => Opened::Row,
-        }
-    }
-}
+/// What builds one row's view: its line, its nested models and its hold.
+pub(super) type Build<'a> = dyn FnMut(&TimelineLine<'_>, &Nested, &mut RowHold) -> MessageRowView + 'a;
 
 /// The rows of one pane's list.
 pub(super) struct Rows {
@@ -350,21 +306,21 @@ impl Rows {
         self.carded = carded(window, place).cloned();
         let head_keys: Vec<ListKey> = heads.iter().map(|(key, _)| key.clone()).collect();
         let revision = window.rows_revision();
-        let rows = (self.seen != Some(revision)).then(|| open.rows());
-        if let Some(rows) = &rows {
+        let lines = (self.seen != Some(revision)).then(|| open.lines(place.me()));
+        if let Some(lines) = &lines {
             self.seen = Some(revision);
-            self.keys = rows.iter().map(Row::key).collect();
+            self.keys = lines.iter().map(TimelineLine::key).collect();
         }
         let wanted = open.window(&self.keys);
-        let stands = rows.is_none()
+        let stands = lines.is_none()
             && head_keys == self.head_keys
             && (wanted.first, wanted.end) == (self.window.first, self.window.end);
         self.window = wanted;
         if stands {
             self.follow(place, open, heads, held, build);
         } else {
-            let rows = rows.unwrap_or_else(|| open.rows());
-            self.rebuild(place, open, &rows, heads, held, build);
+            let lines = lines.unwrap_or_else(|| open.lines(place.me()));
+            self.rebuild(place, open, &lines, heads, held, build);
         }
     }
 
@@ -373,23 +329,21 @@ impl Rows {
         &mut self,
         place: &Place,
         open: &Discussion,
-        rows: &[Row<'_>],
+        lines: &[TimelineLine<'_>],
         heads: Vec<(ListKey, MessageRowView)>,
         held: &Held,
         build: &mut Build<'_>,
     ) {
         self.near = open.pictured(&self.keys);
-        let first_unread = open.first_unread(place.me());
         self.head_keys = heads.iter().map(|(key, _)| key.clone()).collect();
         self.heads.set(heads);
-        let shown = rows.get(self.window.first..self.window.end).unwrap_or_default();
+        let shown = lines.get(self.window.first..self.window.end).unwrap_or_default();
         let mut listed = Vec::with_capacity(shown.len());
         let mut holds = Vec::with_capacity(shown.len());
         let mut old = std::mem::take(&mut self.built);
-        for (at, row) in (self.window.first..).zip(shown) {
-            let opened = Opened::of(&self.keys, at, first_unread);
-            let facts = facts(place, open, row, opened, self.near.contains(&at), self.carded.as_ref());
-            let key = ListKey::Row(row.key());
+        for (at, line) in (self.window.first..).zip(shown) {
+            let facts = facts(place, open, line, self.near.contains(&at), self.carded.as_ref());
+            let key = ListKey::Row(line.key());
             let built = match old.remove(&key) {
                 Some(built) if built.facts == facts => {
                     held.pictures.borrow_mut().name_again(&built.painted);
@@ -398,7 +352,7 @@ impl Rows {
                     }
                     built
                 }
-                Some(_) | None => self.make(row, opened, facts, held, build),
+                Some(_) | None => self.make(line, facts, held, build),
             };
             listed.push((key.clone(), built.view.clone()));
             holds.push(built.hold.clone());
@@ -425,7 +379,6 @@ impl Rows {
             self.heads.set_row(at, view);
         }
         let near = open.pictured(&self.keys);
-        let first_unread = open.first_unread(place.me());
         let standing = self.window.first..self.window.end;
         let (low, high) = (near.start.min(self.near.start), near.end.max(self.near.end));
         for at in (low..high).filter(|at| standing.contains(at)) {
@@ -440,14 +393,13 @@ impl Rows {
             }
             let RowKey::Message(place_at) = key else { continue };
             let Some(message) = open.timeline().and_then(|timeline| timeline.at(place_at)) else { continue };
-            let starts_run = match self.built.get(&list_key).map(|built| &built.facts) {
-                Some(Facts::Message(facts)) => facts.starts_run,
-                Some(Facts::Day) | None => continue,
+            let (starts_run, opened) = match self.built.get(&list_key).map(|built| &built.facts) {
+                Some(Facts::Message(facts)) => (facts.starts_run, facts.opened),
+                Some(Facts::Day { .. }) | None => continue,
             };
-            let row = Row::Message { message, starts_run };
-            let opened = Opened::of(&self.keys, at, first_unread);
-            let facts = facts(place, open, &row, opened, is, self.carded.as_ref());
-            let made = self.make(&row, opened, facts, held, build);
+            let line = TimelineLine::Message { message, starts_run, opened };
+            let facts = facts(place, open, &line, is, self.carded.as_ref());
+            let made = self.make(&line, facts, held, build);
             let listed = at - standing.start;
             self.list.set_row(listed, made.view.clone());
             if let Some(hold) = self.holds.get_mut(listed) {
@@ -458,13 +410,13 @@ impl Rows {
         self.near = near;
     }
 
-    /// `row` built, its pictures named only while it is near the view.
-    fn make(&mut self, row: &Row<'_>, opened: Opened, facts: Facts, held: &Held, build: &mut Build<'_>) -> Built {
+    /// `line` built, its pictures named only while it is near the view.
+    fn make(&mut self, line: &TimelineLine<'_>, facts: Facts, held: &Held, build: &mut Build<'_>) -> Built {
         let near = match &facts {
             Facts::Message(facts) => facts.near,
-            Facts::Day => false,
+            Facts::Day { .. } => false,
         };
-        let key = row.key();
+        let key = line.key();
         let nested = self.nested.entry(key.clone()).or_insert_with(Nested::new);
         let mut hold = RowHold { key: Some(key.clone()), ..RowHold::default() };
         let mark = {
@@ -472,7 +424,7 @@ impl Rows {
             pictures.withhold(!near);
             pictures.mark()
         };
-        let mut view = build(row, opened, nested, &mut hold);
+        let mut view = build(line, nested, &mut hold);
         view.key = named(&key);
         let painted = {
             let mut pictures = held.pictures.borrow_mut();

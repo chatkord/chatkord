@@ -186,7 +186,11 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, place) = ada_in_call(&clock);
         assert_eq!(update_asks(&told(&mut window, &clock, UpdateMessage::Offered(wall(Duration::ZERO)))), [first()]);
-        for message in [Message::NextMute, Message::Tick, Message::OpenDevice(DevicePage::Licences)] {
+        for message in [
+            Message::Shortcut(crate::shortcut::Shortcut::Mute),
+            Message::Tick,
+            Message::OpenDevice(DevicePage::Licences),
+        ] {
             let todo = window.update(message, clock.at());
             assert!(update_asks(&todo).is_empty(), "{todo:?}");
         }

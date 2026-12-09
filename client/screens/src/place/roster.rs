@@ -57,6 +57,10 @@ pub struct RosterRow<'a> {
     /// The picture they chose, which the view asks the host for, their initials until it holds it; none for one who
     /// chose none, or whose line is far from the view.
     pub picture: Option<proto::files::FileId>,
+    /// The colour their name is set in: the highest role they hold that has one, the default role's else.
+    pub role_colour: Option<proto::rules::Colour>,
+    /// They hold the owner role, which the column marks with a crown.
+    pub owner: bool,
 }
 
 /// One line of the column.
@@ -212,7 +216,14 @@ impl Place {
             colour: colour_of(user_id, named.colour),
             presence: self.directory.presence(user_id),
             picture: self.picture_of(user_id),
+            role_colour: self.role_list().name_colour(&named.roles),
+            owner: self.role_list().owns(&named.roles),
         })
+    }
+
+    /// Whether `user_id` holds the owner role.
+    pub fn owns(&self, user_id: &MemberId) -> bool {
+        self.directory.person(user_id).is_some_and(|named| self.role_list().owns(&named.roles))
     }
 
     /// What the members column says of itself.
@@ -229,6 +240,7 @@ impl Place {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{Clock, member, tell};
     use crate::place;
     use proto::files::FileId;
@@ -295,6 +307,32 @@ mod tests {
             let shown = pictured(&roster).len() as f32;
             assert!(shown > 0.0 && shown < rows + 3.0, "at {offset}: {shown} pictures");
         }
+    }
+
+    #[test]
+    fn the_owner_is_who_holds_the_owner_role() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
+        crate::harness::roles_listed(&mut window, &clock, owls);
+        let named = |roles: Vec<terms::RoleId>| Named { name: "n".into(), colour: None, roles, picture: None };
+        let entries = vec![
+            (member(ADA), named(vec![crate::harness::role_id(crate::harness::OWNER_ROLE)]), Shown::Online.into()),
+            (member("bo"), named(vec![crate::harness::role_id(crate::harness::ADMIN_ROLE)]), Shown::Online.into()),
+        ];
+        let page = PeoplePage { entries, next: None, presence: 1 };
+        tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
+        let place = window.open().unwrap();
+        assert!(place.owns(&member(ADA)) && !place.owns(&member("bo")) && !place.owns(&member("nobody")));
+        let owners: Vec<_> = place
+            .roster()
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                RosterLine::Member(row) => Some((row.user_id.as_str().to_owned(), row.owner)),
+                RosterLine::Heading(..) => None,
+            })
+            .collect();
+        assert_eq!(owners, [(ADA.to_owned(), true), ("bo".to_owned(), false)]);
     }
 
     #[test]

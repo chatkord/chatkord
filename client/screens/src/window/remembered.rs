@@ -3,16 +3,6 @@
 use super::*;
 
 impl Window {
-    /// The account bar's mute pressed outside a call: the next call starts as it says.
-    pub(super) fn on_next_mute(&mut self) -> Vec<Ask> {
-        self.press_next_call(self.voice.next_call.mute_pressed())
-    }
-
-    /// The account bar's deafen pressed outside a call: the next call starts as it says.
-    pub(super) fn on_next_deafen(&mut self) -> Vec<Ask> {
-        self.press_next_call(State { deafened: !self.voice.next_call.deafened, ..self.voice.next_call })
-    }
-
     /// The window knowing what this device remembers for calls, as the host read it at the start, and how loud each
     /// server's members play, by the server's address: each goes to its place, their one owner from then on.
     pub fn remembering(mut self, voice: Remembered, mut volumes: BTreeMap<String, Volumes>) -> Window {
@@ -188,16 +178,16 @@ mod tests {
         let mut window = window.remembering(Remembered { next_call: muted, ..Remembered::default() }, BTreeMap::new());
         assert_eq!(window.next_call(), muted, "as the last run left it");
         let clock = Clock(Instant::now());
-        let todo = window.update(Message::NextMute, clock.at());
+        let todo = window.update(Message::Shortcut(crate::shortcut::Shortcut::Mute), clock.at());
         assert!(
             matches!(&todo[..], [Ask::NextCall(state), _] if *state == State::default()),
             "the host is told: {todo:?}"
         );
-        window.update(Message::NextDeafen, clock.at());
+        window.update(Message::Shortcut(crate::shortcut::Shortcut::Deafen), clock.at());
         assert_eq!(window.next_call(), State { mic_muted: false, deafened: true });
-        window.update(Message::NextMute, clock.at());
+        window.update(Message::Shortcut(crate::shortcut::Shortcut::Mute), clock.at());
         assert_eq!(window.next_call(), State::default(), "mute while deafened undoes both, as in a call");
-        let todo = window.update(Message::NextMute, clock.at());
+        let todo = window.update(Message::Shortcut(crate::shortcut::Shortcut::Mute), clock.at());
         assert_eq!(window.next_call(), muted);
         assert!(
             matches!(&todo[..], [Ask::NextCall(state), _] if *state == muted),
@@ -210,10 +200,7 @@ mod tests {
             &mut window,
             &clock,
             place,
-            place::Message::Call(place::CallMessage::Room(RoomEvent::State {
-                user_id: member("ada"),
-                state: deafened,
-            })),
+            place::Message::Call(place::CallMessage::Room(RoomEvent::State { user_id: member(ADA), state: deafened })),
         );
         let todo = tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(None)));
         assert_eq!(window.next_call(), deafened, "the call ended deafened, so the next one starts so");
@@ -378,10 +365,10 @@ mod tests {
         let mut window = window.remembering(Remembered { look, ..Remembered::default() }, BTreeMap::new());
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
-        tell(&mut window, &clock, place, flow(accepted_as("ada")));
+        tell(&mut window, &clock, place, flow(accepted_as(ADA)));
         tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
         in_call(&mut window, &clock, place);
-        let shares = RoomEvent::Started { user_id: member("ada"), track: Track::ScreenVideo };
+        let shares = RoomEvent::Started { user_id: member(ADA), track: Track::ScreenVideo };
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(shares)));
         let bo = RoomEvent::MemberJoined { user_id: member("bo"), name: "Bo".into(), colour: None };
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(bo)));

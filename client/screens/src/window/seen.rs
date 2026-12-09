@@ -121,7 +121,7 @@ impl Window {
 
     /// Whether the content shows the call of `place` now.
     fn call_shown(&self, place: &Place) -> bool {
-        self.desk.open == Some(place.id()) && place.panel() == Panel::Call && self.hardware.device.is_none()
+        self.open_id() == Some(place.id()) && place.panel() == Panel::Call && self.hardware.device.is_none()
     }
 
     /// The floating card shows again once the call's view has been shown, or there is no call.
@@ -182,6 +182,7 @@ pub struct PoppedOut<'a> {
 mod tests {
     use super::*;
     use crate::call::room::{Event as RoomEvent, Track};
+    use crate::harness::ADA;
     use crate::harness::{
         Clock, call_says, id, in_call, in_call_offering_a_camera, member, picture_of, sharer_in_call, tell, the_call,
         two_signed_in, watching_bo,
@@ -209,7 +210,7 @@ mod tests {
     fn another_s_camera_is_unseen_while_the_call_is_not_shown_and_one_s_own_never_is() {
         let clock = Clock(Instant::now());
         let (mut window, place) = in_call_offering_a_camera(&clock, Grants::from_words(&["SHARE_CAMERA"]));
-        for user_id in ["bo", "ada"] {
+        for user_id in ["bo", ADA] {
             let started = RoomEvent::Started { user_id: member(user_id), track: Track::Camera };
             tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(started)));
         }
@@ -739,7 +740,7 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, place) = bo_camera_in_call(&clock);
         let unseen = |window: &Window| window.unseen().map(|(_, unseen)| unseen);
-        call_says(&mut window, &clock, place, place::CallMessage::PopOut(member("ada"), Video::Camera));
+        call_says(&mut window, &clock, place, place::CallMessage::PopOut(member(ADA), Video::Camera));
         assert_eq!(out_video(&window), None, "one's own camera has no window");
         let todo = call_says(&mut window, &clock, place, place::CallMessage::PopOut(member("bo"), Video::Camera));
         assert!(todo.is_empty(), "the window's own: {todo:?}");

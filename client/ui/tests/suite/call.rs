@@ -3,10 +3,10 @@
 
 use std::time::Duration;
 
-use design::{Content, Palette, Role, Scheme, StatusRole};
+use design::{Palette, Role, Scheme, StatusRole};
 use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1::CloseReason;
-use screens::harness;
+use screens::harness::{self, ADA};
 use screens::{
     CallMessage, End, Health, KEPT_LOOKS, LobbyMessage, MeasuredOn, Occupant, PersonFrom, PlaceMessage, Quality,
     RolePlace, RoomEvent, RoundTrip, WindowMessage,
@@ -108,6 +108,27 @@ pub(crate) fn count_near(
     count
 }
 
+/// A call being joined by an account granted every word in its channel, whose card offers the camera.
+fn joining_granted() -> screens::Window {
+    let clock = harness::Clock(std::time::Instant::now());
+    let (mut window, owls) = harness::holding(&clock, proto::rules::Grant::ALL.into_iter().collect());
+    tell(&mut window, owls, PlaceMessage::Lobby(LobbyMessage::Join(harness::channel_id("lounge"))));
+    window
+}
+
+#[test]
+fn the_cards_media_buttons_wait_dim_until_the_call_is_joined_and_say_so() {
+    let waiting = WORDS.phrase(Phrase::WaitingForConnection);
+    let dimmed = shown(joining_granted());
+    let buttons = all(&dimmed, AccessibleRole::Button, &waiting);
+    assert!(!buttons.is_empty(), "offered while the call joins: {:?}", crate::common::labels(&dimmed));
+    for found in &buttons {
+        assert_eq!(found.element.accessible_enabled(), Some(false), "no press before the call has joined");
+    }
+    let joined = shown(in_booth(&["Ada", "Bo"]));
+    assert!(all(&joined, AccessibleRole::Button, &waiting).is_empty(), "no waiting once joined");
+}
+
 #[test]
 fn a_call_control_is_pressed_by_the_keyboard_and_a_dimmed_one_takes_no_press() {
     let drawn = shown(call(&["Ada", "Bo"]));
@@ -130,7 +151,7 @@ fn a_call_control_is_pressed_by_the_keyboard_and_a_dimmed_one_takes_no_press() {
 fn a_person_listed_under_a_channel_is_the_reference_and_says_where_they_are() {
     let mut window = listed(voices());
     let id = first(&window);
-    let me = harness::member("ada");
+    let me = harness::member(ADA);
     let here = Occupant {
         user_id: me,
         colour: None,
@@ -271,29 +292,36 @@ fn the_device_menu_is_a_menu_whose_rows_are_chosen_by_the_keyboard() {
     assert!(heard.iter().any(|message| matches!(message, WindowMessage::PickSpeaker(None))), "{heard:?}");
 }
 
+/// The call card's signal glyph in a call whose round trips were `millis`, oldest first, and the window drawn.
+fn signal_after(millis: &[u64]) -> (Vec<slint::Rgb8Pixel>, crate::common::Found) {
+    let mut window = in_booth(&["Ada", "Bo"]);
+    let id = first(&window);
+    for each in millis {
+        tell(&mut window, id, PlaceMessage::Call(CallMessage::Health(healthy(Some(Quality::Good), Some(*each)))));
+    }
+    let drawn = shown(window);
+    let glyph = crate::common::part(&drawn, "SignalGlyph");
+    (drawn.draw(), glyph)
+}
+
 #[test]
-fn the_connection_bars_are_drawn_in_the_colour_of_the_verdict_and_quiet_before_one() {
-    let colours = |status| palette().color(Role::Status(status, StatusRole::Text)).rgb;
-    let grades = [Quality::Good, Quality::Fair, Quality::Poor];
-    let bars = |health: Health| {
-        let drawn = shown(with_health(health));
-        let found = control(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::StatsTitle));
-        (drawn.draw(), found)
-    };
-    let drawn_grades: Vec<_> = grades.iter().map(|grade| bars(healthy(Some(*grade), Some(40)))).collect();
-    for (at, (pixels, found)) in drawn_grades.iter().enumerate() {
-        assert!(count_near(pixels, found, colours(grades[at].status()), 24) > 8, "the bars are in the status colour");
-        for (other, grade) in grades.iter().enumerate().filter(|(other, _)| *other != at) {
-            assert_eq!(
-                count_near(pixels, found, colours(grade.status()), 8),
-                0,
-                "bars {at} show none of grade {other}'s colour"
-            );
+fn the_cards_signal_is_lit_in_the_colour_of_how_far_the_last_round_trip_strays_and_quiet_before_one() {
+    let lit = |status| palette().color(Role::Status(status, StatusRole::Fill)).rgb;
+    let statuses = [design::Status::Success, design::Status::Warning, design::Status::Danger];
+    let rounds: [&[u64]; 3] = [&[40], &[40, 40, 40, 140], &[40, 40, 40, 400]];
+    for (at, millis) in rounds.iter().enumerate() {
+        let (pixels, glyph) = signal_after(millis);
+        assert!(count_near(&pixels, &glyph, lit(statuses[at]), 24) > 8, "{millis:?}: lit in {:?}", statuses[at]);
+        for (other, status) in statuses.iter().enumerate().filter(|(other, _)| *other != at) {
+            assert_eq!(count_near(&pixels, &glyph, lit(*status), 8), 0, "{millis:?}: none of {other}'s colour");
         }
     }
-    let (pixels, found) = bars(healthy(None, None));
-    let quiet = palette().color(Role::Content(Content::Muted)).rgb;
-    assert!(count_near(&pixels, &found, quiet, 24) > 8, "quiet before there is a verdict");
+    let (pixels, glyph) = signal_after(&[]);
+    let quiet = palette().color(Role::Shell(design::ShellRole::TertiaryMuted)).rgb;
+    assert!(count_near(&pixels, &glyph, quiet, 24) > 8, "quiet before a round trip is measured");
+    for status in statuses {
+        assert_eq!(count_near(&pixels, &glyph, lit(status), 8), 0, "nothing lit before a round trip");
+    }
 }
 
 #[test]
@@ -359,9 +387,9 @@ fn the_connection_popover_is_a_dialog_named_for_a_screen_reader() {
 }
 
 #[test]
-fn the_connection_bars_are_one_stop_of_the_keyboard_named_connection() {
+fn the_call_status_is_one_stop_of_the_keyboard_named_by_its_words() {
     let drawn = shown(with_health(healthy(Some(Quality::Good), Some(40))));
-    let bars = all(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::StatsTitle));
+    let bars = all(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::InVoiceChat));
     assert_eq!(bars.len(), 1);
     let heard = sweep(&drawn, 80, entered);
     assert!(heard.iter().any(|message| matches!(place_message(message), Some(CallMessage::Stats))), "{heard:?}");
@@ -451,7 +479,7 @@ fn bar(drawn: &Drawn) -> crate::common::Found {
 }
 
 fn call_panel(drawn: &Drawn) -> crate::common::Found {
-    crate::common::part(drawn, "CallPanel")
+    crate::common::part(drawn, "CallCard")
 }
 
 /// The pointer over the control of `label` inside what `area` finds, the window settled.
@@ -484,7 +512,7 @@ fn muted(mut window: screens::Window) -> screens::Window {
     tell(
         &mut window,
         id,
-        PlaceMessage::Call(CallMessage::Room(RoomEvent::State { user_id: harness::member("ada"), state })),
+        PlaceMessage::Call(CallMessage::Room(RoomEvent::State { user_id: harness::member(ADA), state })),
     );
     window
 }
@@ -515,7 +543,7 @@ pub(crate) fn sharing() -> screens::Window {
 #[test]
 fn every_call_control_in_each_state_is_the_reference_in_both_schemes() {
     let mute = WORDS.phrase(Phrase::MuteMic).to_string();
-    let leave = WORDS.phrase(Phrase::LeaveTheCall).to_string();
+    let leave = WORDS.phrase(Phrase::Disconnect).to_string();
     for scheme in Scheme::ALL {
         let frames = [
             cut(in_booth(&["Ada", "Bo"]), scheme, still, bar, 8.0),
@@ -538,10 +566,11 @@ fn every_call_control_in_each_state_is_the_reference_in_both_schemes() {
             cut(graded(Some(Quality::Fair)), scheme, still, call_panel, 4.0),
             cut(graded(Some(Quality::Poor)), scheme, still, call_panel, 4.0),
             cut(open, scheme, still, call_panel, 4.0),
-            cut(sharing(), scheme, still, call_panel, 4.0),
             cut(in_booth(&["Ada", "Bo"]), scheme, tabbed_into(call_panel), call_panel, 4.0),
         ];
         strip("call-buttons-pane", scheme, &frames);
+        // Sharing adds a row, so its card stands in a reference of its own rather than padded beside shorter ones.
+        strip("call-buttons-pane-sharing", scheme, &[cut(sharing(), scheme, still, call_panel, 4.0)]);
     }
 }
 
@@ -554,7 +583,7 @@ fn the_call_bar_is_the_reference_in_both_schemes() {
         tell(
             &mut window,
             id,
-            PlaceMessage::Call(CallMessage::Room(RoomEvent::State { user_id: harness::member("ada"), state })),
+            PlaceMessage::Call(CallMessage::Room(RoomEvent::State { user_id: harness::member(ADA), state })),
         );
         let mut drawn = crate::common::drawn_in(window, scheme, ROOMY);
         crate::common::settle(&mut drawn);
@@ -582,7 +611,7 @@ fn the_seats_under_a_channel_are_the_reference_in_both_schemes() {
         let mut window = listed(voices());
         let id = first(&window);
         let here = Occupant {
-            user_id: harness::member("ada"),
+            user_id: harness::member(ADA),
             colour: None,
             name: "Ada".into(),
             state: choices::State::default(),
@@ -596,11 +625,9 @@ fn the_seats_under_a_channel_are_the_reference_in_both_schemes() {
         window
     };
     for scheme in Scheme::ALL {
-        strip(
-            "seat-rows",
-            scheme,
-            &[cut(in_call(), scheme, still, seats, 0.0), cut(elsewhere(), scheme, still, seats, 0.0)],
-        );
+        // One reference each, as the two lists are of different heights and a strip would pad the shorter.
+        strip("seat-rows", scheme, &[cut(in_call(), scheme, still, seats, 0.0)]);
+        strip("seat-rows-elsewhere", scheme, &[cut(elsewhere(), scheme, still, seats, 0.0)]);
     }
 }
 

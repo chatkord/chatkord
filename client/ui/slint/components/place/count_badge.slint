@@ -1,7 +1,8 @@
 // A count of what asks for a look.
 
-import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Colors, Easings, Motion, Size, Time, Type } from "@tokens/tokens.slint";
 import { Label } from "../label.slint";
+import { Later } from "../later.slint";
 
 /// The pill that counts mentions or unread messages, in the accent: `text` is the count as Rust says it, and `label`
 /// what a screen reader says it is.
@@ -12,20 +13,44 @@ export component CountBadge inherits Rectangle {
     in property <string> label;
     /// A count kept from before the connection was lost: quiet.
     in property <bool> stale;
-    background: stale ? Colors.surface-inset : Colors.accent-fill;
-    border-radius: self.height / 2;
+    /// The count says what mentions the person, in the danger fill.
+    in property <bool> alert;
+    /// It springs in as it appears: from a little smaller and transparent, over `MENTION_BADGE_IN` along the curve that
+    /// overshoots; a count that is there from the first frame is not shown arriving.
+    in property <bool> enters;
+    property <bool> arrived: !enters;
+    // Shown once as it is, then moved: a property set as the component is made has nothing to move from.
+    Later {
+        done => {
+            root.arrived = true;
+        }
+    }
+    background: stale ? Colors.surface-inset : alert ? Colors.status-danger-fill : Colors.accent-fill;
+    border-radius: Size.mention-badge-radius;
     min-width: Size.mention-badge;
     preferred-width: max(Size.mention-badge, digits.preferred-width);
     height: Size.mention-badge;
+    opacity: arrived ? 1 : 0;
+    transform-scale: arrived ? 1 : Size.mention-badge-from-scale;
+    transform-origin: { x: self.width / 2, y: self.height / 2 };
+    animate opacity {
+        duration: Motion.reduced ? 0ms : Time.mention-badge-in;
+        easing: ease-out;
+    }
+    animate transform-scale {
+        duration: Motion.reduced ? 0ms : Time.mention-badge-in;
+        easing: Easings.mention-badge-curve;
+    }
     accessible-role: AccessibleRole.text;
     accessible-label: label == "" ? text : label;
     digits := HorizontalLayout {
-        padding-left: Size.space-xs;
-        padding-right: Size.space-xs;
+        padding-left: Size.mention-badge-pad-x;
+        padding-right: Size.mention-badge-pad-x;
+        // The badge's height is its own: the text is centred in it, whatever its line.
         Label {
             text: root.text;
-            look: Type.caption-strong;
-            color: root.stale ? Colors.content-muted : Colors.accent-on-fill;
+            look: Type.mention-badge;
+            color: root.stale ? Colors.content-muted : root.alert ? Colors.status-danger-on-fill : Colors.accent-on-fill;
             wrap: no-wrap;
             horizontal-alignment: center;
             accessible-role: none;

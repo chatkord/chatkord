@@ -1686,7 +1686,7 @@ mod tests {
         let admitted = Admitted {
             token: Some(secret("t")),
             named: Some(ADA.into()),
-            standing: Standing { place: proto::rules::Place::OWNER, ..standing_as("ada") },
+            standing: Standing { place: proto::rules::Place::OWNER, ..standing_as(ADA) },
         };
         let todo = door.update(Message::Reported(Heard::Registered(Ok(admitted))));
         assert!(matches!(&todo[..], [Ask::Go(Errand::StoreToken { .. })]), "{todo:?}");
@@ -1716,7 +1716,7 @@ mod tests {
         door.update(Message::Username(ADA.into()));
         door.update(Message::Password(secret("river-copper-lamp-42")));
         door.update(Message::Submit);
-        let standing = Standing { must_change: true, ..standing_as("ada") };
+        let standing = Standing { must_change: true, ..standing_as(ADA) };
         let todo = door.update(Message::Reported(Heard::Flow(Report::Accepted {
             token: Some(secret("t")),
             named: Some(ADA.into()),
@@ -1734,7 +1734,7 @@ mod tests {
         let todo = door.update(Message::Reported(Heard::PasswordSaved(Ok(()))));
         let [Ask::Go(Errand::SubmitPassword(_, again))] = &todo[..] else { panic!("{todo:?}") };
         assert_eq!(again.expose(), PASSWORD, "the change ended every session, so the new password signs in");
-        let accepted = Report::Accepted { token: Some(secret("u")), named: None, standing: standing_as("ada") };
+        let accepted = Report::Accepted { token: Some(secret("u")), named: None, standing: standing_as(ADA) };
         door.update(Message::Reported(Heard::Flow(accepted)));
         door.update(Message::Reported(Heard::Flow(Report::Stored(true))));
         assert!(door.signed_in());
@@ -1779,7 +1779,7 @@ mod tests {
         assert_eq!(door.step(), Step::Working);
         assert!(matches!(door.update(Message::Cancel)[..], [Ask::Cancel]));
         assert_eq!(door.step(), Step::Create);
-        let late = Admitted { token: None, named: None, standing: standing_as("ada") };
+        let late = Admitted { token: None, named: None, standing: standing_as(ADA) };
         assert!(door.update(Message::Reported(Heard::Registered(Ok(late)))).is_empty(), "a late answer is dropped");
         assert!(!door.signed_in());
     }

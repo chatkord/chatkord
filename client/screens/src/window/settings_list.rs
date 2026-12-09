@@ -207,7 +207,7 @@ impl Window {
         if let Some(page) = self.device() {
             return Some(SettingsTarget::Device(page));
         }
-        let place = self.open()?;
+        let place = self.account()?;
         if let Some(account) = place.account() {
             Some(account.page().target())
         } else if let Some(window) = place.channel_window() {
@@ -221,7 +221,7 @@ impl Window {
     pub(crate) fn offers(&self, needs: Needs) -> bool {
         match needs {
             Needs::Always => true,
-            Needs::SignedIn => self.open().is_some_and(Place::signed_in),
+            Needs::SignedIn => self.account().is_some_and(Place::signed_in),
             Needs::Startup => self.startup().is_some(),
             Needs::Updates => self.update_card().automatic.is_some(),
             Needs::Beside => self.settings_beside(),
@@ -285,7 +285,7 @@ impl Window {
         if !self.settings_beside() {
             return Overrides::None;
         }
-        let Some(place) = self.open() else { return Overrides::None };
+        let Some(place) = self.account() else { return Overrides::None };
         let (list, panel) = match (place.settings(), place.channel_window()) {
             (Some(open), _) if open.page() == Page::Roles => (OverrideList::Roles, open.overrides()),
             (_, Some(open)) if open.page() == ChannelPage::Permissions => (OverrideList::Access, open.overrides()),
@@ -303,7 +303,7 @@ impl Window {
     /// pages it found.
     pub fn settings_list(&self) -> Option<SettingsList> {
         let target = self.settings_target()?;
-        let signed = self.open().filter(|place| place.signed_in());
+        let signed = self.account().filter(|place| place.signed_in());
         let overrides = self.overrides();
         if let (SettingsTarget::Server(_), Some(place)) = (target, signed) {
             return Some(self.server_list(place, target, overrides));

@@ -364,7 +364,7 @@ mod tests {
         let (mut window, owls_id) = crate::harness::holding(&clock, proto::rules::Grants::default());
         let blue = proto::rules::Colour::parse("#3366CC").ok();
         let told = place::Message::Server(place::ServerMessage::MemberChanged {
-            user_id: crate::harness::member("ada"),
+            user_id: crate::harness::member(ADA),
             name: "Countess".into(),
             colour: blue,
             picture: Some(OWL),

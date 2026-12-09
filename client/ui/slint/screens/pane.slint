@@ -1,10 +1,9 @@
-// The open server's pane: its name, its channels and the people in its voice channels, and the account strip.
+// The open server's pane: its name, its channels and the people in its voice channels.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
-import { AvatarLooks, AvatarSize, ButtonVariant, CallControl, RowKind } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
-import { RoundControl } from "../components/call/call_button.slint";
 import { Divider } from "../components/divider.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
@@ -19,7 +18,7 @@ import { PersonRow } from "../components/person_row.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { CountBadge, UnreadDot } from "../components/place/count_badge.slint";
 import { FaceView } from "../components/place/person_face.slint";
-import { Call, CallPanel } from "call.slint";
+import { Frame } from "frame.slint";
 import { MenuHost, MenuOrigin, Menus } from "menus.slint";
 
 /// What a row of the channel list is.
@@ -30,9 +29,9 @@ export enum PaneKind {
     text,
     /// A voice channel.
     voice,
-    /// The row that opens the conversations or the threads.
+    /// The row that opens the threads.
     talk,
-    /// A rule between the lists of conversations and the channels.
+    /// A rule between the threads row and the channels.
     rule,
     /// The button that makes the first category.
     create-category,
@@ -48,8 +47,6 @@ export enum PaneGlyph {
     volume,
     /// A private voice channel.
     volume-lock,
-    /// The conversations.
-    conversations,
     /// The threads.
     threads,
 }
@@ -134,28 +131,6 @@ export struct PaneRowView {
     seats: [SeatView],
 }
 
-/// The account strip as Rust says it.
-export struct StripView {
-    /// The account's picture and status dot.
-    face: FaceView,
-    /// Their name.
-    name: string,
-    /// Their status in words.
-    status: string,
-    /// Their name and status, one line for a screen reader.
-    label: string,
-    /// Whether the person opens their popover.
-    can-open: bool,
-    /// The microphone is shown off.
-    muted: bool,
-    /// The mute button's name.
-    mute-label: string,
-    /// The headphones are shown off.
-    deafened: bool,
-    /// The deafen button's name.
-    deafen-label: string,
-}
-
 /// What an update says in the pane's foot, as Rust says it.
 export struct UpdateCardView {
     /// Whether there is one.
@@ -188,8 +163,6 @@ export struct PaneView {
     retry: string,
     /// What the pane says when there are no channels yet; empty while there are.
     empty: string,
-    /// The account strip.
-    strip: StripView,
     /// A new version of the app.
     update: UpdateCardView,
 }
@@ -227,12 +200,6 @@ export global Pane {
     callback list-menu();
     /// Retry the list.
     callback retry();
-    /// The person in the account strip pressed.
-    callback account();
-    /// The microphone button pressed.
-    callback mute();
-    /// The headphones button pressed.
-    callback deafen();
     /// The update's restart pressed.
     callback restart();
 }
@@ -263,7 +230,7 @@ component ChannelRow inherits ListRow {
             : item.glyph == PaneGlyph.hash-lock ? Icons.hash-lock
             : item.glyph == PaneGlyph.volume ? Icons.speaker-high-fill
             : item.glyph == PaneGlyph.volume-lock ? Icons.speaker-lock
-            : item.glyph == PaneGlyph.conversations ? Icons.chat-circle-fill : Icons.chats;
+            : Icons.chats;
         size: Size.icon-s;
         tint: Colors.content-muted;
     }
@@ -628,64 +595,6 @@ component Header inherits Rectangle {
     }
 }
 
-/// The account's picture, name and status, and the two toggles of the call, under their rule.
-component Strip inherits Rectangle {
-    background: Colors.surface-chrome;
-    height: Size.account-strip-height;
-    // The account's popover stands from its row's start, hung from the picture as Fluxer's from its user area.
-    MenuHost {
-        origin: MenuOrigin.account-bar;
-        x: Size.space-m - Size.space-xs;
-        y: (Size.account-strip-height - AvatarLooks.size(AvatarSize.m).side) / 2;
-    }
-    HorizontalLayout {
-        padding-top: Size.border-width;
-        padding-left: Size.space-m - Size.space-xs;
-        padding-right: Size.space-s;
-        spacing: Size.space-s;
-        cross-axis-alignment: center;
-        PersonRow {
-            kind: RowKind.plain;
-            enabled: Pane.view.strip.can-open;
-            label: Pane.view.strip.label;
-            row-height: Size.field-height;
-            horizontal-stretch: 1;
-            person: Pane.view.strip.face;
-            picture: AvatarSize.m;
-            ground: Colors.surface-chrome;
-            name: Pane.view.strip.name;
-            name-look: Type.label;
-            note: Pane.view.strip.status;
-            clicked => {
-                Pane.account();
-            }
-        }
-        RoundControl {
-            label: Pane.view.strip.mute-label;
-            glyph: Pane.view.strip.muted ? Icons.microphone-slash-fill : Icons.microphone-fill;
-            control: Pane.view.strip.muted ? CallControl.off : CallControl.rest-quiet;
-            side: Size.hit-target;
-            glyph-size: Size.icon-s;
-            clicked => {
-                Pane.mute();
-            }
-        }
-        RoundControl {
-            label: Pane.view.strip.deafen-label;
-            glyph: Pane.view.strip.deafened ? Icons.speaker-slash : Icons.speaker-high;
-            control: Pane.view.strip.deafened ? CallControl.off : CallControl.rest-quiet;
-            side: Size.hit-target;
-            glyph-size: Size.icon-s;
-            clicked => {
-                Pane.deafen();
-            }
-        }
-    }
-    Divider {
-        y: 0;
-    }
-}
-
 /// A new version of the app, at the pane's foot.
 component UpdateCard inherits Rectangle {
     background: Colors.accent-tint;
@@ -832,7 +741,9 @@ export component PaneRegion inherits Rectangle {
                 UpdateCard { }
             }
         }
-        if Call.panel.shown: CallPanel { }
-        Strip { }
+        // The room the user panel floats over, which the frame sizes: the pane keeps its list clear of it.
+        Rectangle {
+            height: Frame.view.foot;
+        }
     }
 }

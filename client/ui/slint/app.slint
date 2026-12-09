@@ -10,14 +10,19 @@ import { VerticalDivider, Divider } from "components/divider.slint";
 import { Grows, Splitter } from "components/splitter.slint";
 import { Column, ContentShows, FrameShape, Frame, Showing, Split } from "screens/frame.slint";
 import { Door, DoorPanel, DoorWelcome } from "screens/door.slint";
+import { CustomPicker } from "screens/dialog_custom_status.slint";
 import { Dialogs, DialogLayer, InviteForm, MakeChannelForm, SetUpForm, NotifyForm, ReportForm, PasswordForm } from "screens/dialogs.slint";
 import { Rail, RailRegion } from "screens/rail.slint";
 import { Pane, PaneRegion } from "screens/pane.slint";
+import { Home, HomeRegion } from "screens/home.slint";
+import { UserPanel, UserPanelRegion } from "screens/user_panel.slint";
+import { BottomBar, BottomBarRegion } from "screens/bottom_bar.slint";
+import { You, YouPage } from "screens/you_page.slint";
 import { Bar, BarRegion, SearchLayer } from "screens/bar.slint";
 import { Place, PlaceContent } from "screens/place.slint";
 import { Chat, ChatPane, DiscussionSlot } from "screens/place_chat.slint";
 import { Members, MembersColumn } from "screens/members.slint";
-import { Call, CallContent, CallPanel, CallLayer, CallDid, OverShows } from "screens/call.slint";
+import { Call, CallContent, CallLayer, CallDid, OverShows } from "screens/call.slint";
 import { PopOutWindow, PopOut } from "screens/pop_out.slint";
 import { CallChat, CallChatColumn } from "screens/call_chat.slint";
 import { Settings, SettingsContent, VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet, BansSheet, ChannelOverviewSheet, AccessSheet } from "screens/settings.slint";
@@ -33,8 +38,9 @@ import { Hang } from "components/menu.slint";
 
 export { Colors, Motion, Shadows, Size, Type, Zoom, Time, Icons, Pictures, BodyFlows, Copying, DialogShape, Hang }
 export { ButtonLooks, InputLooks, RowLooks, PillLooks, SwitchLooks, SliderLooks, CardLooks, BadgeLooks, StatusLooks, CallLooks, AvatarLooks, FixedLooks }
-export { Frame, Door, Dialogs, Rail, Pane, Bar, Place, Chat, Members, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus }
+export { Frame, Door, Dialogs, Rail, Pane, Home, UserPanel, BottomBar, You, Bar, Place, Chat, Members, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus }
 export { PopOutWindow, PopOut }
+export { CustomPicker }
 export { VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet, BansSheet, ChannelOverviewSheet, AccessSheet }
 export { InviteForm, MakeChannelForm, SetUpForm, NotifyForm, ReportForm, PasswordForm }
 
@@ -49,10 +55,12 @@ component Scrim inherits Rectangle {
     }
 }
 
-/// The app: the rail, the open server's pane and content and the columns beside them, the floating card, and what
-/// is over them.
-component Desk inherits Rectangle {
+/// What fills the window above the mobile bottom bar: the rail, the pane (a server's, or Home's list) and the content
+/// and the columns beside them, the user panel, the floating card, and what is over them.
+component Live inherits Rectangle {
     property <bool> settings: Frame.view.content == ContentShows.settings;
+    // At the mobile shape the rail and the pane open as one page over the whole window, which the bottom bar is under.
+    property <bool> navigation: Frame.view.shape == FrameShape.drawer && Frame.view.drawer;
     background: Colors.surface-base;
 
     // Settings float over a still picture of the window, under the scrim: none of the live regions is built meanwhile.
@@ -79,7 +87,10 @@ component Desk inherits Rectangle {
             }
             if Frame.view.bar: Divider { }
             HorizontalLayout {
-                if Frame.view.pane: PaneRegion {
+                if Frame.view.pane && !Frame.view.home: PaneRegion {
+                    width: Frame.view.pane-width;
+                }
+                if Frame.view.pane && Frame.view.home: HomeRegion {
                     width: Frame.view.pane-width;
                 }
                 if Frame.view.pane: VerticalDivider { }
@@ -149,24 +160,49 @@ component Desk inherits Rectangle {
 
     if !settings: FloatingCard { }
 
-    // Folded, the rail and the pane open as one drawer over the content: the rail where it was, or back at the edge.
-    if !settings && Frame.view.drawer: Scrim {
+    // Folded beside the rail, the pane opens as a drawer over the content, at the rail's edge.
+    if !settings && Frame.view.drawer && !navigation: Scrim {
         pressed => {
             Frame.close-drawer();
         }
     }
-    if !settings && Frame.view.drawer: HorizontalLayout {
+    if !settings && Frame.view.drawer && !navigation: HorizontalLayout {
         alignment: start;
-        if Frame.view.shape == FrameShape.drawer: RailRegion {
-            width: Size.rail-width;
-        }
-        if Frame.view.shape == FrameShape.drawer: VerticalDivider { }
-        PaneRegion {
+        if !Frame.view.home: PaneRegion {
             width: Frame.view.pane-width;
             drop-shadow-blur: Shadows.menu[0].blur;
             drop-shadow-offset-y: Shadows.menu[0].offset-y;
             drop-shadow-color: Shadows.menu[0].color;
         }
+        if Frame.view.home: HomeRegion {
+            width: Frame.view.pane-width;
+            drop-shadow-blur: Shadows.menu[0].blur;
+            drop-shadow-offset-y: Shadows.menu[0].offset-y;
+            drop-shadow-color: Shadows.menu[0].color;
+        }
+    }
+
+    // The mobile shape's navigation page: the rail and the pane across the whole window, with no scrim.
+    if !settings && navigation: HorizontalLayout {
+        RailRegion {
+            width: Size.rail-width;
+        }
+        VerticalDivider { }
+        if !Frame.view.home: PaneRegion {
+            horizontal-stretch: 1;
+        }
+        if Frame.view.home: HomeRegion {
+            horizontal-stretch: 1;
+        }
+    }
+
+    // The user panel floats over the foot of the rail and the pane, whichever of them is drawn.
+    if !settings && Frame.view.panel: UserPanelRegion {
+        x: Frame.view.panel-x;
+        y: parent.height - Frame.view.panel-bottom - Frame.view.panel-height;
+        width: Frame.view.panel-width;
+        height: Frame.view.panel-height;
+        rolls: Frame.view.panel-rolls;
     }
 
     // Where it cannot dock, the members column opens over the content at the window's other edge; so does a call's
@@ -195,6 +231,27 @@ component Desk inherits Rectangle {
         ChatPane {
             slot: DiscussionSlot.call-chat;
         }
+    }
+}
+
+/// The app: what is live above the mobile bottom bar, the person's own page in its place where the You tab is chosen,
+/// and the bar at the window's foot.
+component Desk inherits Rectangle {
+    background: Colors.surface-base;
+    if !Frame.view.you: Live {
+        y: 0;
+        width: parent.width;
+        height: parent.height - Frame.view.bottom;
+    }
+    if Frame.view.you: YouPage {
+        y: 0;
+        width: parent.width;
+        height: parent.height - Frame.view.bottom;
+    }
+    if Frame.view.bottom > 0: BottomBarRegion {
+        y: parent.height - Frame.view.bottom;
+        width: parent.width;
+        height: Frame.view.bottom;
     }
 }
 
@@ -260,10 +317,13 @@ export component AppWindow inherits Window {
             Opening.saw(event);
             reject
         }
-        // Escape closes what is over the content beside it: what hangs over the call, the folded frame's drawer, or a
-        // column over the content.
+        // A shortcut the core owns is matched in Rust from the modifiers held and the key's text; Escape closes what is
+        // over the content beside it: what hangs over the call, the folded frame's drawer, or a column over the content.
         key-pressed(event) => {
             if event.text != Key.Escape {
+                if UserPanel.pressed(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt) {
+                    return accept;
+                }
                 return reject;
             }
             if Frame.view.content == ContentShows.call && Call.view.over != OverShows.none {

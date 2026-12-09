@@ -772,6 +772,7 @@ impl Confirming for DeletingCategory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{Clock, channel_id, holding, member, refused, role_id, tell};
     use crate::harness::{sends, wire};
     use crate::place::{self, Lobby, PlaceId};
@@ -887,7 +888,7 @@ mod tests {
         let made = channel_id("staff");
         let everyone = role_id("member");
         let (allow, deny) = (Overwrite::Allow, Overwrite::Deny);
-        let ada = Whom::Member(member("ada"));
+        let ada = Whom::Member(member(ADA));
         let edit = |whom: &Whom, words: &[(Grant, Overwrite)]| overwrite_edit(whom, words);
         let expected = |maker: bool| {
             let mut edits =
@@ -901,12 +902,12 @@ mod tests {
             shown(&[crate::place::ops::edit_channel_access(made.clone(), edits)])
         };
         assert_eq!(
-            shown(&making.after_made(&made, Some(&everyone), Some(&member("ada")), false)),
+            shown(&making.after_made(&made, Some(&everyone), Some(&member(ADA)), false)),
             expected(true),
             "one edit of every target's whole state: everyone denied, the maker, then who is let in"
         );
         assert_eq!(
-            shown(&making.after_made(&made, Some(&everyone), Some(&member("ada")), true)),
+            shown(&making.after_made(&made, Some(&everyone), Some(&member(ADA)), true)),
             expected(false),
             "an account owning the server sees and writes everywhere: not listed"
         );
@@ -914,7 +915,7 @@ mod tests {
         first_only.update(MakingMessage::Switch(Access::Private));
         first_only.update(MakingMessage::Allow(Access::Private, mods.clone()));
         assert!(
-            first_only.after_made(&made, Some(&everyone), Some(&member("ada")), false).is_empty(),
+            first_only.after_made(&made, Some(&everyone), Some(&member(ADA)), false).is_empty(),
             "what the channel's start says needs no second ask"
         );
         let mut voice = Making::new(Kind::Voice, chat(), true);

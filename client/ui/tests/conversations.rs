@@ -81,8 +81,7 @@ fn with_conversations() -> (Window, PlaceId) {
 }
 
 fn open_conversation(window: &mut Window, owls: PlaceId, id: &str) {
-    tell(window, owls, talk(TalkMessage::Show(Roll::Conversations)));
-    tell(window, owls, talk(TalkMessage::OpenConversation(ConversationId::parse(id).unwrap())));
+    window.update(WindowMessage::HomeOpen(owls, ConversationId::parse(id).unwrap()), clock().at());
 }
 
 /// Ada signed in, the day known.
@@ -196,18 +195,20 @@ fn state(name: &str) -> (Window, PhysicalSize) {
     let both = |window| (window, WINDOW);
     match name {
         "talk-dm-list" => {
-            let (mut window, owls) = with_conversations();
-            tell(&mut window, owls, talk(TalkMessage::Show(Roll::Conversations)));
+            let (mut window, _) = with_conversations();
+            window.update(WindowMessage::Home, clock().at());
             both(window)
         }
-        "talk-dm-list-empty" | "talk-thread-list-empty" => {
+        "talk-dm-list-empty" => {
             let (mut window, owls) = talkative();
             tell(&mut window, owls, talk(TalkMessage::Conversations(Ok(wire::Conversations::default()))));
+            window.update(WindowMessage::Home, clock().at());
+            both(window)
+        }
+        "talk-thread-list-empty" => {
+            let (mut window, owls) = talkative();
             tell(&mut window, owls, talk(TalkMessage::Followed(Ok(wire::FollowedThreads::default()))));
-            tell(&mut window, owls, talk(TalkMessage::Show(Roll::Conversations)));
-            if name == "talk-thread-list-empty" {
-                tell(&mut window, owls, talk(TalkMessage::Show(Roll::Threads)));
-            }
+            tell(&mut window, owls, talk(TalkMessage::Show(Roll::Threads)));
             both(window)
         }
         "talk-dm-open" | "talk-dm-channels" => {

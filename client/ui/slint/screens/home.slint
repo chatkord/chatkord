@@ -1,0 +1,132 @@
+// Home's pane: the conversations of every server this device holds, merged, each naming its server.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Divider } from "../components/divider.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { Frame } from "frame.slint";
+
+/// A conversation of Home's list, as Rust says it.
+export struct HomeRowView {
+    /// The person's picture and status.
+    face: FaceView,
+    /// Their name.
+    name: string,
+    /// The server it is at.
+    server: string,
+    /// Whether it is the one open beside the list.
+    chosen: bool,
+    /// What a screen reader says of the row: the name, the server and whether it is unread.
+    said: string,
+}
+
+/// Home's pane as Rust says it.
+export struct HomePaneView {
+    /// What a screen reader names the pane.
+    label: string,
+    /// The heading over the list.
+    heading: string,
+    /// What a screen reader names the list.
+    list-label: string,
+    /// The conversations.
+    rows: [HomeRowView],
+}
+
+/// Home's pane, and what a person does in it.
+export global Home {
+    /// What it shows now.
+    in property <HomePaneView> view;
+    /// A row pressed, by its place.
+    callback open(index: int);
+}
+
+/// A conversation: the person's picture and, under the name, the server it is at.
+component HomeRow inherits ListRow {
+    /// What it shows.
+    in property <HomeRowView> item;
+    label: item.said;
+    selected: item.chosen;
+    inset: Size.home-row-pad;
+    height: Size.home-row;
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: Size.home-row-gap;
+        alignment: start;
+        cross-axis-alignment: center;
+        Face {
+            view: item.face;
+            size: AvatarSize.m;
+            ground: Colors.surface-chrome;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Label {
+                text: item.name;
+                look: Type.home-name;
+                color: item.chosen || root.hovered ? Colors.content-primary : Colors.content-muted;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Label {
+                text: item.server;
+                look: Type.caption;
+                color: Colors.content-muted;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+/// Home's pane: a region of the window, laid out where the frame puts it, in the place of a server's.
+export component HomeRegion inherits Rectangle {
+    background: Colors.surface-chrome;
+    accessible-role: navigation;
+    accessible-label: Home.view.label;
+    VerticalLayout {
+        // The header holds nothing until the quick switcher lands.
+        Rectangle {
+            height: Size.pane-header-height;
+            Divider {
+                y: parent.height - self.height;
+            }
+        }
+        ScrollArea {
+            accessible-role: list;
+            accessible-label: Home.view.list-label;
+            fill-height: false;
+            VerticalLayout {
+                padding-top: Size.home-list-pad-top;
+                padding-left: Size.home-list-pad;
+                padding-right: Size.home-list-pad;
+                padding-bottom: Frame.view.foot;
+                spacing: Size.home-list-gap;
+                Rectangle {
+                    height: Size.home-heading;
+                    Label {
+                        x: Size.home-row-pad;
+                        width: parent.width - 2 * Size.home-row-pad;
+                        text: Home.view.heading;
+                        look: Type.home-heading;
+                        color: Colors.content-muted;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+                for row[index] in Home.view.rows: HomeRow {
+                    item: row;
+                    clicked => {
+                        Home.open(index);
+                    }
+                }
+            }
+        }
+    }
+}

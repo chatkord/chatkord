@@ -25,8 +25,6 @@ pub use standing::*;
 pub enum Roll {
     /// The threads this account follows.
     Threads,
-    /// This account's conversations.
-    Conversations,
 }
 
 /// What this account reads and keeps of conversations and followed threads.

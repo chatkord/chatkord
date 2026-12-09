@@ -91,6 +91,7 @@ mod tests {
     use super::CardTool::{self, *};
     use crate::Pinned;
     use crate::call::room::{Event as RoomEvent, Track};
+    use crate::harness::ADA;
     use crate::harness::{Clock, in_call_offering_a_camera, member, sharer_in_call, tell, the_call, watching_bo};
     use crate::place;
     use proto::rules::Grants;
@@ -162,7 +163,7 @@ mod tests {
     fn another_s_camera_can_be_paused_and_one_s_own_tile_only_pinned() {
         let clock = Clock(Instant::now());
         let (mut window, place) = in_call_offering_a_camera(&clock, Grants::from_words(&["SHARE_CAMERA"]));
-        for user_id in ["bo", "ada"] {
+        for user_id in ["bo", ADA] {
             let started = RoomEvent::Started { user_id: member(user_id), track: Track::Camera };
             tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(started)));
         }
@@ -176,7 +177,7 @@ mod tests {
             call.card_tools(&card)
         };
         assert_eq!(tools_of(&window, "bo"), [Volume, Pause, PictureInPicture, Pin]);
-        assert_eq!(tools_of(&window, "ada"), [Pin]);
+        assert_eq!(tools_of(&window, ADA), [Pin]);
         let todo = tell(
             &mut window,
             &clock,
@@ -217,7 +218,7 @@ mod tests {
                 encoder: crate::Route::Software,
             }),
         );
-        let started = RoomEvent::Started { user_id: member("ada"), track: Track::Camera };
+        let started = RoomEvent::Started { user_id: member(ADA), track: Track::Camera };
         say(&mut window, place::CallMessage::Room(started));
         let own_tools = |window: &crate::window::Window| {
             let call = the_call(window);

@@ -533,8 +533,8 @@ listed! {
     pub enum StatusMark {
         /// Signed in and about: a whole dot.
         Online,
-        /// Away: a crescent, its top left cut.
-        Away,
+        /// Idle: a crescent, its top left cut.
+        Idle,
         /// Not to be disturbed: a bar across it.
         DoNotDisturb,
         /// Signed in on no device: a whole dot in the offline grey.
@@ -570,7 +570,7 @@ pub struct StatusLook {
 pub const fn status_mark(mark: StatusMark) -> StatusLook {
     let (presence, cut) = match mark {
         StatusMark::Online => (PresenceRole::Online, StatusCut::Whole),
-        StatusMark::Away => (PresenceRole::Idle, StatusCut::Notch),
+        StatusMark::Idle => (PresenceRole::Idle, StatusCut::Notch),
         StatusMark::DoNotDisturb => (PresenceRole::DoNotDisturb, StatusCut::Bar),
         StatusMark::Offline => (PresenceRole::Offline, StatusCut::Whole),
         StatusMark::Hollow => (PresenceRole::Offline, StatusCut::Hollow),
@@ -597,8 +597,6 @@ pub const fn plain_avatar() -> AvatarLook {
 pub enum CallControl {
     /// A control as it is: a microphone that is on.
     Rest,
-    /// The same in the account strip, among its words: on the strip's own ground, its icon quiet.
-    RestQuiet,
     /// A control whose last use failed: as at rest, with a badge in the danger colour ([`fault_badge`]) until it is
     /// pressed or works again.
     Failed,
@@ -608,37 +606,12 @@ pub enum CallControl {
     Live,
     /// Leave in the call bar: solid red.
     Leave,
-    /// Leave in the side pane: a red tint, as it is quieter there.
-    LeaveQuiet,
-    /// The connection's bars on the call panel: no fill of their own, the icon in the status of the verdict (quiet
-    /// before there is one), and a fill while the popover they open is open.
-    Signal {
-        /// The verdict on the connection; none before there is one.
-        status: Option<Status>,
-        /// Whether the popover the bars open is open.
-        open: bool,
-    },
 }
 
 impl CallControl {
-    /// Every control, each signal with each verdict it can show (none, success, warning, danger), closed and open.
-    pub const ALL: [CallControl; 15] = [
-        CallControl::Rest,
-        CallControl::RestQuiet,
-        CallControl::Failed,
-        CallControl::Off,
-        CallControl::Live,
-        CallControl::Leave,
-        CallControl::LeaveQuiet,
-        CallControl::Signal { status: None, open: false },
-        CallControl::Signal { status: Some(Status::Success), open: false },
-        CallControl::Signal { status: Some(Status::Warning), open: false },
-        CallControl::Signal { status: Some(Status::Danger), open: false },
-        CallControl::Signal { status: None, open: true },
-        CallControl::Signal { status: Some(Status::Success), open: true },
-        CallControl::Signal { status: Some(Status::Warning), open: true },
-        CallControl::Signal { status: Some(Status::Danger), open: true },
-    ];
+    /// Every control.
+    pub const ALL: [CallControl; 5] =
+        [CallControl::Rest, CallControl::Failed, CallControl::Off, CallControl::Live, CallControl::Leave];
 }
 
 /// The roles a round call control is painted with.
@@ -664,17 +637,11 @@ pub const fn call_button(control: CallControl, interaction: Interaction) -> Call
         (CallControl::Rest | CallControl::Failed, true) => {
             CallLook { fill: Role::Surface(Surface::Pressed), icon: Role::Content(Content::Primary) }
         }
-        (CallControl::RestQuiet, false) => {
-            CallLook { fill: Role::Surface(Surface::Chrome), icon: Role::Content(Content::Muted) }
-        }
-        (CallControl::RestQuiet, true) => {
-            CallLook { fill: Role::Surface(Surface::Hover), icon: Role::Content(Content::Primary) }
-        }
-        (CallControl::Off | CallControl::LeaveQuiet, false) => CallLook {
+        (CallControl::Off, false) => CallLook {
             fill: Role::Status(Status::Danger, StatusRole::Tint),
             icon: Role::Status(Status::Danger, StatusRole::Text),
         },
-        (CallControl::Off | CallControl::LeaveQuiet, true) => {
+        (CallControl::Off, true) => {
             CallLook { fill: Role::Surface(Surface::Pressed), icon: Role::Status(Status::Danger, StatusRole::Text) }
         }
         (CallControl::Live, false) => {
@@ -690,17 +657,6 @@ pub const fn call_button(control: CallControl, interaction: Interaction) -> Call
         (CallControl::Leave, true) => CallLook {
             fill: Role::Destructive(DestructiveRole::FillHover),
             icon: Role::Destructive(DestructiveRole::OnFill),
-        },
-        (CallControl::Signal { status, open }, touched) => CallLook {
-            fill: Role::Surface(match (open, touched) {
-                (false, false) => Surface::Base,
-                (false, true) | (true, false) => Surface::Hover,
-                (true, true) => Surface::Pressed,
-            }),
-            icon: match status {
-                Some(status) => Role::Status(status, StatusRole::Text),
-                None => Role::Content(Content::Muted),
-            },
         },
     }
 }

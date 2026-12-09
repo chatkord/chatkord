@@ -2,9 +2,7 @@
 //! search layer the pill opens.
 
 use super::Held;
-use super::place_held::{
-    author_colouring, author_name, author_picture, face, palette, person_avatar, phrase, said, unmarked,
-};
+use super::place_held::{face, palette, person_avatar, phrase, said, shown_colouring, shown_name, unmarked};
 use crate::{
     AppWindow, Bar, BarView, CentreMark, CentreView, ControlsView, FoundCardView, FoundFileView, OfferView, SearchBody,
     SearchView, Send,
@@ -85,15 +83,17 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
         for found in search.messages() {
             let message = &found.message;
             let Some(body) = message.body.as_ref() else { continue };
+            let Some(open) = place.discussion() else { continue };
+            let shown = place.author(open, &message.author);
+            let author = shown_name(&shown, words);
             let avatar = person_avatar(
-                &author_name(place, &message.author, words),
-                author_colouring(place, &message.author),
-                author_picture(place, &message.author),
+                &author,
+                shown_colouring(&shown),
+                shown.picture,
                 false,
                 &palette,
                 &mut held.pictures.borrow_mut(),
             );
-            let author = author_name(place, &message.author, words);
             let at = screens::chat::local(message.created_at, window.zone())
                 .map(|at| words.say(&Sentence::PinnedAt { at, today }))
                 .unwrap_or_default();

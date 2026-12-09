@@ -2,8 +2,8 @@
 //! it mixes.
 
 use design::{
-    AccentRole, BRAND, Blend, Border, ButtonRole, Content, ControlRole, DestructiveRole, MarkupRole, Palette, Rgb,
-    Rgba, Role, Scheme, Status, StatusRole, Surface,
+    AccentRole, BRAND, Blend, Border, ButtonRole, Content, ControlRole, DestructiveRole, MarkupRole, Palette, Ratio,
+    Rgb, Rgba, Role, Scheme, Status, StatusRole, Surface,
 };
 
 /// Fluxer's `color-mix(in srgb, a share, b)`, premultiplied as a browser mixes.
@@ -149,12 +149,38 @@ fn the_scroller_is_mixed_from_the_text_steps() {
 #[test]
 fn a_role_mark_is_its_colour_at_a_tenth_with_an_edge_at_three() {
     for scheme in Scheme::ALL {
-        for picked in [Rgb::hex(0xE2A6FF), Rgb::hex(0x101010)] {
+        for picked in [Rgb::hex(0xE2A6FF), Rgb::hex(0x101010), Rgb::hex(0xF0F0F0)] {
             let look = Palette::new(scheme).mark(picked);
-            assert_eq!(look.text, picked);
             assert_eq!((look.ground.rgb, look.ground.alpha), (picked, 26));
             assert_eq!((look.edge.rgb, look.edge.alpha), (picked, 77));
         }
+    }
+}
+
+#[test]
+fn a_picked_colour_too_dark_for_the_ground_is_lifted_until_it_reads() {
+    let dark = Palette::new(Scheme::Dark);
+    let base = dark.color(Role::Surface(Surface::Base)).rgb;
+    let primary = dark.color(Role::Content(Content::Primary)).rgb;
+    for picked in [Rgb::hex(0x202020), Rgb::hex(0x2A1F5E)] {
+        let look = dark.mark(picked);
+        assert_ne!(look.text, picked, "{picked:?} does not read on {base:?}");
+        assert!(Ratio::between(look.text, base).meets(Ratio::TEXT), "{picked:?} became {:?}", look.text);
+        let (was, now) = (picked.to_oklch(), look.text.to_oklch());
+        assert!(now.l > was.l && now.l < primary.to_oklch().l, "{was:?} lifted to {now:?}");
+        assert_eq!((look.ground.rgb, look.edge.rgb), (picked, picked), "the ground and edge stay as picked");
+    }
+    let light = Palette::new(Scheme::Light);
+    let pale = Rgb::hex(0xE8E8B0);
+    let look = light.mark(pale);
+    assert!(Ratio::between(look.text, light.color(Role::Surface(Surface::Base)).rgb).meets(Ratio::TEXT));
+    assert!(look.text.to_oklch().l < pale.to_oklch().l, "a pale colour darkens on the light ground");
+}
+
+#[test]
+fn a_readable_picked_colour_is_kept() {
+    for (scheme, picked) in [(Scheme::Dark, Rgb::hex(0xE2A6FF)), (Scheme::Light, Rgb::hex(0x101010))] {
+        assert_eq!(Palette::new(scheme).mark(picked).text, picked, "{scheme:?}");
     }
 }
 

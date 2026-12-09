@@ -733,6 +733,7 @@ impl Confirming for Inviting {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{self, Clock, sends, tell, wire};
     use crate::place::PlaceId;
     use crate::window::Window;
@@ -760,7 +761,7 @@ mod tests {
             note: None,
             most_uses,
             channel_id: "general".into(),
-            inviter: Some("ada".into()),
+            inviter: Some(ADA.into()),
             created_at: 1_793_000_000,
         }
     }

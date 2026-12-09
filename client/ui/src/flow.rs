@@ -22,6 +22,10 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 
+/// The id of the inline box that makes the room between the edited box's space and its mark: the custom emoji's boxes
+/// are numbered from zero, so this is none of theirs.
+const EDITED_GAP_BOX: u64 = u64::MAX;
+
 /// The most bodies held at once, the one used longest ago going first: every row of the three panes' timelines,
 /// each held whole, and the pins and the search's besides.
 const MOST_HELD: usize = 4 * screens::chat::MAX_KEPT;
@@ -39,17 +43,21 @@ pub(crate) struct Typed {
     pub(crate) family: String,
 }
 
-/// What a body is set in: the message's words, its code's typeface, and the stamp that says it was edited.
+/// What a body is set in: the message's words, its code's typeface, and the mark that says it was edited.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Setting {
     /// The words, whose size and line the others follow.
     pub(crate) words: Typed,
     /// Code, whose typeface counts.
     pub(crate) code: Typed,
-    /// The stamp after the words.
+    /// The box the mark stands in: the space before it and its line, set in the words' own line.
     pub(crate) stamp: Typed,
-    /// What the stamp says; empty while the message was not edited.
+    /// The mark itself.
+    pub(crate) mark: Typed,
+    /// What the mark says; empty while the message was not edited.
     pub(crate) edited: String,
+    /// The room between the box's space and the mark.
+    pub(crate) edited_gap: f32,
     /// How far a quote's lines stand in, its bar in the room they leave.
     pub(crate) quote_indent: f32,
     /// How far a code block's lines stand in from each side of its box.
@@ -77,7 +85,9 @@ impl From<&BodySetting> for Setting {
             words: (&setting.words).into(),
             code: (&setting.code).into(),
             stamp: (&setting.stamp).into(),
+            mark: (&setting.edited_mark).into(),
             edited: setting.edited.to_string(),
+            edited_gap: setting.edited_gap,
             quote_indent: setting.quote_indent,
             code_inset: setting.code_inset,
             code_pad: setting.code_pad,
@@ -91,7 +101,7 @@ impl From<&BodySetting> for Setting {
 pub(crate) enum Ink {
     /// Words.
     Primary,
-    /// The stamp.
+    /// The "(edited)" mark.
     Secondary,
     /// A mark or a link.
     Accent,
@@ -227,6 +237,8 @@ pub(crate) struct Pieces {
     pub(crate) presses: Vec<PressAt>,
     /// The underlines and strikes through its text.
     pub(crate) strokes: Vec<StrokeAt>,
+    /// The "(edited)" mark's box, which a tooltip stands over.
+    pub(crate) edited: Option<Rect>,
     /// Where each of its lines ends, down from its top, in order.
     pub(crate) line_feet: Vec<f32>,
 }
@@ -455,10 +467,12 @@ fn shape(fonts: &mut FontContext, scratch: &mut LayoutContext<()>, flow: &Flow, 
     let baseline = if flow.emojis().is_empty() { 0.0 } else { emoji_baseline(fonts, scratch, setting, side) };
     let mut text = flow.text().to_owned();
     let stamp_from = text.len();
-    if !setting.edited.is_empty() {
+    let mark_from = (!setting.edited.is_empty()).then(|| {
         text.push(' ');
+        let from = text.len();
         text.push_str(&setting.edited);
-    }
+        from
+    });
     // Unquantised advances scale linearly, so logical pixels at 1.0 are Slint's at any scale, and break the same.
     let mut builder = scratch.ranged_builder(fonts, &text, 1.0, false);
     builder.push_default(families(&words.family));
@@ -480,11 +494,21 @@ fn shape(fonts: &mut FontContext, scratch: &mut LayoutContext<()>, flow: &Flow, 
             builder.push(StyleProperty::FontStyle(FontStyle::Italic), range);
         }
     }
-    if stamp_from < text.len() {
-        let stamp = &setting.stamp;
-        builder.push(families(&stamp.family), stamp_from..text.len());
-        builder.push(StyleProperty::FontSize(stamp.size), stamp_from..text.len());
-        builder.push(StyleProperty::FontWeight(FontWeight::new(stamp.weight)), stamp_from..text.len());
+    if let Some(mark_from) = mark_from {
+        for (typed, range) in [(&setting.stamp, stamp_from..mark_from), (&setting.mark, mark_from..text.len())] {
+            builder.push(families(&typed.family), range.clone());
+            builder.push(StyleProperty::FontSize(typed.size), range.clone());
+            builder.push(StyleProperty::FontWeight(FontWeight::new(typed.weight)), range);
+        }
+        builder.push_inline_box(InlineBox {
+            id: EDITED_GAP_BOX,
+            kind: InlineBoxKind::InFlow,
+            index: mark_from,
+            width: setting.edited_gap,
+            height: 0.0,
+            baseline: None,
+            vertical_align: VerticalAlign::default(),
+        });
     }
     for (id, emoji) in flow.emojis().iter().enumerate() {
         let id = u64::try_from(id).unwrap_or_default();
@@ -691,7 +715,7 @@ fn pieces_of(
             Rect { x: 0.0, y: top - setting.code_pad, width: across, height: bottom - top + 2.0 * setting.code_pad };
         out.grounds.push(GroundAt { backing: Backing::CodeBlock, rect });
     };
-    let stamp_from = text.len();
+    let mark_from = text.len() + ' '.len_utf8();
     let mut firsts = vec![true; flow.spans().len()];
     let press_of: Vec<Option<usize>> = flow
         .spans()
@@ -760,22 +784,23 @@ fn pieces_of(
                 out.presses.push(PressAt { at, rect, label });
             }
         }
-        let from = lines.start.max(stamp_from);
+        let from = lines.start.max(mark_from);
         if from < lines.end && !setting.edited.is_empty() {
             let letters = full.get(from..lines.end).unwrap_or_default().trim_end_matches(['\n', '\r']);
             if let Some((left, right)) = extent(layout, from..lines.end) {
-                let stamp = &setting.stamp;
+                let mark = &setting.mark;
                 out.runs.push(RunAt {
                     text: letters.to_owned(),
                     x: left,
                     baseline: metrics.baseline,
                     width: right - left + words.line_height,
-                    size: stamp.size,
-                    weight: stamp.weight,
-                    family: stamp.family.clone(),
+                    size: mark.size,
+                    weight: mark.weight,
+                    family: mark.family.clone(),
                     italic: false,
                     ink: Ink::Secondary,
                 });
+                out.edited = Some(Rect { x: left, y: top, width: right - left, height });
             }
         }
         for item in line.items() {
@@ -973,6 +998,8 @@ impl From<Pieces> for BodyLaid {
                     .collect(),
             ),
             line_feet: model(pieces.line_feet),
+            edited_shown: pieces.edited.is_some(),
+            edited: pieces.edited.map(BodyRect::from).unwrap_or_default(),
         }
     }
 }
@@ -990,7 +1017,7 @@ mod tests {
     use terms::{MemberId, RoleId};
 
     const KEY: &str = "content/1";
-    const ADA: &str = "ada";
+    use screens::harness::ADA;
 
     fn typed(style: design::TypeStyle) -> Typed {
         Typed {
@@ -1005,8 +1032,10 @@ mod tests {
         Setting {
             words: typed(design::TypeStyle::Message),
             code: typed(design::TypeStyle::Mono),
-            stamp: typed(design::TypeStyle::Stamp),
+            stamp: typed(design::TypeStyle::EditedBox),
+            mark: typed(design::TypeStyle::EditedMark),
             edited: edited.to_owned(),
+            edited_gap: design::EDITED_GAP,
             quote_indent: 16.0,
             code_inset: 12.0,
             code_pad: 8.0,
@@ -1192,12 +1221,28 @@ mod tests {
     }
 
     #[test]
-    fn the_edited_stamp_follows_the_words() {
+    fn the_edited_mark_follows_the_words_smaller_with_a_box_to_rest_a_tooltip_on() {
         start();
         hold(KEY, flow_of(&Body::plain("hello")), Vec::new(), "", &palette());
         let pieces = laid(KEY, 400.0, &setting("(edited)")).unwrap();
-        let stamp = pieces.runs.iter().find(|run| run.ink == Ink::Secondary).unwrap();
+        let mark = pieces.runs.iter().find(|run| run.ink == Ink::Secondary).unwrap();
         let words = pieces.runs.first().unwrap();
-        assert!(stamp.x > words.x + 1.0, "{stamp:?} after {words:?}");
+        assert!(mark.x > words.x + 1.0, "{mark:?} after {words:?}");
+        assert!(
+            (mark.size - design::TypeStyle::EditedMark.size()).abs() < f32::EPSILON,
+            "{mark:?} is set in the mark's own style, not the box's"
+        );
+        let edited = pieces.edited.expect("the mark has a box");
+        assert!((edited.x - mark.x).abs() < 0.01, "{edited:?} stands where the mark does: {mark:?}");
+        assert!(edited.width > 1.0 && edited.height > 1.0, "{edited:?}");
+    }
+
+    #[test]
+    fn a_message_never_edited_has_no_mark_box() {
+        start();
+        hold(KEY, flow_of(&Body::plain("hello")), Vec::new(), "", &palette());
+        let pieces = laid(KEY, 400.0, &setting("")).unwrap();
+        assert_eq!(pieces.edited, None);
+        assert!(pieces.runs.iter().all(|run| run.ink != Ink::Secondary), "{:?}", pieces.runs);
     }
 }

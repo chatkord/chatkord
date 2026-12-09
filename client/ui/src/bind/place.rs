@@ -1,5 +1,6 @@
-//! The open server's content: the panel it says while it is reached or the channels have none open, a discussion and
-//! the thread beside it, the lists of conversations and threads, and the arrival note and state line over them.
+//! The content: the open server's panel while it is reached or its channels have none open, a discussion and the thread
+//! beside it, its list of threads, and the arrival note and state line over them; at Home, the conversation open or
+//! the panel that says there is none.
 
 use super::Held;
 use super::place_chat::{self, Around};
@@ -10,21 +11,12 @@ use crate::{
     Send,
 };
 use screens::{
-    CentrePanel, LobbyMessage, Mark, Offer, Panel, Pick, Place as ModelPlace, PlaceId, PlaceMessage, Roll, Rows,
-    SessionMessage, StateLine, StatusWord, TalkMessage, Window, WindowMessage,
+    CentrePanel, HomeView, LobbyMessage, Mark, Offer, Panel, Pick, Place as ModelPlace, PlaceId, PlaceMessage, Roll,
+    Rows, SessionMessage, StateLine, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Sentence, Words};
-
-/// What a row of a list opens.
-#[derive(Clone, Debug)]
-enum Opens {
-    /// A conversation.
-    Conversation(terms::ConversationId),
-    /// A followed thread.
-    Thread(terms::TimelineId),
-}
 
 /// What the content holds that Slint may not.
 pub(super) struct Kept {
@@ -32,8 +24,8 @@ pub(super) struct Kept {
     place: Option<PlaceId>,
     /// What each offer of the card shown does.
     offers: Vec<Offer>,
-    /// What each row of the list opens.
-    rows: Vec<Opens>,
+    /// The followed thread each row of the list opens.
+    rows: Vec<terms::TimelineId>,
     /// Whether the arrival note's action is shown, and the server.
     centre_offers: Rc<VecModel<OfferView>>,
     roll_offers: Rc<VecModel<OfferView>>,
@@ -101,8 +93,8 @@ fn roll_said(words: &Words, name: &str, preview: &str, unread: u32) -> SharedStr
     said(if unread > 0 { words.say(&Sentence::UnreadCount(line, unread)) } else { line })
 }
 
-/// The list of conversations or of threads.
-fn roll(window: &Window, place: &ModelPlace, roll: Roll, held: &Held, kept: &mut Kept) -> RollView {
+/// The list of followed threads.
+fn roll(window: &Window, place: &ModelPlace, held: &Held, kept: &mut Kept) -> RollView {
     let words = window.words();
     let palette = palette(held);
     let when = |at: i64| {
@@ -117,86 +109,44 @@ fn roll(window: &Window, place: &ModelPlace, roll: Roll, held: &Held, kept: &mut
     };
     let (mut rows, mut opens) = (Vec::new(), Vec::new());
     let mut state: Option<CentrePanel> = None;
-    match roll {
-        Roll::Conversations => match place.conversation_rows() {
-            Rows::Ready(listed) if listed.is_empty() => state = Some(CentrePanel::without(roll)),
-            Rows::Ready(listed) => {
-                for row in listed {
-                    let name = row.name.clone().unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
-                    let (colouring, picture, status) = match &row.conversation.with {
-                        screens::With::Member(user_id) => (
-                            Colouring::Called(screens::colour_of(user_id, row.colour)),
-                            place.picture_of(user_id),
-                            row.presence.map(StatusWord::of).filter(|status| *status != StatusWord::Offline),
-                        ),
-                        screens::With::Gone { .. } => (Colouring::Plain, None, None),
-                    };
-                    let avatar = person_avatar(
-                        &name,
-                        colouring,
-                        picture,
-                        status.is_none() && matches!(row.conversation.with, screens::With::Member(_)),
-                        &palette,
-                        &mut held.pictures.borrow_mut(),
-                    );
-                    rows.push(RollRowView {
-                        face: face(avatar, status),
-                        name: said(&name),
-                        time: row.preview.map(|line| said(when(line.at))).unwrap_or_default(),
-                        preview: said(said_line(row.preview)),
-                        note: SharedString::default(),
-                        count: if row.standing.unread > 0 {
-                            said(row.standing.unread.to_string())
-                        } else {
-                            SharedString::default()
-                        },
-                        said: roll_said(words, &name, &said_line(row.preview), row.standing.unread),
-                    });
-                    opens.push(Opens::Conversation(row.conversation.id.clone()));
-                }
+    match place.thread_rows() {
+        Rows::Ready(listed) if listed.is_empty() => state = Some(CentrePanel::without(Roll::Threads)),
+        Rows::Ready(listed) => {
+            for row in listed {
+                let name = row.author.clone().unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
+                let author = row.thread.preview.as_ref().and_then(|root| root.from.as_ref());
+                let colouring = author.map_or(Colouring::Plain, |user_id| {
+                    Colouring::Called(screens::colour_of(
+                        user_id,
+                        place.directory().person(user_id).and_then(|person| person.colour),
+                    ))
+                });
+                let avatar = person_avatar(
+                    &name,
+                    colouring,
+                    author.and_then(|user_id| place.picture_of(user_id)),
+                    false,
+                    &palette,
+                    &mut held.pictures.borrow_mut(),
+                );
+                rows.push(RollRowView {
+                    face: face(avatar, None),
+                    name: said(&name),
+                    time: row.preview.map(|line| said(when(line.at))).unwrap_or_default(),
+                    preview: said(said_line(row.preview)),
+                    note: said(format!("{} · #{}", words.say(&Sentence::Replies(row.thread.replies)), row.channel)),
+                    count: if row.standing.unread > 0 {
+                        said(row.standing.unread.to_string())
+                    } else {
+                        SharedString::default()
+                    },
+                    said: roll_said(words, &name, &said_line(row.preview), row.standing.unread),
+                });
+                opens.push(row.thread.timeline.clone());
             }
-            Rows::Loading => state = Some(CentrePanel::waiting()),
-            Rows::Failed(_) => state = Some(CentrePanel::failed(roll)),
-        },
-        Roll::Threads => match place.thread_rows() {
-            Rows::Ready(listed) if listed.is_empty() => state = Some(CentrePanel::without(roll)),
-            Rows::Ready(listed) => {
-                for row in listed {
-                    let name = row.author.clone().unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
-                    let author = row.thread.preview.as_ref().and_then(|root| root.from.as_ref());
-                    let colouring = author.map_or(Colouring::Plain, |user_id| {
-                        Colouring::Called(screens::colour_of(
-                            user_id,
-                            place.directory().person(user_id).and_then(|person| person.colour),
-                        ))
-                    });
-                    let avatar = person_avatar(
-                        &name,
-                        colouring,
-                        author.and_then(|user_id| place.picture_of(user_id)),
-                        false,
-                        &palette,
-                        &mut held.pictures.borrow_mut(),
-                    );
-                    rows.push(RollRowView {
-                        face: face(avatar, None),
-                        name: said(&name),
-                        time: row.preview.map(|line| said(when(line.at))).unwrap_or_default(),
-                        preview: said(said_line(row.preview)),
-                        note: said(format!("{} · #{}", words.say(&Sentence::Replies(row.thread.replies)), row.channel)),
-                        count: if row.standing.unread > 0 {
-                            said(row.standing.unread.to_string())
-                        } else {
-                            SharedString::default()
-                        },
-                        said: roll_said(words, &name, &said_line(row.preview), row.standing.unread),
-                    });
-                    opens.push(Opens::Thread(row.thread.timeline.clone()));
-                }
-            }
-            Rows::Loading => state = Some(CentrePanel::waiting()),
-            Rows::Failed(_) => state = Some(CentrePanel::failed(roll)),
-        },
+        }
+        Rows::Loading => state = Some(CentrePanel::waiting()),
+        Rows::Failed(_) => state = Some(CentrePanel::failed(Roll::Threads)),
     }
     let (state_view, offers) = match state.as_ref() {
         Some(panel) => centre(panel, window, &kept.roll_offers),
@@ -205,17 +155,53 @@ fn roll(window: &Window, place: &ModelPlace, roll: Roll, held: &Held, kept: &mut
     kept.offers = offers;
     kept.rows = opens;
     super::rows(&kept.roll_rows, rows);
-    let (threads, title) = match roll {
-        Roll::Threads => (true, Phrase::Threads),
-        Roll::Conversations => (false, Phrase::DirectMessages),
-    };
     RollView {
-        threads,
-        title: phrase(words, title),
+        title: phrase(words, Phrase::Threads),
         channels: SharedString::default(),
         rows: ModelRc::from(kept.roll_rows.clone()),
         state: state_view,
     }
+}
+
+/// What the content shows at Home: the conversation open there, or the panel that says there is none.
+fn at_home(window: &Window, ui: &AppWindow, held: &Held, home: &HomeView<'_>) {
+    let words = window.words();
+    let room = super::room(ui.window(), held.zoom.get());
+    let frame = window.frame(room);
+    let folded = frame.folded();
+    let mut kept = held.placed.place.borrow_mut();
+    kept.place = None;
+    kept.offers.clear();
+    kept.rows.clear();
+    let mut view = PlaceView {
+        side: screens::frame::message_side(screens::Pane::Home, frame.content) * held.zoom.get(),
+        ..PlaceView::default()
+    };
+    view.channels = if folded { phrase(words, Phrase::DirectMessages) } else { SharedString::default() };
+    if home.open.is_some() {
+        view.shows = PlaceShows::Home;
+    } else {
+        view.shows = PlaceShows::Centre;
+        let panel = if !home.failed.is_empty() {
+            CentrePanel::failed_home()
+        } else if home.loading && home.rows.is_empty() {
+            CentrePanel::waiting()
+        } else {
+            CentrePanel::without_conversations()
+        };
+        let (shown, offers) = centre(&panel, window, &kept.centre_offers);
+        view.centre = shown;
+        kept.offers = offers;
+    }
+    drop(kept);
+    place_chat::show(
+        window,
+        ui,
+        held,
+        Around { folded, channel_width: frame.content, composer_pad: frame.composer_pad, ..Around::default() },
+    );
+    let global = ui.global::<Place<'_>>();
+    super::update(&global.get_view(), view, |now| global.set_view(now));
 }
 
 /// How wide the channel is drawn: beside a thread it keeps what the thread leaves, else the whole content.
@@ -234,6 +220,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let Some(place) = window.open() else {
         kept.place = None;
         drop(kept);
+        if let Some(home) = window.home() {
+            at_home(window, ui, held, &home);
+            return;
+        }
         place_chat::show(window, ui, held, Around::default());
         let global = ui.global::<Place<'_>>();
         super::update(&global.get_view(), PlaceView::default(), |now| global.set_view(now));
@@ -278,10 +268,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 view.thread_covers = thread.covers;
             }
         }
-        Panel::Threads | Panel::Conversations => {
-            if let Some(listed) = place.roll() {
+        Panel::Threads => {
+            if place.roll().is_some() {
                 view.shows = PlaceShows::Roll;
-                let mut shown = roll(window, place, listed, held, &mut kept);
+                let mut shown = roll(window, place, held, &mut kept);
                 if folded {
                     shown.channels = phrase(words, Phrase::ShowChannelsButton);
                 }
@@ -312,6 +302,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 }
                 None => 0.0,
             },
+            composer_pad: frame.composer_pad,
         },
     );
     let global = ui.global::<Place<'_>>();
@@ -323,16 +314,17 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<Place<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
     global.on_offered(move |index| {
-        let (id, offer) = {
+        let (place, offer) = {
             let kept = kept.placed.place.borrow();
             let Some(offer) = usize::try_from(index).ok().and_then(|at| kept.offers.get(at)).cloned() else { return };
-            let Some(id) = kept.place else { return };
-            (id, offer)
+            (kept.place, offer)
         };
-        sent(match offer {
-            Offer::TryNow => WindowMessage::At(id, PlaceMessage::Session(SessionMessage::TryNow)),
-            Offer::ShowChannels => WindowMessage::ToggleChannels,
-            Offer::TryAgain(roll) => WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::Show(roll))),
+        sent(match (offer, place) {
+            (Offer::TryAgainHome, _) => WindowMessage::HomeTryAgain,
+            (Offer::ShowChannels, _) => WindowMessage::ToggleChannels,
+            (Offer::TryNow, Some(id)) => WindowMessage::At(id, PlaceMessage::Session(SessionMessage::TryNow)),
+            (Offer::TryAgain(roll), Some(id)) => WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::Show(roll))),
+            (Offer::TryNow | Offer::TryAgain(_), None) => return,
         });
     });
     let sent = send.clone();
@@ -351,18 +343,14 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_roll_open(move |index| {
-        let (id, opens) = {
+        let (id, timeline) = {
             let kept = kept.placed.place.borrow();
-            let Some(opens) = usize::try_from(index).ok().and_then(|at| kept.rows.get(at)).cloned() else { return };
+            let Some(timeline) = usize::try_from(index).ok().and_then(|at| kept.rows.get(at)).cloned() else {
+                return;
+            };
             let Some(id) = kept.place else { return };
-            (id, opens)
+            (id, timeline)
         };
-        sent(WindowMessage::At(
-            id,
-            PlaceMessage::Talk(match opens {
-                Opens::Conversation(conversation) => TalkMessage::OpenConversation(conversation),
-                Opens::Thread(timeline) => TalkMessage::OpenFollowed(timeline),
-            }),
-        ));
+        sent(WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::OpenFollowed(timeline))));
     });
 }

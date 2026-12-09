@@ -72,11 +72,12 @@ pub use crate::call::{
     RateMessage, Received, Sending, Strip, WayBack,
 };
 pub use crate::discussion::{
-    AttachState, Attaching, CHOICES_SHOWN, Caught, Choice, Choosing, Compose, ComposerGone, Composing, Discussion,
-    DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown, MARK_EVERY, NoPicker,
-    PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins, PlaceUnread, PreviewMade,
-    PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search, SearchMessage, SearchStage, Spot,
-    TextChannel, Title, Typers, Unread, Unsent, Upload, Uploaded, Viewing,
+    AttachState, Attaching, AuthorShown, CHOICES_SHOWN, Caught, Choice, Choosing, Compose, ComposerGone, Composing,
+    Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown,
+    MARK_EVERY, NoPicker, Opened, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins,
+    PlaceUnread, PreviewMade, PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search,
+    SearchMessage, SearchStage, Spot, TextChannel, TimelineLine, Title, Typers, Unread, Unsent, Upload, Uploaded,
+    Viewing,
 };
 use crate::discussion::{Held, leave};
 pub use arrange::*;
@@ -118,6 +119,8 @@ pub struct SignedIn {
     pub talk: Talk,
     /// The call's voice channel's messages, in the column beside the call while it is open.
     pub call_chat: Option<Discussion>,
+    /// The conversation Home shows: a second seat, so the server's content and its call stay as they were.
+    pub home: Option<Discussion>,
     /// The server's Notification settings dialog, while open.
     pub notify_dialog: Option<NotifyDialog>,
     /// The call open here; one that ended by itself stays, to say so, until a person puts it away.
@@ -181,14 +184,14 @@ impl SignedIn {
         }
     }
 
-    /// The discussions open, in every place one can be: the content area's, the thread's beside it, the call's.
+    /// The discussions open, in every place one can be: the content area's, the thread's beside it, the call's, Home's.
     pub(super) fn open(&self) -> impl Iterator<Item = &Discussion> {
-        self.content.discussions().chain(self.call_chat.iter())
+        self.content.discussions().chain(self.call_chat.iter()).chain(self.home.iter())
     }
 
     /// The same, to change.
     pub(super) fn open_mut(&mut self) -> impl Iterator<Item = &mut Discussion> {
-        self.content.discussions_mut().chain(self.call_chat.iter_mut())
+        self.content.discussions_mut().chain(self.call_chat.iter_mut()).chain(self.home.iter_mut())
     }
 
     fn new(note: Option<Arrival>, back: Option<Channel>, token: Option<Secret>) -> SignedIn {
@@ -201,6 +204,7 @@ impl SignedIn {
             last_text: None,
             talk: Talk::default(),
             call_chat: None,
+            home: None,
             notify_dialog: None,
             call: None,
             note,
@@ -251,8 +255,6 @@ pub enum Panel {
     Discussion,
     /// The list of the threads this account follows.
     Threads,
-    /// The list of this account's conversations.
-    Conversations,
     /// The call open here.
     Call,
     /// The server's settings, in place of the side pane and the content.
@@ -293,6 +295,8 @@ pub enum Message {
     CallChat(DiscussionMessage),
     /// In the thread beside the channel.
     Thread(DiscussionMessage),
+    /// In the conversation Home shows.
+    Home(DiscussionMessage),
     /// About conversations and threads.
     Talk(TalkMessage),
     /// About the server's own emoji.
@@ -396,8 +400,8 @@ pub struct Place {
     pub(crate) notify: Option<Notifying>,
     /// Who is writing in each timeline, as last told, each with when.
     pub(crate) typing: std::collections::HashMap<TimelineId, Vec<(MemberId, Instant)>>,
-    /// The window shows this server and has the focus.
-    pub(crate) in_view: bool,
+    /// What the window shows of this server, and whether it has the focus.
+    pub(crate) seen: crate::discussion::Seen,
     /// The time zone days and times are said in, as the window last said.
     pub(crate) zone: chat::TimeZone,
     /// What the server offers, as its greeting said and a later `ServerChanged` changed it.
@@ -461,7 +465,7 @@ impl Place {
             profiles: Profiles::default(),
             notify: None,
             typing: std::collections::HashMap::new(),
-            in_view: false,
+            seen: crate::discussion::Seen::Not,
             zone: chat::TimeZone::UTC,
             served: Served::nothing(),
             search: Search::default(),
@@ -588,7 +592,6 @@ impl Place {
                 (Some(OpenPage::Account(_)), _) => Panel::Account,
                 (None, Content::Discussion(_)) => Panel::Discussion,
                 (None, Content::Roll(Roll::Threads)) => Panel::Threads,
-                (None, Content::Roll(Roll::Conversations)) => Panel::Conversations,
                 (None, Content::Call) if signed.call.is_some() => Panel::Call,
                 (None, Content::Call) => Panel::Channels,
             },
@@ -623,7 +626,6 @@ impl Place {
             Panel::Channels
             | Panel::Discussion
             | Panel::Threads
-            | Panel::Conversations
             | Panel::Call
             | Panel::Settings
             | Panel::Account
@@ -645,14 +647,15 @@ impl Place {
             Message::Discussion(message) => self.on_discussion(Pane::Content, message, &mut told, at),
             Message::CallChat(message) => self.on_discussion(Pane::CallChat, message, &mut told, at),
             Message::Thread(message) => self.on_discussion(Pane::Thread, message, &mut told, at),
-            Message::Talk(message) => self.on_talk(message),
+            Message::Home(message) => self.on_discussion(Pane::Home, message, &mut told, at),
+            Message::Talk(message) => self.on_talk(message, &mut told),
             Message::Emoji(message) => self.on_emoji(message),
             Message::Notify(message) => self.on_notify(message, at),
             Message::People(message) => self.on_people(message),
             Message::Roster(message) => self.on_roster(message),
             Message::Call(message) => self.on_call(message, &mut told, at),
             Message::Page(message) => self.on_page(message, &mut told, at),
-            Message::Search(message) => self.on_search(message, at),
+            Message::Search(message) => self.on_search(message, &mut told, at),
         };
         if let Status::Signed(signed) = &mut self.status
             && let Some(call) = signed.call.as_mut()

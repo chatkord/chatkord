@@ -56,7 +56,8 @@ impl Phase {
 pub struct Reconnecting {
     /// The channels as they were when the connection dropped; none at launch.
     pub(super) shown: Option<Lobby>,
-    pub(super) was_in: Option<Channel>,
+    /// The voice channel the account was in when the connection dropped, which it joins again once back.
+    pub(crate) was_in: Option<Channel>,
     pub(super) attempt: u32,
     pub(super) phase: Phase,
     pub(super) last: Last,
@@ -65,8 +66,9 @@ pub struct Reconnecting {
     pub(super) cursor: Option<terms::Cursor>,
     /// The text channel that was open, shown as it was and caught up once signed in again.
     pub(crate) discussion: Option<Discussion>,
-    /// What was unread when the connection dropped, which the badge keeps showing, marked stale.
-    pub(crate) unread: Unread,
+    /// What was unread when the connection dropped, channels and conversations, which the badge keeps showing, marked
+    /// stale.
+    pub(crate) unread: PlaceUnread,
 }
 
 /// The connection and the session: the door, a drop and its retries, the roles, signing out.
@@ -126,7 +128,7 @@ impl Reconnecting {
             door,
             cursor: None,
             discussion: None,
-            unread: Unread::default(),
+            unread: PlaceUnread::default(),
         };
         (again, todo)
     }
@@ -337,7 +339,6 @@ impl Place {
             Panel::Channels
             | Panel::Discussion
             | Panel::Threads
-            | Panel::Conversations
             | Panel::Call
             | Panel::Settings
             | Panel::Account
@@ -386,7 +387,7 @@ impl Place {
         ended: &Ended,
         at: Moment,
     ) -> Vec<Ask> {
-        let unread = self.unread(at.wall).map(|held| held.unread).unwrap_or_default();
+        let unread = self.unread(at.wall).unwrap_or_default();
         let over = (!retryable(ended))
             .then(|| Sentence::Ended { server: self.server.shown().to_string(), reason: ended.reason });
         let door = match (self.identity.clone(), over) {
@@ -687,7 +688,7 @@ mod tests {
         tell(&mut window, &clock, books_id, door(door::Message::Username(ADA.into())));
         tell(&mut window, &clock, books_id, door(door::Message::Password(typed("river-copper-lamp-42"))));
         tell(&mut window, &clock, books_id, door(door::Message::Submit));
-        let temporary = Standing { must_change: true, ..standing_as("ada") };
+        let temporary = Standing { must_change: true, ..standing_as(ADA) };
         tell(&mut window, &clock, books_id, flow(Report::Accepted { token: None, named: None, standing: temporary }));
         assert_eq!(window.places()[0].panel(), Panel::NewPassword);
         tell(&mut window, &clock, books_id, door(door::Message::Password(typed("riverside lanterns at dusk"))));
@@ -791,7 +792,7 @@ mod tests {
         let owls_id = id(&window, 0);
         tell(&mut window, &clock, owls_id, flow(token()));
         let issued =
-            Report::Accepted { token: Some(Secret::new("issued".into())), named: None, standing: standing_as("ada") };
+            Report::Accepted { token: Some(Secret::new("issued".into())), named: None, standing: standing_as(ADA) };
         tell(&mut window, &clock, owls_id, flow(issued));
         tell(&mut window, &clock, owls_id, flow(Report::Stored(false)));
         let todo = drop_and_reconnect(&mut window, &clock, owls_id);

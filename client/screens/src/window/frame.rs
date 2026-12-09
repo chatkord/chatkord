@@ -13,9 +13,52 @@ pub(super) enum Folded {
     Page,
 }
 
+/// Which page of the mobile shape is over the navigation page: the content, or the person's own card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MobilePage {
+    /// What the pane and the content show: the navigation page while its drawer is open.
+    #[default]
+    Content,
+    /// The person's own card, the bottom bar under it.
+    You,
+}
+
+/// A tab of the mobile bottom bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    /// The navigation page: the rail and the pane.
+    Home,
+    /// The call the person is in, its page.
+    Voice,
+    /// The person's own card, where their status is set.
+    You,
+}
+
+impl Tab {
+    /// Its label.
+    pub const fn phrase(self) -> Phrase {
+        match self {
+            Tab::Home => Phrase::TabHome,
+            Tab::Voice => Phrase::TabVoice,
+            Tab::You => Phrase::TabYou,
+        }
+    }
+}
+
+/// The mobile bottom bar: the tabs it shows and the one chosen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tabs {
+    /// The tabs, left to right: Voice only while a call is live.
+    pub shown: Vec<Tab>,
+    /// The page the bar is under.
+    pub chosen: Tab,
+}
+
 /// How the window is laid out in the room it has.
 #[derive(Debug)]
 pub(super) struct Layout {
+    /// Which page the mobile shape shows over the navigation page.
+    pub(super) mobile: MobilePage,
     /// The room the window last gave its frame; none until the host first says it.
     pub(super) room: Option<Room>,
     /// What a person points with, as the host says; a pointer until told.
@@ -51,6 +94,7 @@ pub(super) struct Layout {
 impl Default for Layout {
     fn default() -> Layout {
         Layout {
+            mobile: MobilePage::Content,
             room: None,
             input: Input::Pointer,
             shape: Shape::Desktop,
@@ -116,13 +160,73 @@ impl Window {
 
     /// The frame in `room`: the room the view is drawn in, which the host also told [`Window::set_room`].
     pub fn frame(&self, room: Room) -> Frame {
-        let pane = self.open().filter(|place| place.shows_pane()).map(|_| self.voice.look.pane);
-        let frame = Frame::of(self.viewport(room), pane, self.layout.drawer, self.members_ask())
+        let frame = Frame::of(self.viewport(room), self.pane_kept(), self.layout.drawer, self.members_ask())
             .with_call_chat(room, self.call_chat_ask());
-        match self.bar(room) {
+        let frame = match self.bar(room) {
             Some(_) => frame.under_bar(),
             None => frame,
+        };
+        let frame = frame.with_user_panel(self.account().is_some(), self.panel_card().map(|card| card.rows()));
+        frame.with_bottom_bar(self.bottom_bar_shown())
+    }
+
+    /// The pane's kept width where the pane shows: the server shown has one, and Home has its list.
+    fn pane_kept(&self) -> Option<PaneWidth> {
+        let shown = self.home_shown() || self.open().is_some_and(Place::shows_pane);
+        shown.then_some(self.voice.look.pane)
+    }
+
+    /// Whether the mobile bottom bar shows: on the navigation page and on the person's own card, never over a page
+    /// of settings or a call shown whole.
+    fn bottom_bar_shown(&self) -> bool {
+        self.layout.shape == Shape::Mobile
+            && !self.places.is_empty()
+            && self.full_screen().is_none()
+            && !self.page_shown()
+            && (self.layout.mobile == MobilePage::You || self.layout.drawer == Drawer::Open)
+    }
+
+    /// The bottom bar's tabs while it shows.
+    pub fn tabs(&self) -> Option<Tabs> {
+        if !self.bottom_bar_shown() {
+            return None;
         }
+        let calling = self.places.iter().any(Place::calling);
+        let shown = [Some(Tab::Home), calling.then_some(Tab::Voice), Some(Tab::You)].into_iter().flatten().collect();
+        let chosen = if self.layout.mobile == MobilePage::You { Tab::You } else { Tab::Home };
+        Some(Tabs { shown, chosen })
+    }
+
+    /// A tab of the bottom bar pressed.
+    pub(super) fn on_tab(&mut self, tab: Tab, at: Moment) -> Vec<Ask> {
+        match tab {
+            Tab::Home => {
+                self.layout.mobile = MobilePage::Content;
+                self.layout.drawer = Drawer::Open;
+                Vec::new()
+            }
+            Tab::Voice => {
+                self.layout.mobile = MobilePage::Content;
+                self.layout.drawer = Drawer::Shut;
+                self.go_to_call(at)
+            }
+            Tab::You => {
+                self.layout.mobile = MobilePage::You;
+                self.layout.drawer = Drawer::Shut;
+                Vec::new()
+            }
+        }
+    }
+
+    /// The person's own card as a sheet while the You tab is chosen.
+    pub fn you(&self) -> Option<PersonCard> {
+        if self.layout.mobile != MobilePage::You {
+            return None;
+        }
+        let place = self.account()?;
+        let open =
+            PersonOpen { place: place.id(), user_id: place.me()?.clone(), from: PersonFrom::AccountBar, picking: None };
+        self.card_of(&open)
     }
 
     /// The server whose top bar runs across the pane and the content in `room`: the open one, while its channels, a
@@ -132,12 +236,8 @@ impl Window {
         if self.device().is_some() || Frame::fold(self.viewport(room)) != Fold::Docked {
             return None;
         }
-        self.open().filter(|place| {
-            matches!(
-                place.panel(),
-                Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Conversations | Panel::Call
-            )
-        })
+        self.open()
+            .filter(|place| matches!(place.panel(), Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Call))
     }
 
     /// What a call's chat column asks of the frame: beside the call the open server shows, never over a screen shown
@@ -211,7 +311,7 @@ impl Window {
         let place = self.open().filter(|place| place.signed_in() && self.device().is_none())?;
         let call = match place.panel() {
             Panel::Call if self.full_screen().is_none() => Some(place.call().map_or(0, |call| call.cards().len())),
-            Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Conversations => None,
+            Panel::Channels | Panel::Discussion | Panel::Threads => None,
             Panel::Call
             | Panel::Connecting
             | Panel::Lost
@@ -243,8 +343,7 @@ impl Window {
     /// Whether the members column, opened, docks in `room`.
     fn members_dock(&self, room: Room) -> bool {
         let docked = self.members_ask().map(|ask| MembersAsk { kept: Members { shown: MembersShown::Open }, ..ask });
-        let pane = self.open().filter(|place| place.shows_pane()).map(|_| self.voice.look.pane);
-        Frame::of(self.viewport(room), pane, self.layout.drawer, docked).members_dock()
+        Frame::of(self.viewport(room), self.pane_kept(), self.layout.drawer, docked).members_dock()
     }
 
     /// The members column opened where it is closed and closed where it is open.
@@ -311,10 +410,10 @@ impl Window {
     }
 
     /// What the content shows: the open server, its panel, the channel of its call, and this device's page over them.
-    pub(super) fn showing(&self) -> (Option<PlaceId>, Option<Panel>, Option<ChannelId>, Option<DevicePage>) {
+    pub(super) fn showing(&self) -> (Option<Showing>, Option<Panel>, Option<ChannelId>, Option<DevicePage>) {
         let open = self.open();
         let call = open.and_then(Place::call).map(|call| call.channel.id.clone());
-        (self.desk.open, open.map(Place::panel), call, self.hardware.device)
+        (self.desk.showing, open.map(Place::panel), call, self.hardware.device)
     }
 
     /// The pane's width set to `px`, held where the content keeps its least in the room last told.
@@ -652,10 +751,8 @@ mod tests {
         let docked = Some(crate::frame::MembersColumn::Docked(design::MEMBERS_WIDTH));
         assert_eq!(window.open().map(Place::panel), Some(Panel::Discussion));
         assert_eq!(window.frame(WIDE).members, docked, "a text channel");
-        for roll in [place::Roll::Threads, place::Roll::Conversations] {
-            tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(roll)));
-            assert_eq!(window.frame(WIDE).members, docked, "the list {roll:?}");
-        }
+        tell(&mut window, &clock, owls, place::Message::Talk(place::TalkMessage::Show(place::Roll::Threads)));
+        assert_eq!(window.frame(WIDE).members, docked, "the list of threads");
         in_call(&mut window, &clock, owls);
         assert_eq!(window.open().map(Place::panel), Some(Panel::Call));
         assert_eq!(window.frame(WIDE).members, docked, "the call");

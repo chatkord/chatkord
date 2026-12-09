@@ -391,6 +391,8 @@ pub(crate) enum Told {
     Toast(crate::tell::Telling),
     /// An emoji picked in the picker and used, which this device then keeps as picked lately.
     Picked(chat::ReactionEmoji),
+    /// A conversation was opened in the Home seat: the window shows Home, with this conversation.
+    Conversation(terms::ConversationId),
     /// Nothing the window draws changed: the call's levels, heard ten times a second, moved no tile, or a list said
     /// where it is and its view is given what it was.
     Unseen,

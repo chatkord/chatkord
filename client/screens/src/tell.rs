@@ -163,7 +163,6 @@ impl StateLine {
             | Panel::Channels
             | Panel::Discussion
             | Panel::Threads
-            | Panel::Conversations
             | Panel::Settings
             | Panel::Account => None,
         }
@@ -336,6 +335,8 @@ pub enum Offer {
     ShowChannels,
     /// Ask the list again.
     TryAgain(Roll),
+    /// Ask again of every server whose conversations Home could not list.
+    TryAgainHome,
 }
 
 impl Offer {
@@ -344,7 +345,7 @@ impl Offer {
         match self {
             Offer::TryNow => Phrase::TryNow,
             Offer::ShowChannels => Phrase::ShowChannels,
-            Offer::TryAgain(_) => Phrase::TryAgain,
+            Offer::TryAgain(_) | Offer::TryAgainHome => Phrase::TryAgain,
         }
     }
 }
@@ -397,7 +398,6 @@ impl CentrePanel {
             | Panel::NewPassword
             | Panel::Discussion
             | Panel::Threads
-            | Panel::Conversations
             | Panel::Call
             | Panel::Settings
             | Panel::Account => return None,
@@ -408,12 +408,21 @@ impl CentrePanel {
     pub fn without(roll: Roll) -> CentrePanel {
         let (mark, title, body) = match roll {
             Roll::Threads => (Mark::Threads, Phrase::NoThreadsYet, Phrase::NoThreadsBody),
-            Roll::Conversations => (Mark::Conversations, Phrase::NoDirectMessagesYet, Phrase::NoDirectMessagesBody),
         };
         CentrePanel {
             mark,
             title: Some(Sentence::Phrase(title)),
             body: Some(Sentence::Phrase(body)),
+            offers: Vec::new(),
+        }
+    }
+
+    /// The panel of Home with no conversation to list or show.
+    pub fn without_conversations() -> CentrePanel {
+        CentrePanel {
+            mark: Mark::Conversations,
+            title: Some(Sentence::Phrase(Phrase::NoDirectMessagesYet)),
+            body: Some(Sentence::Phrase(Phrase::NoDirectMessagesBody)),
             offers: Vec::new(),
         }
     }
@@ -440,6 +449,16 @@ impl CentrePanel {
             title: Some(Sentence::Phrase(Phrase::ServerCouldntDoIt)),
             body: None,
             offers: vec![Offer::TryAgain(roll)],
+        }
+    }
+
+    /// The panel of Home while a server could not list its conversations.
+    pub fn failed_home() -> CentrePanel {
+        CentrePanel {
+            mark: Mark::Failed,
+            title: Some(Sentence::Phrase(Phrase::ServerCouldntDoIt)),
+            body: None,
+            offers: vec![Offer::TryAgainHome],
         }
     }
 }

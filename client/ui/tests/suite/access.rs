@@ -217,19 +217,18 @@ fn a_messages_tools_are_in_the_tree_only_while_they_show() {
 
 #[test]
 fn a_side_pane_row_says_whether_it_is_the_one_shown_as_the_model_moves() {
-    let (direct, threads) = (WORDS.phrase(Phrase::DirectMessages), WORDS.phrase(Phrase::Threads));
+    let threads = WORDS.phrase(Phrase::Threads);
     let (mut window, owls) = harness::chatting(&Clock(Instant::now()));
     harness::every_switch_on(&mut window, &Clock(Instant::now()), owls);
     let mut drawn = shown(window);
     let selected = |drawn: &ui::headless::Drawn, label: &str| {
         control(drawn, AccessibleRole::ListItem, label).element.accessible_item_selected()
     };
-    assert_eq!((selected(&drawn, "general"), selected(&drawn, &direct)), (Some(true), Some(false)), "the channel open");
-    for (roll, on, off) in
-        [(screens::Roll::Conversations, &direct, &threads), (screens::Roll::Threads, &threads, &direct)]
-    {
-        chatting_told(&mut drawn, PlaceMessage::Talk(screens::TalkMessage::Show(roll)));
-        assert_eq!(selected(&drawn, on), Some(true), "{roll:?}");
-        assert_eq!((selected(&drawn, off), selected(&drawn, "general")), (Some(false), Some(false)), "{roll:?}");
-    }
+    assert_eq!(
+        (selected(&drawn, "general"), selected(&drawn, &threads)),
+        (Some(true), Some(false)),
+        "the channel open"
+    );
+    chatting_told(&mut drawn, PlaceMessage::Talk(screens::TalkMessage::Show(screens::Roll::Threads)));
+    assert_eq!((selected(&drawn, &threads), selected(&drawn, "general")), (Some(true), Some(false)), "the threads");
 }

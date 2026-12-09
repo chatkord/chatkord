@@ -793,7 +793,7 @@ mod tests {
 
     #[test]
     fn every_role_below_the_asker_whose_words_they_hold_is_offered_ticked_where_held() {
-        let members = listed(server(), "ada");
+        let members = listed(server(), ADA);
         let ticked = |name: &str, held| (name.to_string(), held);
         assert_eq!(
             menu(&members, "Cy", RolePlace::OWNER, every()),
@@ -813,7 +813,7 @@ mod tests {
         );
         let members_only = [Grant::ManageMembers].into_iter().collect();
         assert!(menu(&members, "Bo", RolePlace::OWNER, members_only).is_empty(), "giving a role is MANAGE_ROLES'");
-        let unlisted = super::listed(server(), by_handle(&server(), "ada").as_ref());
+        let unlisted = super::listed(server(), by_handle(&server(), ADA).as_ref());
         assert!(
             unlisted.iter().all(|member| member.roles(&RoleList::default(), RolePlace::OWNER, every()).is_empty()),
             "no role is offered where the server lists none"
@@ -850,7 +850,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            more(RolePlace::OWNER, "ada", every()),
+            more(RolePlace::OWNER, ADA, every()),
             [
                 ("Ada".to_string(), vec![]),
                 ("Bo".into(), vec![ResetPassword, Kick, Ban]),
@@ -883,7 +883,7 @@ mod tests {
         cy.handle = "cy".into();
         cy.banned = true;
         entries.push(cy);
-        let members = listed(entries, "ada");
+        let members = listed(entries, ADA);
         let cyril = members.iter().find(|member| member.name == "Cyril").expect("listed");
         assert_eq!(cyril.caption(&role_list(roles())), Sentence::BannedHandle("cy".into()));
         let offered = cyril.roles(&role_list(roles()), RolePlace::OWNER, every());
@@ -924,7 +924,7 @@ mod tests {
         cy.handle = "cy".into();
         cy.banned = true;
         entries.push(cy);
-        let members = listed(entries, "ada");
+        let members = listed(entries, ADA);
         let names = |finding: &BanFinding| -> Vec<String> {
             finding.bans(&members).into_iter().map(|member| member.name.clone()).collect()
         };
@@ -939,7 +939,7 @@ mod tests {
         assert!(names(&finding).is_empty(), "a member not banned is never found");
         assert_eq!(finding.none_said(&members), Some(NoBans::NoMatch));
         assert_eq!(NoBans::NoMatch.said(), (Phrase::NoBansFound, None));
-        let nobody = listed(server(), "ada");
+        let nobody = listed(server(), ADA);
         assert_eq!(BanFinding::default().none_said(&nobody), Some(NoBans::Nobody));
         assert_eq!(NoBans::Nobody.said(), (Phrase::NoBannedUsers, Some(Phrase::NoBansNote)));
     }

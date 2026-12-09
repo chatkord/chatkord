@@ -4,7 +4,6 @@
 use crate::bind::person_card;
 use crate::bind::place_held::{phrase, said};
 use crate::{AppWindow, Dialogs, ProfileFormView, Send};
-use screens::chat::Press;
 use screens::{Clicked, DialogMessage, PlaceId, ProfileDialogMessage, Window, WindowMessage};
 use slint::{ComponentHandle, SharedString};
 use std::cell::RefCell;
@@ -74,14 +73,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<crate::bind::Held>) {
     global.on_profile_bio_linked(move |at| {
         let open = kept.dialogs.borrow().profile.open.borrow().clone();
         let Some((place, key)) = open else { return };
-        let Some(press) = usize::try_from(at).ok().and_then(|at| crate::flow::press(&key, at)) else { return };
-        let clicked = match press {
-            Press::Person(user_id) => Clicked::Mention(user_id),
-            Press::Role(role) => Clicked::Role(role),
-            Press::Channel(channel) => Clicked::Channel(channel),
-            Press::Link(link) => Clicked::Link(link),
-            Press::Spoiler(_) => return,
-        };
+        let pressed = usize::try_from(at).ok().and_then(|at| crate::flow::press(&key, at));
+        let Some(clicked) = pressed.and_then(Clicked::of) else { return };
         sent(WindowMessage::Clicked(place, clicked));
     });
 }

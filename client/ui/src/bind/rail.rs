@@ -1,96 +1,352 @@
-//! The rail: every server's picture with its marks, the add button and the settings gear.
+//! The rail: Home, the conversations with something unread, every server's picture with its marks, and the add button.
+//! `screens` decides each row, how it looks at rest and under the pointer, what it counts and says and where the rail
+//! scrolls; this maps those values onto the view.
 
 use super::Held;
-use super::place_held::{phrase, said, server_avatar};
-use crate::{AppWindow, Rail, RailItemView, RailMark, RailView, Send};
-use screens::{BadgeShown, MenuFrom, PlaceId, RailState, Window, WindowMessage};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use super::place_held::{Colouring, person_avatar, phrase, rgb, said, standing};
+use crate::picture::{Painted, Pictures, WITHHELD};
+use crate::{
+    AppWindow, AvatarView, Rail, RailCall, RailCondition, RailKind, RailLookView, RailNewPillView, RailPill,
+    RailRowView, RailTipRowView, RailTipView, RailView, Send,
+};
+use design::Palette;
+use proto::files::FileId;
+use screens::{
+    CallBadge, Edge, Headcount, MenuFrom, MutedUntil, Pill, PlaceId, RailModel, RailRow, RailSaid, RailTile, TileLook,
+    TileShape, TileState, TipKind, VoiceTip, Window, WindowMessage,
+};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::collections::HashMap;
 use std::rc::Rc;
+use terms::ConversationId;
 use words::{Phrase, Sentence, Words};
 
-/// What the rail holds that Slint may not: each tile's server, by its place.
+/// What a row of the rail is, which keeps it in Slint as rows come and go around it, and what pressing it does.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum Key {
+    /// Home's tile.
+    Home,
+    /// A conversation's tile.
+    Conversation(PlaceId, ConversationId),
+    /// The rule under the conversations.
+    Divider,
+    /// A server's tile.
+    Server(PlaceId),
+    /// The add button.
+    Add,
+}
+
+/// The models of one tile's tooltip, kept so that its view compares equal while what it holds does.
+struct Tip {
+    /// Its rows, one for each kind of voice activity there is.
+    rows: Rc<VecModel<RailTipRowView>>,
+    /// The faces of each row, in the rows' order.
+    faces: Vec<Rc<VecModel<AvatarView>>>,
+}
+
+impl Tip {
+    fn new() -> Tip {
+        Tip { rows: Rc::new(VecModel::default()), faces: Vec::new() }
+    }
+}
+
+/// What the rail holds that Slint may not: each row's key and its tooltip's models.
 pub(super) struct Kept {
-    /// The servers in the rail's order.
-    ids: Vec<PlaceId>,
-    /// The tiles the view reads.
-    items: Rc<VecModel<RailItemView>>,
+    /// The rows in the rail's order.
+    keys: Vec<Key>,
+    /// The rows the view reads.
+    items: Rc<VecModel<RailRowView>>,
+    /// The tooltips' models, by their row.
+    tips: HashMap<Key, Tip>,
+    /// The rail has shown its rows once: a row made after that arrives, one that was there to begin with does not.
+    populated: bool,
+    /// The last "New" pill shown, whose edge, kind and target it keeps while it leaves.
+    pill: RailNewPillView,
 }
 
 impl Kept {
     /// An empty rail.
     pub(super) fn new() -> Kept {
-        Kept { ids: Vec::new(), items: Rc::new(VecModel::default()) }
+        Kept {
+            keys: Vec::new(),
+            items: Rc::new(VecModel::default()),
+            tips: HashMap::new(),
+            populated: false,
+            pill: RailNewPillView { top: true, ..RailNewPillView::default() },
+        }
     }
 }
 
-/// How a state says itself to a screen reader and in the tooltip, beside the server's name.
-fn state_said(state: RailState, in_call: bool, words: &Words) -> Option<SharedString> {
-    let said_as = match state {
-        RailState::NotAnswering => Some(Phrase::RailNotAnswering),
-        RailState::SignedOut => Some(Phrase::RailSignedOut),
-        RailState::Connecting => Some(Phrase::RailConnecting),
-        RailState::KeyChanged => Some(Phrase::RailIdentityChanged),
-        RailState::Online | RailState::NewPassword => in_call.then_some(Phrase::RailInCall),
-    };
-    said_as.map(|said_as| phrase(words, said_as))
-}
-
-/// The tile of `place`.
-fn tile(window: &Window, place: &screens::Place, open: Option<PlaceId>, held: &Held) -> RailItemView {
-    let words = window.words();
-    let state = place.rail();
-    let faint = matches!(state, RailState::SignedOut | RailState::NewPassword);
-    let badge = window.place_badge(place.id());
-    let in_call = place.calling();
-    let (mark, count) = match state {
-        RailState::NotAnswering | RailState::KeyChanged => (RailMark::Warning, SharedString::default()),
-        RailState::SignedOut | RailState::NewPassword => (RailMark::Quiet, SharedString::default()),
-        RailState::Online | RailState::Connecting => match badge.shown {
-            BadgeShown::Count(count) => (RailMark::Count, said(count.to_string())),
-            BadgeShown::Dot => (RailMark::Unread, SharedString::default()),
-            BadgeShown::Nothing if in_call => (RailMark::InCall, SharedString::default()),
-            BadgeShown::Nothing => (RailMark::None, SharedString::default()),
+/// How a tile looks in one of its states.
+fn look(look: TileLook) -> RailLookView {
+    RailLookView {
+        squared: look.shape == TileShape::Squared,
+        pill: match look.pill {
+            Pill::None => RailPill::None,
+            Pill::Unread => RailPill::Unread,
+            Pill::Pointed => RailPill::Pointed,
+            Pill::Chosen => RailPill::Chosen,
         },
-    };
-    let name = place.server().shown();
-    let label = match state_said(state, in_call, words) {
-        Some(state) => said(format!("{name}, {state}")),
-        None => said(name),
-    };
-    let said_as = match (mark, badge.shown) {
-        (RailMark::Count, BadgeShown::Count(count)) if state_said(state, in_call, words).is_none() => {
-            said(words.say(&Sentence::ChannelMentions(name.to_string(), count)))
-        }
-        (RailMark::Unread, _) if state_said(state, in_call, words).is_none() => {
-            said(words.say(&Sentence::ChannelUnread(name.to_string())))
-        }
-        _ => label.clone(),
-    };
-    RailItemView {
-        avatar: server_avatar(place, faint, &mut held.pictures.borrow_mut()),
-        label,
-        said: said_as,
-        open: open == Some(place.id()),
-        connecting: state == RailState::Connecting,
-        mark,
-        count,
-        stale: badge.stale,
     }
+}
+
+/// What a screen reader says of a tile: each part the core gives, in its order, joined by commas.
+fn said_line(words: &Words, parts_said: &[RailSaid]) -> SharedString {
+    let parts: Vec<String> = parts_said
+        .iter()
+        .map(|part| match part {
+            RailSaid::Name(name) => name.clone(),
+            RailSaid::Selected => words.phrase(Phrase::RailSelected).into_owned(),
+            RailSaid::Mentions(count) => words.say(&Sentence::Mentions(*count)),
+            RailSaid::Unread => words.phrase(Phrase::RailUnread).into_owned(),
+            RailSaid::Muted => words.phrase(Phrase::RailMuted).into_owned(),
+            RailSaid::Unavailable => words.phrase(Phrase::RailUnavailable).into_owned(),
+            RailSaid::VoiceActivity => words.phrase(Phrase::RailVoiceActivity).into_owned(),
+        })
+        .collect();
+    said(parts.join(", "))
+}
+
+/// A picture the rail shapes itself, so painted square: a file's, else what stands for it.
+fn slot(picture: Option<FileId>, faint: bool, pictures: &mut Pictures) -> Option<i32> {
+    picture
+        .map(|picture| pictures.slot(&Painted::Picture { picture, radius: design::Radius::None, faint }))
+        .filter(|slot| *slot != WITHHELD)
+}
+
+/// A server's picture, as the tile shapes it.
+fn server_face(place: &screens::Place, faint: bool, pictures: &mut Pictures) -> AvatarView {
+    let name = place.server().shown();
+    let slot = slot(place.picture(), faint, pictures);
+    let (glyph, letters, letters_share) = standing(screens::Stand::server(name));
+    AvatarView {
+        name: said(name),
+        letters,
+        letters_share,
+        glyph,
+        fill: rgb(place.server().colour()),
+        ink: rgb(design::readable_on(place.server().colour())),
+        square: true,
+        faint: if faint { design::RAIL_DIM } else { 1.0 },
+        pictured: slot.is_some(),
+        picture: slot.unwrap_or_default(),
+    }
+}
+
+/// The picture of the other member of a conversation, as the tile shapes it.
+fn conversation_face(
+    window: &Window,
+    place: PlaceId,
+    id: &ConversationId,
+    name: &str,
+    palette: &Palette,
+    pictures: &mut Pictures,
+) -> AvatarView {
+    let held = window.places().iter().find(|held| held.id() == place);
+    let with = held.and_then(|held| held.conversation(id)).map(|conversation| &conversation.with);
+    let (colouring, picture) = match (held, with) {
+        (Some(held), Some(screens::With::Member(user_id))) => (
+            Colouring::Called(screens::colour_of(
+                user_id,
+                held.directory().person(user_id).and_then(|person| person.colour),
+            )),
+            held.picture_of(user_id),
+        ),
+        _ => (Colouring::Plain, None),
+    };
+    let mut face = person_avatar(name, colouring, None, false, palette, pictures);
+    let slot = slot(picture, false, pictures);
+    face.pictured = slot.is_some();
+    face.picture = slot.unwrap_or_default();
+    face
+}
+
+/// A person of a tooltip, as a round picture.
+fn tip_face(face: &screens::TipFace, palette: &Palette, pictures: &mut Pictures) -> AvatarView {
+    person_avatar(&face.name, Colouring::Called(face.colour), face.picture, false, palette, pictures)
+}
+
+/// What a tile's tooltip holds, its models taken from `tip` and updated.
+fn tip_view(tile: &RailTile, tip: &mut Tip, words: &Words, palette: &Palette, pictures: &mut Pictures) -> RailTipView {
+    let said_of = |sentence: Sentence| said(words.say(&sentence));
+    let calls: &[VoiceTip] = &tile.tip.calls;
+    tip.faces.truncate(calls.len());
+    while tip.faces.len() < calls.len() {
+        tip.faces.push(Rc::new(VecModel::default()));
+    }
+    let rows: Vec<RailTipRowView> = calls
+        .iter()
+        .zip(&tip.faces)
+        .map(|(call, faces)| {
+            super::rows(faces, call.faces.iter().map(|face| tip_face(face, palette, pictures)));
+            RailTipRowView {
+                share: call.kind == TipKind::Share,
+                faces: ModelRc::from(faces.clone()),
+                more: if call.more > 0 { said_of(Sentence::MoreCount(call.more)) } else { SharedString::default() },
+            }
+        })
+        .collect();
+    super::rows(&tip.rows, rows);
+    let (online, members) = match tile.tip.counts {
+        Some(Headcount::Known { online, members }) => (
+            said_of(Sentence::OnlineCount(u32::try_from(online).unwrap_or(u32::MAX))),
+            said_of(Sentence::MemberCount(u32::try_from(members).unwrap_or(u32::MAX))),
+        ),
+        Some(Headcount::Loading) | None => (SharedString::default(), SharedString::default()),
+    };
+    RailTipView {
+        name: said(&tile.tip.name),
+        server: said(tile.tip.server.as_deref().unwrap_or_default()),
+        muted: match tile.tip.muted {
+            Some(MutedUntil::Until { at, today }) => said_of(Sentence::MutedUntil { at, today }),
+            Some(MutedUntil::Forever) => phrase(words, Phrase::MutedTip),
+            None => SharedString::default(),
+        },
+        unavailable: if tile.tip.unavailable { phrase(words, Phrase::RailDown) } else { SharedString::default() },
+        loading: tile.tip.counts == Some(Headcount::Loading),
+        online,
+        members,
+        rows: ModelRc::from(tip.rows.clone()),
+    }
+}
+
+/// A tile as the view holds it, round or squared as its two looks say.
+fn tile_row(
+    kind: RailKind,
+    tile: &RailTile,
+    avatar: AvatarView,
+    place_index: i32,
+    tip: RailTipView,
+    words: &Words,
+) -> RailRowView {
+    RailRowView {
+        kind,
+        avatar,
+        said: said_line(words, &tile.said),
+        chosen: tile.rest.pill == Pill::Chosen,
+        rest: look(tile.rest),
+        pointed: look(tile.pointed),
+        count: tile.mention.map(|count| said(count.shown())).unwrap_or_default(),
+        call: match tile.call {
+            None => RailCall::None,
+            Some(CallBadge::Voice) => RailCall::Voice,
+            Some(CallBadge::Video) => RailCall::Video,
+            Some(CallBadge::Share) => RailCall::Share,
+        },
+        condition: match tile.state {
+            TileState::Ready => RailCondition::Ready,
+            TileState::Connecting => RailCondition::Connecting,
+            TileState::Unavailable => RailCondition::Unavailable,
+            TileState::SignedOut => RailCondition::SignedOut,
+        },
+        muted: false,
+        leaving: false,
+        arrives: false,
+        place_index,
+        tip,
+    }
+}
+
+/// A row that holds no picture of its own: Home's, the rule's, the add button's.
+fn bare(kind: RailKind, said: SharedString) -> RailRowView {
+    RailRowView {
+        kind,
+        avatar: AvatarView { faint: 1.0, ..AvatarView::default() },
+        said,
+        chosen: false,
+        rest: RailLookView { squared: false, pill: RailPill::None },
+        pointed: RailLookView { squared: false, pill: RailPill::None },
+        count: SharedString::default(),
+        call: RailCall::None,
+        condition: RailCondition::Ready,
+        muted: false,
+        leaving: false,
+        arrives: false,
+        place_index: 0,
+        tip: RailTipView::default(),
+    }
+}
+
+/// Every row of `model`, each with the key that names it.
+fn rows(window: &Window, model: &RailModel, held: &Held, kept: &mut Kept) -> Vec<(Key, RailRowView)> {
+    let words = window.words();
+    let palette = super::place_held::palette(held);
+    let mut pictures = held.pictures.borrow_mut();
+    let mut made = Vec::with_capacity(model.rows.len());
+    let mut tips = std::mem::take(&mut kept.tips);
+    for row in &model.rows {
+        let (key, view) = match row {
+            RailRow::Home(tile) => {
+                let mut tip = tips.remove(&Key::Home).unwrap_or_else(Tip::new);
+                let shown = tip_view(tile, &mut tip, words, &palette, &mut pictures);
+                kept.tips.insert(Key::Home, tip);
+                let plain = AvatarView { faint: 1.0, ..AvatarView::default() };
+                (Key::Home, tile_row(RailKind::Home, tile, plain, -1, shown, words))
+            }
+            RailRow::Conversation(one) => {
+                let key = Key::Conversation(one.place, one.id.clone());
+                let mut tip = tips.remove(&key).unwrap_or_else(Tip::new);
+                let shown = tip_view(&one.tile, &mut tip, words, &palette, &mut pictures);
+                kept.tips.insert(key.clone(), tip);
+                let face = conversation_face(window, one.place, &one.id, &one.tile.tip.name, &palette, &mut pictures);
+                let mut view = tile_row(RailKind::Conversation, &one.tile, face, -1, shown, words);
+                view.muted = one.muted;
+                view.leaving = one.leaving;
+                // Only a row made after the rail first showed arrives, and it keeps arriving while it stays.
+                let shown =
+                    kept.keys.iter().position(|kept_key| *kept_key == key).and_then(|at| kept.items.row_data(at));
+                view.arrives = shown.map_or(kept.populated, |shown| shown.arrives);
+                if one.in_call && view.call == RailCall::None {
+                    view.call = RailCall::Voice;
+                }
+                (key, view)
+            }
+            RailRow::Divider => (Key::Divider, bare(RailKind::Divider, SharedString::default())),
+            RailRow::Server(id, tile) => {
+                let key = Key::Server(*id);
+                let mut tip = tips.remove(&key).unwrap_or_else(Tip::new);
+                let shown = tip_view(tile, &mut tip, words, &palette, &mut pictures);
+                kept.tips.insert(key.clone(), tip);
+                let index = window.places().iter().position(|place| place.id() == *id);
+                let face = match index.and_then(|at| window.places().get(at)) {
+                    Some(place) => server_face(place, tile.state == TileState::SignedOut, &mut pictures),
+                    None => AvatarView { faint: 1.0, ..AvatarView::default() },
+                };
+                let index = index.and_then(|at| i32::try_from(at).ok()).unwrap_or_default();
+                (key, tile_row(RailKind::Server, tile, face, index, shown, words))
+            }
+            RailRow::Add => (Key::Add, bare(RailKind::Add, phrase(words, Phrase::AddTitle))),
+        };
+        made.push((key, view));
+    }
+    made
 }
 
 /// Sets the rail of `window`.
 pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let words = window.words();
-    let open = window.open().map(screens::Place::id);
-    let tiles: Vec<RailItemView> = window.places().iter().map(|place| tile(window, place, open, held)).collect();
+    let room = super::room(ui.window(), held.zoom.get());
+    let model = window.rail(room);
     let mut kept = held.placed.rail.borrow_mut();
-    kept.ids = window.places().iter().map(screens::Place::id).collect();
-    super::rows(&kept.items, tiles);
+    let made = rows(window, &model, held, &mut kept);
+    let Kept { keys, items, populated, pill, .. } = &mut *kept;
+    super::keyed(items, keys, made);
+    let items = items.clone();
+    *populated = *populated || !model.rows.is_empty();
+    if let Some(shown) = &model.new_pill {
+        *pill =
+            RailNewPillView { shown: true, top: shown.edge == Edge::Top, mention: shown.mention, to: shown.scroll_to };
+    }
+    let new_pill = RailNewPillView { shown: model.new_pill.is_some(), ..pill.clone() };
     let view = RailView {
-        items: ModelRc::from(kept.items.clone()),
+        rows: ModelRc::from(items),
         add: phrase(words, Phrase::AddTitle),
-        has_gear: window.gear(),
-        gear: phrase(words, Phrase::SettingsLabel),
+        landmark: phrase(words, Phrase::ServersSidebar),
+        new_word: phrase(words, Phrase::NewPill),
+        new_pill,
+        bottom_room: model.bottom_room,
+        has_reveal: model.scroll_to.is_some(),
+        reveal: model.scroll_to.unwrap_or_default(),
     };
     let global = ui.global::<Rail<'_>>();
     super::update(&global.get_view(), view, |now| global.set_view(now));
@@ -101,24 +357,30 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<Rail<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
     global.on_open(move |index| {
-        if let Some(id) = place_at(&kept, index) {
-            sent(WindowMessage::Rail(id));
-        }
+        let message = match key_at(&kept, index) {
+            Some(Key::Home) => WindowMessage::Home,
+            Some(Key::Conversation(place, id)) => WindowMessage::HomeOpen(place, id),
+            Some(Key::Server(place)) => WindowMessage::Rail(place),
+            Some(Key::Add) => WindowMessage::Add,
+            Some(Key::Divider) | None => return,
+        };
+        sent(message);
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_menu(move |index| {
-        if let Some(id) = place_at(&kept, index) {
-            sent(WindowMessage::Menu(id, MenuFrom::Rail));
-        }
+        let message = match key_at(&kept, index) {
+            Some(Key::Home) => WindowMessage::HomeMenu,
+            Some(Key::Server(place)) => WindowMessage::Menu(place, MenuFrom::Rail),
+            Some(Key::Conversation(..) | Key::Divider | Key::Add) | None => return,
+        };
+        sent(message);
     });
     let sent = send.clone();
-    global.on_add(move || sent(WindowMessage::Add));
-    let sent = send.clone();
-    global.on_settings(move || sent(WindowMessage::OpenSettings));
+    global.on_scrolled(move |by| sent(WindowMessage::RailScrolled(by)));
 }
 
-/// The server of the tile at `index`.
-fn place_at(held: &Held, index: i32) -> Option<PlaceId> {
+/// The key of the row at `index`.
+fn key_at(held: &Held, index: i32) -> Option<Key> {
     let at = usize::try_from(index).ok()?;
-    held.placed.rail.borrow().ids.get(at).copied()
+    held.placed.rail.borrow().keys.get(at).cloned()
 }

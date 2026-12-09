@@ -28,7 +28,6 @@ speaker = Altavoz
 system-default = Predeterminado
 switch-here = Cambiar a este dispositivo
 you-are = tú
-open-the-call = Abrir la llamada
 other-device = otro dispositivo
 deleted-body = Saliste de la llamada porque se eliminó el canal.
 fell-behind = La ventana se quedó atrás, así que saliste de la llamada.
@@ -198,11 +197,6 @@ voice-section = Voz
 try-now = Reintentar ahora
 pick-another = Elige otro servidor de la lista en cualquier momento.
 dismiss = Descartar
-rail-not-answering = no responde
-rail-signed-out = sin sesión
-rail-connecting = conectando
-rail-identity-changed = identidad cambiada
-rail-in-call = estás en una llamada aquí
 not-you = ¿No eres tú? Usar otra cuenta
 signing-in-now = Iniciando sesión…
 close = Cerrar
@@ -889,6 +883,16 @@ day-line = { $weekday ->
     [6] sábado
    *[7] domingo
 }, { day-month }
+day-full = { $weekday ->
+    [1] lunes
+    [2] martes
+    [3] miércoles
+    [4] jueves
+    [5] viernes
+    [6] sábado
+   *[7] domingo
+}, { day-month } de { $year }
+edited-at = { day-full } a las { $time }
 loading-older = Cargando mensajes anteriores…
 viewing-older = Estás viendo mensajes anteriores
 jump-to-present = Ir al presente
@@ -1156,12 +1160,18 @@ no-longer-here = { $name } ya no está en este servidor.
 conversation-start = Este es el principio de tu conversación con { $name }.
 do-not-disturb = No molestar
 status = Estado
-status-away = Ausente
+status-idle = Inactivo
 status-invisible = Invisible
+status-until-changed = Hasta que lo cambie
+status-for-15-minutes = Durante 15 minutos
+status-for-30-minutes = Durante 30 minutos
 status-for-hour = Durante 1 hora
+status-for-3-hours = Durante 3 horas
+status-for-4-hours = Durante 4 horas
 status-for-eight-hours = Durante 8 horas
-status-until-tomorrow = Hasta mañana
-status-until-off = Hasta que lo desactive
+status-for-24-hours = Durante 24 horas
+status-dnd-note = No recibirás notificaciones en el escritorio
+status-invisible-note = Aparecerás desconectado
 status-until = Hasta las { $when }
 status-until-tomorrow-at = Hasta mañana a las { $when }
 popup-title = { $author } en { $server }
@@ -1304,7 +1314,7 @@ settings-matches = { $count ->
     [one] { $count } coincidencia
    *[other] { $count } coincidencias
 }
-settings-more = +{ $count }
+more-count = +{ $count }
 open-page = Abrir
 go-back = Volver
 unsaved-changes = Tienes cambios sin guardar.
@@ -1474,3 +1484,83 @@ crop-avatar-failed = No se pudo recortar el avatar. Inténtalo de nuevo.
 crop-icon-failed = No se pudo recortar el icono. Inténtalo de nuevo.
 crop-banner-failed = No se pudo recortar el banner. Inténtalo de nuevo.
 crop-failed = No se pudo recortar la imagen.
+
+servers-sidebar = Barra lateral de servidores
+direct-messages-tip = { $count ->
+    [one] { $count } mensaje directo sin leer
+   *[other] { $count } mensajes directos sin leer
+}
+mark-all-dms-read = Marcar todos los mensajes directos como leídos
+show-inline-dms = Mostrar la lista de mensajes directos
+collapse-inline-dms = Contraer la lista de mensajes directos
+show-dm-count-collapsed = Mostrar los mensajes directos sin leer al contraerla
+new-pill = Nuevo
+rail-selected = seleccionado
+rail-unread = sin leer
+rail-muted = silenciado
+rail-voice-activity = actividad de voz
+rail-unavailable = no disponible temporalmente
+muted-until = Silenciado hasta las { $when }
+rail-down = Algo salió mal. Estamos trabajando en ello.
+online-count = { $count } en línea
+member-count = { $count ->
+    [one] { $count } miembro
+   *[other] { $count } miembros
+}
+user-settings = Ajustes de usuario
+user-controls = Controles de usuario
+open-user-menu-for = Abrir el menú de usuario de { $name }
+mute-microphone = Silenciar micrófono
+unmute-microphone = Activar micrófono
+deafen-yourself = Ensordecerte
+undeafen-yourself = Dejar de ensordecerte
+set-custom-status = Establecer un estado personalizado
+set-your-status = Establece tu estado
+whats-happening = ¿Qué está pasando?
+status-length = { $count }/{ $most }
+choose-an-emoji = Elegir un emoji
+change-emoji = Cambiar emoji
+clear-custom-status = Borrar estado personalizado
+clear-after = Borrar después de
+dont-clear = No borrar
+clear-after-at = { $label } ({ $when ->
+    [today] hoy
+    [tomorrow] mañana
+   *[other] { day-month }
+} a las { $time })
+update-my-status = Actualizar mi estado
+after-15-minutes = 15 minutos
+after-30-minutes = 30 minutos
+after-1-hour = 1 hora
+after-3-hours = 3 horas
+after-4-hours = 4 horas
+after-8-hours = 8 horas
+after-24-hours = 24 horas
+after-3-days = 3 días
+in-voice-chat = En el chat de voz
+connecting-dots = Conectando...
+disconnected = Desconectado
+disconnect = Desconectar
+waiting-for-connection = Esperando la conexión...
+muted-tip = Silenciado
+mention-count = { $count ->
+    [one] { $count } mención
+   *[other] { $count } menciones
+}
+key-ctrl = Ctrl
+key-shift = Mayús
+ping = Ping: { $ms } ms
+audio-processing-focused = Procesamiento de audio (voz enfocada)
+audio-processing-raw = Procesamiento de audio (entrada directa, sin procesar)
+turn-off-camera = Apagar la cámara
+share-your-screen = Compartir tu pantalla
+configure-or-end-share = Configurar o finalizar la pantalla compartida
+voice-connect-failed = No se pudo conectar a la voz. Inténtalo de nuevo.
+call-place = { $server } / { $channel }
+primary-navigation = Navegación principal
+tab-home = Inicio
+tab-voice = Voz
+tab-you = Tú
+set-status = Establecer estado
+online-status = Estado en línea
+custom-status = Estado personalizado

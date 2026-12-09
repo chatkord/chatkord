@@ -189,7 +189,7 @@ fn enter_sends_shift_enter_breaks_the_line_and_each_edit_is_reported() {
 #[test]
 fn it_grows_with_its_lines_to_eight_then_holds() {
     let (mut drawn, owls) = chatting();
-    let line = design::TypeStyle::Body.line_height();
+    let line = design::TypeStyle::Message.line_height();
     let mut height = |lines: usize| {
         let text = vec!["a line"; lines].join("\n");
         let draft = DiscussionMessage::Draft(text);
@@ -202,4 +202,26 @@ fn it_grows_with_its_lines_to_eight_then_holds() {
     assert!((four - three - line).abs() < 0.5 && (five - four - line).abs() < 0.5, "{three} {four} {five}");
     let (eight, nine, twenty) = (height(8), height(9), height(20));
     assert!((nine - eight).abs() < 0.5 && (twenty - eight).abs() < 0.5, "held at eight: {eight} {nine} {twenty}");
+}
+
+/// Fluxer's box round the field: its one line is a hit target of 32, and 13 above and under it make the box 58 tall;
+/// at the mobile shape the room is 8 and the box 48, which the frame decides and the composer is given.
+#[test]
+fn the_composer_box_is_58_and_48_on_mobile() {
+    assert!(
+        (2.0 * design::COMPOSER_PAD_Y + design::HIT_TARGET - 58.0).abs() < f32::EPSILON,
+        "the desktop box is Fluxer's 58"
+    );
+    assert!(
+        (2.0 * design::COMPOSER_PAD_Y_MOBILE + design::HIT_TARGET - 48.0).abs() < f32::EPSILON,
+        "the mobile box is Fluxer's 48"
+    );
+    let (drawn, _) = chatting();
+    assert!(
+        (composer(&drawn).size.height - design::HIT_TARGET).abs() < 0.5,
+        "an empty field is one line and its room: a hit target"
+    );
+    let bottom = crate::common::part(&drawn, "Bottom");
+    let box_and_room = 2.0 * design::COMPOSER_PAD_Y + design::HIT_TARGET + 2.0 * design::FOOTER_INSET;
+    assert!((bottom.size.height - box_and_room).abs() < 0.5, "the box and the room round it: {:?}", bottom.size);
 }

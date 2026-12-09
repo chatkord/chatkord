@@ -123,10 +123,10 @@ impl Place {
         }
     }
 
-    /// Whether this window shows the server in a focused window, as the window last said, and what that makes due: the
-    /// read marks of the timelines shown at their newest, and who stopped writing let go.
-    pub(crate) fn viewed(&mut self, in_view: bool, now: Instant) -> Vec<Ask> {
-        self.in_view = in_view;
+    /// What the window shows of this server in a focused window, as it last said, and what that makes due: the read
+    /// marks of the timelines shown at their newest, and who stopped writing let go.
+    pub(crate) fn viewed(&mut self, seen: Seen, now: Instant) -> Vec<Ask> {
+        self.seen = seen;
         for typers in self.typing.values_mut() {
             typers.retain(|(_, told)| now < *told + TYPING_LAPSE);
         }
@@ -145,7 +145,8 @@ impl Place {
                 continue;
             };
             let held = signed.tally(&owner, &timeline).map_or(0, |tally| tally.read);
-            let Some((revision, mark)) = signed.slot_mut(pane).and_then(|open| open.mark(held, in_view, now)) else {
+            let Some((revision, mark)) = signed.slot_mut(pane).and_then(|open| open.mark(held, seen.reads(pane), now))
+            else {
                 continue;
             };
             signed.read_through(&owner, &timeline, revision);
@@ -290,10 +291,13 @@ impl Place {
         self.withdraw_if_read(&timeline, read)
     }
 
-    /// Whether `timeline` is shown at its newest in a focused window, so what is told there is read as it comes.
+    /// Whether `timeline` is shown at its newest in a pane the window looks at, in a focused window, so what is told
+    /// there is read as it comes.
     fn reads_as_it_comes(&self, timeline: &TimelineId) -> bool {
         let Status::Signed(signed) = &self.status else { return false };
-        self.in_view && signed.open().any(|open| open.shows(timeline) && open.at_newest())
+        Pane::ALL.into_iter().any(|pane| {
+            self.seen.reads(pane) && signed.slot(pane).is_some_and(|open| open.shows(timeline) && open.at_newest())
+        })
     }
 
     /// Whether `message` calls this account, as its row is marked: by name, a role it holds, `@everyone` or `@here`,
@@ -360,6 +364,30 @@ impl Counting<'_> {
     }
 }
 
+/// What the window shows of a server, which decides the panes whose timelines it reads as they come.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Seen {
+    /// Not shown, or the window has no focus: nothing is read.
+    #[default]
+    Not,
+    /// The server itself is shown: its channel, its call's chat and its thread are read.
+    Server,
+    /// Home is shown: only its conversation is read, and the server's own panes are not.
+    Home,
+}
+
+impl Seen {
+    /// Whether the discussion in `pane` is looked at.
+    pub(crate) const fn reads(self, pane: Pane) -> bool {
+        match (self, pane) {
+            (Seen::Server, Pane::Content | Pane::CallChat | Pane::Thread) | (Seen::Home, Pane::Home) => true,
+            (Seen::Not, _)
+            | (Seen::Server, Pane::Home)
+            | (Seen::Home, Pane::Content | Pane::CallChat | Pane::Thread) => false,
+        }
+    }
+}
+
 /// What a server's unread messages make of the badge: the number that alert, and whether any quiet ones are unread.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Unread {
@@ -372,8 +400,10 @@ pub struct Unread {
 /// A server's unread as the badge counts it, and whether it is the last count held of a server not connected now.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlaceUnread {
-    /// The count.
-    pub unread: Unread,
+    /// The channels' count, and the threads' on them.
+    pub channels: Unread,
+    /// The conversations' count, which Home's badge shows and a server's tile does not.
+    pub conversations: Unread,
     /// The server is not connected: the count is the last one held.
     pub stale: bool,
 }
@@ -383,18 +413,21 @@ impl Place {
     /// is signed in; the last count held, marked stale, while the connection is made again.
     pub fn unread(&self, wall: i64) -> Option<PlaceUnread> {
         match &self.status {
-            Status::Signed(signed) => Some(PlaceUnread { unread: self.unread_in(signed, wall), stale: false }),
-            Status::Reconnecting(again) => Some(PlaceUnread { unread: again.unread, stale: true }),
+            Status::Signed(signed) => {
+                let (channels, conversations) = self.unread_in(signed, wall);
+                Some(PlaceUnread { channels, conversations, stale: false })
+            }
+            Status::Reconnecting(again) => Some(PlaceUnread { stale: true, ..again.unread }),
             Status::Door(_) => None,
         }
     }
 
-    /// The count of the signed-in state `signed`: a muted channel or server has no part of it, the others count as the
-    /// level each holds says; every message of a conversation names its reader.
-    fn unread_in(&self, signed: &SignedIn, wall: i64) -> Unread {
+    /// The channels' count and the conversations' of the signed-in state `signed`: a muted channel or server has no
+    /// part of it, the others count as the level each holds says; every message of a conversation names its reader.
+    fn unread_in(&self, signed: &SignedIn, wall: i64) -> (Unread, Unread) {
         let notify = self.notify.clone().unwrap_or_default();
         let mut sum = Unread::default();
-        let mut add = |unread: u32, mentions: u32, level: Level| match level {
+        let add = |sum: &mut Unread, unread: u32, mentions: u32, level: Level| match level {
             Level::All => sum.alerting += unread,
             Level::Mentions => {
                 sum.alerting += mentions;
@@ -405,20 +438,21 @@ impl Place {
         if let Lobby::Ready(listed) = &signed.lobby {
             for (id, standing) in &listed.standings {
                 if !notify.muted(id, wall) {
-                    add(standing.unread, standing.mentions, notify.level(id));
+                    add(&mut sum, standing.unread, standing.mentions, notify.level(id));
                 }
             }
         }
         let server_muted = notify.server.mute.is_some_and(|mute| mute.holds_at(wall));
+        let mut conversations = Unread::default();
         if let Loaded::Ready(listed) = &signed.talk.conversations
             && !server_muted
         {
             for conversation in listed {
                 let unread = signed.talk.standing(&conversation.timeline).unread;
-                add(unread, unread, notify.server.level);
+                add(&mut conversations, unread, unread, notify.server.level);
             }
         }
-        sum
+        (sum, conversations)
     }
 }
 
@@ -429,6 +463,7 @@ impl SignedIn {
             Pane::Content => self.content.discussion(),
             Pane::CallChat => self.call_chat.as_ref().filter(|_| self.call.is_some()),
             Pane::Thread => self.content.thread(),
+            Pane::Home => self.home.as_ref(),
         }
     }
 
@@ -439,6 +474,7 @@ impl SignedIn {
             Pane::CallChat if self.call.is_none() => None,
             Pane::CallChat => self.call_chat.as_mut(),
             Pane::Thread => self.content.beside().and_then(Option::as_mut),
+            Pane::Home => self.home.as_mut(),
         }
     }
 }
@@ -446,6 +482,7 @@ impl SignedIn {
 #[cfg(test)]
 mod tests {
     use crate::WindowMessage;
+    use crate::discussion::{Pane, Seen};
     use crate::harness::{ADA, Clock, chatting, chatting_read, discussion, general_timeline, member, said, tell, told};
     use crate::place::{self, DiscussionMessage, Typers};
     use proto::chatkord_v1::{ChannelStanding, Event, event};
@@ -461,6 +498,15 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn home_reads_only_its_own_pane_and_the_server_reads_the_rest() {
+        for pane in Pane::ALL {
+            assert_eq!(Seen::Home.reads(pane), pane == Pane::Home, "{pane:?}");
+            assert_eq!(Seen::Server.reads(pane), pane != Pane::Home, "{pane:?}");
+            assert!(!Seen::Not.reads(pane), "{pane:?}");
+        }
     }
 
     #[test]

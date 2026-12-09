@@ -365,6 +365,20 @@ impl RoleList {
         if named.is_empty() { self.default_role().into_iter().collect() } else { named }
     }
 
+    /// The colour a person holding `held` is named in: the first role in the order that they hold and that has one.
+    /// The default role is held by everyone and last, so its colour is where no other role gives one.
+    pub fn name_colour(&self, held: &[RoleId]) -> Option<Colour> {
+        self.roles()
+            .iter()
+            .filter(|role| role.kind == RoleKind::Default || held.contains(&role.id))
+            .find_map(|role| role.colour)
+    }
+
+    /// Whether `held` holds the owner role.
+    pub fn owns(&self, held: &[RoleId]) -> bool {
+        self.roles().iter().any(|role| role.kind == RoleKind::Owner && held.contains(&role.id))
+    }
+
     /// Where someone holding `held` stands in the order: their highest known role's place, else the bottom.
     pub fn place_of(&self, held: &[RoleId]) -> Place {
         self.held(held).first().map_or(Place::BOTTOM, |role| role.place)
@@ -1214,6 +1228,35 @@ mod tests {
         as_owner.update(Message::Choose(role_id(ADMIN)), &list, &owner());
         as_owner.update(Message::Word(Grant::ManageRoles, false), &list, &owner());
         assert!(as_owner.unsaved(), "the owner holds every word wherever it is");
+    }
+
+    #[test]
+    fn a_name_takes_its_highest_coloured_role_then_the_default_roles_colour() {
+        let mut coloured = entries();
+        coloured[2].colour = Some("#3d7fd6".into());
+        coloured[3].colour = Some("#d6a03d".into());
+        let mut list = RoleList::default();
+        list.read(Ok(coloured));
+        let (blue, gold) = (Colour::new(0x3D, 0x7F, 0xD6), Colour::new(0xD6, 0xA0, 0x3D));
+        assert_eq!(list.name_colour(&[role_id(REGULARS), role_id(MODS)]), Some(blue), "the higher role wins");
+        assert_eq!(list.name_colour(&[role_id(REGULARS)]), Some(gold), "a lower one when no higher is held");
+        assert_eq!(list.name_colour(&[role_id(ADMIN)]), None, "a held role with no colour gives none");
+        assert_eq!(list.name_colour(&[]), None, "and nothing held falls to the default role, which has none here");
+        let mut tinted = entries();
+        tinted[4].colour = Some("#808080".into());
+        tinted[3].colour = Some("#d6a03d".into());
+        list.read(Ok(tinted));
+        assert_eq!(list.name_colour(&[role_id(REGULARS)]), Some(gold), "a held role before the default");
+        assert_eq!(list.name_colour(&[role_id(ADMIN)]), Some(Colour::new(0x80, 0x80, 0x80)), "else the default role's");
+        assert_eq!(list.name_colour(&[]), Some(Colour::new(0x80, 0x80, 0x80)), "which everyone holds");
+    }
+
+    #[test]
+    fn the_owner_role_is_told_from_the_others_by_its_kind() {
+        let (_, list) = listed(&owner());
+        assert!(list.owns(&[role_id(OWNER)]));
+        assert!(!list.owns(&[role_id(ADMIN), role_id(MEMBER)]));
+        assert!(!list.owns(&[]));
     }
 
     #[test]

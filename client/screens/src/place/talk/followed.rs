@@ -362,9 +362,10 @@ mod tests {
         let read = place::DiscussionMessage::Page { timeline: thread.clone(), end: None, page: Ok(page) };
         tell(&mut window, &clock, owls, place::Message::Thread(read));
         let pane = window.places()[0].thread().expect("the pane");
-        let days = pane.rows().iter().filter(|row| matches!(row, chat::Row::Day(_))).count();
-        assert_eq!((pane.rows().len(), days), (3, 1), "the root's own day is not said again, the next day is");
-        assert!(matches!(pane.rows()[0], chat::Row::Message { .. }));
+        let lines = pane.lines(None);
+        let days = lines.iter().filter(|line| matches!(line, crate::place::TimelineLine::Day { .. })).count();
+        assert_eq!((lines.len(), days), (3, 1), "the root's own day is not said again, the next day is");
+        assert!(matches!(lines[0], crate::place::TimelineLine::Message { .. }));
         let todo =
             tell(&mut window, &clock, owls, talk(TalkMessage::Follow { timeline: thread.clone(), follow: true }));
         assert!(

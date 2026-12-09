@@ -1,19 +1,17 @@
 //! A status as the window says it: the word under a name, the dot beside a picture, the account's own status menu in
 //! its popover, and how long a status chosen there lasts.
 
+use crate::custom_status::ClearAfter;
 use proto::status::{Choice, Chosen, Shown};
 use words::{Ends, Phrase, Sentence};
-
-/// The hour of tomorrow's morning "Until tomorrow" lasts to, where the person is.
-pub const TOMORROW_AT: i8 = 8;
 
 /// A status said in words, with the dot beside the picture it goes with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StatusWord {
     /// Signed in and about.
     Online,
-    /// Away, by choice or idle everywhere.
-    Away,
+    /// Idle by choice, or on every device.
+    Idle,
     /// Not to be disturbed.
     DoNotDisturb,
     /// Signed in on no device, as others are shown it.
@@ -31,8 +29,8 @@ pub enum StatusWord {
 pub enum StatusDot {
     /// Online.
     Online,
-    /// Away.
-    Away,
+    /// Idle.
+    Idle,
     /// Do not disturb.
     DoNotDisturb,
     /// Offline, where a popover still marks it.
@@ -47,7 +45,7 @@ impl StatusWord {
         match shown {
             Shown::Offline => StatusWord::Offline,
             Shown::Online => StatusWord::Online,
-            Shown::Away => StatusWord::Away,
+            Shown::Away => StatusWord::Idle,
             Shown::DoNotDisturb => StatusWord::DoNotDisturb,
         }
     }
@@ -56,7 +54,7 @@ impl StatusWord {
     pub const fn chosen(choice: Choice) -> StatusWord {
         match choice {
             Choice::Online => StatusWord::Online,
-            Choice::Away => StatusWord::Away,
+            Choice::Away => StatusWord::Idle,
             Choice::DoNotDisturb => StatusWord::DoNotDisturb,
             Choice::Invisible => StatusWord::Invisible,
         }
@@ -66,7 +64,7 @@ impl StatusWord {
     pub const fn phrase(self) -> Phrase {
         match self {
             StatusWord::Online => Phrase::PresenceOnline,
-            StatusWord::Away => Phrase::StatusAway,
+            StatusWord::Idle => Phrase::StatusIdle,
             StatusWord::DoNotDisturb => Phrase::DoNotDisturb,
             StatusWord::Offline => Phrase::PresenceOffline,
             StatusWord::Invisible => Phrase::StatusInvisible,
@@ -79,7 +77,7 @@ impl StatusWord {
     pub const fn dot(self) -> Option<StatusDot> {
         match self {
             StatusWord::Online => Some(StatusDot::Online),
-            StatusWord::Away => Some(StatusDot::Away),
+            StatusWord::Idle => Some(StatusDot::Idle),
             StatusWord::DoNotDisturb => Some(StatusDot::DoNotDisturb),
             StatusWord::Offline => Some(StatusDot::Offline),
             StatusWord::Invisible => Some(StatusDot::Hollow),
@@ -91,47 +89,87 @@ impl StatusWord {
 /// How long a status other than Online lasts, as the status menu offers it under the one being picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StatusFor {
-    /// An hour from now.
-    OneHour,
-    /// Eight hours from now.
-    EightHours,
-    /// Until tomorrow at [`TOMORROW_AT`] where the person is.
-    Tomorrow,
     /// Until it is changed.
-    UntilOff,
+    UntilChanged,
+    /// Fifteen minutes from now.
+    Minutes15,
+    /// Thirty minutes from now.
+    Minutes30,
+    /// An hour from now.
+    Hour1,
+    /// Three hours from now.
+    Hours3,
+    /// Four hours from now.
+    Hours4,
+    /// Eight hours from now.
+    Hours8,
+    /// A day from now.
+    Hours24,
 }
 
 impl StatusFor {
     /// Every duration, in the order the menu lists them.
-    pub const ALL: [StatusFor; 4] =
-        [StatusFor::OneHour, StatusFor::EightHours, StatusFor::Tomorrow, StatusFor::UntilOff];
+    pub const ALL: [StatusFor; 8] = [
+        StatusFor::UntilChanged,
+        StatusFor::Minutes15,
+        StatusFor::Minutes30,
+        StatusFor::Hour1,
+        StatusFor::Hours3,
+        StatusFor::Hours4,
+        StatusFor::Hours8,
+        StatusFor::Hours24,
+    ];
 
     /// Its label.
     pub const fn phrase(self) -> Phrase {
         match self {
-            StatusFor::OneHour => Phrase::StatusForHour,
-            StatusFor::EightHours => Phrase::StatusForEightHours,
-            StatusFor::Tomorrow => Phrase::StatusUntilTomorrow,
-            StatusFor::UntilOff => Phrase::StatusUntilOff,
+            StatusFor::UntilChanged => Phrase::StatusUntilChanged,
+            StatusFor::Minutes15 => Phrase::StatusFor15Minutes,
+            StatusFor::Minutes30 => Phrase::StatusFor30Minutes,
+            StatusFor::Hour1 => Phrase::StatusForHour,
+            StatusFor::Hours3 => Phrase::StatusFor3Hours,
+            StatusFor::Hours4 => Phrase::StatusFor4Hours,
+            StatusFor::Hours8 => Phrase::StatusForEightHours,
+            StatusFor::Hours24 => Phrase::StatusFor24Hours,
         }
     }
 
-    /// When a status picked at `now` (seconds since the epoch) for this long ends; `tomorrow` is the moment of
-    /// tomorrow's morning where the person is, which only their calendar knows: none where it cannot be found, when
-    /// that pick lasts a day.
-    pub fn until(self, now: i64, tomorrow: Option<i64>) -> Option<i64> {
-        const HOUR: i64 = 60 * 60;
+    /// The custom status's choice of the same length, whose table of lengths this reads: Fluxer offers both from one.
+    const fn lasting(self) -> ClearAfter {
         match self {
-            StatusFor::OneHour => Some(now.saturating_add(HOUR)),
-            StatusFor::EightHours => Some(now.saturating_add(8 * HOUR)),
-            StatusFor::Tomorrow => Some(tomorrow.unwrap_or_else(|| now.saturating_add(24 * HOUR))),
-            StatusFor::UntilOff => None,
+            StatusFor::UntilChanged => ClearAfter::Never,
+            StatusFor::Minutes15 => ClearAfter::Minutes15,
+            StatusFor::Minutes30 => ClearAfter::Minutes30,
+            StatusFor::Hour1 => ClearAfter::Hour1,
+            StatusFor::Hours3 => ClearAfter::Hours3,
+            StatusFor::Hours4 => ClearAfter::Hours4,
+            StatusFor::Hours8 => ClearAfter::Hours8,
+            StatusFor::Hours24 => ClearAfter::Hours24,
         }
+    }
+
+    /// When a status picked at `now` (seconds since the epoch) for this long ends; none for until it is changed.
+    pub fn until(self, now: i64) -> Option<i64> {
+        self.lasting().until(now)
     }
 }
 
 /// The choices the status menu offers, in its order.
 const CHOICES: [Choice; 4] = [Choice::Online, Choice::Away, Choice::DoNotDisturb, Choice::Invisible];
+
+/// Whether pressing a choice opens its durations: every one but Online, which has no end and is set at once.
+pub(crate) const fn opens(choice: Choice) -> bool {
+    !matches!(choice, Choice::Online)
+}
+
+/// What a choice does, said under it, where it is not plain.
+const fn note_of(choice: Choice) -> Option<Phrase> {
+    match choice {
+        Choice::DoNotDisturb => Some(Phrase::StatusDndNote),
+        Choice::Invisible => Some(Phrase::StatusInvisibleNote),
+        Choice::Online | Choice::Away => None,
+    }
+}
 
 /// One row of the account's status menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -144,6 +182,10 @@ pub struct StatusRow {
     pub chosen: bool,
     /// Under the chosen row while its choice has an end: when it ends.
     pub until: Option<Sentence>,
+    /// A line under the word that says what the choice does: for Do not disturb and Invisible.
+    pub note: Option<Phrase>,
+    /// Pressing it opens the durations to pick from, which a caret at its end says; else it is set at once.
+    pub opens: bool,
     /// Its durations are open under it.
     pub picking: bool,
 }
@@ -151,7 +193,7 @@ pub struct StatusRow {
 /// The status menu of the account's own popover, opened from the account bar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatusMenu {
-    /// Online, Away, Do not disturb, Invisible.
+    /// Online, Idle, Do not disturb, Invisible.
     pub rows: Vec<StatusRow>,
     /// The durations offered under the row being picked, none while no row is: [`StatusFor::ALL`].
     pub durations: Vec<StatusFor>,
@@ -169,6 +211,8 @@ impl StatusMenu {
                     word: StatusWord::chosen(choice),
                     chosen: is_chosen,
                     until: ends.filter(|_| is_chosen).map(Sentence::StatusUntil),
+                    note: note_of(choice),
+                    opens: opens(choice),
                     picking: picking == Some(choice),
                 }
             })
@@ -185,6 +229,8 @@ pub enum StatusMessage {
     Pick(Choice),
     /// A duration pressed under the row being picked: that status is asked of the server, ending then.
     For(StatusFor),
+    /// Clear custom status: the account's custom status is cleared at once.
+    ClearCustom,
     /// Settings › Notifications' "Choose a status": settings close and the account's popover opens on the open server.
     Choose,
 }
@@ -197,23 +243,55 @@ mod tests {
 
     #[test]
     fn each_duration_ends_when_it_says() {
-        assert_eq!(StatusFor::OneHour.until(NOW, None), Some(NOW + 3_600));
-        assert_eq!(StatusFor::EightHours.until(NOW, None), Some(NOW + 8 * 3_600));
-        assert_eq!(StatusFor::Tomorrow.until(NOW, Some(NOW + 5)), Some(NOW + 5), "the calendar's morning");
-        assert_eq!(StatusFor::Tomorrow.until(NOW, None), Some(NOW + 86_400), "else a day");
-        assert_eq!(StatusFor::UntilOff.until(NOW, None), None);
-        for duration in StatusFor::ALL {
-            let until = duration.until(NOW, chat::tomorrow_at(NOW, &chat::TimeZone::UTC, TOMORROW_AT));
+        let after = [
+            (StatusFor::UntilChanged, None),
+            (StatusFor::Minutes15, Some(15 * 60)),
+            (StatusFor::Minutes30, Some(30 * 60)),
+            (StatusFor::Hour1, Some(3_600)),
+            (StatusFor::Hours3, Some(3 * 3_600)),
+            (StatusFor::Hours4, Some(4 * 3_600)),
+            (StatusFor::Hours8, Some(8 * 3_600)),
+            (StatusFor::Hours24, Some(86_400)),
+        ];
+        assert_eq!(after.map(|(duration, _)| duration), StatusFor::ALL, "Fluxer's order");
+        for (duration, seconds) in after {
+            assert_eq!(duration.until(NOW), seconds.map(|seconds| NOW + seconds), "{duration:?}");
             assert!(
-                until.is_none_or(|until| until > NOW && until <= NOW + proto::rules::MAX_STATUS_FOR),
+                duration.until(NOW).is_none_or(|until| until > NOW && until <= NOW + proto::rules::MAX_STATUS_FOR),
                 "{duration:?}: a server takes it"
             );
         }
     }
 
     #[test]
+    fn only_do_not_disturb_and_invisible_say_what_they_do_under_their_word() {
+        let chosen = Chosen { choice: Choice::Online, until: None };
+        let menu = StatusMenu::of(chosen, None, None);
+        let notes: Vec<_> = menu.rows.iter().map(|row| row.note.map(|note| note.in_english())).collect();
+        assert_eq!(
+            notes,
+            [
+                None,
+                None,
+                Some("You won't receive notifications on desktop".into()),
+                Some("You'll appear offline".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn every_row_but_online_opens_its_durations() {
+        let menu = StatusMenu::of(Chosen { choice: Choice::Online, until: None }, None, None);
+        let opening: Vec<_> = menu.rows.iter().map(|row| (row.choice, row.opens)).collect();
+        assert_eq!(
+            opening,
+            [(Choice::Online, false), (Choice::Away, true), (Choice::DoNotDisturb, true), (Choice::Invisible, true)]
+        );
+    }
+
+    #[test]
     fn every_status_has_its_word_and_only_the_signed_in_have_a_dot() {
-        for word in [StatusWord::Online, StatusWord::Away, StatusWord::DoNotDisturb, StatusWord::Offline] {
+        for word in [StatusWord::Online, StatusWord::Idle, StatusWord::DoNotDisturb, StatusWord::Offline] {
             assert!(word.dot().is_some(), "{word:?}");
         }
         assert_eq!(StatusWord::Invisible.dot(), Some(StatusDot::Hollow));

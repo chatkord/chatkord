@@ -41,7 +41,7 @@ use proto::rules::{Grant, Kind};
 use proto::video::Video;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
-use terms::{ChannelId, InviteId, LinkError, MemberId, MessageId, Secret, ServerUrl};
+use terms::{ChannelId, ConversationId, InviteId, LinkError, MemberId, MessageId, Secret, ServerUrl};
 use words::Sentence;
 use words::{Language, LanguageIdentifier, Phrase, Words};
 
@@ -59,12 +59,14 @@ mod devices;
 mod dialog;
 mod drop;
 mod frame;
+mod home;
 mod language;
 mod links;
 mod menu;
 mod message;
 mod person;
 mod places;
+mod rail;
 mod remembered;
 mod row_menu;
 mod seen;
@@ -75,6 +77,7 @@ mod spy;
 mod tray;
 mod unsaved;
 mod updates;
+mod user_panel;
 
 pub use about_chatkord::{Build, Carried, Stated};
 pub use alerts::{
@@ -90,12 +93,14 @@ pub use crop::{CropFor, CropView};
 pub use debug_report::ReportDialog;
 pub use device_page::DevicePage;
 pub use dialog::{
-    Asking, DeletingEmoji, DeletingMessage, Dialog, DialogMessage, ProfileMessage, ProfileView, Profiling,
-    profile_width,
+    Asking, ClearOption, CustomStatusView, DeletingEmoji, DeletingMessage, Dialog, DialogMessage, ProfileMessage,
+    ProfileView, Profiling, profile_width,
 };
 pub(crate) use dialog::{Confirming, Next};
 pub use drop::DropTarget;
 use frame::Folded;
+pub use frame::{MobilePage, Tab, Tabs};
+pub use home::{HomeEntry, HomePick, HomeRow, HomeView};
 pub use language::LanguageSaid;
 pub use links::{Clicked, RoleShown};
 pub use menu::{
@@ -105,10 +110,14 @@ pub use message::{Ask, Message, NotCopied};
 pub use notices::Origin;
 pub(crate) use person::Edited;
 pub use person::{
-    AdminPart, CardFoot, CardForm, CardProfile, CustomLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
-    PersonMenuPick, PersonOpen, RoleBadge,
+    AdminPart, CardFoot, CardForm, CardProfile, CustomLine, CustomRow, PersonCard, PersonCardPick, PersonFrom,
+    PersonMenu, PersonMenuPick, PersonOpen, RoleBadge,
 };
-pub use places::{Adding, ArrivalNote};
+pub use places::{Adding, ArrivalNote, LastOpen, Showing};
+pub use rail::{
+    CallBadge, ConversationTile, Edge, Mentions, MutedUntil, NewPill, Pill, RailModel, RailRow, RailSaid, RailTile,
+    RailTip, TileLook, TileShape, TileState, TipFace, TipKind, VoiceTip,
+};
 pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
 pub use seen::{FullView, PoppedOut};
 pub use settings_list::{
@@ -118,6 +127,7 @@ pub use settings_list::{
 pub use settings_search::{Found, FoundItem, PageFound, SearchMessage};
 pub use spy::{ScrollTo, SpyMessage};
 pub use unsaved::{Unsaved, UnsavedMessage};
+pub use user_panel::{PanelLine, UserPanelView};
 
 /// Whether `message` is a call's levels, heard ten times a second, which say themselves whether they changed a tile.
 fn levels(message: &Message) -> bool {
@@ -183,7 +193,7 @@ pub struct Window {
 impl Window {
     /// The window a launch opens on what a run before this one knew: every remembered account signs in at once, and
     /// the server open last time is open again. It speaks English until it is told a language.
-    pub fn launch(rows: Vec<Opening>, open: Option<&ServerUrl>, now: Instant) -> (Window, Vec<Ask>) {
+    pub fn launch(rows: Vec<Opening>, open: Option<&LastOpen>, now: Instant) -> (Window, Vec<Ask>) {
         let mut window = Window {
             places: Vec::new(),
             voice: Remembered::default(),
@@ -212,10 +222,27 @@ impl Window {
             todo.extend(asked.into_iter().map(|asked| Ask::At(id, asked)));
             window.places.push(place);
         }
-        window.desk.open = open
-            .and_then(|url| window.places.iter().find(|place| place.server().url == *url))
-            .or(window.places.first())
-            .map(Place::id);
+        let first = window.places.first().map(Place::id);
+        let at = |window: &Window, url: &ServerUrl| {
+            window.places.iter().find(|place| place.server().url == *url).map(Place::id)
+        };
+        match open {
+            Some(LastOpen::Home(conversation)) if first.is_some() => {
+                let there = conversation.as_ref().and_then(|(url, id)| Some((at(&window, url)?, id.clone())));
+                window.desk.showing = Some(Showing::Home);
+                window.desk.account = there.as_ref().map(|(place, _)| *place).or(first);
+                window.desk.home = places::HomeSeat { open: there.clone(), last: there };
+            }
+            Some(LastOpen::Server(url)) => {
+                let shown = at(&window, url).or(first);
+                window.desk.showing = shown.map(Showing::Server);
+                window.desk.account = shown;
+            }
+            Some(LastOpen::Home(_)) | None => {
+                window.desk.showing = first.map(Showing::Server);
+                window.desk.account = first;
+            }
+        }
         if window.places.is_empty() {
             window.welcome();
         }
@@ -227,9 +254,15 @@ impl Window {
         &self.places
     }
 
-    /// The server open in the pane, if one is.
+    /// The server open in the pane, if one is: none while Home is.
     pub fn open(&self) -> Option<&Place> {
-        self.desk.open.and_then(|id| self.place(id))
+        self.open_id().and_then(|id| self.place(id))
+    }
+
+    /// The server the user panel and the person's settings speak for: the server shown; at Home the open
+    /// conversation's server, else the last server shown.
+    pub fn account(&self) -> Option<&Place> {
+        self.desk.account.and_then(|id| self.place(id))
     }
 
     /// The server `id`, while the window holds it.
@@ -248,7 +281,8 @@ impl Window {
         let before = self.showing();
         let startup_before = self.startup_shown();
         let picked = match message {
-            Message::Rail(id) => Some(id),
+            Message::Rail(id) => Some(Showing::Server(id)),
+            Message::Home => Some(Showing::Home),
             _ => None,
         };
         // A page picked, from the list or from anywhere that opens settings, is the page shown.
@@ -279,9 +313,14 @@ impl Window {
             return self.wake().into_iter().collect();
         }
         let target_before = self.settings_target();
-        let opened_settings = matches!(message, Message::OpenSettings);
+        let opened_settings =
+            matches!(message, Message::OpenSettings | Message::Shortcut(crate::shortcut::Shortcut::Settings));
         let clears_search = page_picked || matches!(message, Message::CloseDevice | Message::SettingsList);
         let mut todo = self.apply(message, at);
+        if self.showing().0 != before.0 {
+            self.reveal_shown();
+            self.layout.mobile = MobilePage::Content;
+        }
         if clears_search {
             self.search.clear();
         }
@@ -302,7 +341,7 @@ impl Window {
             self.layout.settings = Folded::List;
         }
         self.layout.drawer = match picked {
-            Some(id) if self.folded() => match (before.0 == Some(id), self.layout.drawer) {
+            Some(shown) if self.folded() => match (before.0 == Some(shown), self.layout.drawer) {
                 (true, Drawer::Open) => Drawer::Shut,
                 _ => Drawer::Open,
             },
@@ -319,7 +358,14 @@ impl Window {
         }
         self.report.counted.see(&message);
         let mut todo = match message {
-            Message::Rail(id) => return self.rail(id, at),
+            Message::Rail(id) => return self.on_rail(id, at),
+            Message::Home => self.on_home(at),
+            Message::HomeOpen(id, conversation) => self.on_home_open(id, conversation, at),
+            Message::HomeTryAgain => self.on_home_try_again(at),
+            Message::HomeMenu => self.on_home_menu(),
+            Message::HomePick(pick) => self.on_home_pick(pick),
+            Message::Tab(tab) => self.on_tab(tab, at),
+            Message::CustomStatus(message) => self.on_custom_status(message, at),
             Message::ToggleChannels => self.toggle_channels(),
             Message::CloseChannels => self.on_close_channels(),
             Message::OpenSettings => self.open_settings(at),
@@ -388,8 +434,7 @@ impl Window {
             Message::Chooser(chooser) => self.chooser(chooser),
             Message::Look(pick) => self.pick_look(pick),
             Message::EmojiTone(tone) => self.emoji_tone(tone),
-            Message::NextMute => self.on_next_mute(),
-            Message::NextDeafen => self.on_next_deafen(),
+            Message::Shortcut(shortcut) => self.on_shortcut(shortcut, at),
             Message::CloseAsked => self.close_asked(),
             Message::ToggleAtSignIn => self.startup_switched(Startup::toggled_at_sign_in),
             Message::ToggleStartsIn => self.startup_switched(Startup::toggled_starts_in),
@@ -580,6 +625,8 @@ impl Window {
         self.settle_call_popover();
         self.settle_language_menu();
         self.settle_row_menu();
+        self.settle_rail();
+        todo.extend(self.settle_home(at));
         todo.extend(self.follow_places(at));
         todo.extend(self.follow_idleness());
         todo.extend(self.wake());
@@ -605,7 +652,8 @@ impl Window {
             .chain(self.idle_due())
             .chain(self.search.due())
             .chain(self.flash_due())
-            .chain(self.dialog_due());
+            .chain(self.dialog_due())
+            .chain(self.rail_due());
         let when = sources.filter(|when| *when > now).min()?;
         if self.times.waking == Some(when) {
             return None;
@@ -617,16 +665,14 @@ impl Window {
     /// What each server's view makes due after any change: the read marks of what the open one shows in a focused
     /// window, and its call's chat column opened or put away as kept.
     fn follow_places(&mut self, at: Moment) -> Vec<Ask> {
-        let (open, in_view) =
-            (self.desk.open, self.desktop.focused && self.layout.shown && self.hardware.device.is_none());
         let wanted = self.voice.look.call_chat.shown == choices::CallChatShown::Open;
+        let seen: Vec<crate::discussion::Seen> = self.places.iter().map(|place| self.seen_by(place.id())).collect();
         let mut asked_of = Vec::new();
-        for place in &mut self.places {
+        for (place, seen) in self.places.iter_mut().zip(seen) {
             let id = place.id();
             let mut asked = place.passed(at.now);
             asked.extend(place.follow_call_chat(wanted, &self.times.zone));
-            let shown = in_view && open == Some(id);
-            let marks = place.viewed(shown, at.now);
+            let marks = place.viewed(seen, at.now);
             asked_of.push((id, asked.into_iter().chain(marks).collect::<Vec<_>>()));
         }
         let mut todo = Vec::new();
@@ -634,6 +680,20 @@ impl Window {
             todo.extend(asked.into_iter().filter_map(|asked| self.popup_asks(id, asked)));
         }
         todo
+    }
+
+    /// What the window shows of the server `id` in a focused window: its own panes while it is the one shown, Home's
+    /// conversation while it is Home's, else nothing.
+    pub(super) fn seen_by(&self, id: PlaceId) -> crate::discussion::Seen {
+        use crate::discussion::Seen;
+        let in_view = self.desktop.focused && self.layout.shown && self.hardware.device.is_none();
+        match self.desk.showing {
+            Some(Showing::Server(shown)) if in_view && shown == id => Seen::Server,
+            Some(Showing::Home) if in_view && self.desk.home.open.as_ref().is_some_and(|(held, _)| *held == id) => {
+                Seen::Home
+            }
+            Some(Showing::Server(_) | Showing::Home) | None => Seen::Not,
+        }
     }
 
     /// When the open server's countdown next changes its number.
@@ -829,7 +889,7 @@ mod tests {
             }),
         );
         let todo = window.update(Message::Open(books_id), clock.at());
-        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == books().url), "{todo:?}");
+        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == LastOpen::Server(books().url)), "{todo:?}");
         assert_eq!(window.toast().map(|toast| toast.said().in_english()).as_deref(), None);
         assert_eq!(window.open().unwrap().id(), books_id);
     }

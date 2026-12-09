@@ -198,7 +198,7 @@ mod tests {
             let (mut window, _) = Window::launch(vec![Opening::Account(owls(), ADA.into())], None, clock.0);
             let place = id(&window, 0);
             tell(&mut window, &clock, place, flow(token()));
-            tell(&mut window, &clock, place, flow(accepted_as("ada")));
+            tell(&mut window, &clock, place, flow(accepted_as(ADA)));
             (window, place)
         };
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Devices));

@@ -6,7 +6,7 @@ use std::time::Instant;
 use design::Scheme;
 use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1::ErrorCode;
-use screens::harness::{books, standing_as};
+use screens::harness::{ADA, books, standing_as};
 use screens::{
     Found, Heard, Invite, Message as DoorMessage, PlaceMessage, Refusal, Report, ReportLogs, ReportMessage, Saved,
     Server, SessionMessage, Standing, Window, WindowMessage,
@@ -95,7 +95,7 @@ fn plain() -> Window {
 }
 
 fn steps() -> Vec<(&'static str, Window)> {
-    let mut taken = creating("Ada", PASSWORD, PASSWORD);
+    let mut taken = creating(ADA, PASSWORD, PASSWORD);
     let refused = LinkError::Refused(ErrorCode::AlreadyExists);
     told(&mut taken, [DoorMessage::Submit, DoorMessage::Reported(Heard::Registered(Err(refused)))]);
     let mut wrong = previewed(None);
@@ -104,22 +104,22 @@ fn steps() -> Vec<(&'static str, Window)> {
         &mut wrong,
         [
             DoorMessage::Submit,
-            DoorMessage::Username("Ada".into()),
+            DoorMessage::Username(ADA.into()),
             DoorMessage::Password(Secret::new("not it".into())),
             DoorMessage::Submit,
             DoorMessage::Reported(Heard::Flow(Report::Refused(refusal))),
             DoorMessage::Forgot,
         ],
     );
-    let mut working = creating("Ada", PASSWORD, PASSWORD);
+    let mut working = creating(ADA, PASSWORD, PASSWORD);
     told(&mut working, [DoorMessage::Submit]);
     let mut new_password = previewed(None);
-    let standing = Standing { must_change: true, ..standing_as("ada") };
+    let standing = Standing { must_change: true, ..standing_as(ADA) };
     told(
         &mut new_password,
         [
             DoorMessage::Submit,
-            DoorMessage::Username("Ada".into()),
+            DoorMessage::Username(ADA.into()),
             DoorMessage::Password(Secret::new("river-copper-lamp-42".into())),
             DoorMessage::Submit,
             DoorMessage::Reported(Heard::Flow(Report::Accepted { token: None, named: None, standing })),
@@ -136,7 +136,7 @@ fn steps() -> Vec<(&'static str, Window)> {
         ("preview-refused", previewed(Some(Invite::Refused))),
         ("preview-address", previewed(None)),
         ("preview-plain", plain()),
-        ("create", creating("Ada", PASSWORD, PASSWORD)),
+        ("create", creating(ADA, PASSWORD, PASSWORD)),
         ("create-problems", creating("Ada Lovelace", "evening games", "evening game")),
         ("create-taken", taken),
         ("sign-in-wrong", wrong),
@@ -147,7 +147,7 @@ fn steps() -> Vec<(&'static str, Window)> {
 
 /// A remembered account opening by itself as the window starts.
 pub(crate) fn opening() -> Window {
-    Window::launch(vec![screens::Opening::Account(books(), "Ada".into())], None, Instant::now()).0
+    Window::launch(vec![screens::Opening::Account(books(), ADA.into())], None, Instant::now()).0
 }
 
 fn at_size(window: Window, size: (f32, f32)) -> Drawn {
@@ -292,13 +292,13 @@ fn the_keyboard_follows_the_door_from_step_to_step_and_into_the_app() {
     go(
         &mut drawn,
         [
-            DoorMessage::Username("Ada".into()),
+            DoorMessage::Username(ADA.into()),
             DoorMessage::Password(Secret::new(PASSWORD.into())),
             DoorMessage::Again(Secret::new(PASSWORD.into())),
         ],
     );
     submit(&mut drawn, "create");
-    let admitted = screens::Admitted { token: None, named: None, standing: standing_as("ada") };
+    let admitted = screens::Admitted { token: None, named: None, standing: standing_as(ADA) };
     go(&mut drawn, [DoorMessage::Reported(Heard::Registered(Ok(admitted)))]);
     assert!(drawn.window.welcome_door().is_none(), "the door gave way");
     chord(&drawn, Key::Control, "-");
@@ -313,9 +313,9 @@ fn signing_in_gives_the_name_then_the_new_password_the_keyboard() {
     let mut drawn = shown(previewed(None));
     submit(&mut drawn, "preview");
     assert!(first_letter(&one_key(&drawn)), "sign in");
-    go(&mut drawn, [DoorMessage::Username("Ada".into()), DoorMessage::Password(Secret::new(PASSWORD.into()))]);
+    go(&mut drawn, [DoorMessage::Username(ADA.into()), DoorMessage::Password(Secret::new(PASSWORD.into()))]);
     submit(&mut drawn, "sign in");
-    let standing = Standing { must_change: true, ..standing_as("ada") };
+    let standing = Standing { must_change: true, ..standing_as(ADA) };
     go(&mut drawn, [DoorMessage::Reported(Heard::Flow(Report::Accepted { token: None, named: None, standing }))]);
     assert!(first_letter(&one_key(&drawn)), "the new password");
 }

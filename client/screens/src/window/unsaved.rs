@@ -50,9 +50,9 @@ fn leaves(message: &Message) -> bool {
 }
 
 impl Window {
-    /// The bar, while the open tab's form holds a change not yet saved.
+    /// The bar, while the account page's form holds a change not yet saved.
     pub fn unsaved(&self) -> Option<Unsaved> {
-        let form = self.open()?.editing().filter(|form| form.unsaved())?;
+        let form = self.account()?.editing().filter(|form| form.unsaved())?;
         Some(Unsaved {
             flashing: self.layout.unsaved_flash.is_some_and(|until| until > self.times.now),
             saving: form.saving(),
@@ -83,7 +83,7 @@ impl Window {
 
     /// The bar's reset or save.
     pub(super) fn on_unsaved(&mut self, message: UnsavedMessage, _at: Moment) -> Vec<Ask> {
-        let Some(id) = self.open().map(Place::id) else { return Vec::new() };
+        let Some(id) = self.account().map(Place::id) else { return Vec::new() };
         let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
         match message {
             UnsavedMessage::Reset => {

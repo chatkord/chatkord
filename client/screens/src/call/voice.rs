@@ -312,6 +312,7 @@ mod tests {
     use super::*;
     use crate::call::room::{Event as RoomEvent, Track};
     use crate::call::sound::Keep;
+    use crate::harness::ADA;
     use crate::harness::{Clock, cards, member, sharer_in_call, tell, the_call};
     use crate::window::Window;
     use crate::{Ask, WindowMessage, place};
@@ -598,7 +599,7 @@ mod tests {
         assert_eq!(the_call(&window).open(), None, "nothing to open it on");
         assert!(the_call(&window).outgoing().is_some(), "it still goes out");
 
-        call(&mut window, place::CallMessage::Pin(Pinned::Person(member("ada"))));
+        call(&mut window, place::CallMessage::Pin(Pinned::Person(member(ADA))));
         view(&mut window, &clock, choices::ViewPick::People);
         assert_eq!(the_call(&window).pinned(), None, "a person hidden takes their pin");
     }
@@ -644,15 +645,15 @@ mod tests {
 
         assert!(pin(&mut window, Pinned::Person(member("cy"))).is_empty(), "pinning is this window's own");
         assert_eq!(pinned(&window), Some(Pinned::Person(member("cy"))));
-        pin(&mut window, Pinned::Person(member("ada")));
-        assert_eq!(pinned(&window), Some(Pinned::Person(member("ada"))), "one at a time, this account's own tile too");
+        pin(&mut window, Pinned::Person(member(ADA)));
+        assert_eq!(pinned(&window), Some(Pinned::Person(member(ADA))), "one at a time, this account's own tile too");
 
         pin(&mut window, Pinned::Screen(member("cy")));
         pin(&mut window, Pinned::Person(member("zed")));
         pin(&mut window, Pinned::OwnScreen);
         assert_eq!(
             pinned(&window),
-            Some(Pinned::Person(member("ada"))),
+            Some(Pinned::Person(member(ADA))),
             "nor a screen not shared, nor someone not here, nor a share not going out"
         );
 

@@ -2,7 +2,6 @@
 //! between CPUs. With `UPDATE_REFS` set a frame that is not its reference is written as one instead, which the gate
 //! refuses to run with. A part of the window carries where it was cut (a `chatkord-at` text chunk, `x,y,w,h` in the
 //! window's pixels), and a part cut elsewhere is not its reference.
-#![expect(clippy::panic, reason = "a harness: a frame that is not its reference fails the test")]
 
 use slint::{PhysicalSize, Rgb8Pixel};
 use std::fs::File;
@@ -97,8 +96,9 @@ fn is(reference: &Frame, frame: &Frame) -> bool {
     reference.at == frame.at && compare(reference, frame).is_some_and(Difference::within_tolerance)
 }
 
-/// Fails unless `frame` is the reference `name`, within tolerance and cut from the same place; with `UPDATE_REFS` set,
-/// makes it the reference when it is not already.
+/// Fails the test unless `frame` is the reference `name`, within tolerance and cut from the same place; with
+/// `UPDATE_REFS` set, makes it the reference when it is not already. A mismatch is noted and the test goes on, so one
+/// run names every picture it changed; the test fails at its end, listing them all.
 pub fn assert(name: &str, frame: &Frame) {
     let path = dir().join(format!("{name}.png"));
     let reference = read(&path);
@@ -108,23 +108,64 @@ pub fn assert(name: &str, frame: &Frame) {
         }
         return;
     }
-    let reference = reference.unwrap_or_else(|why| {
-        panic!("{name}: no reference at {} ({why}); draw it with {UPDATE}=1 and look at it", path.display())
-    });
-    if is(&reference, frame) {
-        return;
+    let mismatch = match reference {
+        Err(why) => {
+            format!("{name}: no reference at {} ({why}); draw it with {UPDATE}=1 and look at it", path.display())
+        }
+        Ok(reference) if is(&reference, frame) => return,
+        Ok(reference) => {
+            keep(name, &reference, frame);
+            format!(
+                "{name}: not its reference ({:?}, reference {:?} at {:?}, frame {:?} at {:?})",
+                compare(&reference, frame),
+                reference.size,
+                reference.at,
+                frame.size,
+                frame.at,
+            )
+        }
+    };
+    MISMATCHES.with(|mismatches| mismatches.note(mismatch));
+}
+
+thread_local! {
+    /// What this test's thread found not its reference, reported as the thread ends.
+    static MISMATCHES: Mismatches = const { Mismatches(std::cell::RefCell::new(Vec::new())) };
+}
+
+/// The pictures one test found not their references, one line each.
+struct Mismatches(std::cell::RefCell<Vec<String>>);
+
+impl Mismatches {
+    fn note(&self, mismatch: String) {
+        self.0.borrow_mut().push(mismatch);
     }
-    keep(name, &reference, frame);
-    panic!(
-        "{name}: not its reference ({:?}, reference {:?} at {:?}, frame {:?} at {:?}); the frames are in {}; if the new \
-         one is right, rerun with {UPDATE}=1 and look at the changed PNG",
-        compare(&reference, frame),
-        reference.size,
-        reference.at,
-        frame.size,
-        frame.at,
-        failures().display()
-    );
+
+    /// Every mismatch and what to do about them; none when every picture was its reference.
+    fn report(&self) -> Option<String> {
+        let mismatches = self.0.borrow();
+        (!mismatches.is_empty()).then(|| {
+            format!(
+                "{} pictures not their references:\n{}\nthe frames are in {}; if the new ones are right, rerun with \
+                 {UPDATE}=1 and look at each changed PNG",
+                mismatches.len(),
+                mismatches.join("\n"),
+                failures().display()
+            )
+        })
+    }
+}
+
+impl Drop for Mismatches {
+    // The test harness joins a test's thread before it reports, so this runs before the verdict; a panic here would
+    // abort, so the failure is the test's exit code.
+    #[expect(clippy::print_stderr, reason = "the end of a test thread, after its own verdict")]
+    fn drop(&mut self) {
+        if let Some(report) = self.report() {
+            eprintln!("{report}");
+            std::process::exit(101);
+        }
+    }
 }
 
 /// The reference at `path`.
@@ -200,6 +241,18 @@ mod tests {
         near.pixels[3].r = 50;
         assert!(!compare(&reference, &near).unwrap().within_tolerance(), "three are past it");
         assert!(compare(&reference, &frame(100, 1999)).is_none(), "another size is no comparison");
+    }
+
+    #[test]
+    fn every_mismatch_of_a_test_is_reported_not_only_the_first() {
+        let mismatches = Mismatches(std::cell::RefCell::new(Vec::new()));
+        assert_eq!(mismatches.report(), None, "nothing noted, nothing to report");
+        mismatches.note("rail-dark: not its reference".to_owned());
+        mismatches.note("rail-light: not its reference".to_owned());
+        let report = mismatches.report().unwrap();
+        mismatches.0.borrow_mut().clear();
+        assert!(report.starts_with("2 pictures"), "{report}");
+        assert!(report.contains("rail-dark") && report.contains("rail-light"), "{report}");
     }
 
     #[test]

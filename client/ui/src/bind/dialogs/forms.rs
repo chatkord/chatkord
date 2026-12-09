@@ -332,9 +332,12 @@ pub(super) fn set_up(window: &Window, place: &Place, first: &SetUp, held: &Held)
     let slot = first.picture().held().map(|picture| {
         held.pictures.borrow_mut().slot(&Painted::Picture { picture, radius: design::RAIL_RADIUS, faint: busy })
     });
+    let (glyph, letters, letters_share) = crate::bind::place_held::standing(screens::Stand::server(shown));
     let avatar = AvatarView {
         name: said(shown),
-        letters: said(screens::initials(shown).chars().take(1).collect::<String>()),
+        letters,
+        letters_share,
+        glyph,
         fill: rgb(picked),
         ink: rgb(design::readable_on(picked)),
         square: true,

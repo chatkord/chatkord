@@ -495,6 +495,7 @@ impl Webhooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use proto::chatkord_v1::ErrorCode;
 
     const GENERAL: &str = "general";
@@ -510,7 +511,7 @@ mod tests {
             channel_id: GENERAL.into(),
             name: name.into(),
             mention_everyone: false,
-            made_by: Some("ada".into()),
+            made_by: Some(ADA.into()),
             created_at: 1_763_035_200,
         }
     }

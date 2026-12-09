@@ -380,7 +380,10 @@ mod tests {
                 "{todo:?}"
             );
             let place = &window.places()[0];
-            assert_eq!((place.conversations_unread(), place.unread(0).map(|held| held.unread.alerting)), (1, Some(1)));
+            assert_eq!(
+                (place.unread_conversations(), place.unread(0).map(|held| held.conversations.alerting)),
+                (1, Some(1))
+            );
 
             let thread = timeline_id("t-thread");
             let followed = TimelineStanding { read: 1, followed: true, ..TimelineStanding::default() };
@@ -496,7 +499,8 @@ mod tests {
                     |ask| matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.timeline_id == timeline_id("t-c-bo").as_str())
                 )
             );
-            let open = window.places()[0].discussion().expect("opened");
+            assert!(window.home_shown(), "a conversation opens at Home");
+            let open = window.places()[0].home_discussion().expect("opened");
             assert!(matches!(&open.owner, Owner::Conversation(_)));
             assert!(window.update(WindowMessage::PopupClicked(*id), clock.at()).is_empty(), "a popup is clicked once");
         }
@@ -548,7 +552,11 @@ mod tests {
 
         #[test]
         fn servers_sum_and_an_unconnected_one_keeps_its_last_count_marked() {
-            let some = |alerting, quiet, stale| place::PlaceUnread { unread: place::Unread { alerting, quiet }, stale };
+            let some = |alerting, quiet, stale| place::PlaceUnread {
+                channels: place::Unread { alerting, quiet },
+                conversations: place::Unread::default(),
+                stale,
+            };
             assert_eq!(Badge::of([some(2, false, false), some(3, true, false)]).shown, BadgeShown::Count(5));
             assert_eq!(Badge::of([some(0, true, false), some(0, false, false)]).shown, BadgeShown::Dot);
             let stale = Badge::of([some(2, false, false), some(3, false, true)]);

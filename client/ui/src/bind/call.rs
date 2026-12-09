@@ -7,9 +7,9 @@ use super::call_panels;
 use super::{Held, rows, unzoomed, update};
 use crate::theme::Look;
 use crate::{
-    AppWindow, Call as Calls, CallBarView, CallButtonView, CallControl, CallDid, CallPanelView, CallShows, CallView,
-    CardView, CellView, EndView, Glyph, GridView, Opens, OverShows, Send, SourcesView, StatTone, StateLineView,
-    StatsView, ToolView,
+    AppWindow, Call as Calls, CallBarView, CallButtonView, CallControl, CallDid, CallShows, CallView, CardView,
+    CellView, EndView, Glyph, GridView, Opens, OverShows, Send, SourcesView, StatTone, StateLineView, StatsView,
+    ToolView,
 };
 use design::{Palette, PersonColour, PersonLook, Scheme};
 use screens::{
@@ -405,18 +405,17 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     if global.get_cards() != model {
         global.set_cards(model);
     }
-    // The layers and the pane's panel are about the live call, whichever page shows.
-    let (stats, sources, panel) =
+    // The layers are about the live call, whichever page shows.
+    let (stats, sources) =
         match live.and_then(|place| place.call().filter(|call| call.live()).map(|call| (place, call))) {
             Some((place, call)) => {
                 let ctx = Ctx { window, place, call, words, look, zoom };
                 call_panels::over_window(&ctx, &mut kept, &mut pictures)
             }
-            None => (StatsView::default(), SourcesView::default(), CallPanelView::default()),
+            None => (StatsView::default(), SourcesView::default()),
         };
     update(&global.get_stats(), stats, |now| global.set_stats(now));
     update(&global.get_sources(), sources, |now| global.set_sources(now));
-    update(&global.get_panel(), panel, |now| global.set_panel(now));
 }
 
 /// What a press on `what` sends.

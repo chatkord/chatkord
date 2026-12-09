@@ -30,6 +30,44 @@ pub struct Look {
     pub call_chat: CallChat,
     /// Whether the first link of a message sent gets a preview.
     pub previews: Previews,
+    /// Home's place in the rail: its conversations, and its count while they are put away.
+    pub home: HomeRail,
+}
+
+/// Whether Home's unread conversations show in the rail under its tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, report::Public)]
+pub enum Inline {
+    /// Each unread conversation has a tile under Home's.
+    #[default]
+    Shown,
+    /// Only Home's tile shows.
+    Collapsed,
+}
+
+impl Inline {
+    /// The other one, as the menu's entry flips it.
+    #[must_use]
+    pub const fn toggled(self) -> Inline {
+        match self {
+            Inline::Shown => Inline::Collapsed,
+            Inline::Collapsed => Inline::Shown,
+        }
+    }
+}
+
+/// How Home sits in the rail, as this device keeps it: Home spans every server's account, so no account owns it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HomeRail {
+    /// Whether the unread conversations show under Home's tile.
+    pub inline: Inline,
+    /// Whether Home's tile counts the unread conversations while they are put away.
+    pub count_collapsed: bool,
+}
+
+impl Default for HomeRail {
+    fn default() -> HomeRail {
+        HomeRail { inline: Inline::Shown, count_collapsed: true }
+    }
 }
 
 /// One choice on the Appearance page.
@@ -103,6 +141,14 @@ mod tests {
         look.pick(LookPick::RunGap(gap));
         let messages = MessageScale { size, gap };
         assert_eq!(look, Look { theme: Preference::Light, messages, ..Look::default() });
+    }
+
+    #[test]
+    fn home_shows_its_conversations_and_counts_them_collapsed_until_changed() {
+        let home = Look::default().home;
+        assert_eq!((home.inline, home.count_collapsed), (Inline::Shown, true));
+        assert_eq!(Inline::Shown.toggled(), Inline::Collapsed);
+        assert_eq!(Inline::Collapsed.toggled(), Inline::Shown);
     }
 
     #[test]

@@ -6,10 +6,12 @@
 
 use choices::{CallChat, CallChatShown, Controls, Members, MembersShown, PaneWidth};
 use design::{
-    BORDER_WIDTH, BRAND_PANE_WIDTH, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
+    BORDER_WIDTH, BOTTOM_BAR_HEIGHT, BRAND_PANE_WIDTH, CALL_CARD_BUTTON, CALL_CARD_GAP, CALL_CARD_MEDIA, CALL_CARD_PAD,
+    COMPOSER_PAD_Y, COMPOSER_PAD_Y_MOBILE, CONTENT_LEAST, DEVICE_COLUMN_WIDTH, FORM_WIDTH, HIT_TARGET, MESSAGE_SIDE,
     MESSAGE_SIDE_NARROW, MESSAGE_SIDE_NARROW_BELOW, PANE_HEADER_HEIGHT, PANE_LEAST, PANE_MOST, PERSON_CARD_WIDTH,
-    PREVIEW_COLUMN_LEAST, RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT, SETTINGS_HEADER_NARROW_HEIGHT,
-    SETTINGS_MOBILE_PAGE_MOST, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST, THREAD_WIDTH, TILE_LEAST,
+    PREVIEW_COLUMN_LEAST, RAIL_FOOT_PAD, RAIL_WIDTH, SERVER_BAR_HEIGHT, SETTINGS_HEADER_HEIGHT,
+    SETTINGS_HEADER_NARROW_HEIGHT, SETTINGS_MOBILE_PAGE_MOST, SIGNAL_BOX, STAGE_BAR_ROOM, Space, THREAD_CHANNEL_LEAST,
+    THREAD_WIDTH, TILE_LEAST, TypeStyle, USER_PANEL_BOTTOM, USER_PANEL_ROW, USER_PANEL_SIDE,
 };
 
 use crate::viewport::{Shape, Viewport};
@@ -134,6 +136,52 @@ pub struct Frame {
     pub call_chat: Option<MembersColumn>,
     /// The room the top bar and its rule take over the pane and the content: none where the bar does not show.
     pub top: f32,
+    /// The user panel floated over the rail and the pane, where it shows.
+    pub panel: Option<UserPanel>,
+    /// The room the mobile bottom bar and its rule take at the window's foot; none where it does not show.
+    pub bottom: Option<f32>,
+    /// The room above and under the composer's field inside its box: Fluxer's 13, 8 at the mobile shape.
+    pub composer_pad: f32,
+}
+
+/// The user panel's place: floated over the foot of the rail and the pane, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct UserPanel {
+    /// Its left edge in the window.
+    pub x: f32,
+    /// Its width.
+    pub width: f32,
+    /// The room under it to the window's foot.
+    pub bottom: f32,
+    /// Its height: its row, and the call card over it while a call is live or dropped.
+    pub height: f32,
+    /// Its buttons roll in as the pointer comes: a pointer at the desktop width.
+    pub rolls: bool,
+}
+
+/// The rows the call card holds under its state row and place line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CardRows {
+    /// Nothing more: neither the camera nor the share is offered.
+    Place,
+    /// The media row, holding the camera or the share or both.
+    Media,
+}
+
+impl CardRows {
+    /// The call card's height: its padding, the state row (the signal's box or a button, whichever is taller), the
+    /// place line and the media row where it shows, each under the last by the card's gap.
+    pub fn height(self) -> f32 {
+        let media = match self {
+            CardRows::Place => 0.0,
+            CardRows::Media => CALL_CARD_GAP + CALL_CARD_MEDIA,
+        };
+        2.0 * CALL_CARD_PAD
+            + SIGNAL_BOX.max(CALL_CARD_BUTTON)
+            + CALL_CARD_GAP
+            + TypeStyle::Caption.line_height()
+            + media
+    }
 }
 
 /// The room the rail and its rule take.
@@ -391,8 +439,8 @@ pub fn door_side_by_side(width: f32) -> bool {
 pub fn message_side(pane: crate::Pane, width: f32) -> f32 {
     match pane {
         crate::Pane::Thread | crate::Pane::CallChat => Space::L.px(),
-        crate::Pane::Content if width < MESSAGE_SIDE_NARROW_BELOW => MESSAGE_SIDE_NARROW,
-        crate::Pane::Content => MESSAGE_SIDE,
+        crate::Pane::Content | crate::Pane::Home if width < MESSAGE_SIDE_NARROW_BELOW => MESSAGE_SIDE_NARROW,
+        crate::Pane::Content | crate::Pane::Home => MESSAGE_SIDE,
     }
 }
 
@@ -437,6 +485,7 @@ impl Frame {
         let fold = Frame::fold(view);
         let docked_room = room.width - RAIL - BORDER_WIDTH - CONTENT_LEAST;
         let pane_most = docked_room.clamp(PANE_LEAST, PANE_MOST);
+        let composer_pad = if view.shape == Shape::Mobile { COMPOSER_PAD_Y_MOBILE } else { COMPOSER_PAD_Y };
         let frame = match fold {
             Fold::Docked => {
                 let pane = pane.map(|pane| pane.px().min(pane_most));
@@ -451,12 +500,28 @@ impl Frame {
                     members: None,
                     call_chat: None,
                     top: 0.0,
+                    panel: None,
+                    bottom: None,
+                    composer_pad,
                 }
             }
             Fold::PaneDrawer | Fold::Drawer => {
                 let content = if fold == Fold::Drawer { room.width } else { room.width - RAIL };
                 let pane = pane.map(|pane| pane.px().min(room.width - RAIL - HIT_TARGET).max(PANE_LEAST));
-                Frame { view, fold, drawer, pane, content, pane_most, members: None, call_chat: None, top: 0.0 }
+                Frame {
+                    view,
+                    fold,
+                    drawer,
+                    pane,
+                    content,
+                    pane_most,
+                    members: None,
+                    call_chat: None,
+                    top: 0.0,
+                    panel: None,
+                    bottom: None,
+                    composer_pad,
+                }
             }
         };
         match members {
@@ -516,6 +581,41 @@ impl Frame {
             Some(MembersColumn::Over(_)) | None => self.content,
         };
         (column, content)
+    }
+
+    /// This frame with the user panel over the rail and the pane, `shown` where an account stands behind it and with
+    /// the call card holding `card` over its row: docked, or while the pane's drawer is open, from the rail's edge across the
+    /// pane (at its least where the server shown has none); none at the mobile shape, where the bottom bar has the tabs.
+    pub fn with_user_panel(self, shown: bool, card: Option<CardRows>) -> Frame {
+        let reaches = match self.fold {
+            Fold::Docked => true,
+            Fold::PaneDrawer => self.drawer == Drawer::Open,
+            Fold::Drawer => false,
+        };
+        if !shown || !reaches {
+            return self;
+        }
+        let pane = self.pane.unwrap_or(PANE_LEAST);
+        let panel = UserPanel {
+            x: USER_PANEL_SIDE,
+            width: RAIL + pane + BORDER_WIDTH - 2.0 * USER_PANEL_SIDE,
+            bottom: USER_PANEL_BOTTOM,
+            height: USER_PANEL_ROW + card.map_or(0.0, CardRows::height),
+            rolls: self.view.input == crate::viewport::Input::Pointer
+                && self.view.room.width >= crate::viewport::DESKTOP_FROM,
+        };
+        Frame { panel: Some(panel), ..self }
+    }
+
+    /// The room the rail and the pane's list keep clear at their foot: the pad, and the user panel with the room under
+    /// it where one floats over them.
+    pub fn foot(&self) -> f32 {
+        RAIL_FOOT_PAD + self.panel.map_or(0.0, |panel| panel.height + panel.bottom)
+    }
+
+    /// This frame with the mobile bottom bar under it, where `shown`.
+    pub fn with_bottom_bar(self, shown: bool) -> Frame {
+        Frame { bottom: shown.then_some(BOTTOM_BAR_HEIGHT + BORDER_WIDTH), ..self }
     }
 
     /// This frame under the top bar, which runs across the pane and the content.
@@ -671,6 +771,57 @@ mod tests {
         let mobile = |width| Viewport::after(Shape::Mobile, Room { width, height: 600.0 }, Input::Pointer);
         assert_eq!(Frame::fold(mobile(DESKTOP_FROM - 1.0)), Fold::Drawer, "mobile until desktop wide again");
         assert_eq!(Frame::fold(mobile(DESKTOP_FROM)), Fold::Docked);
+    }
+
+    #[test]
+    fn the_call_card_is_8_32_12_16_8_high_and_its_media_row_12_32_more() {
+        assert_eq!(CardRows::Place.height(), 76.0);
+        assert_eq!(CardRows::Media.height(), 120.0);
+    }
+
+    #[test]
+    fn the_user_panel_floats_6_in_and_7_up_over_rail_and_pane() {
+        let docked = Frame::of(view(1280.0), Some(PaneWidth::default()), Drawer::Shut, None);
+        let panel = docked.with_user_panel(true, None).panel.expect("a panel");
+        let pane = docked.pane.expect("a pane");
+        assert_eq!((panel.x, panel.bottom, panel.height), (USER_PANEL_SIDE, USER_PANEL_BOTTOM, USER_PANEL_ROW));
+        assert_eq!(panel.width, RAIL + pane + BORDER_WIDTH - 2.0 * USER_PANEL_SIDE);
+        assert!(panel.rolls, "a pointer at the desktop width");
+        let carded = docked.with_user_panel(true, Some(CardRows::Media)).panel.expect("a panel");
+        assert_eq!(carded.height, USER_PANEL_ROW + CardRows::Media.height(), "the call card stands over its row");
+        let bare = docked.with_user_panel(true, Some(CardRows::Place)).panel.map(|panel| panel.height);
+        assert_eq!(
+            bare,
+            Some(USER_PANEL_ROW + CardRows::Place.height()),
+            "a card without media is as tall as it holds"
+        );
+        let paneless = Frame::of(view(1280.0), None, Drawer::Shut, None).with_user_panel(true, None).panel;
+        assert_eq!(paneless.map(|panel| panel.width), Some(RAIL + PANE_LEAST + BORDER_WIDTH - 2.0 * USER_PANEL_SIDE));
+        assert_eq!(docked.with_user_panel(false, None).panel, None, "no account, no panel");
+        assert_eq!(docked.foot(), RAIL_FOOT_PAD, "no panel: the pad alone");
+        assert_eq!(
+            docked.with_user_panel(true, Some(CardRows::Media)).foot(),
+            RAIL_FOOT_PAD + USER_PANEL_ROW + CardRows::Media.height() + USER_PANEL_BOTTOM,
+            "the panel, its call card and the room under it"
+        );
+        let kept = Viewport::after(Shape::Desktop, Room { width: DESKTOP_FROM - 1.0, height: 600.0 }, Input::Pointer);
+        let drawn = Frame::of(kept, Some(PaneWidth::default()), Drawer::Open, None).with_user_panel(true, None).panel;
+        assert!(drawn.is_some_and(|panel| !panel.rolls), "a desktop shape kept under the desktop width");
+        let touch =
+            Frame::of(Viewport::first(Room { width: 1280.0, height: 600.0 }, Input::Touch), None, Drawer::Open, None);
+        assert_eq!(touch.with_user_panel(true, None).panel, None, "touch is the mobile shape, which has no panel");
+    }
+
+    #[test]
+    fn the_mobile_shape_has_a_bottom_bar_and_no_panel() {
+        let mobile = Viewport::after(Shape::Mobile, Room { width: 400.0, height: 800.0 }, Input::Touch);
+        let frame = Frame::of(mobile, Some(PaneWidth::default()), Drawer::Open, None);
+        assert_eq!(frame.with_user_panel(true, Some(CardRows::Media)).panel, None);
+        assert_eq!(frame.with_bottom_bar(true).bottom, Some(BOTTOM_BAR_HEIGHT + BORDER_WIDTH));
+        assert_eq!(frame.with_bottom_bar(false).bottom, None);
+        assert_eq!(frame.composer_pad, COMPOSER_PAD_Y_MOBILE);
+        let drawer = Frame::of(view(DOCKS_FROM - 1.0), Some(PaneWidth::default()), Drawer::Shut, None);
+        assert_eq!(drawer.with_user_panel(true, None).panel, None, "a shut pane drawer leaves the rail alone");
     }
 
     #[test]

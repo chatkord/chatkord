@@ -1,4 +1,4 @@
-//! How a call's connection is, for the call panel's bars and its stats popover: what the engine had counted at two
+//! How a call's connection is, for the call card's signal and its stats popover: what the engine had counted at two
 //! looks, as rates and totals, and the verdict on them. Nothing here reads a clock; the time between looks comes in.
 
 use crate::call::quality::{Counts, Looks, Quality};
@@ -202,7 +202,7 @@ pub enum OwnVideo<'a> {
     },
 }
 
-/// What the call panel shows of the connection.
+/// What the stats popover shows of the connection.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Health {
     /// The round trip; none until one was measured.
@@ -300,6 +300,17 @@ impl RoundTrips {
             self.looks.pop_front();
         }
         self.looks.push_back(look);
+    }
+
+    /// The round trips of the last `count` looks that measured one, oldest first; none while the latest look measured
+    /// none, since nothing is known of the connection then.
+    pub fn recent(&self, count: usize) -> Vec<Duration> {
+        if self.looks.back().is_none_or(|look| look.is_none()) {
+            return Vec::new();
+        }
+        let mut latest: Vec<Duration> = self.looks.iter().rev().flatten().take(count).map(|trip| trip.took).collect();
+        latest.reverse();
+        latest
     }
 
     /// The looks kept as a graph, the latest at the right edge.
@@ -674,7 +685,7 @@ mod tests {
         let (mut window, _) = Window::launch(vec![Opening::Account(owls(), ADA.into())], None, clock.0);
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
-        tell(&mut window, &clock, place, flow(accepted_as("ada")));
+        tell(&mut window, &clock, place, flow(accepted_as(ADA)));
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Stats));
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Health(health(Quality::Good))));
         assert!(window.open().is_some_and(|open| open.call().is_none()), "no call to hold either");

@@ -232,12 +232,12 @@ impl Place {
 
     /// What is done in the search, or reported for it. Nothing from a server that does not serve search, and nothing
     /// that opens or types before this account is signed in.
-    pub(crate) fn on_search(&mut self, message: SearchMessage, at: Moment) -> Vec<Ask> {
+    pub(crate) fn on_search(&mut self, message: SearchMessage, told: &mut Option<Told>, at: Moment) -> Vec<Ask> {
         if !self.served.on(proto::rules::Switch::Search) {
             return Vec::new();
         }
         if let SearchMessage::OpenFound(id) = message {
-            return self.open_found(&id);
+            return self.open_found(&id, told);
         }
         let signed = matches!(self.status, Status::Signed(_));
         let search = &mut self.search;
@@ -293,18 +293,24 @@ impl Place {
     }
 
     /// A result pressed: the layer is put away, the pages over the server close, and the timeline it was written in
-    /// opens where the message stands, as a popup's click opens one; in the discussion already open, the list goes to
-    /// the message at once.
-    fn open_found(&mut self, id: &MessageId) -> Vec<Ask> {
+    /// opens where the message stands, as a popup's click opens one (a conversation at Home, told to the window); in
+    /// the discussion already open, the list goes to the message at once.
+    fn open_found(&mut self, id: &MessageId, told: &mut Option<Told>) -> Vec<Ask> {
         let Some(found) = self.search.found().iter().find(|found| found.message.id == *id).cloned() else {
             return Vec::new();
         };
         self.search.open = false;
         let mut todo = self.close_pages();
         let place = found.message.place;
-        if self.discussion().is_some_and(|open| open.shows(&found.timeline)) {
-            let (me, grants) = (self.me().cloned(), self.discussion_grants(Pane::Content));
-            todo.extend(self.on_open(Pane::Content, DiscussionMessage::Jump(place), me.as_ref(), grants));
+        let shown = [Pane::Content, Pane::Home]
+            .into_iter()
+            .find(|pane| self.in_pane(*pane).is_some_and(|open| open.shows(&found.timeline)));
+        if let Some(pane) = shown {
+            if let Some(Owner::Conversation(conversation)) = self.in_pane(pane).map(|open| &open.owner) {
+                *told = Some(Told::Conversation(conversation.clone()));
+            }
+            let (me, grants) = (self.me().cloned(), self.discussion_grants(pane));
+            todo.extend(self.on_open(pane, DiscussionMessage::Jump(place), me.as_ref(), grants));
             return todo;
         }
         // The timeline is read around the message as it opens: where it was left is where it is read from.
@@ -312,7 +318,7 @@ impl Place {
             Scroll::Foot(RowKey::Message(place));
         let zone = self.zone.clone();
         todo.extend(match found.home {
-            Home::Timeline => self.open_timeline(&found.timeline, zone),
+            Home::Timeline => self.open_timeline(&found.timeline, zone, told),
             Home::Thread { channel, root } => {
                 let owner = Owner::Thread { channel, root: root.clone() };
                 self.seat(owner, found.timeline, Some(Root::Brief { message: root, preview: None }), None)

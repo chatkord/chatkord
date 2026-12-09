@@ -1,10 +1,10 @@
 //! The colour of every role in each scheme: Fluxer's own values, and what Fluxer has no token for mixed from its
 //! tokens the way Fluxer mixes its own.
 
-use crate::color::{Rgb, Rgba};
+use crate::color::{Oklch, Ratio, Rgb, Rgba};
 use crate::role::{
-    AccentRole, Border, ButtonRole, Content, ControlRole, DestructiveRole, MarkupRole, PresenceRole, Role, Status,
-    StatusRole, Surface,
+    AccentRole, Border, ButtonRole, Content, ControlRole, DestructiveRole, MarkupRole, PresenceRole, Role, ShellRole,
+    Status, StatusRole, Surface,
 };
 use crate::scheme::Scheme;
 
@@ -73,6 +73,8 @@ impl Palette {
             Role::Markup(MarkupRole::Mention) => per(s, thin(0x6CCFF9, 51), thin(0x099DDC, 51)),
             Role::Markup(MarkupRole::Quote) => solid(0x66678D),
             Role::Markup(MarkupRole::ReplySpine) => per(s, solid(0xA9A6AE), solid(0x4F5561)),
+            Role::Shell(part) => shell_color(s, part),
+            Role::OwnerCrown => solid(0xD8B36F),
             Role::Focus => solid(0x00B0F4),
             Role::NoColour => solid(0x99AAB5),
             Role::Speaking => per(s, solid(0x1DAF6B), solid(0x1FAD6B)),
@@ -106,9 +108,58 @@ impl Palette {
         thin(0x000000, 217)
     }
 
-    /// A mark in a picked colour, drawn as Fluxer draws a role's mention.
-    pub const fn mark(&self, picked: Rgb) -> MarkLook {
-        MarkLook { text: picked, ground: Rgba::new(picked, 26), edge: Rgba::new(picked, 77) }
+    /// A mark in a picked colour, drawn as Fluxer draws a role's mention, its text kept readable on this scheme's base
+    /// surface.
+    pub fn mark(&self, picked: Rgb) -> MarkLook {
+        MarkLook { text: self.readable(picked), ground: Rgba::new(picked, 26), edge: Rgba::new(picked, 77) }
+    }
+
+    /// `picked` as text on the base surface: itself where it reads, else moved in lightness toward the primary text
+    /// step's, in steps of a hundredth, to the first that does.
+    fn readable(&self, picked: Rgb) -> Rgb {
+        let ground = self.color(Role::Surface(Surface::Base)).rgb;
+        if Ratio::between(picked, ground).meets(Ratio::TEXT) {
+            return picked;
+        }
+        let primary = self.color(Role::Content(Content::Primary)).rgb;
+        let (from, to) = (picked.to_oklch(), primary.to_oklch().l);
+        let direction = if to > from.l { READABLE_STEP } else { -READABLE_STEP };
+        (1..)
+            .map(|step| from.l + f64::from(step) * direction)
+            .take_while(|l| (*l - to) * direction < 0.0)
+            .map(|l| Oklch { l, ..from }.to_rgb())
+            .find(|candidate| Ratio::between(*candidate, ground).meets(Ratio::TEXT))
+            .unwrap_or(primary)
+    }
+}
+
+/// How far a mark's text moves in lightness at each try to read on the surface.
+const READABLE_STEP: f64 = 0.01;
+
+/// The shell's own colours: Fluxer's tokens for the rail, the user panel, the call card and the "New" pill.
+const fn shell_color(s: Scheme, part: ShellRole) -> Rgba {
+    match part {
+        ShellRole::RailItem => per(s, solid(0x29262F), solid(0xE5E6E9)),
+        ShellRole::PanelControl => per(s, solid(0x201E24), solid(0xF2F3F4)),
+        ShellRole::PanelRing => per(s, thin(0xC9C5D3, 8), thin(0x5C6370, 11)),
+        ShellRole::ControlButtonText => per(s, solid(0xCECBD4), solid(0x737B8C)),
+        ShellRole::DangerText => per(s, solid(0xE84D4A), solid(0xD92629)),
+        ShellRole::TertiaryMuted => per(s, solid(0x9D97AA), solid(0x7E8696)),
+        ShellRole::NewPill => solid(0x484B51),
+        ShellRole::CallCardEdge => per(s, thin(0xC9C5D3, 17), thin(0x5C6370, 25)),
+        ShellRole::ControlButtonHoverText => per(s, solid(0xF4F4F6), solid(0x2E3138)),
+        ShellRole::PanelPersonHover => per(s, thin(0xF4F4F6, 8), thin(0x22252A, 8)),
+        ShellRole::ControlButtonHover => per(s, thin(0xCECBD4, 26), thin(0x737B8C, 26)),
+        ShellRole::DangerWash => per(s, thin(0xE84D4A, 26), thin(0xD92629, 26)),
+        ShellRole::DangerWashHover => per(s, thin(0xE84D4A, 51), thin(0xD92629, 51)),
+        ShellRole::DangerWashDisabledHover => per(s, thin(0xE84D4A, 38), thin(0xD92629, 38)),
+        ShellRole::SelectedHover => per(s, thin(0xF4F4F6, 31), thin(0x22252A, 31)),
+        ShellRole::MediaRest => per(s, thin(0xFFFFFF, 9), thin(0x17191C, 9)),
+        ShellRole::MediaOn => per(s, thin(0x1DAF6B, 38), thin(0x1FAD6B, 38)),
+        ShellRole::MediaOnEdge => per(s, thin(0x1DAF6B, 77), thin(0x1FAD6B, 77)),
+        ShellRole::KeyCapGround => per(s, solid(0x1A181E), solid(0x2E2E2E)),
+        ShellRole::KeyCapText => per(s, solid(0xE5E4E9), solid(0xFAFAFA)),
+        ShellRole::MediaOnHover => per(s, thin(0x1DAF6B, 51), thin(0x1FAD6B, 51)),
     }
 }
 

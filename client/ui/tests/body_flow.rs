@@ -16,7 +16,7 @@ use slint::PhysicalSize;
 use std::time::Instant;
 use terms::MemberId;
 
-const ADA: &str = "ada";
+use screens::harness::ADA;
 const LINK: &str = "https://example.invalid/a";
 const LINE: f32 = design::TypeStyle::Message.line_height();
 

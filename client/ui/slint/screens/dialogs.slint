@@ -11,6 +11,7 @@ import { ReportDialog } from "dialog_report.slint";
 import { PasswordDialog } from "dialog_password.slint";
 import { ProfileDialog, ProfileFormView } from "dialog_profile.slint";
 import { CropDialog, CropFormView } from "dialog_crop.slint";
+import { CustomStatusDialog, CustomStatusFormView } from "dialog_custom_status.slint";
 import { WebhookDialog, WebhookDialogShows, WebhooksSheet } from "settings_webhooks.slint";
 
 export { ConfirmView } from "../components/confirmation.slint";
@@ -43,6 +44,8 @@ export enum DialogOpen {
     password,
     /// A member's profile, with this account's note on them.
     profile,
+    /// The account's custom status.
+    custom-status,
 }
 
 /// The dialog layer, as Rust says it.
@@ -63,6 +66,8 @@ export global Dialogs {
     in property <DialogsView> view;
     /// The open profile, while `view.open` is profile.
     in property <ProfileFormView> profile;
+    /// The custom status dialog, while `view.open` is custom-status.
+    in property <CustomStatusFormView> custom;
     /// The crop dialog, over whichever dialog or page holds the picture being cropped.
     in property <CropFormView> crop;
     /// The add dialog's ✕, or Escape on its first step.
@@ -95,6 +100,13 @@ export global Dialogs {
     callback profile-copy-id();
     callback profile-act();
     callback profile-bio-linked(at: int);
+    /// The custom status dialog's words typed, emoji button, clear button, a choice of "Clear after" by its place, and
+    /// "Update my status".
+    callback custom-typed(text: string);
+    callback custom-emoji();
+    callback custom-clear();
+    callback custom-after(index: int);
+    callback custom-save();
     /// The crop dialog's frame was dragged by a share of itself, zoomed to a level or by a factor about a point of the
     /// frame, its height moved, the picture turned, or one of its buttons pressed.
     callback crop-panned(dx: float, dy: float);
@@ -221,6 +233,32 @@ export component DialogLayer inherits Rectangle {
         }
         bio-linked(at) => {
             Dialogs.profile-bio-linked(at);
+        }
+    }
+    if Dialogs.view.open == DialogOpen.custom-status: CustomStatusDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+        view: Dialogs.custom;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        typed(text) => {
+            Dialogs.custom-typed(text);
+        }
+        emoji => {
+            Dialogs.custom-emoji();
+        }
+        clear => {
+            Dialogs.custom-clear();
+        }
+        after(index) => {
+            Dialogs.custom-after(index);
+        }
+        save => {
+            Dialogs.custom-save();
         }
     }
     if WebhooksSheet.view.dialog.shows != WebhookDialogShows.none: WebhookDialog {

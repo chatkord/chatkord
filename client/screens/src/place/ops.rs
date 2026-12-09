@@ -88,6 +88,12 @@ pub(crate) fn set_status(chosen: proto::status::Chosen) -> Ask {
     op(ask, |answer| TalkMessage::StatusSet(done(answer)))
 }
 
+/// Sets the account's custom status to `status`, else clears it.
+pub(crate) fn set_custom_status(status: Option<&proto::status::Worded>) -> Ask {
+    let status = status.map(proto::status::Worded::to_wire);
+    op(wire::SetCustomStatus { status }, |answer| TalkMessage::StatusSet(done(answer)))
+}
+
 /// A page of a timeline's history at `anchor`, as many as the server gives at once; `end` is the end it extends.
 pub(crate) fn history(timeline: TimelineId, anchor: terms::Anchor, end: Option<chat::End>) -> Ask {
     let anchor = match anchor {

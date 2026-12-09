@@ -2,12 +2,15 @@
 //! shows, and what they draw alike: a person's or a server's picture and the words said into Slint's strings.
 
 use super::Held;
-use crate::picture::{Painted, Pictures};
+use crate::picture::{Painted, Pictures, WITHHELD};
 use crate::theme::Look;
-use crate::{AvatarView, FaceView, StatusMark};
+use crate::{AvatarView, EmojiView, FaceView, StatusMark};
 use design::{Palette, PersonColour};
 use proto::files::FileId;
-use screens::{StatusDot, StatusWord};
+use proto::rules::Reacted;
+use screens::chat::EmojiId;
+use screens::{AuthorShown, Place, Stand, StatusDot, StatusWord};
+use slint::SharedString;
 use std::cell::RefCell;
 use std::rc::Rc;
 use words::{Phrase, Words};
@@ -77,7 +80,18 @@ pub(super) enum Colouring {
     Plain,
 }
 
-/// A person's picture: their file where they have one, else their initials on their colour. An offline person is faint.
+/// What a picture without a file shows, as its view says it: whether the user glyph, the letters otherwise, and the
+/// share of the picture's side they are set at.
+pub(super) fn standing(stand: Stand) -> (bool, SharedString, f32) {
+    let share = stand.letters_share();
+    match stand {
+        Stand::Glyph => (true, SharedString::default(), share),
+        Stand::Letter(letter) => (false, said(letter), share),
+    }
+}
+
+/// A person's picture: their file where they have one, else the user glyph on their colour. An offline person is
+/// faint.
 pub(super) fn person_avatar(
     name: &str,
     colouring: Colouring,
@@ -99,9 +113,12 @@ pub(super) fn person_avatar(
     let slot = picture
         .map(|picture| pictures.slot(&Painted::Picture { picture, radius: design::Radius::Full, faint: false }))
         .filter(|slot| *slot != crate::picture::WITHHELD);
+    let (glyph, letters, letters_share) = standing(Stand::person());
     AvatarView {
         name: said(name),
-        letters: said(screens::initials(name)),
+        letters,
+        letters_share,
+        glyph,
         fill: rgb(fill),
         ink: rgb(ink),
         square: false,
@@ -117,9 +134,12 @@ pub(super) fn server_avatar(place: &screens::Place, faint: bool, pictures: &mut 
     let colour = place.server().colour();
     let slot =
         place.picture().map(|picture| pictures.slot(&Painted::Picture { picture, radius: design::RAIL_RADIUS, faint }));
+    let (glyph, letters, letters_share) = standing(Stand::server(name));
     AvatarView {
         name: said(name),
-        letters: said(screens::initials(name).chars().take(1).collect::<String>()),
+        letters,
+        letters_share,
+        glyph,
         fill: rgb(colour),
         ink: rgb(design::readable_on(colour)),
         square: true,
@@ -133,7 +153,7 @@ pub(super) fn server_avatar(place: &screens::Place, faint: bool, pictures: &mut 
 pub(super) fn mark(dot: StatusDot) -> StatusMark {
     match dot {
         StatusDot::Online => StatusMark::Online,
-        StatusDot::Away => StatusMark::Away,
+        StatusDot::Idle => StatusMark::Idle,
         StatusDot::DoNotDisturb => StatusMark::DoNotDisturb,
         StatusDot::Offline => StatusMark::Offline,
         StatusDot::Hollow => StatusMark::Hollow,
@@ -146,37 +166,47 @@ pub(super) fn face(avatar: AvatarView, status: Option<StatusWord>) -> FaceView {
     FaceView { avatar, dot: dot.is_some(), mark: dot.map_or(StatusMark::Online, mark) }
 }
 
-/// The name a message's author is shown by, while the person is still known; else the words for a former member.
-pub(super) fn author_name(place: &screens::Place, author: &screens::chat::Author, words: &Words) -> String {
-    match author {
-        screens::chat::Author::Member(user_id) => place.directory().person(user_id).map(|person| person.name.clone()),
-        screens::chat::Author::App { name, .. } => Some(name.clone()),
-        screens::chat::Author::Former(_) => None,
-    }
-    .unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned())
+/// The name an author is shown by: their own, an app's, the one a conversation knew its other member by, else the
+/// words for a former member.
+pub(super) fn shown_name(shown: &AuthorShown, words: &Words) -> String {
+    shown.name.clone().unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned())
 }
 
-/// How an author's picture is coloured.
-pub(super) fn author_colouring(place: &screens::Place, author: &screens::chat::Author) -> Colouring {
-    match author {
-        screens::chat::Author::Member(user_id) => Colouring::Called(screens::colour_of(
-            user_id,
-            place.directory().person(user_id).and_then(|person| person.colour),
-        )),
-        screens::chat::Author::App { .. } | screens::chat::Author::Former(_) => Colouring::Plain,
-    }
+/// How an author's picture is coloured: their colour where they have one, else the plain look.
+pub(super) fn shown_colouring(shown: &AuthorShown) -> Colouring {
+    shown.colour.map_or(Colouring::Plain, Colouring::Called)
 }
 
-/// The file of an author's own picture, where they have one.
-pub(super) fn author_picture(place: &screens::Place, author: &screens::chat::Author) -> Option<FileId> {
-    match author {
-        screens::chat::Author::Member(user_id) => place.picture_of(user_id),
-        screens::chat::Author::App { .. } | screens::chat::Author::Former(_) => None,
-    }
+/// The colour an author's name is set in where a role colours it, made readable on `palette`'s ground; none where no
+/// role does, which the name is then drawn plain.
+pub(super) fn shown_ink(shown: &AuthorShown, palette: &Palette) -> Option<slint::Color> {
+    shown.role_colour.map(|colour| rgb(palette.mark(screens::colour::rgb(colour)).text))
 }
 
 /// A body's words with the markers and the spoilers left out, on one line or as written.
 pub(super) fn unmarked(body: &screens::chat::Body, one_line: bool) -> String {
     let said: String = body.runs().filter(|run| run.style.spoiler.is_none()).map(|run| run.text).collect();
     if one_line { said.split_whitespace().collect::<Vec<_>>().join(" ") } else { said }
+}
+
+/// The emoji of a custom status as Slint draws it: its glyph, or the slot of the server's own picture.
+pub(super) fn status_emoji(shown: Option<&Reacted>, place: &Place, held: &Held) -> EmojiView {
+    let mut view = EmojiView::default();
+    match shown {
+        Some(Reacted::Unicode(glyph)) => view.glyph = said(glyph),
+        Some(Reacted::Custom(id)) => {
+            let file = EmojiId::parse(id).and_then(|id| place.emoji_picture(&id));
+            if let Some(file) = file {
+                let slot = held.pictures.borrow_mut().slot(&Painted::Picture {
+                    picture: file,
+                    radius: design::Radius::None,
+                    faint: false,
+                });
+                view.pictured = slot != WITHHELD;
+                view.picture = slot.max(0);
+            }
+        }
+        None => {}
+    }
+    view
 }

@@ -583,7 +583,7 @@ mod tests {
         assert_eq!(other.said_to(manager), other.sentence(), "only the missing address is the manager's to fix");
     }
 
-    const ADA: &str = "ada";
+    use crate::harness::ADA;
     const GRACE: &str = "grace";
     const LIN: &str = "lin";
 

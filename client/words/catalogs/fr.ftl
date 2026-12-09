@@ -31,7 +31,6 @@ speaker = Haut-parleur
 system-default = Par défaut
 switch-here = Passer sur cet appareil
 you-are = vous
-open-the-call = Ouvrir l'appel
 other-device = autre appareil
 deleted-body = Vous avez quitté l'appel car le salon a été supprimé.
 fell-behind = La fenêtre a pris du retard, vous avez donc quitté l'appel.
@@ -201,11 +200,6 @@ voice-section = Vocal
 try-now = Réessayer maintenant
 pick-another = Choisissez un autre serveur dans la liste à tout moment.
 dismiss = Ignorer
-rail-not-answering = ne répond pas
-rail-signed-out = déconnecté
-rail-connecting = connexion
-rail-identity-changed = identité modifiée
-rail-in-call = vous êtes dans un appel ici
 not-you = Ce n'est pas vous ? Utiliser un autre compte
 signing-in-now = Connexion…
 close = Fermer
@@ -892,6 +886,16 @@ day-line = { $weekday ->
     [6] samedi
    *[7] dimanche
 } { day-month }
+day-full = { $weekday ->
+    [1] lundi
+    [2] mardi
+    [3] mercredi
+    [4] jeudi
+    [5] vendredi
+    [6] samedi
+   *[7] dimanche
+} { day-month } { $year }
+edited-at = { day-full } à { $time }
 loading-older = Chargement des messages plus anciens…
 viewing-older = Vous consultez d'anciens messages
 jump-to-present = Revenir au présent
@@ -1159,12 +1163,18 @@ no-longer-here = { $name } n'est plus sur ce serveur.
 conversation-start = Voici le début de votre conversation avec { $name }.
 do-not-disturb = Ne pas déranger
 status = Statut
-status-away = Absent
+status-idle = Inactif
 status-invisible = Invisible
+status-until-changed = Jusqu'à ce que je le change
+status-for-15-minutes = Pendant 15 minutes
+status-for-30-minutes = Pendant 30 minutes
 status-for-hour = Pendant 1 heure
+status-for-3-hours = Pendant 3 heures
+status-for-4-hours = Pendant 4 heures
 status-for-eight-hours = Pendant 8 heures
-status-until-tomorrow = Jusqu'à demain
-status-until-off = Jusqu'à ce que je le désactive
+status-for-24-hours = Pendant 24 heures
+status-dnd-note = Vous ne recevrez pas de notifications sur le bureau
+status-invisible-note = Vous apparaîtrez hors ligne
 status-until = Jusqu'à { $when }
 status-until-tomorrow-at = Jusqu'à demain { $when }
 popup-title = { $author } dans { $server }
@@ -1307,7 +1317,7 @@ settings-matches = { $count ->
     [one] { $count } correspondance
    *[other] { $count } correspondances
 }
-settings-more = +{ $count }
+more-count = +{ $count }
 open-page = Ouvrir
 go-back = Retour
 unsaved-changes = Vous avez des modifications non enregistrées.
@@ -1477,3 +1487,83 @@ crop-avatar-failed = Échec du recadrage de l'avatar. Veuillez réessayer.
 crop-icon-failed = Échec du recadrage de l'icône. Veuillez réessayer.
 crop-banner-failed = Échec du recadrage de la bannière. Veuillez réessayer.
 crop-failed = Impossible de recadrer l'image.
+
+servers-sidebar = Barre latérale des serveurs
+direct-messages-tip = { $count ->
+    [one] { $count } message privé non lu
+   *[other] { $count } messages privés non lus
+}
+mark-all-dms-read = Marquer tous les messages privés comme lus
+show-inline-dms = Afficher la liste des messages privés
+collapse-inline-dms = Réduire la liste des messages privés
+show-dm-count-collapsed = Afficher le nombre de messages privés non lus quand elle est réduite
+new-pill = Nouveau
+rail-selected = sélectionné
+rail-unread = non lu
+rail-muted = en sourdine
+rail-voice-activity = activité vocale
+rail-unavailable = temporairement indisponible
+muted-until = En sourdine jusqu'à { $when }
+rail-down = Un problème est survenu. Nous y travaillons.
+online-count = { $count } en ligne
+member-count = { $count ->
+    [one] { $count } membre
+   *[other] { $count } membres
+}
+user-settings = Paramètres utilisateur
+user-controls = Commandes utilisateur
+open-user-menu-for = Ouvrir le menu utilisateur de { $name }
+mute-microphone = Couper le micro
+unmute-microphone = Réactiver le micro
+deafen-yourself = Couper le son
+undeafen-yourself = Réactiver le son
+set-custom-status = Définir un statut personnalisé
+set-your-status = Définissez votre statut
+whats-happening = Quoi de neuf ?
+status-length = { $count }/{ $most }
+choose-an-emoji = Choisir un émoji
+change-emoji = Changer d'émoji
+clear-custom-status = Effacer le statut personnalisé
+clear-after = Effacer après
+dont-clear = Ne pas effacer
+clear-after-at = { $label } ({ $when ->
+    [today] aujourd'hui
+    [tomorrow] demain
+   *[other] { day-month }
+} à { $time })
+update-my-status = Mettre à jour mon statut
+after-15-minutes = 15 minutes
+after-30-minutes = 30 minutes
+after-1-hour = 1 heure
+after-3-hours = 3 heures
+after-4-hours = 4 heures
+after-8-hours = 8 heures
+after-24-hours = 24 heures
+after-3-days = 3 jours
+in-voice-chat = Dans le salon vocal
+connecting-dots = Connexion…
+disconnected = Déconnecté
+disconnect = Se déconnecter
+waiting-for-connection = En attente de connexion…
+muted-tip = En sourdine
+mention-count = { $count ->
+    [one] { $count } mention
+   *[other] { $count } mentions
+}
+key-ctrl = Ctrl
+key-shift = Maj
+ping = Ping : { $ms } ms
+audio-processing-focused = Traitement audio (voix ciblée)
+audio-processing-raw = Traitement audio (entrée directe, brute)
+turn-off-camera = Désactiver la caméra
+share-your-screen = Partager votre écran
+configure-or-end-share = Configurer ou arrêter le partage d'écran
+voice-connect-failed = Impossible de se connecter au vocal. Veuillez réessayer.
+call-place = { $server } / { $channel }
+primary-navigation = Navigation principale
+tab-home = Accueil
+tab-voice = Vocal
+tab-you = Vous
+set-status = Définir le statut
+online-status = Statut en ligne
+custom-status = Statut personnalisé

@@ -167,7 +167,7 @@ pub enum PageMessage {
     Profile(account::ProfileMessage),
     /// This account's pronouns, about me and banner, or why there is no answer.
     ProfileRead(Result<proto::chatkord_v1::Profile, LinkError>),
-    /// One of the account's pages opened (the gear on the account strip, the profile card, the list).
+    /// One of the account's pages opened (the user panel's cog, the profile card, the list).
     OpenAccount(AccountPage),
     /// The account page closed.
     CloseAccount,

@@ -16,7 +16,7 @@ use terms::{Secret, ServerUrl};
 use testserver::{GENERAL, Line, Server};
 
 const PASSWORD: &str = "a test password that is long enough";
-const ADA: &str = "ada";
+use screens::harness::ADA;
 const BEA: &str = "bea";
 /// How long one step may take: a reconnect waits 1, 2 and then 4 s, each with its jitter.
 const WAIT: Duration = Duration::from_secs(20);
@@ -122,6 +122,21 @@ impl Seat {
 
     fn discuss(&mut self, message: DiscussionMessage) {
         self.tell(WindowMessage::At(self.place, PlaceMessage::Discussion(message)));
+    }
+
+    /// Something said in the conversation Home shows.
+    fn at_home(&mut self, message: DiscussionMessage) {
+        self.tell(WindowMessage::At(self.place, PlaceMessage::Home(message)));
+    }
+
+    /// The conversation Home shows, once it is read.
+    fn home_timeline(&self) -> Option<&Timeline> {
+        self.place().home_discussion()?.timeline()
+    }
+
+    /// Whether every send of its own in the conversation Home shows is answered.
+    fn home_sent(&self) -> bool {
+        self.place().home_discussion().is_some_and(|open| self.place().unsent(&open.compose).is_empty())
     }
 
     fn talk(&mut self, message: screens::TalkMessage) {
@@ -356,16 +371,30 @@ mod server {
         // Ada messages Bea directly, from where she is: the conversation opens for her, and Bea is told of it.
         let bea_id = room.ada.member(BEA).unwrap();
         room.ada.talk(TalkMessage::Message(bea_id));
-        room.until("Ada's conversation with Bea is open and read", |ada, _| {
-            ada.place().discussion().is_some_and(|open| matches!(open.owner, screens::Owner::Conversation(_)))
-                && ada.timeline().is_some()
+        room.until("Ada's conversation with Bea is open at Home and read", |ada, _| {
+            ada.window.home_shown()
+                && ada
+                    .place()
+                    .home_discussion()
+                    .is_some_and(|open| matches!(open.owner, screens::Owner::Conversation(_)))
+                && ada.home_timeline().is_some()
         });
-        room.ada.send("a word in private");
-        room.until("Ada's send is answered", |ada, _| ada.all_sent() && ada.saying("a word in private").is_some());
+        assert!(
+            room.ada.place().discussion().is_some_and(|open| matches!(open.owner, screens::Owner::Channel(_))),
+            "her channel stays open behind Home"
+        );
+        room.ada.at_home(DiscussionMessage::Draft("a word in private".into()));
+        room.ada.at_home(DiscussionMessage::Send);
+        room.until("Ada's send is answered", |ada, _| {
+            ada.home_sent()
+                && ada
+                    .home_timeline()
+                    .is_some_and(|said| said.messages().any(|one| text(one) == Some("a word in private")))
+        });
         room.until("Bea sees the conversation, its message unread", |_, bea| {
             bea.conversation_with(ADA) == Some((1, Some("a word in private".to_owned())))
         });
-        assert_eq!(room.bea.place().conversations_unread(), 1, "the row atop her channels counts it");
+        assert_eq!(room.bea.place().unread_conversations(), 1, "Home counts it");
         assert!(
             room.bea.place().discussion().is_some_and(|open| matches!(open.owner, screens::Owner::Channel(_))),
             "her channel stays where she was; the conversation waits in its list"

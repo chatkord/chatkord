@@ -2,7 +2,10 @@
 
 import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
 import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
 import { Label } from "label.slint";
+import { TooltipBubble } from "tooltip.slint";
 import { ListRow } from "list_row.slint";
 import { Face, FaceView } from "place/person_face.slint";
 
@@ -25,6 +28,10 @@ export component PersonRow inherits ListRow {
     in property <color> name-tone: Colors.content-primary;
     /// A line under their name, such as their status; empty for none.
     in property <string> note;
+    /// Whether a crown follows their name: they own the server.
+    in property <bool> crowned;
+    /// What the crown says while the pointer rests on it.
+    in property <string> crown-tip;
     /// How far the row's content is set in past the row's own room, which a person listed under a channel is.
     in property <length> indent: 0;
 
@@ -53,13 +60,37 @@ export component PersonRow inherits ListRow {
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;
-        Label {
-            text: name;
-            look: name-look;
-            color: name-tone;
-            wrap: no-wrap;
-            overflow: elide;
-            accessible-role: none;
+        HorizontalLayout {
+            spacing: Size.owner-crown-gap;
+            Label {
+                text: name;
+                look: name-look;
+                color: name-tone;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: root.crowned ? 0 : 1;
+                accessible-role: none;
+            }
+            if root.crowned: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                min-width: Size.owner-crown;
+                // Lowered by a tenth of its size, as Fluxer's `margin-top: 0.1em`, which centring halves.
+                padding-top: Size.owner-crown-drop * 2;
+                Icon {
+                    source: Icons.crown-fill;
+                    size: Size.owner-crown;
+                    tint: Colors.owner-crown;
+                    Tooltip {
+                        TooltipBubble {
+                            text: root.crown-tip;
+                        }
+                    }
+                }
+            }
+            if root.crowned: Rectangle {
+                horizontal-stretch: 1;
+            }
         }
         if note != "": Label {
             text: note;

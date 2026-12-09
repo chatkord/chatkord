@@ -4,7 +4,7 @@
 use super::shared::{self, colour_picker, named_picture_row, send_page};
 use super::{phrase, said};
 use crate::bind::Held;
-use crate::bind::place_held::{Colouring, palette, person_avatar, rgb};
+use crate::bind::place_held::{Colouring, palette, person_avatar, rgb, standing};
 use crate::picture::Painted;
 use crate::{
     AppWindow, AvatarView, CandidateView, FeatureView, NoteTone, NoteView, OverviewDid, OverviewSheet,
@@ -12,7 +12,7 @@ use crate::{
 };
 use proto::rules::Switch;
 use screens::picture_row::{Doing, Message as RowMessage};
-use screens::{NameProblem, Overview, OverviewMessage, PageMessage, Place, TransferMessage, Window};
+use screens::{NameProblem, Overview, OverviewMessage, PageMessage, Place, Stand, TransferMessage, Window};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -44,12 +44,15 @@ fn avatar(place: &Place, open: &Overview, held: &Held) -> AvatarView {
     let name = place.server().shown();
     let picked = screens::colour::rgb(open.colour().picked());
     let busy = open.picture().doing() != Doing::Nothing;
+    let (glyph, letters, letters_share) = standing(Stand::server(name));
     let slot = open.picture().held().map(|picture| {
         held.pictures.borrow_mut().slot(&Painted::Picture { picture, radius: design::Radius::Full, faint: busy })
     });
     AvatarView {
         name: said(name),
-        letters: said(screens::initials(name).chars().take(1).collect::<String>()),
+        letters,
+        letters_share,
+        glyph,
         fill: rgb(picked),
         ink: rgb(design::readable_on(picked)),
         square: false,

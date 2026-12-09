@@ -29,7 +29,7 @@ pub(super) struct Acts {
     pub(super) screen: Option<MemberId>,
 }
 
-/// The face of a person with no picture, in their colour.
+/// The face of a person with no picture, the user glyph in their colour.
 pub(super) fn face(ctx: &Ctx<'_>, tile: &Tile, pictures: &mut Pictures) -> (AvatarView, slint::Color) {
     let look = ctx.person(tile.colour);
     let chosen = tile
@@ -37,9 +37,12 @@ pub(super) fn face(ctx: &Ctx<'_>, tile: &Tile, pictures: &mut Pictures) -> (Avat
         .as_ref()
         .and_then(|user_id| ctx.place.picture_of(user_id))
         .map(|file| pictures.slot(&Painted::Picture { picture: file, radius: design::Radius::Full, faint: false }));
+    let (glyph, letters, letters_share) = super::place_held::standing(screens::Stand::person());
     let avatar = AvatarView {
         name: said(&tile.name),
-        letters: said(screens::initials(&tile.name)),
+        letters,
+        letters_share,
+        glyph,
         fill: super::call::rgb(look.fill),
         ink: super::call::rgb(look.on_fill),
         square: false,

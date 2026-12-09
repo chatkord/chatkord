@@ -24,7 +24,6 @@ impl Place {
             Panel::Channels
             | Panel::Discussion
             | Panel::Threads
-            | Panel::Conversations
             | Panel::Call
             | Panel::Settings
             | Panel::Account

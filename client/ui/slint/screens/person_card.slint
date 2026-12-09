@@ -28,6 +28,16 @@ export struct HeldRoleView {
     coloured: bool,
 }
 
+/// What the custom status row of the account's own card is.
+export enum CustomRowKind {
+    /// There is no row: another person's card, or the preview beside a form.
+    none,
+    /// No custom status is set: the row offers to set one.
+    offer,
+    /// One is set: the row shows it, and pressing it opens the dialog on it.
+    set,
+}
+
 /// A person's card as Rust says it: what the popover, the profile dialog's overview, the mobile sheet and Settings'
 /// preview all draw from.
 export struct PersonCardView {
@@ -59,6 +69,9 @@ export struct PersonCardView {
     custom-glyph: string,
     custom-picture: int,
     custom-pictured: bool,
+    /// The account's own custom status row, and the words that offer to set one.
+    custom-row: CustomRowKind,
+    custom-offer: string,
     /// "Member since" and the day; empty for none.
     member-since-label: string,
     member-since: string,
@@ -204,6 +217,54 @@ export component CustomLine inherits HorizontalLayout {
         wrap: no-wrap;
         overflow: elide;
         horizontal-stretch: 1;
+    }
+}
+
+/// The custom status row of the account's own card: its custom status, or an offer to set one, which the pointer
+/// underlines; pressing it opens the dialog.
+component CustomRow inherits Rectangle {
+    /// What it shows.
+    in property <PersonCardView> view;
+    /// Pressed.
+    callback pressed();
+    height: Type.caption.line-height;
+    accessible-role: button;
+    accessible-label: view.custom-row == CustomRowKind.offer ? view.custom-offer : view.custom;
+
+    if view.custom-row == CustomRowKind.set: CustomLine {
+        width: parent.width;
+        view: root.view;
+    }
+    if view.custom-row == CustomRowKind.offer: HorizontalLayout {
+        alignment: start;
+        spacing: Size.space-xs;
+        cross-axis-alignment: center;
+        Icon {
+            source: Icons.smiley;
+            size: Size.icon-line;
+            tint: Colors.content-tertiary;
+        }
+        Rectangle {
+            width: offer.preferred-width;
+            offer := Label {
+                text: view.custom-offer;
+                look: Type.caption;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+            Rectangle {
+                y: parent.height - Size.border-width;
+                height: Size.border-width;
+                background: touch.has-hover ? Colors.content-tertiary : transparent;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
     }
 }
 
@@ -389,6 +450,8 @@ component OwnActions inherits Rectangle {
     in property <string> copy-label;
     /// The status row pressed, `top` how far down the group it begins.
     callback status-opens(top: length);
+    /// The pointer came onto the status row, or left it.
+    callback status-hovered(over: bool, top: length);
     /// Copy user ID pressed.
     callback copy-id();
     height: group.preferred-height;
@@ -401,6 +464,9 @@ component OwnActions inherits Rectangle {
             dot: true;
             mark: root.status-mark;
             opens: root.status-open ? Opens.open : Opens.shut;
+            changed hovered => {
+                root.status-hovered(self.hovered, status.absolute-position.y - root.absolute-position.y);
+            }
             clicked => {
                 root.status-opens(status.absolute-position.y - root.absolute-position.y);
             }
@@ -447,6 +513,10 @@ export component PersonCard inherits Surface {
     callback status-opens(top: length);
     /// Whether those statuses are open.
     in property <bool> status-open;
+    /// The pointer came onto the status row, or left it, `top` how far down the card the row begins.
+    callback status-hovered(over: bool, top: length);
+    /// The own card's custom status row pressed: the dialog that sets it opens.
+    callback custom-status();
 
     property <bool> actions: hover.has-hover || Tabbing.on;
     property <length> ring: Size.person-card-ring;
@@ -632,8 +702,14 @@ export component PersonCard inherits Surface {
                     look: Type.caption;
                     color: Colors.status-danger-text;
                 }
-                if view.custom != "" || view.custom-glyph != "" || view.custom-pictured: CustomLine {
+                if view.custom-row == CustomRowKind.none && (view.custom != "" || view.custom-glyph != "" || view.custom-pictured): CustomLine {
                     view: root.view;
+                }
+                if view.custom-row != CustomRowKind.none: CustomRow {
+                    view: root.view;
+                    pressed => {
+                        root.custom-status();
+                    }
                 }
                 PersonFacts {
                     view: root.view;
@@ -663,6 +739,9 @@ export component PersonCard inherits Surface {
                     copy-label: view.copy-id-label;
                     status-opens(top) => {
                         root.status-opens(own.absolute-position.y - root.absolute-position.y + top);
+                    }
+                    status-hovered(over, top) => {
+                        root.status-hovered(over, own.absolute-position.y - root.absolute-position.y + top);
                     }
                     copy-id => {
                         root.copy-id();

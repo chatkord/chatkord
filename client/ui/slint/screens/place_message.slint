@@ -99,7 +99,8 @@ export struct MessageRowView {
     kind: TimelineRow,
     /// The day, with `TimelineRow.day`.
     day: string,
-    /// The words of the line that marks where the unread begin; empty for none.
+    /// The word on the "New" tag of the line that marks where the unread begin: the day line's own, or the one a
+    /// message draws above itself; empty for none.
     new-mark: string,
     /// A message that opens a run of one author's messages: it shows the author.
     starts-run: bool,
@@ -109,6 +110,10 @@ export struct MessageRowView {
     called: bool,
     /// The author's name.
     author: string,
+    /// The colour of the name, from the highest role they hold that has one, made readable; used while `author-coloured`.
+    author-colour: color,
+    /// Whether a role colours the name: none does in a conversation, for an app or for a former member.
+    author-coloured: bool,
     /// Their picture.
     face: FaceView,
     /// The badge that says the author is an app; empty for none.
@@ -125,6 +130,10 @@ export struct MessageRowView {
     quoted: bool,
     /// The quoted message's author.
     quote-name: string,
+    /// The colour of the quoted author's name, used while `quote-coloured`.
+    quote-colour: color,
+    /// Whether a role colours it.
+    quote-coloured: bool,
     /// The quoted message's picture.
     quote-face: FaceView,
     /// What the quoted message said, on one line; or that it is deleted.
@@ -145,6 +154,8 @@ export struct MessageRowView {
     has-body: bool,
     /// The word that says it was edited; empty while it was not.
     edited: string,
+    /// What the "(edited)" mark says when the pointer rests on it: the date and time of the edit.
+    edited-tip: string,
     /// Whether it is being edited.
     editing: bool,
     /// What the edit holds.
@@ -183,36 +194,94 @@ export struct MessageRowView {
     held: bool,
 }
 
-/// A line that says the day, in rules.
-export component DayLine inherits HorizontalLayout {
-    in property <string> day;
-    spacing: Size.space-s;
-    accessible-role: AccessibleRole.text;
-    accessible-label: day;
-    // A rule is a hairline centred in a stretching cell: a layout gives a bare rectangle no width of its own.
-    Rectangle {
-        horizontal-stretch: 1;
-        Rectangle {
-            y: (parent.height - self.height) / 2;
-            width: parent.width;
-            height: Size.border-width;
-            background: Colors.border-subtle;
+/// The "New" tag that ends a line of the unread: danger, its word in capitals, as tall as the line it stands in.
+component NewTag inherits Rectangle {
+    /// The word.
+    in property <string> said;
+    background: Colors.status-danger-fill;
+    opacity: Size.new-tag-opacity;
+    border-radius: Size.new-tag-radius;
+    accessible-role: none;
+    HorizontalLayout {
+        padding-left: Size.new-tag-pad;
+        padding-right: Size.new-tag-pad;
+        Label {
+            text: root.said.to-uppercase();
+            look: Type.new-tag;
+            color: Colors.status-danger-on-fill;
+            letter-spacing: Size.new-tag-tracking;
+            wrap: no-wrap;
+            accessible-role: none;
         }
     }
-    Label {
-        text: root.day;
-        look: Type.caption-strong;
-        color: Colors.content-muted;
-        wrap: no-wrap;
-        accessible-role: none;
-    }
-    Rectangle {
-        horizontal-stretch: 1;
+}
+
+/// A line that says the day, in rules. Where the first unread message begins under the day, the rules and the date
+/// turn danger, the date stands centred over them, and the "New" tag ends the line.
+export component DayLine inherits Rectangle {
+    /// The whole date, said.
+    in property <string> day;
+    /// The word on the "New" tag; empty while the unread do not begin under this day.
+    in property <string> mark;
+    property <bool> unread: root.mark != "";
+    property <color> rule: root.unread
+        ? Colors.status-danger-fill.with-alpha(Size.unread-rule-opacity)
+        : Colors.border-subtle.with-alpha(Size.divider-rule-opacity);
+    height: Size.day-line;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.unread ? root.day + ", " + root.mark : root.day;
+    HorizontalLayout {
+        padding-left: Size.day-line-pad;
+        padding-right: Size.day-line-pad;
+        // A rule is a stretch centred in a stretching cell: a layout gives a bare rectangle no width of its own.
         Rectangle {
-            y: (parent.height - self.height) / 2;
-            width: parent.width;
-            height: Size.border-width;
-            background: Colors.border-subtle;
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: Size.divider-rule;
+                background: root.rule;
+            }
+        }
+        if !root.unread: HorizontalLayout {
+            padding-left: Size.day-label-pad;
+            padding-right: Size.day-label-pad;
+            Label {
+                text: root.day;
+                look: Type.day-label;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: Size.divider-rule;
+                background: root.rule;
+            }
+        }
+        if root.unread: NewTag {
+            said: root.mark;
+        }
+    }
+    if root.unread: Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: dated.preferred-width;
+        height: parent.height;
+        background: Colors.surface-base;
+        dated := HorizontalLayout {
+            padding-left: Size.day-label-pad;
+            padding-right: Size.day-label-pad;
+            Label {
+                text: root.day;
+                look: Type.day-label;
+                color: Colors.status-danger-text;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
         }
     }
 }
@@ -230,13 +299,15 @@ export global MessageType {
     }
 }
 
-/// The line that says where the unread begin.
+/// The line that says where the unread begin, between two messages of one day: one rule and the "New" tag.
 export component NewLine inherits HorizontalLayout {
-    /// The mark it shows.
+    /// The word on the tag.
     in property <string> said;
     /// What a screen reader is told it marks.
     in property <string> label;
-    alignment: stretch;
+    height: Size.new-line;
+    padding-left: Size.new-line-pad;
+    padding-right: Size.new-line-pad;
     accessible-role: AccessibleRole.text;
     accessible-label: label;
     Rectangle {
@@ -244,24 +315,12 @@ export component NewLine inherits HorizontalLayout {
         Rectangle {
             y: (parent.height - self.height) / 2;
             width: parent.width;
-            height: Size.border-width;
-            background: Colors.accent-fill;
+            height: Size.divider-rule;
+            background: Colors.status-danger-fill.with-alpha(Size.unread-rule-opacity);
         }
     }
-    Rectangle {
-        background: Colors.accent-fill;
-        border-radius: Size.radius-s;
-        HorizontalLayout {
-            padding-left: Size.space-xs;
-            padding-right: Size.space-xs;
-            Label {
-                text: root.said;
-                look: Type.caption-strong;
-                color: Colors.accent-on-fill;
-                wrap: no-wrap;
-                accessible-role: none;
-            }
-        }
+    NewTag {
+        said: root.said;
     }
 }
 
@@ -343,6 +402,8 @@ export component MessageRow inherits Rectangle {
     property <TypeLook> message-look: MessageType.scaled(Type.message, factor);
     property <TypeLook> author-look: MessageType.scaled(Type.author, factor);
     property <TypeLook> stamp-look: MessageType.scaled(Type.stamp, factor);
+    property <TypeLook> edited-box-look: MessageType.scaled(Type.edited-box, factor);
+    property <TypeLook> edited-mark-look: MessageType.scaled(Type.edited-mark, factor);
     property <bool> tools: !message.editing && message.deleted == "" && (touch.has-hover || message.held);
 
     background: message.called ? Colors.accent-tint : (tools ? Colors.surface-raised : transparent);
@@ -413,6 +474,7 @@ export component MessageRow inherits Rectangle {
                     if message.quote-name != "": Label {
                         text: message.quote-name;
                         look: Type.small-strong;
+                        color: message.quote-coloured ? message.quote-colour : Colors.content-primary;
                         wrap: no-wrap;
                     }
                     Label {
@@ -486,6 +548,7 @@ export component MessageRow inherits Rectangle {
                             author-name := Label {
                                 text: message.author;
                                 look: root.author-look;
+                                color: message.author-coloured ? message.author-colour : Colors.content-primary;
                                 wrap: no-wrap;
                                 accessible-role: none;
                             }
@@ -595,10 +658,13 @@ export component MessageRow inherits Rectangle {
                         key: message.body-key;
                         revision: message.body-revision;
                         said: message.body-said;
+                        edited-tip: message.edited-tip;
                         setting: {
                             words: root.message-look,
                             code: Type.mono,
-                            stamp: root.stamp-look,
+                            stamp: root.edited-box-look,
+                            edited-mark: root.edited-mark-look,
+                            edited-gap: Size.edited-gap,
                             edited: message.edited,
                             quote-indent: Size.quote-bar + Size.space-m,
                             code-inset: Size.space-m,

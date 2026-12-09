@@ -59,13 +59,14 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{Clock, chatting, message_id, said, tell, told};
 
     #[test]
     fn an_apps_about_opens_on_its_post_and_goes_with_a_press_outside() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = chatting(&clock);
-        let mut post = said(2, 1, "ada", "Game night starts in one hour.");
+        let mut post = said(2, 1, ADA, "Game night starts in one hour.");
         post.author = chat::Author::App { name: "Home Assistant".into(), webhook_name: "Reminders".into() };
         tell(&mut window, &clock, owls, told(post));
         assert_eq!(window.app_about(), None);

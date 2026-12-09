@@ -11,6 +11,7 @@ import { Pill } from "../components/pill.slint";
 import { ChoiceTrack } from "../components/forms/choice_track.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { Interact } from "../components/interaction.slint";
+import { Frame } from "frame.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { LineGraph } from "../components/call/line_graph.slint";
 import { Divider } from "../components/divider.slint";
@@ -107,7 +108,7 @@ component StatBlock inherits VerticalLayout {
     }
 }
 
-/// How the call's connection is, in a popover over the pane's call panel: the verdict in words and colour, what is
+/// How the call's connection is, in a popover over the user panel's call card: the verdict in words and colour, what is
 /// sent and heard, the round trip, this account's own video, and what the call has carried.
 export component StatsPopover inherits Popover {
     title: Call.stats.title;
@@ -364,10 +365,10 @@ export component SourcePicker inherits Dialog {
     }
 }
 
-/// The call's layers over the whole window: the connection's popover over the pane's call panel, and our own picker.
+/// The call's layers over the whole window: the connection's popover over the user panel's call card, and our own picker.
 export component CallLayer inherits Rectangle {
-    // The room above the call panel the connection popover stands in, under the window's top margin.
-    property <length> stats-room: root.height - Size.account-strip-height - Size.call-panel-height - 3 * Size.space-s;
+    // The room above the user panel the connection popover stands in, under the window's top margin.
+    property <length> stats-room: root.height - Frame.view.panel-bottom - Frame.view.panel-height - 3 * Size.space-s;
 
     // On Slint's popup: Escape or a press outside closes it, closing gives the focus back, and it is kept inside the
     // window. The model builds it as it opens it, so it is shown as it is built.
@@ -383,12 +384,12 @@ export component CallLayer inherits Rectangle {
                 Call.did(CallDid.close-over);
             }
         }
-        // Over the pane's call panel.
+        // Over the user panel's call card.
         stats := PopupWindow {
             // Wider than the pane, it stands over the stage; Slint keeps it inside the window.
             width: Size.info-panel-width;
             x: Size.rail-width + Size.space-s;
-            y: root.height - Size.account-strip-height - Size.call-panel-height - 2 * Size.space-s - self.height;
+            y: root.height - Frame.view.panel-bottom - Frame.view.panel-height - 2 * Size.space-s - self.height;
             close-policy: close-on-click-outside;
             StatsPopover {
                 bounded: true;

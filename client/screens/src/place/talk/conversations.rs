@@ -228,15 +228,28 @@ impl Place {
         }
     }
 
-    /// The unread messages across this account's conversations, for the side pane's "Direct messages" row.
-    pub fn conversations_unread(&self) -> u32 {
+    /// How many of this account's conversations have something unread, for Home's badge.
+    pub fn unread_conversations(&self) -> u32 {
         let Status::Signed(signed) = &self.status else { return 0 };
         match &signed.talk.conversations {
             Loaded::Ready(listed) => {
-                listed.iter().map(|conversation| signed.talk.standing(&conversation.timeline).unread).sum()
+                let unread =
+                    listed.iter().filter(|conversation| signed.talk.standing(&conversation.timeline).unread > 0);
+                u32::try_from(unread.count()).unwrap_or(u32::MAX)
             }
             Loaded::Loading | Loaded::Failed(_) => 0,
         }
+    }
+
+    /// Home's Try again: the conversations are asked for again, as the list stands read.
+    pub(super) fn list_conversations_again(&mut self) -> Vec<Ask> {
+        let served = self.served.on(proto::rules::Switch::Conversations);
+        let Status::Signed(signed) = &mut self.status else { return Vec::new() };
+        if !served {
+            return Vec::new();
+        }
+        signed.talk.conversations = Loaded::Loading;
+        vec![ops::list_conversations()]
     }
 
     /// A member left: their conversation, if this account has one, keeps their name and takes no more messages.
@@ -252,7 +265,7 @@ impl Place {
     }
 
     /// The Message button on a member's popover: their conversation opens, made first when this account has none.
-    pub(super) fn message_member(&mut self, user_id: &MemberId) -> Vec<Ask> {
+    pub(super) fn message_member(&mut self, user_id: &MemberId, told: &mut Option<Told>) -> Vec<Ask> {
         if !self.served.on(proto::rules::Switch::Conversations) || self.me() == Some(user_id) || !self.signed_in() {
             return Vec::new();
         }
@@ -267,19 +280,48 @@ impl Place {
             Status::Reconnecting(_) | Status::Door(_) => None,
         };
         match held {
-            Some(id) => self.open_conversation(&id),
+            Some(id) => self.open_conversation(&id, told),
             None => vec![ops::open_conversation(user_id)],
         }
     }
 
-    /// The conversation `id` open in the content area. Wherever it was opened from, its back arrow leads to the list
-    /// of conversations, the one place that holds it.
-    pub(crate) fn open_conversation(&mut self, id: &ConversationId) -> Vec<Ask> {
+    /// The conversation `id` open in Home's seat, which the window is told to show; nothing while it is not listed.
+    pub(crate) fn open_conversation(&mut self, id: &ConversationId, told: &mut Option<Told>) -> Vec<Ask> {
+        if self.conversation(id).is_none() {
+            return Vec::new();
+        }
+        *told = Some(Told::Conversation(id.clone()));
+        self.seat_home(id)
+    }
+
+    /// The conversation `id` in Home's seat, in place of the one there, which leaves with its scroll; the server's
+    /// content and its call stay as they were. What asks first is returned.
+    pub(crate) fn seat_home(&mut self, id: &ConversationId) -> Vec<Ask> {
         let Some(timeline) = self.conversation(id).map(|conversation| conversation.timeline.clone()) else {
             return Vec::new();
         };
         let owner = Owner::Conversation(id.clone());
-        self.seat(owner, timeline, None, Some(Roll::Conversations))
+        let zone = self.zone.clone();
+        let Status::Signed(signed) = &mut self.status else { return Vec::new() };
+        if signed.home.as_ref().is_some_and(|open| open.owner == owner) {
+            return Vec::new();
+        }
+        let tally = signed.tally(&owner, &timeline);
+        let scroll = self.held.get(&Compose::Timeline(timeline.clone())).map(|held| held.scroll.clone());
+        let open = Discussion::new(owner, timeline, zone, scroll.unwrap_or_default()).tally(tally);
+        let first = open.first_page();
+        if let Some(left) = signed.home.replace(open) {
+            leave(&mut self.held, left);
+        }
+        first.into_iter().collect()
+    }
+
+    /// Home's seat closed, its draft and scroll kept with its timeline.
+    pub(crate) fn leave_home(&mut self) {
+        let Status::Signed(signed) = &mut self.status else { return };
+        if let Some(left) = signed.home.take() {
+            leave(&mut self.held, left);
+        }
     }
 
     /// A message told in a conversation: its brief is the row's preview.
@@ -332,14 +374,18 @@ impl Place {
         Vec::new()
     }
 
-    pub(super) fn conversation_made(&mut self, answer: Result<Box<wire::Conversation>, LinkError>) -> Vec<Ask> {
+    pub(super) fn conversation_made(
+        &mut self,
+        answer: Result<Box<wire::Conversation>, LinkError>,
+        told: &mut Option<Told>,
+    ) -> Vec<Ask> {
         let read = answer.ok().and_then(|told| Conversation::read(&told, self.me()));
         let Some((conversation, standing)) = read else { return Vec::new() };
         let id = conversation.id.clone();
         if let Status::Signed(signed) = &mut self.status {
             signed.talk.keep(conversation, standing);
         }
-        self.open_conversation(&id)
+        self.open_conversation(&id, told)
     }
 }
 
@@ -349,7 +395,7 @@ mod tests {
     use crate::harness::{Clock, conversation_told, conversation_wire, discussion, member, said, tell, timeline_id};
     use crate::place;
     use crate::place::talk::tests::{asks, talk, talkative};
-    use crate::place::{Owner, Panel, Roll, TalkMessage};
+    use crate::place::{Owner, Panel, TalkMessage};
     use crate::window::{Message, PersonFrom};
     use proto::chatkord_v1 as wire;
     use proto::rules::Grant;
@@ -377,10 +423,14 @@ mod tests {
             "its first page: {todo:?}"
         );
         let place = &window.places()[0];
-        let open = place.discussion().expect("the conversation is open");
+        let open = place.home_discussion().expect("the conversation is open at Home");
         assert!(matches!(&open.owner, Owner::Conversation(id) if id.as_str() == "c-bo"));
         assert_eq!(place.panel(), Panel::Discussion);
-        assert!(place.may_send(place::Pane::Content), "a conversation gives its members four words");
+        assert!(
+            place.discussion().is_some_and(|channel| matches!(channel.owner, Owner::Channel(_))),
+            "the channel stays"
+        );
+        assert!(place.may_send(place::Pane::Home), "a conversation gives its members four words");
         assert!(place.composer_gone(open).is_none());
         let again = tell(&mut window, &clock, owls, talk(TalkMessage::Message(member("bo"))));
         assert!(asks(&again).is_empty(), "the one that exists is already open: {again:?}");
@@ -397,7 +447,8 @@ mod tests {
         tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
         let compose = place::Compose::Timeline(timeline_id("t-c-bo"));
         let channels = |window: &mut crate::window::Window| {
-            tell(window, &clock, owls, discussion(place::DiscussionMessage::Draft("see #gen".into())));
+            let draft = place::DiscussionMessage::Draft("see #gen".into());
+            tell(window, &clock, owls, place::Message::Home(draft));
             window.places()[0].choosing(&compose).map(|choosing| {
                 choosing
                     .choices
@@ -423,12 +474,12 @@ mod tests {
         let id = terms::ConversationId::parse("c-gone").unwrap();
         tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
         let place = &window.places()[0];
-        let open = place.discussion().expect("open");
+        let open = place.home_discussion().expect("open");
         let gone = place.composer_gone(open).expect("the line stands in place of the composer");
         assert_eq!(gone.name, None, "their name was never known: the front end says it as a former member");
-        assert!(!place.may_send(place::Pane::Content));
-        assert!(!place.may_attach(place::Pane::Content));
-        assert!(!place.may_react(place::Pane::Content));
+        assert!(!place.may_send(place::Pane::Home));
+        assert!(!place.may_attach(place::Pane::Home));
+        assert!(!place.may_react(place::Pane::Home));
         assert!(place.grants_of(&open.owner).holds(Grant::ChannelRead), "still read");
     }
 
@@ -439,16 +490,86 @@ mod tests {
         conversation_told(&mut window, &clock, owls, conversation_wire("c-bo", Some("bo"), true));
         let id = terms::ConversationId::parse("c-bo").unwrap();
         tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
-        assert!(window.places()[0].may_send(place::Pane::Content));
-        let from = window.places()[0].discussion().and_then(|open| open.from);
-        assert_eq!(from, Some(Roll::Conversations), "opened from no list, its back arrow still leads to its list");
+        assert!(window.places()[0].may_send(place::Pane::Home));
+        assert_eq!(
+            window.places()[0].home_discussion().and_then(|open| open.from),
+            None,
+            "Home has no list to go back to"
+        );
         tell(&mut window, &clock, owls, place::Message::People(place::PeopleMessage::Left(member("bo"))));
         let place = &window.places()[0];
-        let gone = place.composer_gone(place.discussion().unwrap()).expect("no composer now");
+        let gone = place.composer_gone(place.home_discussion().unwrap()).expect("no composer now");
         assert_eq!(gone.name.as_deref(), Some("Bo"), "the name it was known by");
-        let open = place.discussion().unwrap();
+        let open = place.home_discussion().unwrap();
         let bo = chat::Author::Member(member("bo"));
-        assert_eq!(place.author_shown(open, &bo).as_deref(), Some("Bo"), "and their messages keep it");
+        assert_eq!(place.author(open, &bo).name.as_deref(), Some("Bo"), "and their messages keep it");
+    }
+
+    #[test]
+    fn a_conversations_authors_have_no_role_colour() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = talkative(&clock);
+        let mut roles = crate::harness::server_roles();
+        roles[2].colour = Some("#3d7fd6".into());
+        tell(&mut window, &clock, owls, place::Message::Server(place::ServerMessage::RolesListed(Ok(roles))));
+        conversation_told(&mut window, &clock, owls, conversation_wire("c-bo", Some("bo"), true));
+        let id = terms::ConversationId::parse("c-bo").unwrap();
+        tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
+        let place = &window.places()[0];
+        let bo = chat::Author::Member(member("bo"));
+        let in_channel = place.author(place.discussion().unwrap(), &bo);
+        let at_home = place.author(place.home_discussion().unwrap(), &bo);
+        assert_eq!(in_channel.role_colour, Some(proto::rules::Colour::new(0x3D, 0x7F, 0xD6)), "the default role's");
+        assert_eq!(at_home.role_colour, None, "a conversation has no roles");
+        assert_eq!((at_home.name.as_deref(), at_home.colour), (Some("Bo"), in_channel.colour), "all else the same");
+    }
+
+    #[test]
+    fn a_conversation_opened_leaves_the_servers_channel_in_its_seat_and_takes_the_home_seat() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = talkative(&clock);
+        conversation_told(&mut window, &clock, owls, conversation_wire("c-bo", Some("bo"), true));
+        let before = window.places()[0].discussion().map(|open| open.owner.clone());
+        assert!(matches!(before, Some(Owner::Channel(_))), "a channel is open");
+        let id = terms::ConversationId::parse("c-bo").unwrap();
+        let todo = tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
+        assert!(
+            matches!(&asks(&todo)[..], [ask] if matches!(ask.op(), Some(crate::harness::Body::History(read)) if read.timeline_id == timeline_id("t-c-bo").as_str())),
+            "its first page: {todo:?}"
+        );
+        let place = &window.places()[0];
+        assert_eq!(place.discussion().map(|open| open.owner.clone()), before, "the server's content is untouched");
+        assert_eq!(place.roll(), None);
+        assert!(matches!(place.home_discussion().map(|open| &open.owner), Some(Owner::Conversation(_))));
+    }
+
+    #[test]
+    fn the_conversations_unread_are_counted_by_conversation_not_by_message() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = talkative(&clock);
+        for (id, with, unread) in [("c-bo", "bo", 3), ("c-cy", "cy", 1), ("c-di", "di", 0)] {
+            let mut told = conversation_wire(id, Some(with), true);
+            told.standing = Some(wire::TimelineStanding {
+                timeline_id: told.timeline_id.clone(),
+                read: 1,
+                unread,
+                mentions: unread,
+                followed: false,
+            });
+            conversation_told(&mut window, &clock, owls, told);
+        }
+        assert_eq!(window.places()[0].unread_conversations(), 2, "two conversations hold something unread");
+    }
+
+    #[test]
+    fn the_list_is_asked_for_again_on_try_again() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = talkative(&clock);
+        tell(&mut window, &clock, owls, talk(TalkMessage::Conversations(Err(terms::LinkError::Connect))));
+        assert!(matches!(window.places()[0].conversation_rows(), place::Rows::Failed(_)));
+        let todo = tell(&mut window, &clock, owls, talk(TalkMessage::ListConversationsAgain));
+        assert!(matches!(&asks(&todo)[..], [ask] if sends(ask, wire::ListConversations {})), "{todo:?}");
+        assert!(matches!(window.places()[0].conversation_rows(), place::Rows::Loading));
     }
 
     #[test]

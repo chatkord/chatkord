@@ -7,6 +7,8 @@ use super::*;
 pub enum TalkMessage {
     /// A list opened in the content area, from the side pane's row.
     Show(Roll),
+    /// Home's Try again: the conversations are asked for again.
+    ListConversationsAgain,
     /// The conversations the server listed, or why not.
     Conversations(Result<wire::Conversations, LinkError>),
     /// The threads the server says this account follows, or why not.
@@ -35,7 +37,7 @@ pub enum TalkMessage {
     StartThread(MessageId),
     /// The thread pane's close.
     CloseThread,
-    /// The back arrow of a conversation or a thread opened from a list: the list shows again.
+    /// The back arrow of a thread opened from a list: the list shows again.
     Back,
     /// "Follow thread" or "Unfollow thread" on a thread's header.
     Follow {
@@ -70,12 +72,17 @@ impl Place {
         }
     }
 
-    /// Opens what owns the timeline `timeline` in the content area, as a popup's click asks: its channel, its
-    /// conversation or its thread; nothing where it is none this place knows.
-    pub(crate) fn open_timeline(&mut self, timeline: &TimelineId, zone: chat::TimeZone) -> Vec<Ask> {
+    /// Opens what owns the timeline `timeline`, as a popup's click asks: its channel or thread in the content area, its
+    /// conversation at Home (told to the window); nothing where it is none this place knows.
+    pub(crate) fn open_timeline(
+        &mut self,
+        timeline: &TimelineId,
+        zone: chat::TimeZone,
+        told: &mut Option<Told>,
+    ) -> Vec<Ask> {
         match self.owner_of(timeline) {
             Some(Owner::Channel(id)) => self.open_discussion(&id, zone),
-            Some(Owner::Conversation(id)) => self.open_conversation(&id),
+            Some(Owner::Conversation(id)) => self.open_conversation(&id, told),
             Some(Owner::Thread { channel, root }) => {
                 let preview = match &self.status {
                     Status::Signed(signed) => signed.talk.thread(timeline).and_then(|thread| thread.preview.clone()),
@@ -92,7 +99,6 @@ impl Place {
     fn show_roll(&mut self, roll: Roll) -> Vec<Ask> {
         let served = match roll {
             Roll::Threads => self.served.on(proto::rules::Switch::Threads),
-            Roll::Conversations => self.served.on(proto::rules::Switch::Conversations),
         };
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         if !served {
@@ -102,14 +108,10 @@ impl Place {
         // A list that failed is asked for again by opening it.
         let again = match roll {
             Roll::Threads => matches!(signed.talk.followed, Loaded::Failed(_)).then_some(ops::list_followed()),
-            Roll::Conversations => {
-                matches!(signed.talk.conversations, Loaded::Failed(_)).then_some(ops::list_conversations())
-            }
         };
         if let Some(ask) = again {
             match roll {
                 Roll::Threads => signed.talk.followed = Loaded::Loading,
-                Roll::Conversations => signed.talk.conversations = Loaded::Loading,
             }
             todo.push(ask);
         }
@@ -148,16 +150,17 @@ impl Place {
     }
 
     /// The conversation or thread read through: its place in the lists follows what is told.
-    pub(in crate::place) fn on_talk(&mut self, message: TalkMessage) -> Vec<Ask> {
+    pub(in crate::place) fn on_talk(&mut self, message: TalkMessage, told: &mut Option<Told>) -> Vec<Ask> {
         match message {
             TalkMessage::Show(roll) => self.show_roll(roll),
+            TalkMessage::ListConversationsAgain => self.list_conversations_again(),
             TalkMessage::Conversations(answer) => self.conversations_listed(answer),
             TalkMessage::Followed(answer) => self.followed_listed(answer),
             TalkMessage::Opened(told) => self.conversation_opened(&told),
             TalkMessage::Standing { timeline, standing } => self.timeline_standing(&timeline, standing),
-            TalkMessage::Message(user_id) => self.message_member(&user_id),
-            TalkMessage::Made(answer) => self.conversation_made(answer),
-            TalkMessage::OpenConversation(id) => self.open_conversation(&id),
+            TalkMessage::Message(user_id) => self.message_member(&user_id, told),
+            TalkMessage::Made(answer) => self.conversation_made(answer, told),
+            TalkMessage::OpenConversation(id) => self.open_conversation(&id, told),
             TalkMessage::OpenFollowed(timeline) => self.open_followed(&timeline),
             TalkMessage::OpenThread(message) => self.open_thread(&message),
             TalkMessage::StartThread(message) => self.start_thread(&message),
@@ -189,7 +192,19 @@ mod tests {
     use std::time::Instant;
 
     #[test]
-    fn a_list_opens_in_the_content_area_and_a_conversation_from_it_goes_back_to_it() {
+    fn a_list_opens_in_the_content_area_and_a_thread_from_it_goes_back_to_it() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = talkative(&clock);
+        tell(&mut window, &clock, owls, talk(TalkMessage::Show(Roll::Threads)));
+        let place = &window.places()[0];
+        assert_eq!((place.panel(), place.roll()), (Panel::Threads, Some(Roll::Threads)));
+        assert!(place.discussion().is_none(), "the channel gave way to the list");
+        tell(&mut window, &clock, owls, talk(TalkMessage::Back));
+        assert_eq!(window.places()[0].panel(), Panel::Threads, "a list has no list to go back to");
+    }
+
+    #[test]
+    fn the_conversations_rows_are_unread_first_then_newest() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = talkative(&clock);
         for (id, with, unread, last) in [("c-old", "bo", 0, 10), ("c-new", "cy", 0, 50), ("c-unread", "di", 2, 5)] {
@@ -205,23 +220,15 @@ mod tests {
             });
             conversation_told(&mut window, &clock, owls, told);
         }
-        tell(&mut window, &clock, owls, talk(TalkMessage::Show(Roll::Conversations)));
         let place = &window.places()[0];
-        assert_eq!((place.panel(), place.roll()), (Panel::Conversations, Some(Roll::Conversations)));
-        assert!(place.discussion().is_none(), "the channel gave way to the list");
         let place::Rows::Ready(rows) = place.conversation_rows() else { panic!("listed") };
         let order: Vec<&str> = rows.iter().map(|row| row.conversation.id.as_str()).collect();
         assert_eq!(order, ["c-unread", "c-new", "c-old"], "unread first, then newest");
-        assert_eq!(place.conversations_unread(), 2);
         assert_eq!(rows[1].preview.map(|line| (line.mine, line.text)), Some((false, "from cy")));
         let id = terms::ConversationId::parse("c-new").unwrap();
         tell(&mut window, &clock, owls, talk(TalkMessage::OpenConversation(id)));
         let place = &window.places()[0];
-        assert_eq!(
-            (place.panel(), place.discussion().and_then(|open| open.from)),
-            (Panel::Discussion, Some(Roll::Conversations))
-        );
-        tell(&mut window, &clock, owls, talk(TalkMessage::Back));
-        assert_eq!(window.places()[0].panel(), Panel::Conversations, "back to the list it came from");
+        assert_eq!(place.panel(), Panel::Discussion, "the server keeps its channel");
+        assert_eq!(place.home_discussion().and_then(|open| open.from), None);
     }
 }

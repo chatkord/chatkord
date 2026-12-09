@@ -626,6 +626,7 @@ impl Editing for AccessPage {
 mod tests {
     use super::*;
     use crate::channel_window::ChannelPage;
+    use crate::harness::ADA;
     use crate::harness::{
         ADMIN_PLACE, Clock, GENERAL, channel_id, default_role_entry, member, placed_holding, role_entry, role_id, tell,
     };
@@ -697,7 +698,7 @@ mod tests {
             };
             (member(id), named, proto::status::Shown::Online.into())
         };
-        let entries = vec![person("ada", &[ADMIN, MEMBER]), person("grace", &[MODS, MEMBER]), person("bo", &[MEMBER])];
+        let entries = vec![person(ADA, &[ADMIN, MEMBER]), person("grace", &[MODS, MEMBER]), person("bo", &[MEMBER])];
         let page = PeoplePage { entries, next: None, presence: 1 };
         tell(&mut window, clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
         let key = ListKey::Channel(channel_id(GENERAL));
@@ -794,7 +795,7 @@ mod tests {
     #[test]
     fn a_state_that_would_lock_the_asker_out_is_not_offered() {
         let clock = Clock(Instant::now());
-        let ada = Whom::Member(member("ada"));
+        let ada = Whom::Member(member(ADA));
         let marks = vec![
             mark(&everyone(), Grant::ChannelRead, Overwrite::Deny),
             mark(&ada, Grant::ChannelRead, Overwrite::Allow),

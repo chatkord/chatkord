@@ -141,6 +141,7 @@ impl Place {
 mod tests {
     use super::*;
     use crate::call::room::{Event as RoomEvent, Track};
+    use crate::harness::ADA;
     use crate::harness::{
         Clock, ada_in_call, call_says, member, moderator_in_call, owls, sharer_in_call, tell, the_call,
     };
@@ -238,7 +239,7 @@ mod tests {
         );
         let past = place::Message::Call(place::CallMessage::Volume(member("bo"), Audio::Voice, 201));
         assert!(tell(&mut window, &clock, place, past).is_empty(), "no volume past the most");
-        let own = place::Message::Call(place::CallMessage::Volume(member("ada"), Audio::Voice, 40));
+        let own = place::Message::Call(place::CallMessage::Volume(member(ADA), Audio::Voice, 40));
         assert!(tell(&mut window, &clock, place, own).is_empty(), "no volume for one's own sound");
 
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Leave));
@@ -278,7 +279,7 @@ mod tests {
         assert_eq!(share_sound(&mut window, "bo").as_deref(), Some("bo"));
         assert_eq!(the_call(&window).open(), Some(place::Over::ShareSound));
         assert_eq!(share_sound(&mut window, "bo"), None, "a second press closes it");
-        for who in ["ada", "cy", "nobody"] {
+        for who in [ADA, "cy", "nobody"] {
             assert_eq!(share_sound(&mut window, who), None, "nor on {who}, who shares no sound here");
         }
         share_sound(&mut window, "bo");
@@ -309,7 +310,7 @@ mod tests {
         let asked = call_says(&mut window, &clock, place, mute.clone());
         assert_eq!(played(&asked), Some(quiet), "back to the volume before: {asked:?}");
         assert_eq!(window.places()[0].volumes().of(&member("bo"), Audio::Voice), quiet);
-        let own = place::CallMessage::MuteForMe(member("ada"), Audio::Voice);
+        let own = place::CallMessage::MuteForMe(member(ADA), Audio::Voice);
         assert!(call_says(&mut window, &clock, place, own).is_empty(), "never one's own sound");
     }
 

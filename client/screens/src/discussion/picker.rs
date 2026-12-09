@@ -13,6 +13,8 @@ pub enum PickFor {
     Message(MessageId),
     /// The composer: what is picked is written at its cursor.
     Composer,
+    /// The custom status dialog: what is picked is the draft's emoji. Never opened over a discussion.
+    Status,
 }
 
 /// A section of the picker's list, and the tab that scrolls the list to it.
@@ -38,6 +40,32 @@ pub struct Picking {
     /// How many times a tab was pressed: a change says the list scrolls to `section`, which a scroll into view never
     /// bumps.
     pub jump: u32,
+}
+
+impl Picking {
+    /// A picker just opened for `target`: its search empty, at the first section.
+    pub(crate) fn opened(target: PickFor) -> Picking {
+        Picking { target, query: String::new(), section: PickerSection::Recent, jump: 0 }
+    }
+
+    /// Its search typed, taken only while no emoji has a longer name.
+    pub(crate) fn search(&mut self, query: String) {
+        if query.chars().count() <= query_most() {
+            self.query = query;
+        }
+    }
+
+    /// A tab pressed: the list scrolls to `section`, the search cleared.
+    pub(crate) fn jump_to(&mut self, section: PickerSection) {
+        self.query.clear();
+        self.section = section;
+        self.jump += 1;
+    }
+
+    /// The list scrolled so that `section` is in view.
+    pub(crate) fn in_view(&mut self, section: PickerSection) {
+        self.section = section;
+    }
 }
 
 /// What is done in the emoji picker.
@@ -120,32 +148,24 @@ impl Place {
                             && open.timeline().and_then(|timeline| timeline.get(id)).is_some_and(|held| !held.deleted())
                     }
                     PickFor::Composer => grants.holds(Grant::SendMessage),
+                    PickFor::Status => false,
                 };
                 open.menu = None;
-                open.picking = allowed.then_some(Picking {
-                    target,
-                    query: String::new(),
-                    section: PickerSection::Recent,
-                    jump: 0,
-                });
+                open.picking = allowed.then(|| Picking::opened(target));
             }
             PickerMessage::Query(query) => {
-                if let Some(picking) = open.picking.as_mut()
-                    && query.chars().count() <= query_most()
-                {
-                    picking.query = query;
+                if let Some(picking) = open.picking.as_mut() {
+                    picking.search(query);
                 }
             }
             PickerMessage::Section(section) => {
                 if let Some(picking) = open.picking.as_mut() {
-                    picking.query.clear();
-                    picking.section = section;
-                    picking.jump += 1;
+                    picking.jump_to(section);
                 }
             }
             PickerMessage::InView(section) => {
                 if let Some(picking) = open.picking.as_mut() {
-                    picking.section = section;
+                    picking.in_view(section);
                 }
             }
             PickerMessage::Close | PickerMessage::Pick(_) => open.picking = None,
@@ -188,6 +208,7 @@ impl Place {
                 let composing = &mut self.held.entry(compose).or_default().composing;
                 composing.write(completion).then(Vec::new)
             }
+            PickFor::Status => None,
         }
     }
 }

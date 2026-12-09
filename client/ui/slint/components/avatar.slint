@@ -1,6 +1,7 @@
 // A picture of a person or a server.
 
 import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
 import { AvatarLook, AvatarLooks, AvatarSize, FixedLooks } from "@tokens/looks.slint";
 import { Label } from "label.slint";
 
@@ -8,8 +9,12 @@ import { Label } from "label.slint";
 export struct AvatarView {
     /// Whose picture it is, for a screen reader.
     name: string,
-    /// The letters drawn while there is no picture: a person's initials, a server's first letter.
+    /// The letters drawn while there is no picture and no glyph: a server's first letter.
     letters: string,
+    /// The letters' size as a share of the picture's side, set by how many there are.
+    letters-share: float,
+    /// A person's picture without a file stands in the user glyph, never letters.
+    glyph: bool,
     /// The disc's colour: the person's or server's own, or the plain look's.
     fill: color,
     /// The letters' colour, which reads on `fill`.
@@ -30,7 +35,8 @@ export global Pictures {
     in property <[image]> slots;
 }
 
-/// The picture `view` names at `size`: its own where it has one and the host painted it, else its letters on its disc.
+/// The picture `view` names at `size`: its own where it has one and the host painted it, else its glyph or its letters
+/// on its disc.
 export component Avatar {
     /// What it shows.
     in property <AvatarView> view;
@@ -58,17 +64,28 @@ export component Avatar {
             image-fit: cover;
             accessible-role: none;
         }
-        if painted.width == 0: Label {
+        if painted.width == 0 && view.glyph: Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.side * Size.avatar-glyph-share;
+            height: self.width;
+            source: Icons.user-fill;
+            colorize: view.ink;
+            image-fit: contain;
+            accessible-role: none;
+        }
+        if painted.width == 0 && !view.glyph: Label {
             text: view.letters;
             look: {
-                size: look.initials.size * root.side / look.side,
-                line-height: look.initials.line-height * root.side / look.side,
+                size: view.letters-share * root.side,
+                line-height: view.letters-share * root.side,
                 weight: look.initials.weight,
                 family: look.initials.family,
                 italic: look.initials.italic,
             };
             color: view.ink;
             wrap: no-wrap;
+            transform-scale: min(1, root.side * Size.acronym-fit-share / max(1px, self.preferred-width));
             horizontal-alignment: center;
             accessible-role: none;
         }

@@ -314,7 +314,11 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
             }
         }
         // The forms have their own dialogs (`forms`).
-        Asking::Invite(_) | Asking::MakeChannel(_) | Asking::SetUp(_) | Asking::Profile(_) => return None,
+        Asking::Invite(_)
+        | Asking::MakeChannel(_)
+        | Asking::SetUp(_)
+        | Asking::Profile(_)
+        | Asking::CustomStatus(_) => return None,
     };
     Some((said.say(&title).into(), view))
 }

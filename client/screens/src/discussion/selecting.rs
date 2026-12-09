@@ -199,7 +199,7 @@ mod tests {
     use crate::window::Window;
     use std::time::Instant;
 
-    const ADA: &str = "ada";
+    use crate::harness::ADA;
     const ROW: RowKey = RowKey::Message(2);
 
     /// A spot in `one two\nthree`: `at` anywhere, the word and the paragraph around the second word.

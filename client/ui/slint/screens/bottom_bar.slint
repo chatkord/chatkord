@@ -1,0 +1,151 @@
+// The mobile bottom bar: Home, Voice while a call is live, and You, under the navigation page and the person's own page.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+
+/// What a tab opens.
+export enum TabKind {
+    /// The navigation page: the rail and the pane.
+    home,
+    /// The call the person is in.
+    voice,
+    /// The person's own page.
+    you,
+}
+
+/// A tab as Rust says it.
+export struct TabView {
+    /// What it opens.
+    kind: TabKind,
+    /// Its words, which also name it for a screen reader.
+    label: string,
+    /// Whether the bar is under the page it opens.
+    chosen: bool,
+}
+
+/// The bar as Rust says it.
+export struct BottomBarView {
+    /// What a screen reader names the bar.
+    label: string,
+    /// The tabs, left to right.
+    tabs: [TabView],
+    /// The person's own picture and status, which the You tab shows in place of an icon.
+    you: FaceView,
+}
+
+/// The bar's view, and what a person does in it.
+export global BottomBar {
+    /// What it shows now.
+    in property <BottomBarView> view;
+    /// A tab pressed.
+    callback pressed(kind: TabKind);
+}
+
+/// One tab: its icon over its words, an equal share of the bar's width.
+component BottomTab inherits Rectangle {
+    /// What it is.
+    in property <TabView> tab;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    // Voice is the colour of being online; the others say which page the bar is under.
+    property <color> ink: tab.kind == TabKind.voice ? Colors.presence-online
+        : tab.chosen ? Colors.content-primary : Colors.content-muted;
+
+    forward-focus: scope;
+    horizontal-stretch: 1;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: tab.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: tab.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: Size.bottom-tab-gap;
+        padding-top: Size.bottom-tab-pad;
+        padding-bottom: Size.bottom-tab-pad;
+        HorizontalLayout {
+            alignment: center;
+            if tab.kind == TabKind.home: Icon {
+                source: Icons.house-fill;
+                size: Size.bottom-tab-icon;
+                tint: root.ink;
+            }
+            if tab.kind == TabKind.voice: Icon {
+                source: Icons.speaker-high-fill;
+                size: Size.bottom-tab-icon;
+                tint: root.ink;
+            }
+            if tab.kind == TabKind.you: Face {
+                view: BottomBar.view.you;
+                size: AvatarSize.s;
+                side: Size.bottom-tab-icon;
+                ground: Colors.surface-page;
+                accessible-role: none;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Label {
+                text: tab.label;
+                look: Type.tab-label;
+                color: root.ink;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.row-radius;
+    }
+}
+
+/// The bar: a region of the window at its foot, under a rule, laid out where the frame puts it.
+export component BottomBarRegion inherits Rectangle {
+    background: Colors.surface-page;
+    accessible-role: AccessibleRole.tab-list;
+    accessible-label: BottomBar.view.label;
+    VerticalLayout {
+        Rectangle {
+            height: Size.border-width;
+            background: Colors.border-dialog;
+            accessible-role: none;
+        }
+        HorizontalLayout {
+            for tab in BottomBar.view.tabs: BottomTab {
+                tab: tab;
+                clicked => {
+                    BottomBar.pressed(tab.kind);
+                }
+            }
+        }
+    }
+}

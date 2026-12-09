@@ -2,8 +2,8 @@
 //! is a public fact or is bound to `_` as private: a device or a server's member never gets in by being forgotten.
 
 use crate::{
-    CallChat, CallView, CameraSettings, EmojiPicks, Look, Members, Motion, Remembered, ShareQuality, Startup, State,
-    VoiceProcessing,
+    CallChat, CallView, CameraSettings, EmojiPicks, HomeRail, Look, Members, Motion, Remembered, ShareQuality, Startup,
+    State, VoiceProcessing,
 };
 use design::{MessageScale, MotionPreference, Preference};
 use report::{Fact, Full, Section, word};
@@ -84,7 +84,7 @@ fn share_rows(rows: &mut Section, share: &ShareQuality) -> Result<(), Full> {
 }
 
 fn look_rows(rows: &mut Section, look: &Look) -> Result<(), Full> {
-    let Look { theme, zoom, motion, pane, call, members, messages, call_chat, previews } = look;
+    let Look { theme, zoom, motion, pane, call, members, messages, call_chat, previews, home } = look;
     rows.push("theme", &theme_word(*theme))?;
     rows.push("zoom percent", &zoom.percent())?;
     rows.push("motion", &motion_word(*motion))?;
@@ -101,7 +101,10 @@ fn look_rows(rows: &mut Section, look: &Look) -> Result<(), Full> {
     let CallChat { shown, width } = call_chat;
     rows.push("call chat", shown)?;
     rows.push("call chat width", &width.whole())?;
-    rows.push("link previews", previews)
+    rows.push("link previews", previews)?;
+    let HomeRail { inline, count_collapsed } = home;
+    rows.push("home conversations in the rail", inline)?;
+    rows.push("home counts them put away", count_collapsed)
 }
 
 fn processing_rows(rows: &mut Section, processing: &VoiceProcessing) -> Result<(), Full> {

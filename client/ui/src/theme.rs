@@ -67,6 +67,7 @@ where
     shadows.set_knob(layers(Lift::Knob, look.scheme, zoom));
     shadows.set_handle(layers(Lift::Handle, look.scheme, zoom));
     shadows.set_thumb(layers(Lift::Thumb, look.scheme, zoom));
+    shadows.set_new_pill(layers(Lift::NewPill, look.scheme, zoom));
     window.global::<Motion<'_>>().set_reduced(look.motion == MotionPreference::Reduced);
     window.global::<Zoom<'_>>().set_factor(zoom);
 }

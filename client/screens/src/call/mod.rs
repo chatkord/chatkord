@@ -33,6 +33,7 @@ use words::{Failure, Phrase, Sentence};
 
 mod call_chat;
 pub(crate) mod camera;
+mod card;
 mod card_tools;
 mod end;
 pub(crate) mod fit;
@@ -59,6 +60,7 @@ mod strip;
 pub(crate) mod voice;
 pub(crate) mod voice_settings;
 
+pub use card::*;
 pub use card_tools::*;
 pub use end::*;
 use grants::*;

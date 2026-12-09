@@ -1,0 +1,679 @@
+// The user panel, floated over the foot of the rail and the pane: the call card over the account's row. It is drawn
+// where the frame puts it; its person's popover, its mute, deafen and cog are its own, and the card's buttons speak
+// for the call.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Tone, Tones } from "../components/callout.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { KeyHintBubble } from "../components/key_hint.slint";
+import { TooltipBubble } from "../components/tooltip.slint";
+import { Call, CallDid } from "call_model.slint";
+import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+
+/// An emoji of a custom status: a glyph, or a slot of `Pictures` for a server's own.
+export struct EmojiView {
+    /// The glyph, empty for none.
+    glyph: string,
+    /// Whether a picture is drawn, and which slot.
+    pictured: bool,
+    picture: int,
+}
+
+/// How a camera or share button of the call card stands.
+export enum MediaState {
+    /// Offered, not sending.
+    off,
+    /// Offered and sending.
+    on,
+    /// Offered, the call not joined yet: drawn dim, its tooltip saying it waits.
+    waiting,
+}
+
+/// The call card as Rust says it.
+export struct CallCardView {
+    /// Whether a call is live or being made again.
+    shown: bool,
+    /// The colour its words say: success joined, warning while not answered, danger once dropped.
+    tone: Tone,
+    /// "In voice chat", "Connecting...", "Disconnected".
+    status: string,
+    /// How many of the signal's four arcs are lit, and in what colour; plain while no round trip was measured, when
+    /// the glyph is drawn unlit.
+    bars: int,
+    signal: Tone,
+    /// What the signal's tooltip says, "Ping: 38ms"; empty while no round trip was measured.
+    ping: string,
+    /// The status opens the connection's details, which only a joined call has.
+    details: bool,
+    /// "Night Owls / Lounge", and what pressing it says it does.
+    place: string,
+    jump: string,
+    /// Audio processing's name, and whether it is on.
+    processing: string,
+    processing-on: bool,
+    /// Leaving the call.
+    leave: string,
+    /// The camera button's name, whether it is offered, and how it stands.
+    camera: string,
+    camera-shown: bool,
+    camera-state: MediaState,
+    /// The share button's name, whether it is offered, and how it stands.
+    share: string,
+    share-shown: bool,
+    share-state: MediaState,
+}
+
+/// The user panel as Rust says it.
+export struct UserPanelView {
+    /// Whether an account stands behind it.
+    shown: bool,
+    /// The account's picture and status dot.
+    face: FaceView,
+    /// The name others see.
+    name: string,
+    /// What it says under the name: the custom status's words or the status word.
+    status: string,
+    /// The custom status's emoji, where it has one.
+    emoji: EmojiView,
+    /// The username, which rolls up in the status's place under the pointer; empty for none.
+    username: string,
+    /// The person's name for a screen reader: whose menu it opens.
+    label: string,
+    /// Whether the person opens their popover.
+    can-open: bool,
+    /// The microphone is shown off, and its button's name.
+    muted: bool,
+    mute-label: string,
+    /// The caps of the keys that mute, shown under the button's name in its tooltip.
+    mute-keys: [string],
+    /// The headphones are shown off, and its button's name.
+    deafened: bool,
+    deafen-label: string,
+    deafen-keys: [string],
+    /// The cog's name, the caps of its keys, and whether it is offered.
+    cog-label: string,
+    settings-keys: [string],
+    cog: bool,
+    /// What a screen reader names the buttons together.
+    controls-label: string,
+    /// The call card.
+    card: CallCardView,
+}
+
+/// The panel's view, and what a person does in it.
+export global UserPanel {
+    /// What it shows now.
+    in property <UserPanelView> view;
+    /// The person pressed: their popover.
+    callback account();
+    /// The microphone button pressed.
+    callback mute();
+    /// The headphones button pressed.
+    callback deafen();
+    /// The cog pressed, or its key: the settings open.
+    callback settings();
+    /// Audio processing pressed.
+    callback processing();
+    /// A key pressed with the modifiers held, as the window reports it: the text it makes, then control, shift and alt.
+    /// Whether it was one of the panel's shortcuts, which then did its work.
+    callback pressed(string, bool, bool, bool) -> bool;
+}
+
+/// How a button of the panel is washed: bare at rest, or in the ink of what it says.
+enum PanelTone {
+    /// A control as it is.
+    rest,
+    /// Muted or deafened: the danger ink.
+    danger,
+    /// A setting that is on: the selected ground.
+    selected,
+    /// A camera or a share that is on: the online colour.
+    on,
+}
+
+/// A square button of the panel: its glyph in the control ink, washed under the pointer, its name in a tooltip with
+/// the keys that press it. In the media row it stands in the room it is given, edged.
+component PanelButton inherits Rectangle {
+    /// Its glyph, and its name.
+    in property <image> icon;
+    in property <string> label;
+    /// The caps of the keys that do the same, empty for none.
+    in property <[string]> caps;
+    /// How it is washed.
+    in property <PanelTone> tone: PanelTone.rest;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// It is a button of the call card's media row: edged, and faint while it cannot be pressed.
+    in property <bool> media;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    out property <bool> has-hover: touch.has-hover;
+    property <bool> over: touch.has-hover && enabled;
+    property <color> ink: tone == PanelTone.danger ? Colors.shell-danger-text
+        : tone == PanelTone.on ? Colors.presence-online
+        : tone == PanelTone.selected ? Colors.content-primary
+        : over ? Colors.shell-control-button-hover-text : Colors.shell-control-button-text;
+    height: Size.user-panel-button;
+    min-width: Size.user-panel-button;
+    border-radius: Size.user-panel-button-radius;
+    background: tone == PanelTone.danger ? (!enabled ? (touch.has-hover ? Colors.shell-danger-wash-disabled-hover : Colors.shell-danger-wash)
+            : over ? Colors.shell-danger-wash-hover : Colors.shell-danger-wash)
+        : tone == PanelTone.on ? (over ? Colors.shell-media-on-hover : Colors.shell-media-on)
+        : tone == PanelTone.selected ? (over ? Colors.shell-selected-hover : Colors.surface-pressed)
+        : over ? Colors.shell-control-button-hover
+        : media ? Colors.shell-media-rest : transparent;
+    border-width: media ? Size.border-width : 0;
+    border-color: tone == PanelTone.on ? Colors.shell-media-on-edge
+        : over ? Colors.surface-pressed : Colors.surface-hover;
+    opacity: enabled ? 1 : Size.control-dim;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+
+    Icon {
+        source: icon;
+        size: Size.user-panel-button-icon;
+        tint: ink;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    Tooltip {
+        KeyHintBubble {
+            text: root.label;
+            caps: root.caps;
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}
+
+/// The signal glyph of the call card: a dot and four arcs growing from it, `bars` of them lit in the colour of how the
+/// connection feels, in a box `Size.signal-box` square.
+component SignalGlyph inherits Rectangle {
+    /// How many arcs are lit, and in what colour.
+    in property <int> bars;
+    in property <Tone> tone;
+    property <color> lit: tone == Tone.plain ? Colors.content-tertiary : Tones.fill(tone);
+    property <length> line: 2 * Size.border-width;
+    property <length> room: Size.icon-s;
+    // Fluxer's: the arcs are about a corner half a line in, each a quarter of the room further out than the last.
+    property <length> corner: line / 2;
+    property <length> step: (room - line) / 4;
+    property <length> dot: 2 * line - Size.border-width;
+    width: Size.signal-box;
+    height: Size.signal-box;
+    accessible-role: none;
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: room;
+        height: room;
+        Rectangle {
+            x: corner - dot / 2;
+            y: room - corner - dot / 2;
+            width: dot;
+            height: dot;
+            border-radius: dot / 2;
+            background: lit;
+        }
+        for arc in [1, 2, 3, 4]: Path {
+            x: 0;
+            y: 0;
+            width: room;
+            height: room;
+            viewbox-width: room / 1px;
+            viewbox-height: room / 1px;
+            stroke: tone != Tone.plain && arc <= bars ? lit : Colors.shell-tertiary-muted;
+            stroke-width: line;
+            stroke-line-cap: round;
+            fill: transparent;
+            MoveTo {
+                x: corner / 1px;
+                y: (room - corner - step * arc) / 1px;
+            }
+            ArcTo {
+                x: (corner + step * arc) / 1px;
+                y: (room - corner) / 1px;
+                radius-x: step * arc / 1px;
+                radius-y: step * arc / 1px;
+                sweep: true;
+            }
+        }
+    }
+}
+
+/// The place line of the call card, underlined under the pointer: it jumps to the call. It is laid out a caption line
+/// tall, and takes a press a small target tall, reaching into the gaps around it.
+component PlaceLine inherits Rectangle {
+    /// What it says, and the name of what pressing it does.
+    in property <string> text;
+    in property <string> label;
+    /// Pressed.
+    callback clicked();
+    height: Type.caption.line-height;
+    forward-focus: scope;
+
+    HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            width: min(root.width, shown.preferred-width);
+            shown := Label {
+                width: parent.width;
+                text: root.text;
+                look: Type.caption;
+                color: Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Rectangle {
+                y: parent.height - Size.border-width;
+                height: Size.border-width;
+                background: touch.has-hover ? Colors.content-secondary : transparent;
+            }
+        }
+    }
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: max(parent.height, Size.small-target);
+        accessible-role: button;
+        accessible-label: root.label;
+        accessible-action-default => {
+            root.clicked();
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+        scope := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.clicked();
+                    return accept;
+                }
+                reject
+            }
+        }
+        FocusRing {
+            shown: scope.has-focus;
+            radius: Size.user-panel-button-radius;
+        }
+    }
+}
+
+/// The call card: where the call stands and how its connection feels, then its place, then the camera and the share
+/// where either is offered.
+component CallCard inherits Rectangle {
+    property <CallCardView> card: UserPanel.view.card;
+    property <color> ink: Tones.fill(card.tone);
+    height: body.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: card.place;
+
+    body := VerticalLayout {
+        padding: Size.call-card-pad;
+        spacing: Size.call-card-gap;
+        HorizontalLayout {
+            spacing: Size.call-card-row-gap;
+            height: max(Size.signal-box, Size.call-card-button);
+            Rectangle {
+                width: Size.signal-box;
+                SignalGlyph {
+                    y: (parent.height - self.height) / 2;
+                    bars: card.bars;
+                    tone: card.signal;
+                }
+                if card.ping != "": Tooltip {
+                    TooltipBubble {
+                        text: card.ping;
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0;
+                forward-focus: details-scope;
+                accessible-role: button;
+                accessible-label: card.status;
+                accessible-enabled: card.details;
+                accessible-expandable: card.details;
+                accessible-expanded: card.details && Call.stats.shown;
+                accessible-action-default => {
+                    if card.details {
+                        Call.did(CallDid.stats);
+                    }
+                }
+                details-scope := FocusScope {
+                    enabled: card.details;
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if event.text == " " || event.text == Key.Return {
+                            Call.did(CallDid.stats);
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                FocusRing {
+                    shown: details-scope.has-focus;
+                    radius: Size.user-panel-button-radius;
+                }
+                Label {
+                    width: parent.width;
+                    text: card.status;
+                    look: Type.call-state;
+                    color: root.ink;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    accessible-role: none;
+                }
+                TouchArea {
+                    enabled: card.details;
+                    mouse-cursor: card.details ? pointer : default;
+                    clicked => {
+                        Call.did(CallDid.stats);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Size.call-card-button-gap;
+                alignment: end;
+                PanelButton {
+                    width: Size.call-card-button;
+                    icon: Icons.waveform-bold;
+                    label: card.processing;
+                    tone: card.processing-on ? PanelTone.selected : PanelTone.rest;
+                    clicked => {
+                        UserPanel.processing();
+                    }
+                }
+                PanelButton {
+                    width: Size.call-card-button;
+                    icon: Icons.phone-x-fill;
+                    label: card.leave;
+                    clicked => {
+                        Call.did(CallDid.panel-leave);
+                    }
+                }
+            }
+        }
+        PlaceLine {
+            text: card.place;
+            label: card.jump;
+            clicked => {
+                Call.did(CallDid.open-call);
+            }
+        }
+        if card.camera-shown || card.share-shown: Rectangle {
+            height: Size.call-card-media;
+            HorizontalLayout {
+                spacing: Size.call-card-media-gap;
+                if card.camera-shown: PanelButton {
+                    horizontal-stretch: 1;
+                    media: true;
+                    enabled: card.camera-state != MediaState.waiting;
+                    icon: card.camera-state == MediaState.on ? Icons.camera-fill : Icons.camera-slash-fill;
+                    label: card.camera;
+                    tone: card.camera-state == MediaState.on ? PanelTone.on : PanelTone.rest;
+                    clicked => {
+                        Call.did(CallDid.camera);
+                    }
+                }
+                if card.share-shown: PanelButton {
+                    horizontal-stretch: 1;
+                    media: true;
+                    enabled: card.share-state != MediaState.waiting;
+                    icon: Icons.monitor-play-bold;
+                    label: card.share;
+                    tone: card.share-state == MediaState.on ? PanelTone.on : PanelTone.rest;
+                    clicked => {
+                        Call.did(CallDid.panel-share);
+                    }
+                }
+            }
+        }
+    }
+    // The edge between the card and the account's row under it.
+    Rectangle {
+        y: parent.height - Size.border-width;
+        height: Size.border-width;
+        background: Colors.shell-call-card-edge;
+    }
+}
+
+/// The account's status line: its words, and under the pointer where `rolls` the username, which the status gives way
+/// to by rolling up.
+component StatusRoll inherits Rectangle {
+    /// The two lines, and the emoji before the first.
+    in property <string> first;
+    in property <string> second;
+    in property <EmojiView> emoji;
+    /// The second is shown in the first's place.
+    in property <bool> rolled;
+    height: Type.user-status.line-height;
+    clip: true;
+
+    Rectangle {
+        y: rolled ? parent.height * 1.07 : 0;
+        width: parent.width;
+        height: parent.height;
+        opacity: rolled ? 0 : 1;
+        animate y, opacity {
+            duration: Motion.reduced ? 0ms : Time.user-roll;
+            easing: ease;
+        }
+        HorizontalLayout {
+            spacing: Size.space-xxs;
+            if emoji.pictured: Image {
+                width: Type.user-status.line-height;
+                height: Type.user-status.line-height;
+                source: Pictures.slots[emoji.picture];
+                image-fit: contain;
+                accessible-role: none;
+            }
+            if !emoji.pictured && emoji.glyph != "": Text {
+                text: emoji.glyph;
+                font-family: Type.emoji-family;
+                font-size: Type.user-status.size;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            Label {
+                text: root.first;
+                look: Type.user-status;
+                color: Colors.content-muted;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+    if second != "": Label {
+        x: 0;
+        y: rolled ? 0 : parent.height * 1.07;
+        width: parent.width;
+        opacity: rolled ? 1 : 0;
+        text: root.second;
+        look: Type.user-status;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: none;
+        animate y, opacity {
+            duration: Motion.reduced ? 0ms : Time.user-roll;
+            easing: ease;
+        }
+    }
+}
+
+/// The account's row: the person, then the microphone, the headphones and the cog.
+component UserRow inherits Rectangle {
+    /// The status rolls up to the username under the pointer.
+    in property <bool> rolls;
+    property <UserPanelView> view: UserPanel.view;
+    property <bool> open: Menus.person.open && Menus.spot.origin == MenuOrigin.account-bar;
+    height: Size.user-panel-row;
+    accessible-role: groupbox;
+    accessible-label: view.controls-label;
+
+    HorizontalLayout {
+        padding-left: Size.user-panel-pad-start;
+        padding-right: Size.user-panel-pad-end;
+        padding-top: Size.user-panel-pad-y;
+        padding-bottom: Size.user-panel-pad-y;
+        spacing: Size.user-panel-gap;
+        person := Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+            // The popover stands over the row's start.
+            MenuHost {
+                origin: MenuOrigin.account-bar;
+                x: 0;
+                y: 0;
+            }
+            // Drawn behind the person, past the room they take.
+            Rectangle {
+                x: -Size.user-panel-wash-inset;
+                y: -Size.user-panel-wash-inset;
+                width: parent.width + 2 * Size.user-panel-wash-inset;
+                height: parent.height + 2 * Size.user-panel-wash-inset;
+                border-radius: Size.user-panel-wash-radius;
+                background: (root.open || touch.has-hover) && view.can-open ? Colors.shell-panel-person-hover : transparent;
+            }
+            HorizontalLayout {
+                spacing: Size.space-s;
+                cross-axis-alignment: center;
+                Face {
+                    view: root.view.face;
+                    size: AvatarSize.m;
+                    side: Size.user-panel-avatar;
+                    ground: Colors.shell-panel-control;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: Size.border-width;
+                    Label {
+                        text: root.view.name;
+                        look: Type.user-name;
+                        color: Colors.content-primary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        height: Type.user-name.line-height;
+                    }
+                    StatusRoll {
+                        first: root.view.status;
+                        second: root.view.username;
+                        emoji: root.view.emoji;
+                        rolled: root.rolls && touch.has-hover && root.view.username != "";
+                    }
+                }
+            }
+            touch := TouchArea {
+                enabled: view.can-open;
+                mouse-cursor: view.can-open ? pointer : default;
+                accessible-role: button;
+                accessible-label: view.label;
+                accessible-enabled: view.can-open;
+                clicked => {
+                    UserPanel.account();
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: Size.user-panel-button-gap;
+            PanelButton {
+                width: Size.user-panel-button;
+                icon: view.muted ? Icons.microphone-slash-fill : Icons.microphone-fill;
+                label: view.mute-label;
+                caps: view.mute-keys;
+                tone: view.muted ? PanelTone.danger : PanelTone.rest;
+                clicked => {
+                    UserPanel.mute();
+                }
+            }
+            PanelButton {
+                width: Size.user-panel-button;
+                icon: view.deafened ? Icons.speaker-slash : Icons.speaker-high;
+                label: view.deafen-label;
+                caps: view.deafen-keys;
+                tone: view.deafened ? PanelTone.danger : PanelTone.rest;
+                clicked => {
+                    UserPanel.deafen();
+                }
+            }
+            if view.cog: PanelButton {
+                width: Size.user-panel-button;
+                icon: Icons.gear;
+                label: view.cog-label;
+                caps: view.settings-keys;
+                clicked => {
+                    UserPanel.settings();
+                }
+            }
+        }
+    }
+}
+
+/// The panel: its ground and the 1 px ring inset in its edge, the call card over the account's row. Its frame puts it
+/// and sizes it; its row stands at its foot, and the card over it.
+export component UserPanelRegion inherits Rectangle {
+    /// Its status rolls up to the username under the pointer: a pointer at the desktop width.
+    in property <bool> rolls;
+    background: Colors.shell-panel-control;
+    border-radius: Size.user-panel-radius;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: UserPanel.view.controls-label;
+
+    VerticalLayout {
+        alignment: end;
+        if UserPanel.view.card.shown: CallCard { }
+        UserRow {
+            rolls: root.rolls;
+        }
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: Size.border-width;
+        border-color: Colors.shell-panel-ring;
+    }
+}

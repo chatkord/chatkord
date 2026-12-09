@@ -191,7 +191,7 @@ const fn settings_page(target: SettingsTarget) -> SettingsPage {
 /// What pressing the list's `target` sends; while a search is applied, a page opens by the search, which ends it.
 fn act(window: &Window, target: SettingsTarget, searching: bool) -> Option<WindowMessage> {
     let account =
-        |page| Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::OpenAccount(page))));
+        |page| Some(WindowMessage::At(window.account()?.id(), PlaceMessage::Page(PageMessage::OpenAccount(page))));
     if searching && !matches!(target, SettingsTarget::Server(_) | SettingsTarget::Channel(_)) {
         return Some(WindowMessage::SettingsSearch(screens::SettingsSearchMessage::Open(target)));
     }
@@ -200,10 +200,10 @@ fn act(window: &Window, target: SettingsTarget, searching: bool) -> Option<Windo
         SettingsTarget::Profile => account(AccountPage::Profile),
         SettingsTarget::Account => account(AccountPage::Account),
         SettingsTarget::Server(page) => {
-            Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::Settings(page))))
+            Some(WindowMessage::At(window.account()?.id(), PlaceMessage::Page(PageMessage::Settings(page))))
         }
         SettingsTarget::Channel(page) => {
-            Some(WindowMessage::At(window.open()?.id(), PlaceMessage::Page(PageMessage::ChannelPage(page))))
+            Some(WindowMessage::At(window.account()?.id(), PlaceMessage::Page(PageMessage::ChannelPage(page))))
         }
     }
 }
@@ -226,15 +226,15 @@ fn leave(window: &Window, open: &SettingsTarget) -> Option<WindowMessage> {
     match open {
         SettingsTarget::Device(_) => Some(WindowMessage::CloseDevice),
         SettingsTarget::Profile | SettingsTarget::Account => {
-            let id = window.open()?.id();
+            let id = window.account()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseAccount)))
         }
         SettingsTarget::Server(_) => {
-            let id = window.open()?.id();
+            let id = window.account()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseSettings)))
         }
         SettingsTarget::Channel(_) => {
-            let id = window.open()?.id();
+            let id = window.account()?.id();
             Some(WindowMessage::At(id, PlaceMessage::Page(PageMessage::CloseChannelSettings)))
         }
     }
@@ -373,7 +373,7 @@ fn unsaved(window: &Window, page: bool) -> UnsavedView {
 
 /// The person's own picture, as the profile card and the messages preview show it.
 fn own_avatar(window: &Window, held: &Held, profile: &screens::ProfileCard) -> crate::AvatarView {
-    let place = window.open();
+    let place = window.account();
     let colouring = place
         .and_then(|place| place.profile_preview().or_else(|| place.own_colour()))
         .map_or(crate::bind::place_held::Colouring::Plain, crate::bind::place_held::Colouring::Called);
@@ -392,7 +392,7 @@ fn own_avatar(window: &Window, held: &Held, profile: &screens::ProfileCard) -> c
 fn card(window: &Window, held: &Held, list: &screens::SettingsList) -> ProfileCardView {
     let words = window.words();
     let Some(profile) = &list.profile else { return ProfileCardView::default() };
-    let status = window.open().and_then(|place| window.account_line(place.id()));
+    let status = window.account().and_then(|place| window.account_line(place.id()));
     let face = crate::bind::place_held::face(own_avatar(window, held, profile), status);
     ProfileCardView {
         shown: true,
@@ -492,7 +492,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
         }),
     );
     *kept.foot.borrow_mut() = list.foot.and_then(|foot| {
-        let place = window.open()?;
+        let place = window.account()?;
         let open = place.channel_window()?;
         match (foot, open.key()) {
             (SettingsFoot::DeleteChannel, ListKey::Channel(id)) => {
@@ -516,8 +516,8 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
     };
     let zoom = held.zoom.get();
     let card_at = frame.settings_card();
-    kept.place.set(window.open().map(Place::id));
-    let signed = window.open().filter(|place| place.signed_in()).map(Place::id);
+    kept.place.set(window.account().map(Place::id));
+    let signed = window.account().filter(|place| place.signed_in()).map(Place::id);
     *kept.profile.borrow_mut() = act(window, SettingsTarget::Profile, searching).filter(|_| list.profile.is_some());
     *kept.sign_out.borrow_mut() = signed.filter(|_| list.sign_out).map(|id| WindowMessage::Pick(id, Pick::SignOut));
     crate::bind::rows(&kept.footer, window.client_info().iter().map(|line| rows::spoken(line, words)));
@@ -598,7 +598,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
                 view.licences_facts = licences::view(window, &kept.licences);
             }
             SettingsTarget::Profile => {
-                if let Some((place, open)) = window.open().and_then(|place| place.account().map(|open| (place, open))) {
+                if let Some((place, open)) =
+                    window.account().and_then(|place| place.account().map(|open| (place, open)))
+                {
                     let sheet = ui.global::<crate::AccountSheet<'_>>();
                     super::update(&sheet.get_view(), account::view(window, place, open, held), |now| {
                         sheet.set_view(now);
@@ -611,7 +613,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
             | SettingsTarget::Channel(_) => {}
         }
         if matches!(open, SettingsTarget::Server(_) | SettingsTarget::Channel(_)) {
-            if let Some(place) = window.open() {
+            if let Some(place) = window.account() {
                 let made = match open {
                     SettingsTarget::Server(page) => {
                         server_page(window, ui, place, page, &frame, held);

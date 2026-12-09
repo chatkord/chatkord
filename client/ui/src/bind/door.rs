@@ -95,9 +95,12 @@ fn avatar(
     let slot = picture.map(|picture| {
         pictures.slot(&Painted::Picture { picture: *picture, radius: design::RAIL_RADIUS, faint: false })
     });
+    let (glyph, letters, letters_share) = super::place_held::standing(screens::Stand::server(name));
     AvatarView {
         name: said(name),
-        letters: said(screens::initials(name).chars().take(1).collect::<String>()),
+        letters,
+        letters_share,
+        glyph,
         fill: rgb(colour),
         ink: rgb(design::readable_on(colour)),
         square: true,

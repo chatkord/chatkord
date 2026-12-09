@@ -1,4 +1,4 @@
-// The field a message is written in: several lines, growing with them up to a bound.
+// The field a message is written in: several lines, growing with them up to a bound, set in the message's own style.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Label } from "../label.slint";
@@ -38,9 +38,11 @@ export component ComposerField inherits Rectangle {
     callback chose();
 
     property <int> offset: input.cursor-position-byte-offset;
-    property <length> pad: Size.space-s + Size.space-xxs;
+    // A line and the room above and below it make a hit target, so the box round the field is Fluxer's 58 tall.
+    property <length> pad: Size.composer-text-inset;
+    property <length> side: Size.composer-field-pad-x;
     // A line at least, so an empty field has a line to click and a caret to draw.
-    property <length> lines: max(input.preferred-height, Type.body.line-height);
+    property <length> lines: max(input.preferred-height, Type.message.line-height);
     out property <bool> has-focus: input.has-focus;
 
     forward-focus: input;
@@ -52,7 +54,7 @@ export component ComposerField inherits Rectangle {
         input.text = value;
         root.edited(value);
     }
-    height: clamp(lines + 2 * pad, Size.footer-height, Size.composer-rows * Type.body.line-height + 2 * pad);
+    height: clamp(lines + 2 * pad, Size.hit-target, Size.composer-rows * Type.message.line-height + 2 * pad);
 
     changed text => {
         if input.text != text {
@@ -81,11 +83,11 @@ export component ComposerField inherits Rectangle {
     }
     Label {
         visible: input.text == "" && input.preedit-text == "";
-        x: Size.space-m;
+        x: side;
         y: pad;
-        width: parent.width - 2 * Size.space-m;
+        width: parent.width - 2 * side;
         text: placeholder;
-        look: Type.body;
+        look: Type.message;
         color: Colors.content-muted;
         wrap: no-wrap;
         overflow: elide;
@@ -99,19 +101,19 @@ export component ComposerField inherits Rectangle {
         content-height: max(lines + 2 * pad, self.height);
         content-width: self.width;
         input := TextInput {
-            x: Size.space-m;
+            x: side;
             y: pad;
-            width: parent.width - 2 * Size.space-m;
+            width: parent.width - 2 * side;
             height: root.lines;
             single-line: false;
             wrap: word-wrap;
             color: Colors.content-primary;
-            font-size: Type.body.size;
-            font-weight: Type.body.weight;
-            font-family: Type.body.family;
+            font-size: Type.message.size;
+            font-weight: Type.message.weight;
+            font-family: Type.message.family;
             // A line the style's height, as `Label` sets it: Slint scales the font's own line, ascent to descent.
             property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
-            line-height-factor: natural > 0 ? Type.body.line-height / natural : 1;
+            line-height-factor: natural > 0 ? Type.message.line-height / natural : 1;
             selection-background-color: Colors.selection;
             selection-foreground-color: Colors.content-primary;
             accessible-role: none;
@@ -122,8 +124,8 @@ export component ComposerField inherits Rectangle {
             cursor-position-changed(at) => {
                 if self.y + at.y + scroll.content-y < 0 {
                     scroll.content-y = -(self.y + at.y);
-                } else if self.y + at.y + Type.body.line-height + scroll.content-y > scroll.height {
-                    scroll.content-y = scroll.height - self.y - at.y - Type.body.line-height;
+                } else if self.y + at.y + Type.message.line-height + scroll.content-y > scroll.height {
+                    scroll.content-y = scroll.height - self.y - at.y - Type.message.line-height;
                 }
             }
             key-pressed(event) => {

@@ -1,0 +1,64 @@
+// The person's own page at the mobile shape: the profile body as the mobile sheet lays it out, on the window's ground,
+// with the sheet's button opening settings and the picture opening the Set status sheet.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { PersonCardView } from "person_card.slint";
+import { ProfileBody, SheetButton } from "person_sheet.slint";
+
+/// The page's view, and what a person does in it.
+export global You {
+    /// Their own card, as the mobile sheet shows a person.
+    in property <PersonCardView> card;
+    /// The settings button's name.
+    in property <string> settings-label;
+    /// The picture's name: it opens the Set status sheet.
+    in property <string> status-label;
+    /// The settings button pressed.
+    callback settings();
+    /// The picture pressed.
+    callback status-sheet();
+    /// The Edit profile bar pressed.
+    callback act();
+    /// The note's pencil pressed: their profile opens.
+    callback profile();
+    /// A link in the bio laid out under `key` pressed, at this place in it.
+    callback bio-linked(key: string, at: int);
+}
+
+/// The page: a region of the window above the bottom bar, laid out where the frame puts it.
+export component YouPage inherits Rectangle {
+    background: Colors.surface-base;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: You.card.name;
+    ScrollArea {
+        fill-height: false;
+        ProfileBody {
+            view: You.card;
+            ground: Colors.surface-base;
+            picture-label: You.status-label;
+            picture => {
+                You.status-sheet();
+            }
+            profile => {
+                You.profile();
+            }
+            act => {
+                You.act();
+            }
+            bio-linked(at) => {
+                You.bio-linked(You.card.bio-key, at);
+            }
+            SheetButton {
+                x: parent.width - self.width - Size.profile-sheet-button-inset;
+                y: parent.height + Size.profile-sheet-button-inset;
+                icon: Icons.gear-fill;
+                label: You.settings-label;
+                clicked => {
+                    You.settings();
+                }
+            }
+        }
+    }
+}

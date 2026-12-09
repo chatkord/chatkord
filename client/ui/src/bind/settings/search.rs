@@ -112,10 +112,7 @@ fn card(window: &Window, models: &Models, rows_made: &RowModels, at: usize, page
         count: crate::bind::said::say(words, &Sentence::SettingsMatches(count)),
         chips: ModelRc::from(chips),
         more: if names.len() > CHIPS {
-            crate::bind::said::say(
-                words,
-                &Sentence::SettingsMore(u32::try_from(names.len() - CHIPS).unwrap_or(u32::MAX)),
-            )
+            crate::bind::said::say(words, &Sentence::MoreCount(u32::try_from(names.len() - CHIPS).unwrap_or(u32::MAX)))
         } else {
             SharedString::default()
         },

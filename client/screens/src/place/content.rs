@@ -11,7 +11,7 @@ pub(crate) enum Content {
     Call,
     /// A text channel, a conversation or a thread, and the thread open beside a channel.
     Discussion(Box<Seated>),
-    /// The list of the threads followed or of the conversations.
+    /// The list of the threads followed.
     Roll(Roll),
 }
 

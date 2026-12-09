@@ -1,13 +1,12 @@
-//! The open server's pane: its name, its channel list with the people in its voice channels, the update notice and
-//! the account strip.
+//! The open server's pane: its name, its channel list with the people in its voice channels and the update notice.
 
 use super::Held;
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said};
-use crate::{AppWindow, Pane, PaneGlyph, PaneKind, PaneRowView, PaneView, SeatView, Send, StripView, UpdateCardView};
+use crate::{AppWindow, Pane, PaneGlyph, PaneKind, PaneRowView, PaneView, SeatView, Send, UpdateCardView};
 use screens::{
-    CallMessage, ChannelList, DiscussionMessage, Fold, ListButton, ListKey, Lobby, LobbyMessage, Marked, MenuFrom,
-    Moved, PaneRow, Panel, PersonFrom, Place, PlaceId, PlaceMessage, RestartOffer, Roll, Sight, TalkMessage,
-    UpdateMessage, UpdateNotice, Window, WindowMessage,
+    ChannelList, DiscussionMessage, Fold, ListButton, ListKey, Lobby, LobbyMessage, Marked, MenuFrom, Moved, PaneRow,
+    Panel, PersonFrom, Place, PlaceId, PlaceMessage, RestartOffer, Roll, Sight, TalkMessage, UpdateMessage,
+    UpdateNotice, Window, WindowMessage,
 };
 use slint::{ComponentHandle, DataTransfer, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -27,7 +26,7 @@ enum Does {
     OpenText(ChannelId),
     /// A voice channel is joined.
     Join(ChannelId),
-    /// A list of conversations or threads opens.
+    /// The list of threads opens.
     Show(Roll),
 }
 
@@ -91,10 +90,6 @@ pub(super) struct Kept {
     order: Option<Order>,
     /// Whether the server's channel menu may open (a lost connection joins nothing).
     joinable: bool,
-    /// The account's id, for its popover.
-    me: Option<MemberId>,
-    /// The server whose call the strip's toggles reach, while that call is joined.
-    call: Option<PlaceId>,
     /// The rows the view reads.
     model: Rc<VecModel<PaneRowView>>,
     /// Which row each of `model`'s is, so a row keeps its place in Slint as rows come and go around it.
@@ -110,8 +105,6 @@ impl Kept {
             seats: Vec::new(),
             order: None,
             joinable: false,
-            me: None,
-            call: None,
             model: Rc::new(VecModel::default()),
             keys: Vec::new(),
         }
@@ -175,13 +168,12 @@ fn fixed(view: PaneRowView, does: Does) -> Built {
     Built { view, seats: Vec::new(), row: Row { does, seats: Vec::new(), at: None } }
 }
 
-/// The row that opens a list of conversations or threads.
+/// The row that opens the list of threads.
 fn talk(roll: Roll, name: Phrase, unread: u32, place: &Place, window: &Window) -> (PaneRowView, Does) {
     let words = window.words();
     let mut row = plain(PaneKind::Talk);
     row.name = phrase(words, name);
     row.glyph = match roll {
-        Roll::Conversations => PaneGlyph::Conversations,
         Roll::Threads => PaneGlyph::Threads,
     };
     row.selected = place.marked() == Some(Marked::Roll(roll));
@@ -221,11 +213,6 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
     let palette = palette(held);
     let menu_on = window.list_menu().filter(|open| open.menu.place == place.id()).map(|open| open.menu.key);
     let mut rows = Vec::new();
-    if place.offers_conversations() {
-        let (row, what) =
-            talk(Roll::Conversations, Phrase::DirectMessages, place.conversations_unread(), place, window);
-        rows.push(fixed(row, what));
-    }
     if place.offers_threads() {
         let (row, what) = talk(Roll::Threads, Phrase::Threads, place.threads_unread(), place, window);
         rows.push(fixed(row, what));
@@ -382,39 +369,11 @@ fn quiet(panel: Panel) -> Phrase {
         | Panel::Channels
         | Panel::Discussion
         | Panel::Threads
-        | Panel::Conversations
         | Panel::Call
         | Panel::Settings
         | Panel::Account
         | Panel::Lost => Phrase::PaneSignedOut,
     }
-}
-
-/// The account strip: the signed-in account, and the toggles of the call it is in or the next one's.
-fn strip(window: &Window, place: &Place, held: &Held) -> (StripView, Option<PlaceId>) {
-    let words = window.words();
-    let name = place.shown().unwrap_or_default();
-    let line = window.account_line(place.id());
-    let colouring = place.own_colour().map_or(Colouring::Plain, Colouring::Called);
-    let picture = place.me().and_then(|me| place.picture_of(me));
-    let avatar = person_avatar(name, colouring, picture, false, &palette(held), &mut held.pictures.borrow_mut());
-    let calling = window.places().iter().find(|place| place.calling()).unwrap_or(place);
-    let live = calling.call().filter(|call| call.live());
-    let state = live.map_or_else(|| window.next_call(), |call| call.state());
-    let muted = state.mic_muted || state.deafened;
-    let status = line.map(|line| words.phrase(line.phrase()));
-    let strip = StripView {
-        face: face(avatar, line),
-        name: said(name),
-        label: said(status.as_ref().map_or_else(|| name.to_string(), |status| format!("{name}, {status}"))),
-        status: status.map(said).unwrap_or_default(),
-        can_open: place.me().is_some(),
-        muted,
-        mute_label: phrase(words, if muted { Phrase::UnmuteMic } else { Phrase::MuteMic }),
-        deafened: state.deafened,
-        deafen_label: phrase(words, if state.deafened { Phrase::UndeafenSelf } else { Phrase::DeafenSelf }),
-    };
-    (strip, live.filter(|call| call.joined()).map(|_| calling.id()))
 }
 
 /// The update notice at the foot.
@@ -464,7 +423,6 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 Panel::Channels
                     | Panel::Discussion
                     | Panel::Threads
-                    | Panel::Conversations
                     | Panel::Call
                     | Panel::Settings
                     | Panel::Account
@@ -490,13 +448,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
             } else {
                 note = phrase(words, quiet(place.panel()));
             }
-            let (strip, call) = strip(window, place, held);
             let (movable, order) = order(place, kept.order.take());
             kept.order = order;
             kept.place = Some(place.id());
             kept.joinable = place.panel() != Panel::Lost;
-            kept.me = place.me().cloned();
-            kept.call = call;
             while kept.seats.len() < built.len() {
                 kept.seats.push(Rc::new(VecModel::default()));
             }
@@ -528,7 +483,6 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 failure,
                 retry,
                 empty,
-                strip,
                 update: update(window),
             }
         }
@@ -676,23 +630,6 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         if let Some(id) = kept.placed.pane.borrow().place {
             sent(WindowMessage::At(id, PlaceMessage::Lobby(LobbyMessage::Retry)));
         }
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_account(move || {
-        let pane = kept.placed.pane.borrow();
-        if let (Some(id), Some(me)) = (pane.place, pane.me.clone()) {
-            sent(WindowMessage::Person(id, me, PersonFrom::AccountBar));
-        }
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_mute(move || match kept.placed.pane.borrow().call {
-        Some(id) => sent(WindowMessage::At(id, PlaceMessage::Call(CallMessage::ToggleMute))),
-        None => sent(WindowMessage::NextMute),
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_deafen(move || match kept.placed.pane.borrow().call {
-        Some(id) => sent(WindowMessage::At(id, PlaceMessage::Call(CallMessage::ToggleDeafen))),
-        None => sent(WindowMessage::NextDeafen),
     });
     let sent = send.clone();
     global.on_restart(move || sent(WindowMessage::Update(UpdateMessage::Restart)));

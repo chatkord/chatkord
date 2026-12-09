@@ -13,7 +13,7 @@ use proto::rules::{Grant, Grants, Place as RolePlace};
 use std::time::{Duration, Instant};
 use terms::{Ended, LinkError, MemberId, Secret, ServerUrl};
 
-/// The username every fixture signs in with.
+/// The user id and username of the account every fixture signs in with.
 pub const ADA: &str = "Ada";
 
 /// Where an administrator stands in the fixtures' roles' order: as a new server places its `admin` role.
@@ -89,6 +89,11 @@ pub fn member(id: &str) -> MemberId {
     MemberId::parse(id).unwrap()
 }
 
+/// The member id a fixture gives the person called `name`: Ada's is `ADA`, anyone else's the name in lower case.
+pub fn member_named(name: &str) -> MemberId {
+    if name == ADA { member(ADA) } else { member(&name.to_lowercase()) }
+}
+
 /// What the server says of `user_id` as it lets it in: no name, colour or words, owning nothing.
 pub fn standing_as(user_id: &str) -> Standing {
     Standing {
@@ -104,7 +109,7 @@ pub fn standing_as(user_id: &str) -> Standing {
 
 /// A sign-in accepted as `ada`, holding `grants`.
 pub fn accepted(grants: Grants) -> Report {
-    Report::Accepted { token: None, named: None, standing: Standing { grants, ..standing_as("ada") } }
+    Report::Accepted { token: None, named: None, standing: Standing { grants, ..standing_as(ADA) } }
 }
 
 /// A sign-in accepted as `user_id`, holding nothing.
@@ -290,7 +295,7 @@ pub fn placed_holding(clock: &Clock, place: RolePlace, grants: Grants) -> (Windo
     let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
     let owls_id = id(&window, 0);
     tell(&mut window, clock, owls_id, flow(token()));
-    let standing = Standing { place, grants, ..standing_as("ada") };
+    let standing = Standing { place, grants, ..standing_as(ADA) };
     tell(&mut window, clock, owls_id, flow(Report::Accepted { token: None, named: None, standing }));
     let listed = channels_holding(grants);
     tell(&mut window, clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
@@ -344,8 +349,8 @@ pub fn in_call(window: &mut Window, clock: &Clock, place: PlaceId) {
     );
     assert!(matches!(&todo[..], [Ask::At(at, place::Ask::Join { .. })] if *at == place), "{todo:?}");
     let joined = RoomEvent::Joined {
-        members: vec![Person::new(member("ada"), ADA)],
-        streams: vec![(member("ada"), Track::Microphone)],
+        members: vec![Person::new(member(ADA), ADA)],
+        streams: vec![(member(ADA), Track::Microphone)],
     };
     tell(window, clock, place, place::Message::Call(place::CallMessage::Room(joined)));
     let up = RoomEvent::Lanes { send: Lane::Up, receive: Lane::Up };
@@ -357,22 +362,47 @@ pub fn ada_in_call(clock: &Clock) -> (Window, PlaceId) {
     let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
     let place = id(&window, 0);
     tell(&mut window, clock, place, flow(token()));
-    tell(&mut window, clock, place, flow(accepted_as("ada")));
+    tell(&mut window, clock, place, flow(accepted_as(ADA)));
     tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
     in_call(&mut window, clock, place);
+    (window, place)
+}
+
+/// Ada signed in at the first server, at `at` in the roles' order and holding `grants`, with its channels listed.
+fn signed_in_holding(clock: &Clock, at: RolePlace, grants: Grants) -> (Window, PlaceId) {
+    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let place = id(&window, 0);
+    tell(&mut window, clock, place, flow(token()));
+    let standing = Standing { place: at, grants, ..standing_as(ADA) };
+    tell(&mut window, clock, place, flow(Report::Accepted { token: None, named: None, standing }));
+    let listed = channels_holding(grants);
+    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+    (window, place)
+}
+
+/// Ada holding `grants`, on a device that encodes H.264, with a join of Lounge asked for and the room not yet heard from.
+pub fn connecting_holding(clock: &Clock, grants: Grants) -> (Window, PlaceId) {
+    let (mut window, place) = signed_in_holding(clock, RolePlace::BOTTOM, grants);
+    window.update(
+        Message::Encoders(vec![choices::EncoderOption {
+            codec: choices::Codec::H264,
+            on: choices::EncodesOn::GraphicsCard,
+        }]),
+        clock.at(),
+    );
+    tell(
+        &mut window,
+        clock,
+        place,
+        place::Message::Lobby(place::LobbyMessage::Join(crate::harness::channel_id("lounge"))),
+    );
     (window, place)
 }
 
 /// Ada, at `at` in the roles' order and holding `grants`, in a call on Lounge with Bo (a member), Cy (an admin) and Di
 /// (the owner), who the server places as said.
 pub fn moderator_in_call(clock: &Clock, at: RolePlace, grants: Grants) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
-    let place = id(&window, 0);
-    tell(&mut window, clock, place, flow(token()));
-    let standing = Standing { place: at, grants, ..standing_as("ada") };
-    tell(&mut window, clock, place, flow(Report::Accepted { token: None, named: None, standing }));
-    let listed = channels_holding(grants);
-    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+    let (mut window, place) = signed_in_holding(clock, at, grants);
     in_call(&mut window, clock, place);
     for (user_id, name) in [("bo", "Bo"), ("cy", "Cy"), ("di", "Di")] {
         tell(
@@ -397,7 +427,7 @@ pub fn moderator_in_call(clock: &Clock, at: RolePlace, grants: Grants) -> (Windo
         place: at,
     };
     let people = vec![
-        person("ada", ADA, at),
+        person(ADA, ADA, at),
         person("bo", "Bo", proto::rules::Place::BOTTOM),
         person("cy", "Cy", ADMIN_PLACE),
         person("di", "Di", proto::rules::Place::OWNER),
@@ -639,7 +669,7 @@ pub fn bo_arrives(window: &mut Window, clock: &Clock, id: PlaceId) {
 /// The conversation `id` between Ada and `with`, with its timeline `t-{id}`; `with` none for one whose other member
 /// is gone.
 pub fn conversation_wire(id: &str, with: Option<&str>, sendable: bool) -> proto::chatkord_v1::Conversation {
-    let mut user_ids = vec!["Ada".to_owned()];
+    let mut user_ids = vec![ADA.to_owned()];
     user_ids.extend(with.map(str::to_owned));
     proto::chatkord_v1::Conversation {
         conversation_id: id.into(),

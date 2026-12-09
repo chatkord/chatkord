@@ -109,7 +109,7 @@ fn every_control_looks_different_hovered() {
 fn a_presence_dot_is_in_its_presence_colour() {
     let fill = |mark| status_mark(mark).fill;
     assert_eq!(fill(StatusMark::Online), Role::Presence(PresenceRole::Online));
-    assert_eq!(fill(StatusMark::Away), Role::Presence(PresenceRole::Idle));
+    assert_eq!(fill(StatusMark::Idle), Role::Presence(PresenceRole::Idle));
     assert_eq!(fill(StatusMark::DoNotDisturb), Role::Presence(PresenceRole::DoNotDisturb));
     assert_eq!(fill(StatusMark::Offline), Role::Presence(PresenceRole::Offline));
     assert_eq!(fill(StatusMark::Hollow), Role::Presence(PresenceRole::Offline));

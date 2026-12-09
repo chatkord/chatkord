@@ -2,6 +2,7 @@
 //! closes on this device, and a close asked for.
 
 use super::*;
+use crate::shortcut::Shortcut;
 
 /// Whether the desktop session goes on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,12 +103,11 @@ impl Window {
         self.desktop.tray
     }
 
-    /// The tray icon's name and menu: mute and deafen as the call has them, or as the next call starts outside one.
+    /// The tray icon's name and menu: mute and deafen as the live call wants them, joined or being joined, or as the
+    /// next call starts outside one.
     pub fn tray_menu(&self) -> TrayMenu {
-        let state =
-            self.places.iter().find_map(|place| place.call().filter(|call| call.running())).map(place::Call::state);
         let restart = self.desktop.updates.restart_offer(self.in_voice());
-        startup::tray_menu(state.unwrap_or(self.voice.next_call), restart, &self.speech.words)
+        startup::tray_menu(self.own_state(), restart, &self.speech.words)
     }
 
     /// A switch of Settings › Startup and window flipped, kept by the host.
@@ -117,17 +117,14 @@ impl Window {
         vec![Ask::Keep(Keep::Startup(startup))]
     }
 
-    /// What an entry of the tray icon's menu does: mute and deafen are the account bar's, or the call's in one.
+    /// What an entry of the tray icon's menu does: mute and deafen are the user panel's.
     pub(super) fn tray_picked(&mut self, pick: TrayPick, at: Moment) -> Vec<Ask> {
-        let calling = self.places.iter().find(|place| place.in_call()).map(Place::id);
-        match (pick, calling) {
-            (TrayPick::Open, _) => vec![Ask::Show],
-            (TrayPick::Quit, _) => vec![Ask::Quit],
-            (TrayPick::Restart, _) => self.updated(UpdateMessage::Restart),
-            (TrayPick::Mute, Some(id)) => self.at(id, place::Message::Call(place::CallMessage::ToggleMute), at),
-            (TrayPick::Deafen, Some(id)) => self.at(id, place::Message::Call(place::CallMessage::ToggleDeafen), at),
-            (TrayPick::Mute, None) => self.update(Message::NextMute, at),
-            (TrayPick::Deafen, None) => self.update(Message::NextDeafen, at),
+        match pick {
+            TrayPick::Open => vec![Ask::Show],
+            TrayPick::Quit => vec![Ask::Quit],
+            TrayPick::Restart => self.updated(UpdateMessage::Restart),
+            TrayPick::Mute => self.on_shortcut(Shortcut::Mute, at),
+            TrayPick::Deafen => self.on_shortcut(Shortcut::Deafen, at),
         }
     }
 

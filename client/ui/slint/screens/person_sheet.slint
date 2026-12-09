@@ -19,6 +19,253 @@ component Well inherits Rectangle {
     border-radius: Size.profile-sheet-card-radius;
 }
 
+/// The round button of a profile laid out as a sheet: Fluxer's one, put in a `ProfileBody` under the banner at the end
+/// of the names' row. What it opens is its child.
+export component SheetButton inherits Rectangle {
+    /// Its glyph, and its name.
+    in property <image> icon;
+    in property <string> label;
+    /// It was pressed.
+    callback clicked();
+    width: Size.profile-sheet-button;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Colors.surface-overlay;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: Size.icon-m;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.label;
+        clicked => {
+            root.clicked();
+        }
+    }
+    @children
+}
+
+/// A person's profile as the mobile sheet and the person's own page lay it out: the banner with the picture and what
+/// the caller puts over it, then the name and custom status, the button at the foot, what they wrote of themselves
+/// and the note on them. Its caller scrolls it.
+export component ProfileBody inherits VerticalLayout {
+    /// What it shows.
+    in property <PersonCardView> view;
+    /// The colour of what it stands on, which the ring round the picture is drawn in.
+    in property <color> ground;
+    /// The sheet's grab mark shows atop the banner.
+    in property <bool> notched;
+    /// The picture is a button of this name; empty, it presses nothing.
+    in property <string> picture-label;
+    /// The picture pressed.
+    callback picture();
+    /// The note's pencil pressed: the profile opens.
+    callback profile();
+    /// The button at the foot pressed.
+    callback act();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+
+    banner := Rectangle {
+        height: Size.profile-sheet-banner;
+        background: view.accent;
+        if view.has-banner: Image {
+            width: 100%;
+            height: 100%;
+            source: Pictures.slots[view.banner];
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if root.notched: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: Size.profile-sheet-notch-above;
+            width: Size.profile-sheet-notch-width;
+            height: Size.profile-sheet-notch-height;
+            border-radius: self.height / 2;
+            background: view.notch;
+        }
+        // The ring is the sheet's ground drawn round the picture, as the card's is.
+        Rectangle {
+            x: Size.profile-sheet-picture-x;
+            y: parent.height - Size.profile-sheet-picture-rise;
+            width: Size.profile-sheet-picture + 2 * Size.profile-sheet-ring;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.ground;
+        }
+        Face {
+            x: Size.profile-sheet-picture-x + Size.profile-sheet-ring;
+            y: parent.height - Size.profile-sheet-picture-rise + Size.profile-sheet-ring;
+            size: AvatarSize.brand;
+            side: Size.profile-sheet-picture;
+            view: root.view.face;
+            ground: root.ground;
+            accessible-role: none;
+            if root.picture-label != "": TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: root.picture-label;
+                clicked => {
+                    root.picture();
+                }
+            }
+        }
+        @children
+    }
+    VerticalLayout {
+        padding-top: Size.profile-sheet-top + Size.space-m;
+        padding-left: Size.profile-sheet-side;
+        padding-right: Size.profile-sheet-side;
+        padding-bottom: Size.profile-sheet-side;
+        spacing: Size.profile-sheet-side;
+        ProfileLines {
+            view: root.view;
+            sheet: true;
+        }
+        if view.foot-edits: Rectangle {
+            background: Colors.accent-fill;
+            border-radius: Size.profile-sheet-card-radius;
+            height: own.preferred-height + 2 * Size.space-m;
+            own := Label {
+                x: Size.space-l;
+                width: parent.width - 2 * Size.space-l;
+                text: view.foot;
+                look: Type.small-strong;
+                color: Colors.accent-on-fill;
+                horizontal-alignment: center;
+                wrap: no-wrap;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: view.foot;
+                clicked => {
+                    root.act();
+                }
+            }
+        }
+        if !view.foot-edits && view.foot != "": HorizontalLayout {
+            Well {
+                height: action.preferred-height;
+                action := VerticalLayout {
+                    padding: Size.space-m;
+                    spacing: Size.space-xs;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: Size.profile-sheet-action-icon;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: Colors.accent-fill;
+                            Icon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.chat-teardrop-fill;
+                                size: Size.icon-l;
+                                tint: Colors.accent-on-fill;
+                            }
+                        }
+                    }
+                    Label {
+                        text: view.foot;
+                        look: Type.caption-strong;
+                        color: Colors.content-secondary;
+                        horizontal-alignment: center;
+                        wrap: no-wrap;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: view.foot;
+                    clicked => {
+                        root.act();
+                    }
+                }
+            }
+        }
+        Well {
+            height: about.preferred-height + 2 * Size.profile-sheet-side;
+            about := PersonFacts {
+                x: Size.profile-sheet-side;
+                y: Size.profile-sheet-side;
+                width: parent.width - 2 * Size.profile-sheet-side;
+                height: self.preferred-height;
+                view: root.view;
+                gap: Size.space-m;
+                headed: true;
+                about-gap: Size.space-s;
+                since-gap: Size.space-xs;
+                bio-linked(at) => {
+                    root.bio-linked(at);
+                }
+            }
+        }
+        if !view.own: Well {
+            height: note.preferred-height + 2 * Size.profile-sheet-side;
+            note := HorizontalLayout {
+                x: Size.profile-sheet-side;
+                y: Size.profile-sheet-side;
+                width: parent.width - 2 * Size.profile-sheet-side;
+                height: self.preferred-height;
+                spacing: Size.space-s;
+                cross-axis-alignment: center;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Size.person-card-pronouns-above;
+                    HorizontalLayout {
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        Label {
+                            text: view.note-label;
+                            look: Type.section;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                        Label {
+                            text: view.note-hint;
+                            look: Type.caption;
+                            color: Colors.content-tertiary;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                    if view.note != "": Label {
+                        text: view.note;
+                        look: Type.row-note;
+                        color: Colors.content-secondary;
+                        accessible-role: none;
+                    }
+                }
+                Rectangle {
+                    width: Size.profile-sheet-pencil;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Colors.surface-overlay;
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.pencil-bold;
+                        size: Size.icon-s;
+                    }
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: view.note-label;
+                clicked => {
+                    root.profile();
+                }
+            }
+        }
+    }
+}
+
 /// The sheet: a scrim over the window, and from its foot the person's banner, picture, name, and cards of what can be
 /// done, what they wrote and the note on them. Escape and a press on the scrim close it.
 export component PersonSheet inherits Rectangle {
@@ -94,232 +341,44 @@ export component PersonSheet inherits Rectangle {
 
                 ScrollArea {
                     fill-height: false;
-                    stack := VerticalLayout {
-                        banner := Rectangle {
-                            height: Size.profile-sheet-banner;
-                            background: view.accent;
-                            if view.has-banner: Image {
-                                width: 100%;
-                                height: 100%;
-                                source: Pictures.slots[view.banner];
-                                image-fit: cover;
-                                accessible-role: none;
-                            }
-                            Rectangle {
-                                x: (parent.width - self.width) / 2;
-                                y: Size.profile-sheet-notch-above;
-                                width: Size.profile-sheet-notch-width;
-                                height: Size.profile-sheet-notch-height;
-                                border-radius: self.height / 2;
-                                background: view.notch;
-                            }
-                            // The ring is the sheet's ground drawn round the picture, as the card's is.
-                            Rectangle {
-                                x: Size.profile-sheet-picture-x;
-                                y: parent.height - Size.profile-sheet-picture-rise;
-                                width: Size.profile-sheet-picture + 2 * Size.profile-sheet-ring;
-                                height: self.width;
-                                border-radius: self.width / 2;
-                                background: Colors.surface-toast;
-                            }
-                            Face {
-                                x: Size.profile-sheet-picture-x + Size.profile-sheet-ring;
-                                y: parent.height - Size.profile-sheet-picture-rise + Size.profile-sheet-ring;
-                                size: AvatarSize.brand;
-                                side: Size.profile-sheet-picture;
-                                view: view.face;
-                                ground: Colors.surface-toast;
-                                accessible-role: none;
-                            }
-                            // Fluxer's one button stands under the banner, at the end of the names' row.
-                            Rectangle {
-                                x: parent.width - self.width - Size.profile-sheet-button-inset;
-                                y: parent.height + Size.profile-sheet-button-inset;
-                                width: Size.profile-sheet-button;
-                                height: self.width;
-                                border-radius: self.width / 2;
-                                background: Colors.surface-overlay;
-                                Icon {
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                    source: Icons.dots-three-bold;
-                                    size: Size.icon-m;
-                                }
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    accessible-role: button;
-                                    accessible-label: root.more-label;
-                                    clicked => {
-                                        more.show();
-                                    }
-                                }
-                                more := PopupMenu {
-                                    x: parent.width - self.width;
-                                    y: parent.height + Size.space-xs;
-                                    title: root.more-label;
-                                    count: 1;
-                                    activated(index) => {
-                                        root.copy-id();
-                                    }
-                                    MenuRow {
-                                        choice: { label: view.copy-id-label };
-                                        place: 0;
-                                        highlighted: more.current == 0;
-                                        changed hovered => {
-                                            more.hovered(0, self.hovered);
-                                        }
-                                        clicked => {
-                                            root.copy-id();
-                                        }
-                                    }
-                                }
-                            }
+                    ProfileBody {
+                        view: root.view;
+                        ground: Colors.surface-toast;
+                        notched: true;
+                        profile => {
+                            root.profile();
                         }
-                        VerticalLayout {
-                            padding-top: Size.profile-sheet-top + Size.space-m;
-                            padding-left: Size.profile-sheet-side;
-                            padding-right: Size.profile-sheet-side;
-                            padding-bottom: Size.profile-sheet-side;
-                            spacing: Size.profile-sheet-side;
-                            ProfileLines {
-                                view: root.view;
-                                sheet: true;
+                        act => {
+                            root.act();
+                        }
+                        bio-linked(at) => {
+                            root.bio-linked(at);
+                        }
+                        SheetButton {
+                            x: parent.width - self.width - Size.profile-sheet-button-inset;
+                            y: parent.height + Size.profile-sheet-button-inset;
+                            icon: Icons.dots-three-bold;
+                            label: root.more-label;
+                            clicked => {
+                                more.show();
                             }
-                            if view.foot-edits: Rectangle {
-                                background: Colors.accent-fill;
-                                border-radius: Size.profile-sheet-card-radius;
-                                height: own.preferred-height + 2 * Size.space-m;
-                                own := Label {
-                                    x: Size.space-l;
-                                    width: parent.width - 2 * Size.space-l;
-                                    text: view.foot;
-                                    look: Type.small-strong;
-                                    color: Colors.accent-on-fill;
-                                    horizontal-alignment: center;
-                                    wrap: no-wrap;
+                            more := PopupMenu {
+                                x: parent.width - self.width;
+                                y: parent.height + Size.space-xs;
+                                title: root.more-label;
+                                count: 1;
+                                activated(index) => {
+                                    root.copy-id();
                                 }
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    accessible-role: button;
-                                    accessible-label: view.foot;
+                                MenuRow {
+                                    choice: { label: view.copy-id-label };
+                                    place: 0;
+                                    highlighted: more.current == 0;
+                                    changed hovered => {
+                                        more.hovered(0, self.hovered);
+                                    }
                                     clicked => {
-                                        root.act();
-                                    }
-                                }
-                            }
-                            if !view.foot-edits && view.foot != "": HorizontalLayout {
-                                Well {
-                                    height: action.preferred-height;
-                                    action := VerticalLayout {
-                                        padding: Size.space-m;
-                                        spacing: Size.space-xs;
-                                        alignment: center;
-                                        HorizontalLayout {
-                                            alignment: center;
-                                            Rectangle {
-                                                width: Size.profile-sheet-action-icon;
-                                                height: self.width;
-                                                border-radius: self.width / 2;
-                                                background: Colors.accent-fill;
-                                                Icon {
-                                                    x: (parent.width - self.width) / 2;
-                                                    y: (parent.height - self.height) / 2;
-                                                    source: Icons.chat-teardrop-fill;
-                                                    size: Size.icon-l;
-                                                    tint: Colors.accent-on-fill;
-                                                }
-                                            }
-                                        }
-                                        Label {
-                                            text: view.foot;
-                                            look: Type.caption-strong;
-                                            color: Colors.content-secondary;
-                                            horizontal-alignment: center;
-                                            wrap: no-wrap;
-                                        }
-                                    }
-                                    TouchArea {
-                                        mouse-cursor: pointer;
-                                        accessible-role: button;
-                                        accessible-label: view.foot;
-                                        clicked => {
-                                            root.act();
-                                        }
-                                    }
-                                }
-                            }
-                            Well {
-                                height: about.preferred-height + 2 * Size.profile-sheet-side;
-                                about := PersonFacts {
-                                    x: Size.profile-sheet-side;
-                                    y: Size.profile-sheet-side;
-                                    width: parent.width - 2 * Size.profile-sheet-side;
-                                    height: self.preferred-height;
-                                    view: root.view;
-                                    gap: Size.space-m;
-                                    headed: true;
-                                    about-gap: Size.space-s;
-                                    since-gap: Size.space-xs;
-                                    bio-linked(at) => {
-                                        root.bio-linked(at);
-                                    }
-                                }
-                            }
-                            if !view.own: Well {
-                                height: note.preferred-height + 2 * Size.profile-sheet-side;
-                                note := HorizontalLayout {
-                                    x: Size.profile-sheet-side;
-                                    y: Size.profile-sheet-side;
-                                    width: parent.width - 2 * Size.profile-sheet-side;
-                                    height: self.preferred-height;
-                                    spacing: Size.space-s;
-                                    cross-axis-alignment: center;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: Size.person-card-pronouns-above;
-                                        HorizontalLayout {
-                                            spacing: Size.space-xs;
-                                            alignment: start;
-                                            Label {
-                                                text: view.note-label;
-                                                look: Type.section;
-                                                wrap: no-wrap;
-                                                accessible-role: none;
-                                            }
-                                            Label {
-                                                text: view.note-hint;
-                                                look: Type.caption;
-                                                color: Colors.content-tertiary;
-                                                wrap: no-wrap;
-                                                accessible-role: none;
-                                            }
-                                        }
-                                        if view.note != "": Label {
-                                            text: view.note;
-                                            look: Type.row-note;
-                                            color: Colors.content-secondary;
-                                            accessible-role: none;
-                                        }
-                                    }
-                                    Rectangle {
-                                        width: Size.profile-sheet-pencil;
-                                        height: self.width;
-                                        border-radius: self.width / 2;
-                                        background: Colors.surface-overlay;
-                                        Icon {
-                                            x: (parent.width - self.width) / 2;
-                                            y: (parent.height - self.height) / 2;
-                                            source: Icons.pencil-bold;
-                                            size: Size.icon-s;
-                                        }
-                                    }
-                                }
-                                TouchArea {
-                                    mouse-cursor: pointer;
-                                    accessible-role: button;
-                                    accessible-label: view.note-label;
-                                    clicked => {
-                                        root.profile();
+                                        root.copy-id();
                                     }
                                 }
                             }

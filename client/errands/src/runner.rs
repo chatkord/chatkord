@@ -436,7 +436,7 @@ impl<H: Host> Runner<H> {
                     }
                 });
             }
-            Ask::RememberOpen(url) => drop(self.keeping.send(Keeping::Open(url))),
+            Ask::RememberOpen(open) => drop(self.keeping.send(Keeping::Open(open))),
             Ask::Quit => self.host.quit(),
             Ask::Hide => self.host.hide(),
             Ask::Show => self.host.show(),

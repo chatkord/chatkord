@@ -72,7 +72,7 @@ impl Place {
             CallMessage::Watched(reported) => self.watched_reported(reported, told, at),
             CallMessage::ToggleMute => self.toggle_mute(told),
             CallMessage::ToggleDeafen => self.toggle_deafen(told),
-            CallMessage::CallOver(end) => self.call_over(end, at),
+            CallMessage::CallOver(end) => self.call_over(end, told, at),
         }
     }
 }

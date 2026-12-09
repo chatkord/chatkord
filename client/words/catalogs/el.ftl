@@ -28,7 +28,6 @@ speaker = Ηχείο
 system-default = Προεπιλογή
 switch-here = Μετάβαση σε αυτήν τη συσκευή
 you-are = εσείς
-open-the-call = Άνοιγμα της κλήσης
 other-device = άλλη συσκευή
 deleted-body = Αποχωρήσατε από την κλήση επειδή το κανάλι διαγράφηκε.
 fell-behind = Το παράθυρο δεν μπορούσε να ακολουθήσει, οπότε αποχωρήσατε από την κλήση.
@@ -198,11 +197,6 @@ voice-section = Φωνή
 try-now = Δοκιμή τώρα
 pick-another = Επιλέξτε άλλον διακομιστή από τη λίστα οποιαδήποτε στιγμή.
 dismiss = Παράβλεψη
-rail-not-answering = δεν απαντά
-rail-signed-out = εκτός σύνδεσης
-rail-connecting = σύνδεση
-rail-identity-changed = η ταυτότητα άλλαξε
-rail-in-call = βρίσκεστε σε κλήση εδώ
 not-you = Δεν είστε εσείς; Χρήση άλλου λογαριασμού
 signing-in-now = Σύνδεση…
 close = Κλείσιμο
@@ -889,6 +883,16 @@ day-line = { $weekday ->
     [6] Σάββατο
    *[7] Κυριακή
 } { day-month }
+day-full = { $weekday ->
+    [1] Δευτέρα
+    [2] Τρίτη
+    [3] Τετάρτη
+    [4] Πέμπτη
+    [5] Παρασκευή
+    [6] Σάββατο
+   *[7] Κυριακή
+}, { day-month } { $year }
+edited-at = { day-full } στις { $time }
 loading-older = Φόρτωση παλαιότερων μηνυμάτων…
 viewing-older = Βλέπετε παλαιότερα μηνύματα
 jump-to-present = Μετάβαση στο τέλος
@@ -1156,12 +1160,18 @@ no-longer-here = Το μέλος { $name } δεν είναι πια σε αυτ�
 conversation-start = Αυτή είναι η αρχή της συνομιλίας σας με { $name }.
 do-not-disturb = Μην ενοχλείτε
 status = Κατάσταση
-status-away = Απών
+status-idle = Αδρανής
 status-invisible = Αόρατος
+status-until-changed = Μέχρι να το αλλάξω
+status-for-15-minutes = Για 15 λεπτά
+status-for-30-minutes = Για 30 λεπτά
 status-for-hour = Για 1 ώρα
+status-for-3-hours = Για 3 ώρες
+status-for-4-hours = Για 4 ώρες
 status-for-eight-hours = Για 8 ώρες
-status-until-tomorrow = Μέχρι αύριο
-status-until-off = Μέχρι να το απενεργοποιήσω
+status-for-24-hours = Για 24 ώρες
+status-dnd-note = Δεν θα λαμβάνετε ειδοποιήσεις στον υπολογιστή
+status-invisible-note = Θα εμφανίζεστε εκτός σύνδεσης
 status-until = Μέχρι τις { $when }
 status-until-tomorrow-at = Μέχρι αύριο στις { $when }
 popup-title = { $author } στο { $server }
@@ -1304,7 +1314,7 @@ settings-matches = { $count ->
     [one] { $count } αντιστοιχία
    *[other] { $count } αντιστοιχίες
 }
-settings-more = +{ $count }
+more-count = +{ $count }
 open-page = Άνοιγμα
 go-back = Πίσω
 unsaved-changes = Έχετε μη αποθηκευμένες αλλαγές.
@@ -1474,3 +1484,83 @@ crop-avatar-failed = Αποτυχία περικοπής εικόνας προφ
 crop-icon-failed = Αποτυχία περικοπής εικονιδίου. Δοκιμάστε ξανά.
 crop-banner-failed = Αποτυχία περικοπής banner. Δοκιμάστε ξανά.
 crop-failed = Δεν ήταν δυνατή η περικοπή της εικόνας.
+
+servers-sidebar = Πλαϊνή μπάρα διακομιστών
+direct-messages-tip = { $count ->
+    [one] { $count } μη αναγνωσμένο προσωπικό μήνυμα
+   *[other] { $count } μη αναγνωσμένα προσωπικά μηνύματα
+}
+mark-all-dms-read = Επισήμανση όλων των προσωπικών μηνυμάτων ως αναγνωσμένων
+show-inline-dms = Εμφάνιση λίστας προσωπικών μηνυμάτων
+collapse-inline-dms = Σύμπτυξη λίστας προσωπικών μηνυμάτων
+show-dm-count-collapsed = Εμφάνιση μη αναγνωσμένων προσωπικών μηνυμάτων όταν είναι συμπτυγμένη
+new-pill = Νέο
+rail-selected = επιλεγμένο
+rail-unread = μη αναγνωσμένο
+rail-muted = σε σίγαση
+rail-voice-activity = δραστηριότητα φωνής
+rail-unavailable = προσωρινά μη διαθέσιμο
+muted-until = Σε σίγαση μέχρι τις { $when }
+rail-down = Κάτι πήγε στραβά. Εργαζόμαστε για την επίλυση.
+online-count = { $count } συνδεδεμένοι
+member-count = { $count ->
+    [one] { $count } μέλος
+   *[other] { $count } μέλη
+}
+user-settings = Ρυθμίσεις χρήστη
+user-controls = Χειριστήρια χρήστη
+open-user-menu-for = Άνοιγμα μενού χρήστη για { $name }
+mute-microphone = Σίγαση μικροφώνου
+unmute-microphone = Κατάργηση σίγασης μικροφώνου
+deafen-yourself = Σίγαση ήχου
+undeafen-yourself = Κατάργηση σίγασης ήχου
+set-custom-status = Ορισμός προσαρμοσμένης κατάστασης
+set-your-status = Ορίστε την κατάστασή σας
+whats-happening = Τι συμβαίνει;
+status-length = { $count }/{ $most }
+choose-an-emoji = Επιλογή emoji
+change-emoji = Αλλαγή emoji
+clear-custom-status = Εκκαθάριση προσαρμοσμένης κατάστασης
+clear-after = Εκκαθάριση μετά από
+dont-clear = Να μην γίνει εκκαθάριση
+clear-after-at = { $label } ({ $when ->
+    [today] σήμερα
+    [tomorrow] αύριο
+   *[other] { day-month }
+} στις { $time })
+update-my-status = Ενημέρωση της κατάστασής μου
+after-15-minutes = 15 λεπτά
+after-30-minutes = 30 λεπτά
+after-1-hour = 1 ώρα
+after-3-hours = 3 ώρες
+after-4-hours = 4 ώρες
+after-8-hours = 8 ώρες
+after-24-hours = 24 ώρες
+after-3-days = 3 ημέρες
+in-voice-chat = Σε συνομιλία φωνής
+connecting-dots = Σύνδεση...
+disconnected = Αποσυνδέθηκε
+disconnect = Αποσύνδεση
+waiting-for-connection = Αναμονή για σύνδεση...
+muted-tip = Σε σίγαση
+mention-count = { $count ->
+    [one] { $count } αναφορά
+   *[other] { $count } αναφορές
+}
+key-ctrl = Ctrl
+key-shift = Shift
+ping = Ping: { $ms } ms
+audio-processing-focused = Επεξεργασία ήχου (εστιασμένη φωνή)
+audio-processing-raw = Επεξεργασία ήχου (άμεση είσοδος, ακατέργαστη)
+turn-off-camera = Απενεργοποίηση κάμερας
+share-your-screen = Κοινή χρήση της οθόνης σας
+configure-or-end-share = Ρύθμιση ή τερματισμός κοινής χρήσης οθόνης
+voice-connect-failed = Δεν ήταν δυνατή η σύνδεση στη φωνή. Δοκιμάστε ξανά.
+call-place = { $server } / { $channel }
+primary-navigation = Κύρια πλοήγηση
+tab-home = Αρχική
+tab-voice = Φωνή
+tab-you = Εσείς
+set-status = Ορισμός κατάστασης
+online-status = Κατάσταση σύνδεσης
+custom-status = Προσαρμοσμένη κατάσταση

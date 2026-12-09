@@ -33,13 +33,28 @@ pub enum Message {
     /// close, so the open server's picture only leaves its pages; while the pane is in a drawer, the drawer opens on
     /// its channels, or shuts when it is the open server's.
     Rail(PlaceId),
+    /// Home's tile: its last conversation opens, or with none, or at the mobile shape, its list alone; at the mobile
+    /// shape the navigation page shows it.
+    Home,
+    /// A row of Home's list, or a conversation's tile in the rail: that conversation opens at Home.
+    HomeOpen(PlaceId, ConversationId),
+    /// Home's tile's menu asked for: a right press, a long press or the menu key.
+    HomeMenu,
+    /// "Try again" on Home's failed list: every server whose conversations failed is asked again.
+    HomeTryAgain,
+    /// An entry of Home's menu.
+    HomePick(super::HomePick),
+    /// A tab of the mobile bottom bar.
+    Tab(super::Tab),
+    /// Something done in the custom status dialog.
+    CustomStatus(crate::custom_status::CustomMessage),
     /// The Channels button, or Show channels: the drawer opens, or shuts when it is open.
     ToggleChannels,
     /// The scrim beside the drawer, or Escape over it.
     CloseChannels,
     /// The splitter between the pane and the content.
     Pane(PanePick),
-    /// The rail's gear: the person's settings, on the open server's profile while it is signed in, else on this
+    /// The user panel's cog: the person's settings, on the account's profile while it is signed in, else on this
     /// device's first page.
     OpenSettings,
     /// A page of this device's settings opened, over whichever server is open; any server's page closes.
@@ -149,10 +164,9 @@ pub enum Message {
     CopyClientInfo,
     /// The emoji picker's skin tone button: hands are shown and picked in this tone from now on, and it is kept.
     EmojiTone(chat::emoji::SkinTone),
-    /// The account bar's mute outside a call: how the next call starts.
-    NextMute,
-    /// The account bar's deafen outside a call.
-    NextDeafen,
+    /// A shortcut of the user panel, by its keys or its button: mute and deafen reach the joined call, else how the
+    /// next call starts.
+    Shortcut(crate::shortcut::Shortcut),
     /// The voice settings' switch of the window's own sounds.
     ToggleEventSounds,
     /// Settings › Notifications' switch of the sound a message that would alert makes.
@@ -270,8 +284,8 @@ pub enum Ask {
     Keep(Keep),
     /// Start, steer or stop the probe that measures the microphone while the voice settings are shown.
     Probe(ProbeAsk),
-    /// Keep which server is open, for the next run.
-    RememberOpen(ServerUrl),
+    /// Keep what is shown, a server or Home with its conversation, for the next run.
+    RememberOpen(LastOpen),
     /// Report [`Message::Tick`] at this time.
     WakeAt(Instant),
     /// The next call starts muted or deafened as this says; the host keeps it for the next run too.

@@ -280,6 +280,7 @@ impl Switch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{ADMIN_PLACE, Clock, default_role_entry, member, placed_holding, role_entry, role_id, tell};
     use crate::place::{self, Named, PeopleMessage, PeoplePage};
     use crate::{PlaceId, WindowMessage};
@@ -310,7 +311,7 @@ mod tests {
             };
             (member(id), named, proto::status::Shown::Online.into())
         };
-        let entries = vec![person("ada", &[ADMIN, MEMBER]), person("grace", &[MODS, MEMBER]), person("bo", &[MEMBER])];
+        let entries = vec![person(ADA, &[ADMIN, MEMBER]), person("grace", &[MODS, MEMBER]), person("bo", &[MEMBER])];
         let page = PeoplePage { entries, next: None, presence: 1 };
         tell(&mut window, clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
         (window, owls)

@@ -85,16 +85,13 @@ fn call(names: &[&str]) -> Window {
     let mut window = listed(voices());
     let id = first(&window);
     tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(screens::harness::channel_id("a"))));
-    let ids = |name: &&str| Person::new(screens::harness::member(&name.to_lowercase()), *name);
+    let ids = |name: &&str| Person::new(screens::harness::member_named(name), *name);
     tell(
         &mut window,
         id,
         PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Joined {
             members: names.iter().map(ids).collect(),
-            streams: names
-                .iter()
-                .map(|name| (screens::harness::member(&name.to_lowercase()), Track::Microphone))
-                .collect(),
+            streams: names.iter().map(|name| (screens::harness::member_named(name), Track::Microphone)).collect(),
         })),
     );
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(lanes_up())));
@@ -102,7 +99,7 @@ fn call(names: &[&str]) -> Window {
         &mut window,
         id,
         PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Levels(vec![(
-            screens::harness::member(&names[0].to_lowercase()),
+            screens::harness::member_named(names[0]),
             90,
         )]))),
     );
@@ -636,7 +633,7 @@ fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
     names
         .iter()
         .map(|name| screens::Occupant {
-            user_id: screens::harness::member(&name.to_lowercase()),
+            user_id: screens::harness::member_named(name),
             colour: None,
             name: (*name).into(),
             state: choices::State::default(),
@@ -846,7 +843,7 @@ fn members_in(page: Page, owner: bool) -> Window {
     window.update(WindowMessage::Open(id), at());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(page)));
     let members = vec![
-        member("ada", ADA, owner, !owner),
+        member(ADA, ADA, owner, !owner),
         member("2", "grace", false, true),
         proto::chatkord_v1::MemberEntry { banned: page == Page::Bans, ..member("3", "Bo", false, false) },
         member("4", "mira", !owner, false),

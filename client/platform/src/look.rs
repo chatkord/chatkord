@@ -9,7 +9,7 @@ use crate::state::{change_kept, read_kept};
 use crate::{Platform, Unavailable};
 use choices::PaneWidth;
 use choices::{CallChat, CallChatShown, CallChatWidth};
-use choices::{CallView, Controls, Look, OwnShare, People};
+use choices::{CallView, Controls, HomeRail, Inline, Look, OwnShare, People};
 use choices::{Members, MembersShown, Motion, Previews};
 use design::{MessageScale, MessageSize, MotionPreference, Preference, RunGap, Zoom};
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,12 @@ struct Held {
     /// Link previews, `off` when the switch turned them off.
     #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
     previews: Option<String>,
+    /// Home's conversations in the rail, `collapsed` when they are put away.
+    #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
+    home_inline: Option<String>,
+    /// Home's count while they are put away, `off` when the menu turned it off.
+    #[serde(default, deserialize_with = "crate::kept::lenient", skip_serializing_if = "Option::is_none")]
+    home_count: Option<String>,
 }
 
 impl crate::kept::Section for Held {
@@ -119,6 +125,17 @@ const fn previews_word(previews: Previews) -> Option<&'static str> {
         Previews::On => None,
         Previews::Off => Some("off"),
     }
+}
+
+const fn inline_word(inline: Inline) -> Option<&'static str> {
+    match inline {
+        Inline::Shown => None,
+        Inline::Collapsed => Some("collapsed"),
+    }
+}
+
+const fn count_word(counted: bool) -> Option<&'static str> {
+    if counted { None } else { Some("off") }
 }
 
 const fn people_word(people: People) -> Option<&'static str> {
@@ -191,6 +208,13 @@ impl Held {
                 .into_iter()
                 .find(|previews| previews_word(*previews) == self.previews.as_deref())
                 .unwrap_or_default(),
+            home: HomeRail {
+                inline: [Inline::Collapsed]
+                    .into_iter()
+                    .find(|inline| inline_word(*inline) == self.home_inline.as_deref())
+                    .unwrap_or_default(),
+                count_collapsed: self.home_count.as_deref() != Some("off"),
+            },
         }
     }
 
@@ -210,6 +234,8 @@ impl Held {
             call_chat: word(call_chat_word(look.call_chat.shown)),
             call_chat_width: call_chat_width_word(look.call_chat.width),
             previews: word(previews_word(look.previews)),
+            home_inline: word(inline_word(look.home.inline)),
+            home_count: word(count_word(look.home.count_collapsed)),
         }
     }
 }
@@ -271,6 +297,13 @@ mod tests {
             let look = Look { motion, ..Look::default() };
             write_kept_in(&folder, &Held::of(look)).unwrap();
             assert_eq!(read_kept_in::<Held>(&folder).look(), look);
+        }
+        for inline in [Inline::Shown, Inline::Collapsed] {
+            for count_collapsed in [true, false] {
+                let look = Look { home: HomeRail { inline, count_collapsed }, ..Look::default() };
+                write_kept_in(&folder, &Held::of(look)).unwrap();
+                assert_eq!(read_kept_in::<Held>(&folder).look(), look);
+            }
         }
         for previews in [Previews::On, Previews::Off] {
             let look = Look { previews, ..Look::default() };

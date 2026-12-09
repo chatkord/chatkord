@@ -18,6 +18,20 @@ pub enum Clicked {
     Channel(ChannelId),
 }
 
+impl Clicked {
+    /// What a press on a mark of a person's words opens, where it is not a message's: none for a spoiler, which is
+    /// shown where it is.
+    pub fn of(press: chat::Press) -> Option<Clicked> {
+        match press {
+            chat::Press::Person(user_id) => Some(Clicked::Mention(user_id)),
+            chat::Press::Role(role) => Some(Clicked::Role(role)),
+            chat::Press::Channel(channel) => Some(Clicked::Channel(channel)),
+            chat::Press::Link(link) => Some(Clicked::Link(link)),
+            chat::Press::Spoiler(_) => None,
+        }
+    }
+}
+
 /// A role's members, shown from its mention.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoleShown {

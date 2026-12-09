@@ -30,6 +30,8 @@ pub struct Call {
     pub(crate) room: Room,
     pub(super) tiles: Vec<Tile>,
     pub(super) me: Option<MemberId>,
+    /// What the person pressed of mute and deafen while the call was being joined, which it is asked to start as.
+    pub(super) pressed: Option<State>,
     /// Whether the host's loop runs, and whether the person asked to leave.
     pub(super) ending: Ending,
     /// The microphones and speakers there are and which the call uses, once the call has said.
@@ -89,6 +91,7 @@ impl Call {
             room: Room::new(me.clone()),
             tiles: Vec::new(),
             me,
+            pressed: None,
             ending: Ending::Live,
             sound: None,
             open: None,
@@ -311,6 +314,7 @@ impl Place {
 #[cfg(test)]
 mod tests {
     use crate::call::room::Event as RoomEvent;
+    use crate::harness::ADA;
     use crate::harness::{Clock, id, in_call, member, tell, two_signed_in};
     use crate::place;
     use crate::window::Window;
@@ -324,7 +328,7 @@ mod tests {
         in_call(&mut window, &clock, owls_id);
         let level = |window: &mut Window, clock: &Clock, loud: u8| {
             let drawn = window.revision();
-            let heard = RoomEvent::Levels(vec![(member("ada"), loud)]);
+            let heard = RoomEvent::Levels(vec![(member(ADA), loud)]);
             tell(window, clock, owls_id, place::Message::Call(place::CallMessage::Room(heard)));
             window.revision() != drawn
         };

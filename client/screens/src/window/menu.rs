@@ -42,6 +42,8 @@ pub(crate) enum Opened {
     PersonMenu(PersonOpen),
     /// An app's About.
     App(super::app_about::AppOpen),
+    /// Home's: mark every conversation read, how its list shows in the rail.
+    Home,
 }
 
 /// A channel's or a category's menu, open.
@@ -193,6 +195,7 @@ impl Window {
     /// The rail is scrolled to `by`, where a menu opened from it is drawn.
     pub(super) fn on_rail_scrolled(&mut self, by: f32) -> Vec<Ask> {
         self.desk.rail_scrolled = by;
+        self.rail_arrived();
         Vec::new()
     }
 
@@ -399,7 +402,7 @@ impl Window {
         let host = place.server().host().to_string();
         let first_page = place.pages().first().copied();
         let channel = invite_channel(place);
-        let mut todo = if self.desk.open == Some(id) { Vec::new() } else { self.update(Message::Open(id), at) };
+        let mut todo = if self.open_id() == Some(id) { Vec::new() } else { self.update(Message::Open(id), at) };
         let asking = match pick {
             Pick::SignIn => return todo,
             Pick::Copy => {
@@ -524,23 +527,19 @@ fn entries(place: &Place, from: MenuFrom) -> Vec<Entry> {
         .then(|| entry(Pick::Settings, Sentence::Phrase(Phrase::ServerSettings), false, false));
     let notify = entry(Pick::Notify, Sentence::Phrase(Phrase::NotificationSettings), false, false);
     match place.panel() {
-        Panel::Channels
-        | Panel::Discussion
-        | Panel::Threads
-        | Panel::Conversations
-        | Panel::Call
-        | Panel::Settings
-        | Panel::Account => [invite, settings]
-            .into_iter()
-            .flatten()
-            .chain([
-                notify,
-                copy,
-                entry(Pick::SignOut, Sentence::SignOutOf(name.clone()), false, true),
-                entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, false),
-                entry(Pick::Leave, Sentence::Leave(name), true, true),
-            ])
-            .collect(),
+        Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Call | Panel::Settings | Panel::Account => {
+            [invite, settings]
+                .into_iter()
+                .flatten()
+                .chain([
+                    notify,
+                    copy,
+                    entry(Pick::SignOut, Sentence::SignOutOf(name.clone()), false, true),
+                    entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, false),
+                    entry(Pick::Leave, Sentence::Leave(name), true, true),
+                ])
+                .collect()
+        }
         Panel::Connecting | Panel::Lost | Panel::NotAnswering { .. } | Panel::Deleted | Panel::KeyChanged => {
             vec![copy, entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, true)]
         }
@@ -638,7 +637,7 @@ mod tests {
         let (owls_id, books_id) = (id(&window, 0), id(&window, 1));
         window.update(Message::Menu(books_id, MenuFrom::Rail), clock.at());
         let todo = window.update(Message::Pick(books_id, Pick::SignOut), clock.at());
-        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == books().url), "{todo:?}");
+        assert!(matches!(&todo[..], [Ask::RememberOpen(url)] if *url == LastOpen::Server(books().url)), "{todo:?}");
         assert_eq!(window.open().unwrap().id(), books_id);
         assert!(window.menu().is_none());
         assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::SignOut)));
@@ -685,7 +684,7 @@ mod tests {
         tell(&mut window, &clock, books_id, door(door::Message::Username(ADA.into())));
         tell(&mut window, &clock, books_id, door(door::Message::Password(Secret::new("river-copper-lamp-42".into()))));
         tell(&mut window, &clock, books_id, door(door::Message::Submit));
-        let temporary = Standing { must_change: true, ..standing_as("ada") };
+        let temporary = Standing { must_change: true, ..standing_as(ADA) };
         tell(&mut window, &clock, books_id, flow(Report::Accepted { token: None, named: None, standing: temporary }));
         assert_eq!(window.places()[0].panel(), Panel::NewPassword);
         let todo = tell(&mut window, &clock, books_id, place::Message::Session(place::SessionMessage::SignOutInstead));

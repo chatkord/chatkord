@@ -1,0 +1,220 @@
+// The custom status dialog: one's own card as the status would show it, the field that writes it with its emoji, how
+// long it lasts, and the button that saves it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { Later } from "../components/later.slint";
+import { MenuRow } from "../components/menu.slint";
+import { TextField } from "../components/text_field.slint";
+import { EmojiView } from "user_panel.slint";
+import { PersonCard, PersonCardView } from "person_card.slint";
+import { Picker, PickerView } from "place_chat.slint";
+
+/// A choice of "Clear after", as Rust says it.
+export struct ClearOptionView {
+    /// Its words, with the moment it clears.
+    label: string,
+    /// Whether it is the one chosen.
+    chosen: bool,
+}
+
+/// The dialog as Rust says it.
+export struct CustomStatusFormView {
+    /// One's own card with the draft in it.
+    card: PersonCardView,
+    /// The words typed, and what the field shows while empty.
+    words: string,
+    placeholder: string,
+    /// How many characters it holds of the most it takes.
+    length: string,
+    /// The emoji picked, where one is; the emoji button's name.
+    emoji: EmojiView,
+    emoji-label: string,
+    /// The emoji picker, open while the draft holds one.
+    picker: PickerView,
+    /// The clear button's name, and whether the draft holds anything to clear.
+    clear-label: string,
+    can-clear: bool,
+    /// "Clear after", its choices in order.
+    after-heading: string,
+    options: [ClearOptionView],
+    /// "Update my status".
+    save: string,
+}
+
+/// What is done in the dialog's emoji picker: the search edited, a tab pressed by its place, an emoji by its place in the
+/// list, and the list scrolled.
+export global CustomPicker {
+    callback query(text: string);
+    callback tab(index: int);
+    callback pick(index: int);
+    callback scrolled(offset: length);
+}
+
+/// The dialog: it only draws; what is done in it goes to the callbacks.
+export component CustomStatusDialog inherits Dialog {
+    /// What it shows.
+    in property <CustomStatusFormView> view;
+    /// The words changed to `text`.
+    callback typed(text: string);
+    /// The emoji button pressed.
+    callback emoji();
+    /// The clear button pressed.
+    callback clear();
+    /// A choice of "Clear after" pressed, by its place.
+    callback after(index: int);
+    /// "Update my status" pressed, or Enter.
+    callback save();
+    wide: Size.custom-status-width;
+    accepted => {
+        root.save();
+    }
+
+    HorizontalLayout {
+        alignment: center;
+        PersonCard {
+            view: root.view.card;
+        }
+    }
+    HorizontalLayout {
+        spacing: Size.space-s;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: Size.custom-status-emoji;
+            height: Size.custom-status-emoji;
+            border-radius: self.width / 2;
+            background: emoji-touch.has-hover || root.view.picker.open ? Colors.surface-hover : transparent;
+            accessible-role: button;
+            accessible-label: root.view.emoji-label;
+            if root.view.emoji.pictured: Image {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Size.icon-composer;
+                height: Size.icon-composer;
+                source: Pictures.slots[root.view.emoji.picture];
+                image-fit: contain;
+                accessible-role: none;
+            }
+            if !root.view.emoji.pictured && root.view.emoji.glyph != "": Text {
+                text: root.view.emoji.glyph;
+                font-family: Type.emoji-family;
+                font-size: Size.icon-composer;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            if !root.view.emoji.pictured && root.view.emoji.glyph == "": Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: Icons.smiley-fill;
+                size: Size.icon-composer;
+                tint: emoji-touch.has-hover ? Colors.content-primary : Colors.content-muted;
+            }
+            emoji-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.emoji();
+                }
+            }
+            // On Slint's popup under the button, shown a turn after the model builds it. The button and Escape close it,
+            // so a press outside does not: it would be a second press on the button.
+            if root.view.picker.open: Rectangle {
+                Later {
+                    done => {
+                        status-picker.show();
+                    }
+                }
+                status-picker := PopupWindow {
+                    x: 0;
+                    y: parent.height + Size.space-xs;
+                    width: Size.emoji-picker-width;
+                    height: Size.emoji-picker-height;
+                    close-policy: no-auto-close;
+                    Picker {
+                        picker: root.view.picker;
+                        query(text) => {
+                            CustomPicker.query(text);
+                        }
+                        tab(index) => {
+                            CustomPicker.tab(index);
+                        }
+                        pick(index) => {
+                            CustomPicker.pick(index);
+                        }
+                        scrolled(offset) => {
+                            CustomPicker.scrolled(offset);
+                        }
+                        escaped => {
+                            root.emoji();
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            field := TextField {
+                width: parent.width;
+                text: root.view.words;
+                label: root.view.placeholder;
+                placeholder: root.view.placeholder;
+                trailing-room: count.preferred-width + (root.view.can-clear ? Size.small-target : 0px) + 2 * Size.space-s;
+                takes-focus: true;
+                edited(text) => {
+                    root.typed(text);
+                }
+                accepted => {
+                    root.save();
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                padding-right: Size.space-s;
+                spacing: Size.space-s;
+                cross-axis-alignment: center;
+                count := Label {
+                    text: root.view.length;
+                    look: Type.caption;
+                    color: Colors.content-tertiary;
+                    wrap: no-wrap;
+                }
+                if root.view.can-clear: IconButton {
+                    text: root.view.clear-label;
+                    icon: Icons.x-bold;
+                    glyph-size: Size.icon-s;
+                    size: ButtonHeight.strip;
+                    clicked => {
+                        root.clear();
+                    }
+                }
+            }
+        }
+    }
+    Label {
+        text: root.view.after-heading;
+        look: Type.caption;
+        color: Colors.content-tertiary;
+    }
+    VerticalLayout {
+        for option[index] in root.view.options: MenuRow {
+            choice: { label: option.label, chosen: option.chosen, radio: true };
+            clicked => {
+                root.after(index);
+            }
+        }
+    }
+    Button {
+        text: root.view.save;
+        variant: ButtonVariant.primary;
+        clicked => {
+            root.save();
+        }
+    }
+}

@@ -12,11 +12,13 @@ pub enum Pane {
     CallChat,
     /// The thread beside the channel in the content area.
     Thread,
+    /// The conversation Home shows, a seat of its own beside the server's content.
+    Home,
 }
 
 impl Pane {
     /// Every pane a discussion can be open in.
-    pub const ALL: [Pane; 3] = [Pane::Content, Pane::CallChat, Pane::Thread];
+    pub const ALL: [Pane; 4] = [Pane::Content, Pane::CallChat, Pane::Thread, Pane::Home];
 
     /// `said` as its place takes it for the discussion in this pane.
     pub fn carrying(self, said: DiscussionMessage) -> super::Message {
@@ -24,6 +26,7 @@ impl Pane {
             Pane::Content => super::Message::Discussion(said),
             Pane::CallChat => super::Message::CallChat(said),
             Pane::Thread => super::Message::Thread(said),
+            Pane::Home => super::Message::Home(said),
         }
     }
 }
@@ -40,6 +43,21 @@ pub enum Title {
         /// The channel's name.
         channel: Option<String>,
     },
+}
+
+/// How the writer of a message is shown in a discussion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AuthorShown {
+    /// The name: a member's own, an app's, else, in a conversation, the name its other member was known by; none for
+    /// anyone else who is gone, which the front end says as "Former member".
+    pub name: Option<String>,
+    /// The colour their picture is drawn in; none for an app and a former member, whose picture is plain.
+    pub colour: Option<design::PersonColour>,
+    /// The file of their own picture, where they have one.
+    pub picture: Option<proto::files::FileId>,
+    /// The colour their name is set in, from the highest role they hold that has one; none in a conversation, which
+    /// has no roles, and for an app or a former member.
+    pub role_colour: Option<proto::rules::Colour>,
 }
 
 /// Why a conversation has no composer: its other member is gone.
@@ -67,6 +85,14 @@ impl Place {
         }
     }
 
+    /// The conversation Home shows, while this place holds the seat.
+    pub fn home_discussion(&self) -> Option<&Discussion> {
+        match &self.status {
+            Status::Signed(signed) => signed.home.as_ref(),
+            Status::Reconnecting(_) | Status::Door(_) => None,
+        }
+    }
+
     /// The sends not yet answered from `compose`, oldest first.
     pub fn unsent(&self, compose: &Compose) -> &[Unsent] {
         self.held.get(compose).map_or(&[], |held| held.unsent.as_slice())
@@ -83,6 +109,7 @@ impl Place {
             Pane::Content => self.discussion(),
             Pane::CallChat => self.call_chat(),
             Pane::Thread => self.thread(),
+            Pane::Home => self.home_discussion(),
         }
     }
 
@@ -114,15 +141,32 @@ impl Place {
         Some(ComposerGone { name: self.conversation_name(conversation) })
     }
 
-    /// The name the writer of a message in `open` is shown by: a member's own, else, in a conversation, the name its
-    /// other member was known by; none for anyone else who is gone.
-    pub fn author_shown(&self, open: &Discussion, author: &chat::Author) -> Option<String> {
-        let member = match author {
-            chat::Author::Member(user_id) => self.directory().person(user_id).map(|person| person.name.clone()),
+    /// How the writer of a message in `open` is shown: see [`AuthorShown`].
+    pub fn author(&self, open: &Discussion, author: &chat::Author) -> AuthorShown {
+        let person = match author {
+            chat::Author::Member(user_id) => self.directory().person(user_id).map(|person| (user_id, person)),
+            chat::Author::App { .. } | chat::Author::Former(_) => None,
+        };
+        let name = match author {
+            chat::Author::Member(_) => person.map(|(_, person)| person.name.clone()),
             chat::Author::App { name, .. } => Some(name.clone()),
             chat::Author::Former(_) => None,
         };
-        member.or_else(|| self.composer_gone(open).and_then(|gone| gone.name))
+        let in_conversation = matches!(open.owner, Owner::Conversation(_));
+        AuthorShown {
+            name: name.or_else(|| self.composer_gone(open).and_then(|gone| gone.name)),
+            colour: match author {
+                chat::Author::Member(user_id) => Some(crate::people::colour_of(
+                    user_id,
+                    self.directory().person(user_id).and_then(|person| person.colour),
+                )),
+                chat::Author::App { .. } | chat::Author::Former(_) => None,
+            },
+            picture: person.and_then(|(user_id, _)| self.picture_of(user_id)),
+            role_colour: person
+                .filter(|_| !in_conversation)
+                .and_then(|(_, person)| self.role_list().name_colour(&person.roles)),
+        }
     }
 
     /// Opens the text channel `channel_id`, its days read in `zone`; the call, if any, goes on in the pane.
@@ -159,6 +203,7 @@ impl SignedIn {
             Pane::Content => self.content.discussion_mut(),
             Pane::CallChat => self.call_chat.as_mut(),
             Pane::Thread => self.content.beside().and_then(Option::as_mut),
+            Pane::Home => self.home.as_mut(),
         }
     }
 }

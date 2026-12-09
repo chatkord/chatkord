@@ -95,13 +95,13 @@ impl Window {
             note,
         };
         let control = match id {
-            RowId::Username => Control::Value(plain(self.open()?.identity()?)),
+            RowId::Username => Control::Value(plain(self.account()?.identity()?)),
             RowId::Password => button(Phrase::ChangePasswordAction, true, false, None),
             RowId::DeleteAccount => button(
                 Phrase::DeleteAccount,
                 true,
                 true,
-                Some(Said::Sentence(Sentence::DeleteAccountNote(self.open()?.server().shown().to_string()))),
+                Some(Said::Sentence(Sentence::DeleteAccountNote(self.account()?.server().shown().to_string()))),
             ),
             RowId::AppZoom => steps(
                 Zoom::all(),
@@ -300,7 +300,7 @@ impl Window {
 
     /// The message a person's act on `id` is, none where it asks nothing.
     fn row_message(&self, id: RowId, did: RowDid) -> Option<Message> {
-        let place = self.open().map(crate::Place::id);
+        let place = self.account().map(crate::Place::id);
         let look = |pick| Some(Message::Look(pick));
         let processing = self.voice().processing;
         let nth = |count: usize, at: usize| (at < count).then_some(at);

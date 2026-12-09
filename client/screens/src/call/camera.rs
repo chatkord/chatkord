@@ -81,6 +81,7 @@ pub enum CameraSent {
 mod tests {
     use crate::call::room::{Event as RoomEvent, Track};
     use crate::call::sound::Keep;
+    use crate::harness::ADA;
     use crate::harness::{Clock, id, in_call_offering_a_camera, member, tell, the_call, two_signed_in};
     use crate::place::{self, Lobby};
     use crate::window::Window;
@@ -138,9 +139,9 @@ mod tests {
             tell(window, &clock, place, place::Message::Call(place::CallMessage::Room(event)));
         };
         room(&mut window, RoomEvent::Started { user_id: member("bo"), track: Track::Camera });
-        room(&mut window, RoomEvent::Started { user_id: member("ada"), track: Track::Camera });
+        room(&mut window, RoomEvent::Started { user_id: member(ADA), track: Track::Camera });
         assert_eq!(
-            (camera_of(&window, "bo"), camera_of(&window, "ada")),
+            (camera_of(&window, "bo"), camera_of(&window, ADA)),
             (Shown, Shown),
             "one's own card shows one's own"
         );

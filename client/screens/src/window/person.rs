@@ -7,7 +7,7 @@ use super::*;
 use crate::place::Moderation;
 use crate::place::ProfileState;
 use crate::place::ops;
-use crate::status::{StatusMenu, StatusMessage, StatusWord, TOMORROW_AT};
+use crate::status::{StatusMenu, StatusMessage, StatusWord, opens};
 use proto::rules::Colour;
 use proto::status::{Choice, Chosen};
 
@@ -104,6 +104,10 @@ pub enum PersonCardPick {
     CopyUsername,
     /// The button at its foot.
     Foot,
+    /// The custom status row of the account's own card: the custom status dialog opens.
+    CustomStatus,
+    /// The picture atop the You page's card: the "Set status" sheet opens.
+    StatusSheet,
 }
 
 /// What a card shows of the profile, as far as it was read.
@@ -135,6 +139,15 @@ pub struct CustomLine {
     pub emoji: Option<proto::rules::Reacted>,
 }
 
+/// The custom status row of the account's own card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CustomRow {
+    /// A status is set: the row shows it, and pressing it opens the dialog on it.
+    Set(CustomLine),
+    /// None is set: the row offers to set one.
+    Offer,
+}
+
 /// A person's popover, as drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PersonCard {
@@ -159,8 +172,12 @@ pub struct PersonCard {
     pub foot: Option<CardFoot>,
     /// The profile, as far as it was read.
     pub profile: CardProfile,
-    /// Their custom status, until it ends; none for none, or before the time is known.
+    /// Their custom status, until it ends; none for none, or before the time is known, and none on the account's own
+    /// card, whose row is [`PersonCard::custom_row`].
     pub custom: Option<CustomLine>,
+    /// The custom status row of the account's own card: what it shows and offers; none on anyone else's, and on the
+    /// card previewed beside a form, which shows the status as `custom`.
+    pub custom_row: Option<CustomRow>,
     /// This account's private note on them.
     pub note: Option<String>,
     /// The popover is the account's own: its button edits the profile.
@@ -240,6 +257,11 @@ impl Window {
         self.card_of(open)
     }
 
+    /// The card a press acts on: the popover or sheet open, else the account's own card the You page shows.
+    pub fn shown_card(&self) -> Option<PersonCard> {
+        self.person().or_else(|| self.you())
+    }
+
     /// Whose popover is open and from where, without drawing it; none where none is.
     pub fn person_open(&self) -> Option<&PersonOpen> {
         let Some(menu::Opened::Person(open)) = self.desk.menu.as_ref() else { return None };
@@ -254,7 +276,7 @@ impl Window {
     /// The account's own card as the open profile form would save it, shown in Settings beside the form; none while no
     /// profile form is open.
     pub fn profile_preview(&self) -> Option<PersonCard> {
-        let place = self.open()?;
+        let place = self.account()?;
         let edited = place.account()?.edited();
         let open =
             PersonOpen { place: place.id(), user_id: place.me()?.clone(), from: PersonFrom::Card, picking: None };
@@ -272,13 +294,21 @@ impl Window {
             }
             Lobby::Loading | Lobby::Failed(_) => None,
         });
-        let listed = named.map(|named| named.name.clone()).or_else(|| seated.map(|seat| seat.name.clone()));
+        // The account's own card stands on what it was told at sign-in, before or without any list naming it.
+        let standing = place.standing().filter(|standing| standing.user_id == *user_id);
+        let own = standing.is_some();
+        let listed = named
+            .map(|named| named.name.clone())
+            .or_else(|| seated.map(|seat| seat.name.clone()))
+            .or_else(|| standing.and(place.shown()).map(str::to_owned));
         let name = edited.and_then(|edited| edited.name(place.identity())).or(listed)?;
         let colour = match edited {
             Some(edited) => edited.accent,
-            None => named.and_then(|named| named.colour).or_else(|| seated.and_then(|seat| seat.colour)),
+            None => named
+                .and_then(|named| named.colour)
+                .or_else(|| seated.and_then(|seat| seat.colour))
+                .or_else(|| standing.and_then(|standing| standing.colour)),
         };
-        let own = place.me() == Some(user_id);
         let chosen = own.then(|| self.times.wall.and_then(|wall| place.chosen(wall))).flatten();
         let presence = match chosen {
             Some(Chosen { choice: Choice::Invisible, .. }) => StatusWord::Invisible,
@@ -330,6 +360,11 @@ impl Window {
             .wall
             .and_then(|wall| place.directory().custom(user_id, wall))
             .map(|worded| CustomLine { words: worded.words().map(str::to_owned), emoji: worded.emoji().cloned() });
+        let (custom, custom_row) = match (own && form != CardForm::Preview, custom) {
+            (true, Some(line)) => (None, Some(CustomRow::Set(line))),
+            (true, None) => (None, Some(CustomRow::Offer)),
+            (false, custom) => (custom, None),
+        };
         let name_size = (NAME_SIZE_SPAN / name.chars().count() as f32).clamp(NAME_SIZE_LEAST, NAME_SIZE_MOST);
         let foot = match (form, own) {
             (CardForm::Preview, _) => Some(CardFoot::MessageWithheld),
@@ -350,6 +385,7 @@ impl Window {
             foot,
             profile,
             custom,
+            custom_row,
             note: place.note_on(user_id).map(str::to_owned),
             own,
             accent: colour,
@@ -409,9 +445,10 @@ impl Window {
     }
 
     /// A part of the open card pressed: Profile opens their profile, Copy user ID copies their id, Copy username the
-    /// username it shows, and the foot's button does what [`CardFoot`] says. One for a card no longer open does nothing.
+    /// username it shows, and the foot's button does what [`CardFoot`] says. One for a card no longer shown does
+    /// nothing.
     pub(super) fn person_card_pick(&mut self, pick: PersonCardPick, at: Moment) -> Vec<Ask> {
-        let Some(card) = self.person() else { return Vec::new() };
+        let Some(card) = self.shown_card() else { return Vec::new() };
         let (id, user_id) = (card.open.place, card.open.user_id);
         match (pick, card.foot) {
             (PersonCardPick::Profile, _) => self.open_profile(id, user_id),
@@ -431,6 +468,19 @@ impl Window {
                 self.foot_pressed(id, user_id, foot, at)
             }
             (PersonCardPick::Foot, None) => Vec::new(),
+            (PersonCardPick::CustomStatus, _) => {
+                if card.custom_row.is_some() {
+                    self.open_custom_status(at)
+                } else {
+                    Vec::new()
+                }
+            }
+            (PersonCardPick::StatusSheet, _) => {
+                if self.desk.menu.is_none() && self.you().is_some() {
+                    self.open_account_menu();
+                }
+                Vec::new()
+            }
         }
     }
 
@@ -474,8 +524,13 @@ impl Window {
 
     /// When `chosen` ends, said where the person is; none for a choice with no end, or before the day is known.
     fn status_ends(&self, chosen: Chosen) -> Option<words::Ends> {
-        let (until, today) = (chosen.until?, self.times.today?);
-        Some(words::Ends { at: chat::local(until, &self.times.zone)?, today })
+        self.ends_at(chosen.until?)
+    }
+
+    /// The moment `until` (seconds since the epoch) said where the person is, against the day it is now there; none
+    /// before the day is known.
+    pub(super) fn ends_at(&self, until: i64) -> Option<words::Ends> {
+        Some(words::Ends { at: chat::local(until, &self.times.zone)?, today: self.times.today? })
     }
 
     /// What the account bar says under the account's name at the server `id`, with its dot.
@@ -492,7 +547,7 @@ impl Window {
     pub(super) fn on_status(&mut self, message: StatusMessage) -> Vec<Ask> {
         match message {
             StatusMessage::Choose => self.choose_status(),
-            StatusMessage::Pick(Choice::Online) => self.set_status(Chosen::ONLINE),
+            StatusMessage::Pick(choice) if !opens(choice) => self.set_status(Chosen { choice, until: None }),
             StatusMessage::Pick(choice) => {
                 if let Some(menu::Opened::Person(open)) = self.desk.menu.as_mut()
                     && open.from == PersonFrom::AccountBar
@@ -507,9 +562,9 @@ impl Window {
                     _ => None,
                 };
                 let (Some(choice), Some(wall)) = (picking, self.times.wall) else { return Vec::new() };
-                let tomorrow = chat::tomorrow_at(wall, &self.times.zone, TOMORROW_AT);
-                self.set_status(Chosen { choice, until: duration.until(wall, tomorrow) })
+                self.set_status(Chosen { choice, until: duration.until(wall) })
             }
+            StatusMessage::ClearCustom => self.clear_custom_status(),
         }
     }
 
@@ -529,20 +584,26 @@ impl Window {
     }
 
     /// Settings › Notifications' "Choose a status": this device's settings close and the account's own popover opens
-    /// on the open server, from its bar.
+    /// on the server the user panel speaks for, from its bar.
     fn choose_status(&mut self) -> Vec<Ask> {
-        let Some(id) = self.desk.open else { return Vec::new() };
-        let Some(me) = self.place(id).filter(|place| place.signed_in()).and_then(|place| place.me().cloned()) else {
-            return Vec::new();
-        };
-        self.hardware.device = None;
+        if self.open_account_menu() {
+            self.hardware.device = None;
+        }
+        Vec::new()
+    }
+
+    /// The account's own popover, with its status menu, opened on the server the user panel speaks for; whether it
+    /// opened, which it does not where no account is signed in.
+    fn open_account_menu(&mut self) -> bool {
+        let Some(place) = self.account().filter(|place| place.signed_in()) else { return false };
+        let (id, Some(me)) = (place.id(), place.me().cloned()) else { return false };
         self.desk.menu = Some(menu::Opened::Person(PersonOpen {
             place: id,
             user_id: me,
             from: PersonFrom::AccountBar,
             picking: None,
         }));
-        Vec::new()
+        true
     }
 
     /// The server's answer to a status asked: a refusal is said in a toast.
@@ -589,6 +650,7 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::harness::ADA;
     use crate::harness::{
         ADMIN_PLACE, Clock, default_role_entry, member, placed_holding, refused, role_entry, role_id, tell,
     };
@@ -780,11 +842,11 @@ mod tests {
         assert!(window.person().is_none(), "the menu is not the popover");
         window.update(Message::PersonMenu(owls, member("bo")), clock.at());
         assert!(window.person_menu().is_none(), "a second press closes it");
-        window.update(Message::PersonMenu(owls, member("ada")), clock.at());
+        window.update(Message::PersonMenu(owls, member(ADA)), clock.at());
         assert_eq!(window.person_menu().map(|menu| menu.volume), Some(None), "one's own volume is not offered");
         let todo = window.update(Message::PersonMenuPick(PersonMenuPick::CopyUserId), clock.at());
         assert!(todo.is_empty() && window.person_menu().is_none(), "Copy user ID closes the menu");
-        assert_eq!(window.copying(), Some("ada"));
+        assert_eq!(window.copying(), Some(ADA));
         window.update(Message::PersonMenu(owls, member("bo")), clock.at());
         window.update(Message::PersonMenuPick(PersonMenuPick::Profile), clock.at());
         assert!(window.person_menu().is_none() && window.profile_dialog().is_some(), "Profile opens the dialog");
@@ -940,7 +1002,7 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = crate::harness::moderator_in_call(&clock, ADMIN_PLACE, moderates());
         crate::harness::people_listed(&mut window, &clock, owls);
-        window.update(Message::Person(owls, member("ada"), PersonFrom::AccountBar), clock.at());
+        window.update(Message::Person(owls, member(ADA), PersonFrom::AccountBar), clock.at());
         let card = window.person().expect("one's own popover");
         assert_eq!((card.open.from, card.name.as_str()), (PersonFrom::AccountBar, "Ada"));
         assert_eq!(
@@ -959,7 +1021,7 @@ mod tests {
         );
         assert!(matches!(card.profile, CardProfile::Shown { member_since: None, .. } | CardProfile::Loading));
         assert_eq!(card.presence, StatusWord::Online);
-        window.update(Message::Person(owls, member("ada"), PersonFrom::AccountBar), clock.at());
+        window.update(Message::Person(owls, member(ADA), PersonFrom::AccountBar), clock.at());
         assert!(window.person().is_none(), "a second press closes it");
     }
 
@@ -989,6 +1051,7 @@ mod tests {
         use super::*;
         use crate::harness::{ADA, WALL, chatting};
         use crate::status::{StatusFor, StatusMessage, StatusWord};
+        use proto::rules::Reacted;
         use proto::status::{Choice, Chosen};
 
         /// Ada signed in, the day known, her account's popover open from its bar.
@@ -1060,12 +1123,13 @@ mod tests {
             let todo = window.update(Message::Status(StatusMessage::Pick(Choice::Online)), clock.at());
             assert_eq!(asked(&todo), [Chosen::ONLINE], "no end with Online");
             assert!(window.person().is_none(), "the popover closes");
-            let tomorrow = chat::tomorrow_at(WALL, &chat::TimeZone::UTC, crate::status::TOMORROW_AT);
             for (choice, duration, until) in [
-                (Choice::Away, StatusFor::OneHour, Some(WALL + 3_600)),
-                (Choice::DoNotDisturb, StatusFor::EightHours, Some(WALL + 8 * 3_600)),
-                (Choice::DoNotDisturb, StatusFor::Tomorrow, tomorrow),
-                (Choice::Invisible, StatusFor::UntilOff, None),
+                (Choice::Away, StatusFor::Minutes15, Some(WALL + 900)),
+                (Choice::Away, StatusFor::Hour1, Some(WALL + 3_600)),
+                (Choice::DoNotDisturb, StatusFor::Hours4, Some(WALL + 4 * 3_600)),
+                (Choice::DoNotDisturb, StatusFor::Hours8, Some(WALL + 8 * 3_600)),
+                (Choice::DoNotDisturb, StatusFor::Hours24, Some(WALL + 86_400)),
+                (Choice::Invisible, StatusFor::UntilChanged, None),
             ] {
                 open(&mut window, &clock, owls);
                 let todo = window.update(Message::Status(StatusMessage::Pick(choice)), clock.at());
@@ -1076,7 +1140,71 @@ mod tests {
                 let todo = window.update(Message::Status(StatusMessage::For(duration)), clock.at());
                 assert_eq!(asked(&todo), [Chosen { choice, until }], "{duration:?}");
             }
-            assert!(tomorrow.is_some_and(|at| at > WALL));
+        }
+
+        #[test]
+        fn the_accounts_own_card_offers_the_custom_status_and_shows_it_in_its_row() {
+            let clock = Clock(Instant::now());
+            let (mut window, owls) = own_popover(&clock);
+            let card = window.person().expect("open");
+            assert_eq!((card.custom, card.custom_row), (None, Some(CustomRow::Offer)));
+            let worded = proto::status::Worded::kept(
+                Some("Gone fishing".into()),
+                Some(Reacted::Unicode("🎣".into())),
+                Some(WALL + 3_600),
+            );
+            tell(
+                &mut window,
+                &clock,
+                owls,
+                place::Message::People(place::PeopleMessage::Presence {
+                    generation: 2,
+                    shown: vec![(member(ADA), place::Seen { shown: proto::status::Shown::Online, custom: worded })],
+                }),
+            );
+            let card = window.person().expect("open");
+            let line = CustomLine { words: Some("Gone fishing".into()), emoji: Some(Reacted::Unicode("🎣".into())) };
+            assert_eq!((card.custom, card.custom_row), (None, Some(CustomRow::Set(line))));
+            window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+            assert_eq!(window.person().map(|card| card.custom_row), Some(None), "no one else's card has the row");
+        }
+
+        #[test]
+        fn the_custom_row_opens_the_dialog_and_clear_custom_status_asks_at_once() {
+            let clock = Clock(Instant::now());
+            let (mut window, owls) = own_popover(&clock);
+            window.update(Message::PersonCardPick(PersonCardPick::CustomStatus), clock.at());
+            assert!(matches!(window.dialog().map(crate::Dialog::asking), Some(crate::Asking::CustomStatus(_))));
+            assert!(window.person().is_none(), "the popover goes");
+            window.update(Message::Dialog(crate::DialogMessage::Cancel), clock.at());
+            assert!(window.dialog().is_none());
+            open(&mut window, &clock, owls);
+            let todo = window.update(Message::Status(StatusMessage::ClearCustom), clock.at());
+            assert!(
+                todo.iter().any(|done| matches!(done, Ask::At(_, ask)
+                    if crate::harness::sends(ask, wire::SetCustomStatus { status: None }))),
+                "{todo:?}"
+            );
+        }
+
+        #[test]
+        fn the_you_page_acts_on_the_own_card_and_its_picture_opens_the_status_sheet() {
+            let clock = Clock(Instant::now());
+            let (mut window, _) = chatting(&clock);
+            window.set_room(crate::frame::Room { width: 390.0, height: 844.0 });
+            assert!(window.shown_card().is_none(), "no card before the You tab");
+            window.update(Message::Tab(crate::Tab::You), clock.at());
+            assert_eq!(window.shown_card().map(|card| card.own), Some(true));
+            assert!(window.person().is_none(), "no popover is open: the page's own card is acted on");
+            window.update(Message::PersonCardPick(PersonCardPick::StatusSheet), clock.at());
+            let sheet = window.person().expect("the Set status sheet");
+            assert_eq!((sheet.form, sheet.open.from), (CardForm::Sheet, PersonFrom::AccountBar));
+            assert!(sheet.status.is_some());
+            window.update(Message::PersonCardPick(PersonCardPick::CustomStatus), clock.at());
+            assert!(matches!(window.dialog().map(crate::Dialog::asking), Some(crate::Asking::CustomStatus(_))));
+            window.update(Message::Dialog(crate::DialogMessage::Cancel), clock.at());
+            window.update(Message::PersonCardPick(PersonCardPick::Foot), clock.at());
+            assert!(window.places()[0].account().is_some(), "Settings › Profile opens from the You page");
         }
 
         #[test]
@@ -1086,7 +1214,7 @@ mod tests {
             assert_eq!(window.account_line(owls), Some(StatusWord::Online), "until a choice is told");
             for (choice, word) in [
                 (Choice::Online, StatusWord::Online),
-                (Choice::Away, StatusWord::Away),
+                (Choice::Away, StatusWord::Idle),
                 (Choice::DoNotDisturb, StatusWord::DoNotDisturb),
                 (Choice::Invisible, StatusWord::Invisible),
             ] {
@@ -1102,9 +1230,17 @@ mod tests {
             let clock = Clock(Instant::now());
             let (mut window, owls) = own_popover(&clock);
             let chimes = |todo: &[Ask]| todo.iter().filter(|done| matches!(done, Ask::Chime(_))).count();
-            assert_eq!(chimes(&window.update(Message::NextMute, clock.at())), 1, "a press sounds");
+            assert_eq!(
+                chimes(&window.update(Message::Shortcut(crate::shortcut::Shortcut::Mute), clock.at())),
+                1,
+                "a press sounds"
+            );
             chosen(&mut window, &clock, owls, Chosen { choice: Choice::DoNotDisturb, until: None });
-            assert_eq!(chimes(&window.update(Message::NextMute, clock.at())), 0, "not while not to be disturbed");
+            assert_eq!(
+                chimes(&window.update(Message::Shortcut(crate::shortcut::Shortcut::Mute), clock.at())),
+                0,
+                "not while not to be disturbed"
+            );
             window.update(Message::OpenDevice(DevicePage::Notifications), clock.at());
             window.update(Message::Status(StatusMessage::Choose), clock.at());
             assert_eq!(window.device(), None, "settings close");

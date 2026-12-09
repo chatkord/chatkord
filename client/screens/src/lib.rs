@@ -14,9 +14,11 @@ mod chosen;
 mod client_report;
 mod closed;
 pub mod colour;
+mod custom_status;
 mod discussion;
 mod door;
 pub(crate) mod draft;
+mod shortcut;
 /// The channel model the front end draws from: its messages, rows and their days.
 pub use chat;
 pub mod frame;
@@ -69,7 +71,7 @@ pub use call::health::{
     Outgoing, OwnVideo, OwnWatch, Point, Reading, Reduced, Reduction, RoundTrip, RoundTrips, Spread, Tally,
 };
 pub use call::lens::{COVERED_AT_LEAST, Lens, Seen};
-pub use call::quality::{Counts, Quality};
+pub use call::quality::{Counts, Quality, Signal, SignalLevel};
 pub use call::room::{End, Event as RoomEvent, Lane, Person, Room, Take, Track, Why};
 pub use call::share::{Can, Route, ShareCard, ShareState, Shared, SoundApp, SoundSaid, Watched};
 pub use call::sound::{DeviceOption, DeviceState, Keep, Listed, Sound};
@@ -78,6 +80,7 @@ pub use call::sources::{
 };
 pub use call::voice::{CameraSeen, Card, Connection, Grid, Pinned, Preview, Stage, Tile, grid};
 pub use call::voice_settings::{CameraTest, ProbeAsk, ProbeHeard, VoiceProbe};
+pub use call::{CallCard, CardState, MediaButton};
 pub use channel_window::access::{
     AccessEditor, AccessGroup, AccessPage, AccessSet, Message as AccessMessage, OverrideRow, RowKind as AccessRowKind,
     Step as AccessStep, WordStateView,
@@ -95,6 +98,7 @@ pub use client_report::{
     Download, LISTED_LOG_LINES, Listing as ReportListing, Logs as ReportLogs, Machine, ReportMessage, Saved,
     Shown as ReportShown,
 };
+pub use custom_status::{ClearAfter, CustomDraft, CustomMessage, picked_emoji};
 pub use door::{
     Admitted, Arrival, Ask as DoorAsk, Door, Errand, Found, Heard, Invite, Message, NameNote, Opening, Problem, Server,
     Shown, Step, Unvouched, Work, route_warning,
@@ -117,7 +121,7 @@ pub use overview::{
     Candidate, Message as OverviewMessage, NameProblem, Overview, ServerValues, Transfer, TransferMessage,
 };
 pub use paged::{Cursor, Paged};
-pub use people::{colour_of, initials, presence_phrase};
+pub use people::{Stand, colour_of, presence_phrase};
 pub use place::{
     Access, Answer as PlaceAnswer, Ask as PlaceAsk, Asked as PlaceAsked, Call, CallMessage, CallReturn, CardTool,
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, Composing, Control, Directory, Discussion,
@@ -133,6 +137,7 @@ pub use place::{
     MARK_EVERY, MuteFor, NoPicker, NotifyDialog, NotifyMessage, Notifying, Pane, Pins, Quoted, RateMessage, Replying,
     SaveAnswer, ServerEmoji, Typers, Upload, Uploaded, Viewing, level_phrase,
 };
+pub use place::{AuthorShown, Headcount, Opened, TimelineLine};
 pub use place::{Banner, MemberProfile, ProfileState, Profiles, Seen as PresenceSeen};
 pub use place::{
     Brief, ComposerGone, Conversation, ConversationRow, DeviceUse, FollowedThread, Idleness, Owner, PlaceUnread,
@@ -159,9 +164,10 @@ pub use server_about::{Message as ServerAboutMessage, ServerAbout};
 pub use server_report::{ReportLine, ServerReport};
 pub use settings::{Measure, OverridePanel, PAGES, Page, PageGroup, ServerPageEntry, ServerSettings};
 pub use setup::{Message as SetUpMessage, SetUp};
+pub use shortcut::{Cap, Key, Press, Shortcut};
 pub use sign_in::{Effect, Input, Refusal, Report, SignIn, Standing, Target};
 pub use startup::{TrayItem, TrayMenu, TrayPick};
-pub use status::{StatusDot, StatusFor, StatusMenu, StatusMessage, StatusRow, StatusWord, TOMORROW_AT};
+pub use status::{StatusDot, StatusFor, StatusMenu, StatusMessage, StatusRow, StatusWord};
 pub use tell::{
     Action, Callout, CentrePanel, Device, Faults, FieldSaid, FieldTone, Mark, Offer, StateLine, Telling, Toast,
 };
@@ -170,12 +176,15 @@ pub use update::{
     UpdateButton, UpdateCard, UpdateFound, UpdateMessage, UpdateNotice, UpdateStage, Updates, clock_in, is_due,
 };
 pub use window::{
-    Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, CardFoot, CardForm, CardProfile, Carried, Clicked,
-    CropFor, CropView, CustomLine, DevicePage, Dialog, DialogMessage, DropTarget, Entry, FullView, LanguageSaid,
-    ListButton, ListItem, ListMenu, ListMenuView, ListPick, Menu, MenuFrom, Message as WindowMessage, NotCopied,
-    Origin, PersonCard, PersonCardPick, PersonFrom, PersonMenu, PersonMenuPick, PersonOpen, Pick, PoppedOut,
-    ProfileMessage as ProfileDialogMessage, ProfileView, Profiling, ReportDialog, Revision, RoleBadge, RoleShown,
-    RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Stated, Window, whole_seconds,
+    Adding, AdminPart, AppAbout, ArrivalNote, Ask, Asking, Build, CallBadge, CardFoot, CardForm, CardProfile, Carried,
+    ClearOption, Clicked, ConversationTile, CropFor, CropView, CustomLine, CustomRow, CustomStatusView, DevicePage,
+    Dialog, DialogMessage, DropTarget, Edge, Entry, FullView, HomeEntry, HomePick, HomeRow, HomeView, LanguageSaid,
+    LastOpen, ListButton, ListItem, ListMenu, ListMenuView, ListPick, Mentions, Menu, MenuFrom,
+    Message as WindowMessage, MobilePage, MutedUntil, NewPill, NotCopied, Origin, PanelLine, PersonCard,
+    PersonCardPick, PersonFrom, PersonMenu, PersonMenuPick, PersonOpen, Pick, Pill, PoppedOut,
+    ProfileMessage as ProfileDialogMessage, ProfileView, Profiling, RailModel, RailRow, RailSaid, RailTile, RailTip,
+    ReportDialog, Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Showing, Stated,
+    Tab, Tabs, TileLook, TileShape, TileState, TipFace, TipKind, UserPanelView, VoiceTip, Window, whole_seconds,
 };
 pub use window::{
     Awake, Badge, BadgeShown, IDLE_AFTER, IdleRun, IdleWatch, POPUP_BODY_MAX, POPUP_ID_MAX, POPUP_TITLE_MAX, PopupId,

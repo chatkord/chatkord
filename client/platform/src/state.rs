@@ -11,7 +11,8 @@ use crate::{Platform, Unavailable, blocking};
 use proto::files::FileId;
 use proto::pin::KeyPin;
 use proto::rules::Colour;
-use terms::{ServerIdentity, ServerUrl};
+use screens::LastOpen;
+use terms::{ConversationId, ServerIdentity, ServerUrl};
 
 /// One server this device was added to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,8 +39,26 @@ pub(crate) const FOLDER: &str = channel::THIS.id;
 #[derive(Default, Deserialize, Serialize)]
 struct File {
     servers: Vec<Stored>,
+    /// The server shown last; Home leaves it as it was, so a build that knows no Home reads it still.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     open: Option<String>,
+    /// Present while Home was shown last.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home: Option<StoredHome>,
+}
+
+/// Home as it was left: which conversation it showed, if one.
+#[derive(Deserialize, Serialize)]
+struct StoredHome {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversation: Option<StoredConversation>,
+}
+
+/// A conversation, by the server it is at and its id there.
+#[derive(Deserialize, Serialize)]
+struct StoredConversation {
+    server: String,
+    id: String,
 }
 
 impl crate::kept::Section for File {
@@ -51,7 +70,9 @@ impl crate::kept::Section for File {
 #[derive(Default)]
 struct Remembered {
     rows: Vec<Row>,
-    open: Option<ServerUrl>,
+    open: Option<LastOpen>,
+    /// The server shown last before Home was, kept as the file's `open`.
+    shown: Option<ServerUrl>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -124,8 +145,8 @@ pub async fn servers(platform: &Platform) -> Vec<Row> {
     read(platform, |remembered| remembered.rows).await
 }
 
-/// The server that was open when the window last chose one, if it is still remembered.
-pub async fn opened(platform: &Platform) -> Option<ServerUrl> {
+/// What was shown when the window last chose, a server or Home with its conversation, if it is still remembered.
+pub async fn opened(platform: &Platform) -> Option<LastOpen> {
     read(platform, |remembered| remembered.open).await
 }
 
@@ -143,9 +164,9 @@ pub async fn remember_account(platform: &Platform, server: ServerUrl, identity: 
     change(platform, move |remembered| remembered.signed_in(server, identity)).await
 }
 
-/// The server the window shows, so the next run opens on it.
-pub async fn remember_open(platform: &Platform, server: ServerUrl) -> Result<(), Unavailable> {
-    change(platform, move |remembered| remembered.open = Some(server)).await
+/// What the window shows, so the next run opens on it.
+pub async fn remember_open(platform: &Platform, open: LastOpen) -> Result<(), Unavailable> {
+    change(platform, move |remembered| remembered.opened(open)).await
 }
 
 /// No account is signed in at a server any more: its row stays.
@@ -201,9 +222,23 @@ impl Remembered {
         }
     }
 
+    /// What was shown, kept: Home keeps the server shown before it, so the file's `open` stays a server.
+    fn opened(&mut self, open: LastOpen) {
+        if let LastOpen::Server(server) = &open {
+            self.shown = Some(server.clone());
+        }
+        self.open = Some(open);
+    }
+
+    /// The server is no longer remembered: neither as the one shown nor as the one Home's conversation is at.
     fn forgot(&mut self, server: &ServerUrl) {
         self.rows.retain(|row| row.server != *server);
-        self.open = self.open.take().filter(|open| open != server);
+        self.shown = self.shown.take().filter(|shown| shown != server);
+        self.open = match self.open.take() {
+            Some(LastOpen::Server(open)) if open == *server => None,
+            Some(LastOpen::Home(Some((at, _)))) if at == *server => Some(LastOpen::Home(None)),
+            other => other,
+        };
     }
 }
 
@@ -344,11 +379,19 @@ impl From<File> for Remembered {
                 })
             })
             .collect();
-        let open = file
-            .open
-            .and_then(|url| ServerUrl::parse(&url).ok())
-            .filter(|open| rows.iter().any(|row| row.server == *open));
-        Remembered { rows, open }
+        let listed = |url: &ServerUrl| rows.iter().any(|row| row.server == *url);
+        let shown = file.open.and_then(|url| ServerUrl::parse(&url).ok()).filter(|url| listed(url));
+        let open = match file.home {
+            Some(home) => {
+                let conversation = home.conversation.and_then(|stored| {
+                    let server = ServerUrl::parse(&stored.server).ok().filter(|url| listed(url))?;
+                    Some((server, ConversationId::parse(&stored.id)?))
+                });
+                Some(LastOpen::Home(conversation))
+            }
+            None => shown.clone().map(LastOpen::Server),
+        };
+        Remembered { rows, open, shown }
     }
 }
 
@@ -367,7 +410,16 @@ impl From<&Remembered> for File {
                     pin: row.pin,
                 })
                 .collect(),
-            open: remembered.open.as_ref().map(|open| open.as_str().to_string()),
+            open: remembered.shown.as_ref().map(|shown| shown.as_str().to_string()),
+            home: match &remembered.open {
+                Some(LastOpen::Home(conversation)) => Some(StoredHome {
+                    conversation: conversation.as_ref().map(|(server, id)| StoredConversation {
+                        server: server.as_str().to_string(),
+                        id: id.as_str().to_string(),
+                    }),
+                }),
+                Some(LastOpen::Server(_)) | None => None,
+            },
         }
     }
 }
@@ -439,7 +491,7 @@ mod tests {
         let dir = Scratch::new("state-rows");
         let rows =
             [row("chat.example.invalid", Some("Night Owls"), Some(ADA)), row("books.example.invalid", None, None)];
-        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
+        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None, shown: None }).unwrap();
         assert_eq!(read_in(&dir).rows, rows);
         assert_eq!(
             kept_text_in::<File>(&dir),
@@ -467,7 +519,7 @@ mod tests {
         let dir = Scratch::new("state-colour");
         let blue = Colour::parse("#3d7fd6").ok();
         let rows = [Row { colour: blue, ..row("chat.example.invalid", Some("Night Owls"), None) }];
-        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
+        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None, shown: None }).unwrap();
         assert_eq!(read_in(&dir).rows, rows);
         assert!(kept_text_in::<File>(&dir).contains("\"colour\":\"#3D7FD6\""));
         let plaid = r#"{"servers":[{"url":"wss://chat.example.invalid/v1","name":"Night Owls","colour":"plaid"}]}"#;
@@ -480,7 +532,7 @@ mod tests {
         let dir = Scratch::new("state-picture");
         let id = FileId::parse("0fa1000000000000000000000000ff10").ok();
         let rows = [Row { picture: id, ..row("chat.example.invalid", Some("Night Owls"), None) }];
-        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None }).unwrap();
+        write_in(&dir, &Remembered { rows: rows.to_vec(), open: None, shown: None }).unwrap();
         assert_eq!(read_in(&dir).rows, rows);
         assert!(kept_text_in::<File>(&dir).contains("\"picture\":\"0fa1000000000000000000000000ff10\""));
         leave(&dir, r#"{"servers":[{"url":"wss://chat.example.invalid/v1","picture":"../../etc/passwd"}]}"#);
@@ -511,8 +563,8 @@ mod tests {
         change_in(&dir, |r| r.signed_in(at("chat.example.invalid"), ADA.into())).unwrap();
         change_in(&dir, |r| r.signed_in(at("books.example.invalid"), ADA.into())).unwrap();
         assert_eq!(read_in(&dir).open, None);
-        change_in(&dir, |r| r.open = Some(at("books.example.invalid"))).unwrap();
-        assert_eq!(read_in(&dir).open, Some(at("books.example.invalid")));
+        change_in(&dir, |r| r.opened(LastOpen::Server(at("books.example.invalid")))).unwrap();
+        assert_eq!(read_in(&dir).open, Some(LastOpen::Server(at("books.example.invalid"))));
         change_in(&dir, |r| r.signed_out(&at("chat.example.invalid"))).unwrap();
         assert_eq!(
             read_in(&dir).rows[0],
@@ -522,6 +574,31 @@ mod tests {
         change_in(&dir, |r| r.forgot(&at("books.example.invalid"))).unwrap();
         assert_eq!(read_in(&dir).rows, [row("chat.example.invalid", None, None)]);
         assert_eq!(read_in(&dir).open, None, "a forgotten server is not opened");
+    }
+
+    #[test]
+    fn the_open_home_and_its_conversation_are_kept_and_a_forgotten_server_drops_them() {
+        let dir = Scratch::new("state-open-home");
+        change_in(&dir, |r| r.signed_in(at("chat.example.invalid"), ADA.into())).unwrap();
+        change_in(&dir, |r| r.signed_in(at("books.example.invalid"), ADA.into())).unwrap();
+        let talk = ConversationId::parse("c-bo").unwrap();
+        change_in(&dir, |r| r.opened(LastOpen::Server(at("chat.example.invalid")))).unwrap();
+        change_in(&dir, |r| r.opened(LastOpen::Home(Some((at("books.example.invalid"), talk.clone()))))).unwrap();
+        assert_eq!(
+            read_in(&dir).open,
+            Some(LastOpen::Home(Some((at("books.example.invalid"), talk)))),
+            "Home and the conversation it showed"
+        );
+        let kept = kept_text_in::<File>(&dir);
+        assert!(kept.contains("\"open\":\"wss://chat.example.invalid"), "the server shown before stays: {kept}");
+        change_in(&dir, |r| r.forgot(&at("books.example.invalid"))).unwrap();
+        assert_eq!(read_in(&dir).open, Some(LastOpen::Home(None)), "Home stays, its conversation goes with its server");
+        change_in(&dir, |r| r.opened(LastOpen::Server(at("chat.example.invalid")))).unwrap();
+        assert_eq!(
+            read_in(&dir).open,
+            Some(LastOpen::Server(at("chat.example.invalid"))),
+            "a server shown leaves Home"
+        );
     }
 
     #[test]

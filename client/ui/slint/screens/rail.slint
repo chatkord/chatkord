@@ -1,114 +1,346 @@
-// The rail: every server's picture, the add button and the settings gear.
+// The rail: Home, the conversations with something unread, every server's picture with its marks, and the add button.
 
-import { Colors, Size } from "@tokens/tokens.slint";
-import { AvatarSize } from "@tokens/looks.slint";
+import { Colors, Easings, Motion, Shadows, Size, Time, Type, Zoom } from "@tokens/tokens.slint";
+import { AvatarLook, AvatarLooks, AvatarSize } from "@tokens/looks.slint";
 import { Icons, Shapes } from "@tokens/icons.slint";
-import { Avatar, AvatarView } from "../components/avatar.slint";
+import { AvatarView, Pictures } from "../components/avatar.slint";
+import { FaceStack } from "../components/face_stack.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Later } from "../components/later.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
-import { TooltipBubble } from "../components/tooltip.slint";
+import { TooltipBubble, TooltipFrame } from "../components/tooltip.slint";
 import { CountBadge } from "../components/place/count_badge.slint";
-import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+import { MenuHost, MenuOrigin } from "menus.slint";
 
-/// What marks a server's picture besides the bar that says it is open.
-export enum RailMark {
-    /// Nothing.
-    none,
-    /// A dot that asks for a look: the server does not answer or presented another key.
-    warning,
-    /// A quiet dot: signed out.
-    quiet,
-    /// A count of what would alert.
-    count,
-    /// A dot: unread messages that do not alert.
-    unread,
-    /// The call this window is in is here.
-    in-call,
+/// What a row of the rail is.
+export enum RailKind {
+    /// Home's tile.
+    home,
+    /// A conversation's, under Home's.
+    conversation,
+    /// The rule between Home's and the servers'.
+    divider,
+    /// A server's.
+    server,
+    /// The add button.
+    add,
 }
 
-/// One server of the rail, as Rust says it.
-export struct RailItemView {
-    /// The server's picture.
+/// The mark at a tile's start, which is how tall it stands.
+export enum RailPill {
+    /// None.
+    none,
+    /// Unread: a dot.
+    unread,
+    /// The pointer is on the tile.
+    pointed,
+    /// The tile is the one shown.
+    chosen,
+}
+
+/// What a tile's call badge says of the voice rooms of its server.
+export enum RailCall {
+    /// No badge.
+    none,
+    /// Someone is in a voice channel.
+    voice,
+    /// Someone has their camera on.
+    video,
+    /// Someone shares a screen.
+    share,
+}
+
+/// How a server stands, as its tile draws it.
+export enum RailCondition {
+    /// Signed in.
+    ready,
+    /// The connection is being made: a ring round the picture.
+    connecting,
+    /// It does not answer: an error badge.
+    unavailable,
+    /// The account is signed out: the picture is faint.
+    signed-out,
+}
+
+/// How a tile looks in one of its two states.
+export struct RailLookView {
+    /// A rounded square rather than a circle.
+    squared: bool,
+    /// The mark at its start.
+    pill: RailPill,
+}
+
+/// A row of a tooltip: who is in voice channels, or who shares a screen.
+export struct RailTipRowView {
+    /// The people share a screen rather than sit in a voice channel.
+    share: bool,
+    /// The first of them.
+    faces: [AvatarView],
+    /// The count of the others as "+n"; empty with none.
+    more: string,
+}
+
+/// What a tile's tooltip holds.
+export struct RailTipView {
+    /// Its name.
+    name: string,
+    /// For a conversation, the server it is at; empty otherwise.
+    server: string,
+    /// While its server is muted, until when; empty otherwise.
+    muted: string,
+    /// What is said while it is unavailable; empty otherwise.
+    unavailable: string,
+    /// The members are still being counted.
+    loading: bool,
+    /// How many are online; empty for a tile with nothing to count.
+    online: string,
+    /// How many members there are; empty for a tile with nothing to count.
+    members: string,
+    /// A row for each kind of voice activity there is.
+    rows: [RailTipRowView],
+}
+
+/// One row of the rail, as Rust says it.
+export struct RailRowView {
+    /// What it is.
+    kind: RailKind,
+    /// A server's or a conversation's picture; Home's own is drawn by the tile.
     avatar: AvatarView,
-    /// Its name and how it stands, for the tooltip.
-    label: string,
-    /// Its name, how it stands and what is new in it, for a screen reader.
+    /// Its name and how it stands, for a screen reader.
     said: string,
-    /// Whether it is the open one.
-    open: bool,
-    /// Whether the connection is being made: a ring round the picture.
-    connecting: bool,
-    /// What marks the picture.
-    mark: RailMark,
-    /// The count, with `RailMark.count`.
+    /// It is the one shown.
+    chosen: bool,
+    /// How it looks while nothing points at it.
+    rest: RailLookView,
+    /// How it looks under the pointer or the keyboard.
+    pointed: RailLookView,
+    /// The count of what mentions the person; empty for none.
     count: string,
-    /// The count or dot was kept from before the connection was lost.
-    stale: bool,
+    /// What its voice rooms hold.
+    call: RailCall,
+    /// How its server stands.
+    condition: RailCondition,
+    /// A conversation whose server is muted.
+    muted: bool,
+    /// A conversation that is read and slides out.
+    leaving: bool,
+    /// A conversation that slides in as it is made.
+    arrives: bool,
+    /// A server's place among the servers, which its menu hangs from; read on a server's row alone.
+    place-index: int,
+    /// What its tooltip holds.
+    tip: RailTipView,
+}
+
+/// The pill over the rail that says an unread row is out of view.
+export struct RailNewPillView {
+    /// Whether it shows now; it keeps its last edge and kind while it goes.
+    shown: bool,
+    /// It hangs from the rail's top rather than its foot.
+    top: bool,
+    /// The row it is for mentions the person.
+    mention: bool,
+    /// Where the rail scrolls to when it is pressed, in `design`'s unzoomed pixels.
+    to: float,
 }
 
 /// What the rail shows, as Rust says it.
 export struct RailView {
-    /// The servers in the rail's order.
-    items: [RailItemView],
+    /// Its rows, from the top.
+    rows: [RailRowView],
     /// The add button's name.
     add: string,
-    /// Whether the gear is offered.
-    has-gear: bool,
-    /// The gear's name.
-    gear: string,
+    /// The rail's name for a screen reader.
+    landmark: string,
+    /// What the pill says.
+    new-word: string,
+    /// The pill over it.
+    new-pill: RailNewPillView,
+    /// The room under the last row, in `design`'s unzoomed pixels: the foot's and the user panel's over it.
+    bottom-room: float,
+    /// The rail is to scroll to `reveal` now.
+    has-reveal: bool,
+    /// Where, in `design`'s unzoomed pixels.
+    reveal: float,
 }
 
 /// The rail's view, and what a person does in it.
 export global Rail {
     /// What it shows now.
     in property <RailView> view;
-    /// A server pressed, by its place.
+    /// A row pressed, by its place in the rail.
     callback open(index: int);
-    /// A server's menu asked for, by its place; it hangs beside its tile.
+    /// A row's menu asked for, by its place in the rail; it hangs beside its tile.
     callback menu(index: int);
-    /// The add button pressed.
-    callback add();
-    /// The gear pressed.
-    callback settings();
+    /// The rail was scrolled to `by`, in `design`'s unzoomed pixels, by the person or by what asked it to scroll.
+    callback scrolled(by: float);
 }
 
-/// The room a server's tile takes: its picture, centred.
-component RailGap inherits Rectangle {
-    height: Size.rail-tile;
-    width: Size.rail-width;
-}
-
-/// A mark on the lower right of a picture, ringed in the rail's colour.
+/// A mark ringed in the rail's own ground, which cuts it out of the picture it stands on.
 component Ringed inherits Rectangle {
+    /// The corners of what it rings.
+    in property <length> inner-radius;
     /// The width its content asks for, ring included: what a count that grows with its digits is given.
     out property <length> fit: inner.preferred-width;
     background: Colors.surface-chrome;
-    border-radius: self.height / 2;
+    border-radius: inner-radius + Size.badge-cutout;
     inner := HorizontalLayout {
-        padding: Size.ring-width;
+        padding: Size.badge-cutout;
         @children
     }
 }
 
-/// A server's tile: its picture, the bar at the rail's edge, its mark.
-component RailTile inherits RailGap {
+/// A loading bar standing for a count: the faint border with a light that crosses it. Under reduced motion it stands
+/// still, with no light.
+component SkeletonBar inherits Rectangle {
+    height: Size.rail-tip-bar-height;
+    border-radius: Size.rail-tip-bar-radius;
+    background: Colors.border-subtle;
+    opacity: Size.skeleton-opacity;
+    clip: true;
+    accessible-role: none;
+    property <angle> angle: Size.skeleton-shimmer-degrees * 1deg;
+    property <float> pass: Math.mod(animation-tick() / Time.skeleton-shimmer, 1.0);
+    if !Motion.reduced: Rectangle {
+        x: (Size.skeleton-shimmer-from-share + (Size.skeleton-shimmer-to-share - Size.skeleton-shimmer-from-share) * root.pass) * root.width;
+        width: Size.skeleton-shimmer-width-share * root.width;
+        height: root.height;
+        background: @linear-gradient(root.angle, Colors.content-primary.with-alpha(0), Colors.content-primary.with-alpha(Size.skeleton-shimmer-share), Colors.content-primary.with-alpha(0));
+    }
+}
+
+/// One of a tooltip's counts: a dot, then the count, or a loading bar while it is counted.
+component RailTipStat inherits HorizontalLayout {
+    /// The dot's colour.
+    in property <color> dot;
+    /// The count as said; empty while `loading`.
+    in property <string> text;
+    /// The count is still being made: a bar of `bar` wide stands for it.
+    in property <bool> loading;
+    in property <length> bar;
+    spacing: Size.space-xs;
+    Rectangle {
+        width: Size.status-dot;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: Size.status-dot;
+            height: Size.status-dot;
+            border-radius: self.width / 2;
+            background: root.dot;
+        }
+    }
+    if root.loading: Rectangle {
+        width: root.bar;
+        SkeletonBar {
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+        }
+    }
+    if !root.loading: Label {
+        text: root.text;
+        look: Type.rail-tip-stat;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+    }
+}
+
+/// What a tooltip over a tile says: its name, where a conversation is, how a server stands, who is in its voice rooms.
+component RailTipBubble inherits TooltipFrame {
+    /// What it holds.
+    in property <RailTipView> tip;
+    min-width: Size.rail-tip-least;
+    max-width: Size.rail-tip-width;
+    VerticalLayout {
+        spacing: Size.rail-tip-gap;
+        Label {
+            text: tip.name;
+            look: Type.rail-tip-name;
+            color: Colors.content-primary;
+        }
+        if tip.server != "": Label {
+            text: tip.server;
+            look: Type.rail-tip-note;
+            color: Colors.content-muted;
+        }
+        if tip.unavailable != "": Label {
+            text: tip.unavailable;
+            look: Type.rail-tip-note;
+            color: Colors.content-secondary;
+        }
+        if tip.muted != "": HorizontalLayout {
+            spacing: Size.space-xs;
+            Icon {
+                source: Icons.bell-slash;
+                size: Size.icon-line;
+                tint: Colors.shell-tertiary-muted;
+            }
+            Label {
+                text: tip.muted;
+                look: Type.rail-tip-note;
+                color: Colors.shell-tertiary-muted;
+                vertical-alignment: center;
+            }
+        }
+        if tip.online != "" || tip.loading: HorizontalLayout {
+            spacing: Size.rail-tip-stat-gap;
+            alignment: start;
+            RailTipStat {
+                dot: Colors.presence-online;
+                text: tip.online;
+                loading: tip.loading;
+                bar: Size.rail-tip-online-bar;
+            }
+            RailTipStat {
+                dot: Colors.content-tertiary;
+                text: tip.members;
+                loading: tip.loading;
+                bar: Size.rail-tip-members-bar;
+            }
+        }
+        for row in tip.rows: HorizontalLayout {
+            spacing: Size.rail-tip-row-gap;
+            alignment: start;
+            Icon {
+                source: row.share ? Icons.monitor-play-bold : Icons.speaker-high-fill;
+                size: Size.rail-tip-face;
+                tint: Colors.content-muted;
+            }
+            FaceStack {
+                faces: row.faces;
+                more: row.more;
+            }
+        }
+    }
+}
+
+/// A tile of Home, a conversation or a server: its picture, the pill at the rail's edge, its marks, its tooltip.
+component RailTile inherits Rectangle {
     /// What it shows.
-    in property <RailItemView> item;
+    in property <RailRowView> item;
     /// Its place in the rail, which its menu is opened for.
     in property <int> at;
     /// Pressed.
     callback pressed();
     /// Its menu asked for.
     callback menu();
-    // A dot stands on the picture's corner; a count and the call's mark stand further out, past its edge.
-    property <bool> dotted: item.mark == RailMark.warning || item.mark == RailMark.quiet || item.mark == RailMark.unread;
+    property <bool> pointed: touch.has-hover || scope.has-focus;
+    property <RailLookView> look: pointed ? item.pointed : item.rest;
+    property <length> side: Size.avatar-rail;
+    property <AvatarLook> avatar-look: AvatarLooks.size(AvatarSize.rail);
+    property <image> painted: item.avatar.pictured ? Pictures.slots[item.avatar.picture] : @image-url("");
+    property <bool> person: item.kind == RailKind.conversation;
+    property <length> left: (self.width - side) / 2;
+    property <length> top: (self.height - side) / 2;
+    width: Size.rail-width;
+    height: Size.rail-tile;
 
     forward-focus: scope;
     accessible-role: list-item;
     accessible-label: item.said;
     accessible-item-selectable: true;
-    accessible-item-selected: item.open;
+    accessible-item-selected: item.chosen;
     accessible-action-default => {
         root.pressed();
     }
@@ -117,60 +349,153 @@ component RailTile inherits RailGap {
         root.menu();
     }
 
-    // The server's menu hangs from the tile's top right; the host stays on the rail's clip so the menu is reached.
-    MenuHost {
+    // A menu hangs from the tile's top right; the host stays on the rail's clip so the menu is reached.
+    if item.kind == RailKind.server: MenuHost {
         origin: MenuOrigin.rail;
-        index: root.at;
+        index: item.place-index;
+        x: root.width;
+        y: 0;
+    }
+    if item.kind == RailKind.home: MenuHost {
+        origin: MenuOrigin.home;
         x: root.width;
         y: 0;
     }
 
-    if item.open || touch.has-hover || scope.has-focus: bar := Rectangle {
-        x: 0;
+    pill := Rectangle {
+        x: -Size.rail-pill-out + (Size.rail-pill-track - Size.rail-pill-width) / 2;
         y: (parent.height - self.height) / 2;
-        width: Size.space-xs;
-        height: item.open ? Size.rail-bar-open : Size.rail-bar-hover;
-        border-radius: self.width / 2;
+        width: Size.rail-pill-width;
+        height: look.pill == RailPill.chosen ? Size.rail-pill-chosen
+            : look.pill == RailPill.pointed ? Size.rail-pill-pointed
+            : look.pill == RailPill.unread ? Size.rail-pill-unread : 0;
+        opacity: look.pill == RailPill.none ? 0 : 1;
+        border-top-right-radius: self.width / 2;
+        border-bottom-right-radius: self.width / 2;
         background: Colors.content-primary;
+        animate height {
+            duration: Motion.reduced ? 0ms : Time.rail-pill;
+            easing: Easings.rail-pill-curve;
+        }
+        animate opacity {
+            duration: Motion.reduced ? 0ms : Time.rail-pill;
+            easing: Easings.rail-pill-curve;
+        }
     }
-    // Past the tile's edge, into the gap between tiles, so the ring stands clear of the picture.
-    ring := Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: Size.avatar-rail + 4 * Size.ring-width;
-        height: self.width;
-        border-radius: Size.rail-radius + 2 * Size.ring-width;
-        border-width: item.connecting ? Size.ring-width : 0;
+    // Past the picture's edge, so the ring stands clear of it.
+    if item.condition == RailCondition.connecting: Rectangle {
+        x: face.x - 2 * Size.ring-width;
+        y: face.y - 2 * Size.ring-width;
+        width: face.width + 4 * Size.ring-width;
+        height: face.height + 4 * Size.ring-width;
+        border-radius: face.border-radius + 2 * Size.ring-width;
+        border-width: Size.ring-width;
         border-color: Colors.accent-fill;
-        picture := Avatar {
-            view: item.avatar;
-            size: AvatarSize.rail;
+    }
+    face := Rectangle {
+        property <color> ink: root.person ? (item.muted ? Colors.shell-tertiary-muted : item.avatar.ink)
+            : look.squared ? Colors.accent-on-fill : Colors.content-primary;
+        x: root.left;
+        y: root.top;
+        width: root.side;
+        height: root.side;
+        border-radius: look.squared ? root.side * Size.rail-square-share : root.side / 2;
+        clip: true;
+        opacity: min(item.avatar.faint, item.muted ? Size.rail-muted-dim : 1);
+        background: root.painted.width > 0 ? transparent
+            : root.person ? item.avatar.fill
+            : look.squared ? Colors.accent-fill : Colors.shell-rail-item;
+        animate border-radius {
+            duration: Motion.reduced ? 0ms : Time.rail-shape;
+            easing: Easings.rail-shape-curve;
+        }
+        animate background {
+            duration: Motion.reduced ? 0ms : Time.rail-shape;
+            easing: Easings.rail-shape-curve;
+        }
+        animate ink {
+            duration: Motion.reduced ? 0ms : Time.rail-shape;
+            easing: Easings.rail-shape-curve;
+        }
+        if root.painted.width > 0: Image {
+            width: 100%;
+            height: 100%;
+            source: root.painted;
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if root.painted.width == 0 && item.kind == RailKind.home: Icon {
+            source: Icons.chat-circle-fill;
+            size: Size.icon-l;
+            tint: face.ink;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
+        if root.painted.width == 0 && item.kind != RailKind.home && item.avatar.glyph: Icon {
+            source: Icons.user-fill;
+            size: root.side * Size.avatar-glyph-share;
+            tint: face.ink;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.painted.width == 0 && item.kind != RailKind.home && !item.avatar.glyph: Label {
+            text: item.avatar.letters;
+            look: {
+                size: item.avatar.letters-share * root.side,
+                line-height: item.avatar.letters-share * root.side,
+                weight: root.avatar-look.initials.weight,
+                family: root.avatar-look.initials.family,
+                italic: root.avatar-look.initials.italic,
+            };
+            color: face.ink;
+            wrap: no-wrap;
+            transform-scale: min(1, root.side * Size.acronym-fit-share / max(1px, self.preferred-width));
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
     }
-    if item.mark != RailMark.none: Ringed {
-        x: item.mark == RailMark.count ? root.width - Size.space-s + Size.ring-width - self.width
-            : ring.x + picture.x + picture.width + Size.ring-width + (dotted ? 0 : Size.space-xs) - self.width;
-        y: ring.y + picture.y + picture.height + Size.ring-width + (dotted ? -Size.space-xxs : Size.space-xxs) - self.height;
-        width: item.mark == RailMark.count ? self.fit : (item.mark == RailMark.in-call ? Size.rail-call-mark : Size.rail-dot) + 2 * Size.ring-width;
-        height: (item.mark == RailMark.count ? Size.mention-badge : item.mark == RailMark.in-call ? Size.rail-call-mark : Size.rail-dot) + 2 * Size.ring-width;
-        if dotted: Rectangle {
-            border-radius: self.width / 2;
-            background: item.mark == RailMark.warning ? Colors.status-warning-fill
-                : item.mark == RailMark.quiet || item.stale ? Colors.content-muted : Colors.content-primary;
-        }
-        if item.mark == RailMark.count: CountBadge {
+    if item.count != "": Ringed {
+        inner-radius: Size.mention-badge-radius;
+        x: face.x + face.width + Size.mention-badge-out + Size.badge-cutout - self.width;
+        y: face.y + face.height + Size.mention-badge-out + Size.badge-cutout - self.height;
+        width: self.fit;
+        height: Size.mention-badge + 2 * Size.badge-cutout;
+        CountBadge {
             text: item.count;
-            stale: item.stale;
+            alert: true;
+            enters: true;
         }
-        if item.mark == RailMark.in-call: Rectangle {
+    }
+    if item.condition == RailCondition.unavailable: Ringed {
+        inner-radius: Size.rail-error-mark / 2;
+        x: face.x + face.width + Size.badge-cutout - self.width;
+        y: face.y - Size.badge-cutout;
+        width: Size.rail-error-mark + 2 * Size.badge-cutout;
+        height: self.width;
+        Rectangle {
             border-radius: self.width / 2;
-            background: Colors.surface-inset;
+            background: Colors.status-danger-on-fill;
             Icon {
-                source: Icons.speaker-high-fill;
-                size: Size.icon-mark;
-                tint: Colors.content-primary;
+                source: Icons.warning-circle-fill;
+                size: Size.rail-error-mark;
+                tint: Colors.status-danger-fill;
+            }
+        }
+    }
+    if item.call != RailCall.none && item.condition != RailCondition.unavailable: Ringed {
+        inner-radius: Size.rail-call-mark / 2;
+        x: face.x + face.width + Size.rail-call-out + Size.badge-cutout - self.width;
+        y: face.y - Size.rail-call-out - Size.badge-cutout;
+        width: Size.rail-call-mark + 2 * Size.badge-cutout;
+        height: self.width;
+        Rectangle {
+            border-radius: self.width / 2;
+            background: Colors.presence-online;
+            Icon {
+                source: item.call == RailCall.share ? Icons.monitor-play-bold
+                    : item.call == RailCall.video ? Icons.video-camera-fill : Icons.speaker-high-fill;
+                size: Size.rail-call-icon;
+                tint: Colors.status-success-on-fill;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
             }
@@ -188,8 +513,8 @@ component RailTile inherits RailGap {
         }
     }
     Tooltip {
-        TooltipBubble {
-            text: item.label;
+        RailTipBubble {
+            tip: item.tip;
         }
     }
     scope := FocusScope {
@@ -207,28 +532,25 @@ component RailTile inherits RailGap {
         }
     }
     Rectangle {
-        x: ring.x + 2 * Size.ring-width;
-        y: ring.y + 2 * Size.ring-width;
-        width: Size.avatar-rail;
-        height: Size.avatar-rail;
+        x: face.x;
+        y: face.y;
+        width: face.width;
+        height: face.height;
         FocusRing {
             shown: scope.has-focus;
-            radius: Size.rail-radius;
+            radius: face.border-radius;
         }
     }
 }
 
-/// A button as a tile of the rail's width: the add button and the gear.
-component RailButton inherits RailGap {
+/// The add button: a dashed round tile whose edge firms under the pointer.
+component RailAdd inherits Rectangle {
     /// Its name.
     in property <string> label;
-    /// The glyph.
-    in property <image> glyph;
-    /// Whether it is the dashed add tile.
-    in property <bool> dashed;
     /// Pressed.
     callback pressed();
-
+    width: Size.rail-width;
+    height: Size.rail-tile;
     forward-focus: scope;
 
     face := Rectangle {
@@ -241,19 +563,22 @@ component RailButton inherits RailGap {
         y: (parent.height - self.height) / 2;
         width: Size.avatar-rail;
         height: Size.avatar-rail;
-        border-radius: Size.rail-radius;
-        background: touch.has-hover ? Colors.surface-hover : transparent;
-        if dashed: Image {
+        border-radius: self.width / 2;
+        Image {
             source: Shapes.dashed-tile;
-            colorize: Colors.content-tertiary;
+            colorize: touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
             width: 100%;
             height: 100%;
             accessible-role: none;
+            animate colorize {
+                duration: Motion.reduced ? 0ms : Time.add-edge;
+                easing: Easings.rail-shape-curve;
+            }
         }
         Icon {
-            source: glyph;
-            size: dashed ? Size.icon-s : Size.icon-m;
-            tint: Colors.content-muted;
+            source: Icons.plus-bold;
+            size: Size.icon-s;
+            tint: Colors.content-primary;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
@@ -286,7 +611,123 @@ component RailButton inherits RailGap {
         height: face.height;
         FocusRing {
             shown: scope.has-focus;
-            radius: Size.rail-radius;
+            radius: face.border-radius;
+        }
+    }
+}
+
+/// A row of the rail: a tile, the rule between Home's and the servers', or the add button.
+component RailRowItem inherits Rectangle {
+    /// What it shows.
+    in property <RailRowView> item;
+    /// Its place in the rail.
+    in property <int> at;
+    /// Pressed.
+    callback pressed();
+    /// Its menu asked for.
+    callback menu();
+    // A conversation slides in from the rail's side as it is made and out as it is read: the shown state is the first
+    // frame, then the move.
+    property <bool> entered: !item.arrives;
+    Later {
+        done => {
+            root.entered = true;
+        }
+    }
+    width: Size.rail-width;
+    height: item.kind == RailKind.divider ? Size.rail-divider-height : Size.rail-tile;
+
+    if item.kind == RailKind.divider: Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: Size.rail-divider-width;
+        height: parent.height;
+        border-radius: Size.rail-divider-radius;
+        background: Colors.surface-hover;
+        accessible-role: none;
+    }
+    if item.kind == RailKind.add: RailAdd {
+        label: item.said;
+        pressed => {
+            root.pressed();
+        }
+    }
+    if item.kind == RailKind.home || item.kind == RailKind.conversation || item.kind == RailKind.server: RailTile {
+        x: item.kind == RailKind.conversation && (item.leaving || !root.entered) ? -Size.rail-dm-slide : 0;
+        item: root.item;
+        at: root.at;
+        animate x {
+            duration: Motion.reduced ? 0ms : item.leaving ? Time.rail-dm-out : Time.rail-dm-in;
+            easing: item.leaving ? Easings.rail-dm-out-curve : Easings.rail-dm-in-curve;
+        }
+        pressed => {
+            root.pressed();
+        }
+        menu => {
+            root.menu();
+        }
+    }
+}
+
+/// The pill that says an unread row is out of view: it hangs from an edge of the rail, in the danger fill when the row
+/// mentions the person.
+component RailNewPill inherits Rectangle {
+    /// What it holds and where it hangs.
+    in property <RailNewPillView> pill;
+    /// Its word.
+    in property <string> word;
+    /// The room the rail's foot keeps, which the pill hangs above.
+    in property <length> foot;
+    /// The rail's width and height, which it is centred across and hangs within.
+    in property <length> area-width;
+    in property <length> area-height;
+    /// Pressed.
+    callback pressed();
+    property <length> shift: pill.shown ? 0 : (pill.top ? -Size.new-pill-shift : Size.new-pill-shift);
+    visible: pill.shown || self.opacity > 0.01;
+    width: label.preferred-width + 2 * Size.new-pill-pad-x;
+    height: label.preferred-height + 2 * Size.new-pill-pad-y;
+    x: (area-width - self.width) / 2;
+    y: (pill.top ? Size.new-pill-edge : area-height - foot - Size.new-pill-edge - self.height) + shift;
+    opacity: pill.shown ? 1 : 0;
+    border-radius: self.height / 2;
+    background: pill.mention ? Colors.status-danger-fill : Colors.shell-new-pill;
+    drop-shadow-offset-y: Shadows.new-pill[0].offset-y;
+    drop-shadow-blur: Shadows.new-pill[0].blur;
+    drop-shadow-color: Shadows.new-pill[0].color;
+    transform-scale: !pill.shown ? Size.new-pill-from-scale : touch.pressed ? 1 : touch.has-hover ? Size.new-pill-pointed-scale : 1;
+    transform-origin: { x: self.width / 2, y: self.height / 2 };
+    animate y, opacity {
+        duration: Motion.reduced ? 0ms : pill.shown ? Time.new-pill-in : Time.new-pill-out;
+        easing: ease-out;
+    }
+    animate transform-scale {
+        duration: Motion.reduced ? 0ms : pill.shown ? Time.new-pill-in : Time.new-pill-out;
+        easing: ease-out;
+    }
+    // Named to a screen reader only while it shows.
+    if pill.shown: Rectangle {
+        accessible-role: button;
+        accessible-label: root.word;
+        accessible-action-default => {
+            root.pressed();
+        }
+    }
+    label := Label {
+        x: Size.new-pill-pad-x;
+        y: Size.new-pill-pad-y;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        text: root.word;
+        look: Type.caption-strong;
+        color: Colors.status-danger-on-fill;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        enabled: pill.shown;
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
         }
     }
 }
@@ -295,40 +736,56 @@ component RailButton inherits RailGap {
 export component RailRegion inherits Rectangle {
     background: Colors.surface-chrome;
     accessible-role: navigation;
-    VerticalLayout {
-        padding-bottom: Size.space-m;
-        ScrollArea {
-            fill-height: false;
-            VerticalLayout {
-                padding-top: Size.space-m;
-                padding-bottom: Size.rail-gap;
-                spacing: Size.rail-gap;
-                for item[index] in Rail.view.items: RailTile {
-                    item: item;
-                    at: index;
-                    pressed => {
-                        Rail.open(index);
-                    }
-                    menu => {
-                        Rail.menu(index);
-                    }
+    accessible-label: Rail.view.landmark;
+    property <length> foot: Rail.view.bottom-room * 1px * Zoom.factor;
+    property <bool> reveal-asked: Rail.view.has-reveal;
+    property <float> reveal-at: Rail.view.reveal;
+
+    // The rail is scrolled to `to`, in unzoomed pixels, and says so: a scroll it makes itself is not otherwise told.
+    function scroll-to(to: float) {
+        area.scroll-to(to * 1px * Zoom.factor);
+        Rail.scrolled(area.scrolled / 1px / Zoom.factor);
+    }
+    changed reveal-asked => {
+        if reveal-asked {
+            root.scroll-to(reveal-at);
+        }
+    }
+    changed reveal-at => {
+        if reveal-asked {
+            root.scroll-to(reveal-at);
+        }
+    }
+
+    area := ScrollArea {
+        fill-height: false;
+        moved => {
+            Rail.scrolled(self.scrolled / 1px / Zoom.factor);
+        }
+        VerticalLayout {
+            padding-top: Size.rail-top-pad;
+            padding-bottom: root.foot;
+            spacing: Size.rail-gap;
+            for item[index] in Rail.view.rows: RailRowItem {
+                item: item;
+                at: index;
+                pressed => {
+                    Rail.open(index);
                 }
-                RailButton {
-                    label: Rail.view.add;
-                    glyph: Icons.plus-bold;
-                    dashed: true;
-                    pressed => {
-                        Rail.add();
-                    }
+                menu => {
+                    Rail.menu(index);
                 }
             }
         }
-        if Rail.view.has-gear: RailButton {
-            label: Rail.view.gear;
-            glyph: Icons.gear;
-            pressed => {
-                Rail.settings();
-            }
+    }
+    RailNewPill {
+        pill: Rail.view.new-pill;
+        word: Rail.view.new-word;
+        foot: root.foot;
+        area-width: root.width;
+        area-height: root.height;
+        pressed => {
+            root.scroll-to(Rail.view.new-pill.to);
         }
     }
 }

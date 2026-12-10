@@ -9,6 +9,10 @@ description = "The window every system shows, on Slint: its tokens from `design`
 # The harness: Slint's testing backend, a headless render to pixels and the reference-image comparator.
 testing = ["dep:png", "dep:i-slint-backend-testing", "dep:i-slint-core", "slint/renderer-software"]
 
+# Dev only, never in the gate: the design example redraws its states from the interpreter on each `.slint` save, so a
+# save runs no `ui` rustc.
+live = ["testing", "slint/live-preview", "dep:notify"]
+
 [dependencies]
 # Skia, the renderer on every system (Android has only Skia), so a screen is drawn the same everywhere; each host
 # brings its own backend.
@@ -32,6 +36,10 @@ i-slint-backend-testing = { workspace = true, optional = true }
 i-slint-core = { workspace = true, optional = true }
 # The exact version Slint 1.19.1 shapes with, so a body laid out by it lands where Slint draws it.
 parley = { version = "=0.12.0", features = ["complex-scripts"] }
+
+# The `live` example's watch of the `.slint` files: the version Slint 1.19.1's live preview watches with, so one
+# copy is built; 9.0.0 moves with Slint.
+notify = { version = "8.2.2", optional = true }
 
 [build-dependencies]
 slint-build.workspace = true

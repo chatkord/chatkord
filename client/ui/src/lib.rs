@@ -16,6 +16,8 @@ pub mod fonts;
 mod generated;
 #[cfg(feature = "testing")]
 pub mod headless;
+#[cfg(feature = "live")]
+pub mod live;
 mod picture;
 #[cfg(feature = "testing")]
 pub mod refs;

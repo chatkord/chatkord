@@ -2326,12 +2326,23 @@ fn panicked(panic: &(dyn std::any::Any + Send)) -> String {
 }
 
 fn main() -> ExitCode {
+    // The interpreter reads at run time what the compiled build takes at its build: debug info and `@testable`.
+    #[cfg(feature = "live")]
+    for (name, value) in [("SLINT_EMIT_DEBUG_INFO", "1"), ("SLINT_ENABLE_EXPERIMENTAL_FEATURES", "testable")] {
+        // SAFETY: the first statement of `main`, before any thread is spawned or the environment is read.
+        unsafe { std::env::set_var(name, value) };
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| args.iter().position(|arg| arg == name).and_then(|at| args.get(at + 1)).cloned();
     let (Some(out), Some(canvas)) = (args.first().filter(|out| !out.starts_with("--")), flag("--canvas")) else {
-        println!("usage: design OUT --canvas CANVAS_OUT [--states a,b] [--flows FILE]");
+        println!("usage: design OUT --canvas CANVAS_OUT [--states a,b] [--flows FILE] [--live]");
         return ExitCode::from(2);
     };
+    let live = args.iter().any(|arg| arg == "--live");
+    if live && cfg!(not(feature = "live")) {
+        println!("--live redraws only in a build with `--features live`.");
+        return ExitCode::from(2);
+    }
     let out = PathBuf::from(out);
     let states = canvas_states(&Path::new(&canvas).join("states.tsv"));
     let problems = disagreements(&states);
@@ -2353,27 +2364,48 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     std::fs::create_dir_all(&out).unwrap();
-    let mut failed: Vec<(&str, String)> = Vec::new();
-    for (scheme, word) in [(Scheme::Dark, "dark"), (Scheme::Light, "light")] {
-        for screen in SCREENS.iter().filter(|screen| wanted(screen.name)) {
-            if failed.iter().any(|(name, _)| *name == screen.name) {
-                continue;
-            }
-            let size = sizes[screen.name];
-            let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let drawn = staged(screen, size, scheme);
-                (drawn.draw(), survey(&drawn, size))
-            }));
-            let (pixels, found) = match drawn {
-                Ok(drawn) => drawn,
-                Err(panic) => {
-                    failed.push((screen.name, panicked(panic.as_ref())));
+    let render = || {
+        let mut failed: Vec<(&'static str, String)> = Vec::new();
+        for (scheme, word) in [(Scheme::Dark, "dark"), (Scheme::Light, "light")] {
+            for screen in SCREENS.iter().filter(|screen| wanted(screen.name)) {
+                if failed.iter().any(|(name, _)| *name == screen.name) {
                     continue;
                 }
-            };
-            headless::write(&out.join(format!("{}-{word}.png", screen.name)), &pixels, size.physical());
-            std::fs::write(out.join(format!("{}-{word}.json", screen.name)), json(screen.name, word, &found)).unwrap();
-            println!("{} {word}: {} texts, {} controls", screen.name, found.texts.len(), found.controls.len());
+                let size = sizes[screen.name];
+                let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let drawn = staged(screen, size, scheme);
+                    (drawn.draw(), survey(&drawn, size))
+                }));
+                let (pixels, found) = match drawn {
+                    Ok(drawn) => drawn,
+                    Err(panic) => {
+                        failed.push((screen.name, panicked(panic.as_ref())));
+                        continue;
+                    }
+                };
+                headless::write(&out.join(format!("{}-{word}.png", screen.name)), &pixels, size.physical());
+                std::fs::write(out.join(format!("{}-{word}.json", screen.name)), json(screen.name, word, &found))
+                    .unwrap();
+                println!("{} {word}: {} texts, {} controls", screen.name, found.texts.len(), found.controls.len());
+            }
+        }
+        failed
+    };
+    let failed = render();
+    #[cfg(feature = "live")]
+    if live {
+        let slint = Path::new(env!("CARGO_MANIFEST_DIR")).join("slint");
+        println!("watching {}", slint.display());
+        let redraw = || {
+            let started = Instant::now();
+            for (state, why) in render() {
+                println!("{state} failed to build: {why}");
+            }
+            println!("redrawn in {:.2}s", started.elapsed().as_secs_f64());
+        };
+        if let Err(error) = ui::live::watch(&slint, redraw) {
+            println!("The .slint files could not be watched: {error}.");
+            return ExitCode::FAILURE;
         }
     }
     let failed = failed.iter().map(|(state, why)| (*state, format!("failed to build: {why}")));

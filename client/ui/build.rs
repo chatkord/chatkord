@@ -678,6 +678,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_library_paths(std::collections::HashMap::from([("tokens".to_string(), generated)]))
         // The tests find elements by what a screen reader reads, which needs the compiler's debug info.
         .with_debug_info(std::env::var_os("CARGO_FEATURE_TESTING").is_some());
+    if std::env::var_os("CARGO_FEATURE_LIVE").is_some() {
+        return live(config, &out);
+    }
     slint_build::compile_with_config("slint/app.slint", config)?;
+    Ok(())
+}
+
+/// The `live` feature: Slint's wrappers load the `.slint` files at run time, so a save must not rerun this script.
+fn live(config: slint_build::CompilerConfiguration, out: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    // SAFETY: a build script is single-threaded here, and nothing reads the environment concurrently.
+    unsafe { std::env::set_var("SLINT_LIVE_PREVIEW", "1") };
+    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR")?).join("slint/app.slint");
+    let rs = out.join("app.rs");
+    slint_build::compile_with_output_path(root, &rs, config)?;
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=assets");
+    println!("cargo:rustc-env=SLINT_INCLUDE_GENERATED={}", rs.display());
     Ok(())
 }

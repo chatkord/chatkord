@@ -1,4 +1,4 @@
 # What this tree's builds need beyond the build budget's defaults (protocol/scripts/cargo/budget.py reads it).
-# The window's one rustc, the heaviest crate here, peaks near 6 GB per 50 MB of generated code, so near 12 GB at
-# the 100 MB `ui`'s `generated` test allows; the other jobs run beside it.
-heaviest_gb = 13
+# The window's one rustc, the heaviest crate here, peaks at 8.5 GiB on a cold build of `ui`'s 61 MB of generated
+# code (the whole build's scope at 10.9 GiB); the other jobs run beside it.
+heaviest_gb = 9

@@ -368,6 +368,8 @@ fn the_tab_and_permission_type_is_fluxers() {
         (TypeStyle::TabTitle, 20.0, 28.0, Weight::SemiBold),
         (TypeStyle::MemberName, 15.0, 20.0, Weight::SemiBold),
         (TypeStyle::SheetName, 24.0, 32.0, Weight::Bold),
+        (TypeStyle::SheetUsername, 16.0, 20.0, Weight::Medium),
+        (TypeStyle::SheetAction, 16.0, 20.0, Weight::Medium),
         (TypeStyle::CardAction, 13.0, 16.25, Weight::Medium),
         (TypeStyle::CardUsername, 14.0, 18.0, Weight::Regular),
         (TypeStyle::EmptyTitle, 18.0, 28.0, Weight::SemiBold),
@@ -417,10 +419,9 @@ fn ones_own_cards_actions_are_fluxers() {
         design::OWN_CARD_ACTION_GAP,
         design::OWN_CARD_ACTION_ICON,
         design::OWN_CARD_STATUS_DOT,
-        design::OWN_CARD_RULE_DIM,
         design::STATUS_MENU_WIDTH,
     ];
-    assert_eq!(group, [12.0, 12.0, 10.0, 10.0, 22.0, 14.0, 0.3, 280.0]);
+    assert_eq!(group, [12.0, 12.0, 10.0, 10.0, 22.0, 14.0, 280.0]);
 }
 
 #[test]

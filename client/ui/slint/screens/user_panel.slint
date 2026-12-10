@@ -546,7 +546,7 @@ component StatusRoll inherits Rectangle {
 
 /// The account's row: the person, then the microphone, the headphones and the cog.
 component UserRow inherits Rectangle {
-    /// The status rolls up to the username under the pointer.
+    /// The status rolls up to the username under the pointer and while one's own popover is open from it.
     in property <bool> rolls;
     property <UserPanelView> view: UserPanel.view;
     property <bool> open: Menus.person.open && Menus.spot.origin == MenuOrigin.account-bar;
@@ -603,7 +603,7 @@ component UserRow inherits Rectangle {
                         first: root.view.status;
                         second: root.view.username;
                         emoji: root.view.emoji;
-                        rolled: root.rolls && touch.has-hover && root.view.username != "";
+                        rolled: root.rolls && (touch.has-hover || root.open) && root.view.username != "";
                     }
                 }
             }

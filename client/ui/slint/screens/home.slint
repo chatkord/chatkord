@@ -19,6 +19,8 @@ export struct HomeRowView {
     server: string,
     /// Whether it is the one open beside the list.
     chosen: bool,
+    /// Whether something in it is unread.
+    unread: bool,
     /// What a screen reader says of the row: the name, the server and whether it is unread.
     said: string,
 }
@@ -68,7 +70,7 @@ component HomeRow inherits ListRow {
             Label {
                 text: item.name;
                 look: Type.home-name;
-                color: item.chosen || root.hovered ? Colors.content-primary : Colors.content-muted;
+                color: item.chosen || item.unread || root.hovered ? Colors.content-primary : Colors.content-muted;
                 wrap: no-wrap;
                 overflow: elide;
                 accessible-role: none;
@@ -120,10 +122,26 @@ export component HomeRegion inherits Rectangle {
                         overflow: elide;
                     }
                 }
-                for row[index] in Home.view.rows: HomeRow {
-                    item: row;
-                    clicked => {
-                        Home.open(index);
+                for row[index] in Home.view.rows: Rectangle {
+                    height: Size.home-row;
+                    HomeRow {
+                        item: row;
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            Home.open(index);
+                        }
+                    }
+                    // Fluxer's mark of an unread conversation, flat against the pane's edge.
+                    if row.unread: Rectangle {
+                        x: -Size.home-unread-pill-out;
+                        y: (parent.height - self.height) / 2;
+                        width: Size.home-unread-pill;
+                        height: Size.home-unread-pill;
+                        background: Colors.content-primary;
+                        border-top-right-radius: self.height / 2;
+                        border-bottom-right-radius: self.height / 2;
+                        accessible-role: none;
                     }
                 }
             }

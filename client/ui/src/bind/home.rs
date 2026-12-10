@@ -66,6 +66,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
             name: said(&name),
             server: said(listed.server),
             chosen: home.open.as_ref().is_some_and(|(place, id)| *place == listed.place && *id == row.conversation.id),
+            unread: unread > 0,
             said: said(if unread > 0 { words.say(&Sentence::UnreadCount(line, unread)) } else { line }),
         });
         opens.push((listed.place, row.conversation.id.clone()));

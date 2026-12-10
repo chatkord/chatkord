@@ -1,9 +1,52 @@
 // A picture of a person or a server.
 
-import { Colors, Size } from "@tokens/tokens.slint";
+import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
 import { AvatarLook, AvatarLooks, AvatarSize, FixedLooks } from "@tokens/looks.slint";
 import { Label } from "label.slint";
+
+/// How far a server's letters shrink to fit their picture: `design`'s rule, which needs the text's measured width.
+export global AcronymFit {
+    /// The share of its nominal size `nominal` (of the side) the letters are drawn at, when they are `width` wide at
+    /// that size, as a share of the side.
+    pure callback scale(nominal: float, width: float) -> float;
+}
+
+/// A server's letters drawn in a picture `side` wide, in `look`'s face: at their nominal size, `share` of the side, or
+/// smaller where they would pass the picture's fit. Their width is measured at the nominal size by a hidden copy, so
+/// the size is a font size, which every renderer draws, never a transform.
+export component Letters inherits Rectangle {
+    in property <string> text;
+    in property <float> share;
+    in property <length> side;
+    in property <brush> ink;
+    in property <TypeLook> look;
+    property <length> drawn: share * side * AcronymFit.scale(share, measure.preferred-width / max(1px, side));
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: root.share * root.side;
+        font-weight: root.look.weight;
+        font-family: root.look.family;
+        font-italic: root.look.italic;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Label {
+        text: root.text;
+        look: {
+            size: root.drawn,
+            line-height: root.drawn,
+            weight: root.look.weight,
+            family: root.look.family,
+            italic: root.look.italic,
+        };
+        color: root.ink;
+        wrap: no-wrap;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
 
 /// A person's or a server's picture, as Rust says it.
 export struct AvatarView {
@@ -74,20 +117,12 @@ export component Avatar {
             image-fit: contain;
             accessible-role: none;
         }
-        if painted.width == 0 && !view.glyph: Label {
+        if painted.width == 0 && !view.glyph: Letters {
             text: view.letters;
-            look: {
-                size: view.letters-share * root.side,
-                line-height: view.letters-share * root.side,
-                weight: look.initials.weight,
-                family: look.initials.family,
-                italic: look.initials.italic,
-            };
-            color: view.ink;
-            wrap: no-wrap;
-            transform-scale: min(1, root.side * Size.acronym-fit-share / max(1px, self.preferred-width));
-            horizontal-alignment: center;
-            accessible-role: none;
+            share: view.letters-share;
+            side: root.side;
+            ink: view.ink;
+            look: look.initials;
         }
     }
 }

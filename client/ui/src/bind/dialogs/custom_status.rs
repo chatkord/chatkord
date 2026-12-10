@@ -5,7 +5,7 @@ use crate::bind::picker::{self, PickerHold};
 use crate::bind::place_held::{phrase, said, status_emoji};
 use crate::bind::said::say;
 use crate::bind::{Held, person_card};
-use crate::{AppWindow, ClearOptionView, CustomPicker, CustomStatusFormView, Dialogs, Send};
+use crate::{AppWindow, CustomPicker, CustomStatusFormView, Dialogs, MenuChoice, Send};
 use screens::{ClearAfter, CustomMessage, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -17,7 +17,7 @@ pub(super) struct Kept {
     /// The card's lists.
     card: person_card::Models,
     /// The choices of "Clear after".
-    options: Rc<VecModel<ClearOptionView>>,
+    options: Rc<VecModel<MenuChoice>>,
     /// The emoji picker's lists, made again at each show and read by its callbacks between them.
     picker: RefCell<PickerHold>,
 }
@@ -50,17 +50,22 @@ pub(super) fn view(window: &Window, held: &Held, kept: &Kept) -> CustomStatusFor
         return CustomStatusFormView::default();
     };
     let card = person_card::view(window, place, held, &shown.card, "custom", &kept.card);
+    let named = |option: &screens::ClearOption| {
+        let label = words.phrase(option.phrase).into_owned();
+        match option.ends {
+            Some(ends) => words.say(&Sentence::ClearAfterAt { label, ends }),
+            None => label,
+        }
+    };
     crate::bind::rows(
         &kept.options,
-        shown.options.iter().map(|option| {
-            let label = words.phrase(option.phrase).into_owned();
-            let label = match option.ends {
-                Some(ends) => words.say(&Sentence::ClearAfterAt { label, ends }),
-                None => label,
-            };
-            ClearOptionView { label: said(label), chosen: option.chosen }
+        shown.options.iter().map(|option| MenuChoice {
+            label: said(named(option)),
+            chosen: option.chosen,
+            ..MenuChoice::default()
         }),
     );
+    let after_shown = shown.options.iter().find(|option| option.chosen).map(named).unwrap_or_default();
     let picked = shown.draft.emoji();
     CustomStatusFormView {
         card,
@@ -74,6 +79,8 @@ pub(super) fn view(window: &Window, held: &Held, kept: &Kept) -> CustomStatusFor
         can_clear: shown.draft.holds_any(),
         after_heading: phrase(words, Phrase::ClearAfter),
         options: ModelRc::from(kept.options.clone()),
+        after_shown: said(after_shown),
+        after_open: shown.draft.choosing_clear_after(),
         save: phrase(words, Phrase::UpdateMyStatus),
     }
 }
@@ -95,6 +102,10 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             sent(said_in(CustomMessage::ClearAfter(after)));
         }
     });
+    let sent = send.clone();
+    global.on_custom_after_menu(move || sent(said_in(CustomMessage::ClearAfterMenu)));
+    let sent = send.clone();
+    global.on_custom_after_dismissed(move || sent(said_in(CustomMessage::ClearAfterDismissed)));
     let sent = send.clone();
     global.on_custom_save(move || sent(said_in(CustomMessage::Save)));
     let picking = ui.global::<CustomPicker<'_>>();

@@ -29,14 +29,14 @@ export global You {
 
 /// The page: a region of the window above the bottom bar, laid out where the frame puts it.
 export component YouPage inherits Rectangle {
-    background: Colors.surface-base;
+    background: Colors.surface-toast;
     accessible-role: AccessibleRole.groupbox;
     accessible-label: You.card.name;
     ScrollArea {
         fill-height: false;
-        ProfileBody {
+        body := ProfileBody {
             view: You.card;
-            ground: Colors.surface-base;
+            ground: Colors.surface-toast;
             picture-label: You.status-label;
             picture => {
                 You.status-sheet();
@@ -51,8 +51,8 @@ export component YouPage inherits Rectangle {
                 You.bio-linked(You.card.bio-key, at);
             }
             SheetButton {
-                x: parent.width - self.width - Size.profile-sheet-button-inset;
-                y: parent.height + Size.profile-sheet-button-inset;
+                x: body.width - self.width - Size.profile-sheet-button-inset;
+                y: body.button-top;
                 icon: Icons.gear-fill;
                 label: You.settings-label;
                 clicked => {

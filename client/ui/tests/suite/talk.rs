@@ -10,8 +10,8 @@ use proto::chatkord_v1 as wire;
 use proto::status::Choice;
 use screens::harness::{self, ADA, Clock, every_switch_on, said as told_by};
 use screens::{
-    DiscussionMessage, PersonCardPick, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage, TalkMessage, Window,
-    WindowMessage, chat,
+    CustomMessage, DiscussionMessage, PersonCardPick, PersonFrom, PlaceId, PlaceMessage, Roll, StatusMessage,
+    TalkMessage, Window, WindowMessage, chat,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
@@ -538,12 +538,29 @@ fn the_own_cards_status_row_opens_the_statuses_beside_it_and_the_card_stays_open
     let card = own_card(&drawn);
     let gap = menu.at.x - (card.at.x + card.size.width);
     assert!((gap - design::STATUS_MENU_AWAY).abs() < 1.0, "a gap right of the card: {:?} {:?}", menu.at, card.at);
-    assert!((menu.at.y - row.at.y).abs() < 1.0, "level with the row: {:?} {:?}", menu.at, row.at);
+    // Level with the row, or, where the row is too near the window's foot, as low as the window lets a popup stand.
+    let foot = WINDOW.height as f32 - (menu.at.y + menu.size.height);
+    let level = (menu.at.y - row.at.y).abs() < 1.0;
+    assert!(level || (menu.at.y < row.at.y && foot < 24.0), "level with the row: {:?} {:?}", menu.at, row.at);
     assert!(shows(&drawn, BUTTON, "Edit profile"), "the card's button still shows: {:#?}", labels(&drawn));
     key(&drawn, Key::Escape);
     settle(&mut drawn);
     assert!(ada_group(&drawn, design::STATUS_MENU_WIDTH).is_none(), "Escape closes the statuses");
     drop(own_card(&drawn));
+}
+
+/// One's own popover's action group holds the status row alone, 42 high as Fluxer's 40: Copy user ID waits for the
+/// developer mode that brings it, so no dead control shows.
+#[test]
+fn the_own_popovers_action_group_is_the_status_row_alone_42_high() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    let found = labels(&drawn);
+    assert!(!found.iter().any(|said| said.contains("Copy user ID")), "no Copy user ID on one's own: {found:#?}");
+    let row = status_row(&drawn);
+    let height = design::OWN_CARD_ACTION_ICON + 2.0 * design::OWN_CARD_ACTION_PAD_Y;
+    assert_eq!(row.size.height, height);
+    assert!((row.size.height - 42.0).abs() < 0.5, "{:?}", row.size);
 }
 
 /// One's own popover over the account bar is Fluxer's user-area popover: the account's username under its name, no
@@ -1248,6 +1265,22 @@ fn the_new_line_merges_into_the_day_line() {
     );
 }
 
+/// The date over the New line is Fluxer's `--status-danger`, the fill its rules are drawn in, not the lighter text red.
+#[test]
+fn the_date_over_the_new_line_is_in_the_danger_fill() {
+    let clock = clock();
+    let (mut window, owls) = harness::chatting_read(&clock, 1, 2);
+    let next_day = told_by(2, 6, "bo", "morning");
+    tell(&mut window, owls, harness::told(chat::Message { created_at: next_day.created_at + 24 * 3_600, ..next_day }));
+    let drawn = drawn(window, WINDOW);
+    let rows = content_rows(&drawn);
+    let unread = rows.iter().find(|row| row.kind == ui::TimelineRow::Day && !row.new_mark.is_empty()).expect("New");
+    let list = part(&drawn, "MessageList");
+    let danger = design::Palette::new(Scheme::Dark)
+        .color(design::Role::Status(design::Status::Danger, design::StatusRole::Fill));
+    assert_eq!(rgb_of(ink_of(&drawn, &list, &unread.day)), danger.rgb);
+}
+
 #[test]
 fn the_new_line_stands_alone_between_two_messages_of_a_day() {
     let clock = clock();
@@ -1266,4 +1299,34 @@ fn the_new_line_stands_alone_between_two_messages_of_a_day() {
         ],
         "the first unread message draws the New line above itself, under no day line"
     );
+}
+
+/// The custom status dialog's "Clear after" is Fluxer's dropdown: its field says the choice, a press opens its menu,
+/// a choice closes it, and "Update my status" stands inside a 768 high window.
+#[test]
+fn the_own_custom_status_dialogs_clear_after_is_a_dropdown_and_its_button_stands_in_the_window() {
+    let (mut drawn, owls) = with_status();
+    own_popover(&mut drawn, owls);
+    go(&mut drawn, WindowMessage::PersonCardPick(PersonCardPick::CustomStatus));
+    let after = word(words::Phrase::ClearAfter);
+    let field = control(&drawn, AccessibleRole::Combobox, &after);
+    assert_eq!(field.element.accessible_expanded(), Some(false));
+    let save = control(&drawn, BUTTON, &word(words::Phrase::UpdateMyStatus));
+    assert!(save.at.y + save.size.height <= WINDOW.height as f32, "inside the window: {:?} {:?}", save.at, save.size);
+    click(&drawn, field.centre);
+    let sent = feed(&mut drawn);
+    assert!(sent.iter().any(|message| matches!(message, WindowMessage::CustomStatus(CustomMessage::ClearAfterMenu))));
+    assert_eq!(control(&drawn, AccessibleRole::Combobox, &after).element.accessible_expanded(), Some(true));
+    let hour = word(words::Phrase::After1Hour);
+    let choice = crate::common::all_of(&drawn, ITEM)
+        .into_iter()
+        .find(|item| item.element.accessible_label().is_some_and(|label| label.starts_with(&*hour)))
+        .unwrap_or_else(|| panic!("the hour's choice: {:#?}", labels(&drawn)));
+    click(&drawn, choice.centre);
+    let sent = feed(&mut drawn);
+    let hour_chosen = WindowMessage::CustomStatus(CustomMessage::ClearAfter(screens::ClearAfter::Hour1));
+    assert!(sent.iter().any(|message| format!("{message:?}") == format!("{hour_chosen:?}")), "{sent:?}");
+    let field = control(&drawn, AccessibleRole::Combobox, &after);
+    assert_eq!(field.element.accessible_expanded(), Some(false), "a choice closes the menu");
+    assert!(field.element.accessible_value().is_some_and(|said| said.starts_with(&*hour)), "it says the choice");
 }

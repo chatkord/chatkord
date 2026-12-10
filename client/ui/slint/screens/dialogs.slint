@@ -100,12 +100,14 @@ export global Dialogs {
     callback profile-copy-id();
     callback profile-act();
     callback profile-bio-linked(at: int);
-    /// The custom status dialog's words typed, emoji button, clear button, a choice of "Clear after" by its place, and
-    /// "Update my status".
+    /// The custom status dialog's words typed, emoji button, clear button, a choice of "Clear after" by its place, its
+    /// field pressed and its menu closed by a press outside, and "Update my status".
     callback custom-typed(text: string);
     callback custom-emoji();
     callback custom-clear();
     callback custom-after(index: int);
+    callback custom-after-menu();
+    callback custom-after-dismissed();
     callback custom-save();
     /// The crop dialog's frame was dragged by a share of itself, zoomed to a level or by a factor about a point of the
     /// frame, its height moved, the picture turned, or one of its buttons pressed.
@@ -256,6 +258,12 @@ export component DialogLayer inherits Rectangle {
         }
         after(index) => {
             Dialogs.custom-after(index);
+        }
+        after-menu => {
+            Dialogs.custom-after-menu();
+        }
+        after-dismissed => {
+            Dialogs.custom-after-dismissed();
         }
         save => {
             Dialogs.custom-save();

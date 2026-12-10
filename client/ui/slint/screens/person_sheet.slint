@@ -2,9 +2,10 @@
 // dialog.
 
 import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
-import { AvatarSize } from "@tokens/looks.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Pictures } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { MenuRow, PopupMenu } from "../components/menu.slint";
@@ -20,7 +21,7 @@ component Well inherits Rectangle {
 }
 
 /// The round button of a profile laid out as a sheet: Fluxer's one, put in a `ProfileBody` under the banner at the end
-/// of the names' row. What it opens is its child.
+/// of the names' row, at the body's `button-top`. What it opens is its child.
 export component SheetButton inherits Rectangle {
     /// Its glyph, and its name.
     in property <image> icon;
@@ -68,6 +69,8 @@ export component ProfileBody inherits VerticalLayout {
     callback act();
     /// A link in the bio pressed.
     callback bio-linked(at: int);
+    /// How far down the banner a `SheetButton` put in the body stands: just under it, at the end of the names' row.
+    out property <length> button-top: banner.height + Size.profile-sheet-button-inset;
 
     banner := Rectangle {
         height: Size.profile-sheet-banner;
@@ -125,26 +128,13 @@ export component ProfileBody inherits VerticalLayout {
             view: root.view;
             sheet: true;
         }
-        if view.foot-edits: Rectangle {
-            background: Colors.accent-fill;
-            border-radius: Size.profile-sheet-card-radius;
-            height: own.preferred-height + 2 * Size.space-m;
-            own := Label {
-                x: Size.space-l;
-                width: parent.width - 2 * Size.space-l;
-                text: view.foot;
-                look: Type.small-strong;
-                color: Colors.accent-on-fill;
-                horizontal-alignment: center;
-                wrap: no-wrap;
-            }
-            TouchArea {
-                mouse-cursor: pointer;
-                accessible-role: button;
-                accessible-label: view.foot;
-                clicked => {
-                    root.act();
-                }
+        if view.foot-edits: Button {
+            text: view.foot;
+            icon: Icons.pencil;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.sheet;
+            clicked => {
+                root.act();
             }
         }
         if !view.foot-edits && view.foot != "": HorizontalLayout {
@@ -205,7 +195,7 @@ export component ProfileBody inherits VerticalLayout {
                 }
             }
         }
-        if !view.own: Well {
+        Well {
             height: note.preferred-height + 2 * Size.profile-sheet-side;
             note := HorizontalLayout {
                 x: Size.profile-sheet-side;
@@ -217,9 +207,7 @@ export component ProfileBody inherits VerticalLayout {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: Size.person-card-pronouns-above;
-                    HorizontalLayout {
-                        spacing: Size.space-xs;
-                        alignment: start;
+                    VerticalLayout {
                         Label {
                             text: view.note-label;
                             look: Type.section;
@@ -341,7 +329,7 @@ export component PersonSheet inherits Rectangle {
 
                 ScrollArea {
                     fill-height: false;
-                    ProfileBody {
+                    body := ProfileBody {
                         view: root.view;
                         ground: Colors.surface-toast;
                         notched: true;
@@ -355,8 +343,8 @@ export component PersonSheet inherits Rectangle {
                             root.bio-linked(at);
                         }
                         SheetButton {
-                            x: parent.width - self.width - Size.profile-sheet-button-inset;
-                            y: parent.height + Size.profile-sheet-button-inset;
+                            x: body.width - self.width - Size.profile-sheet-button-inset;
+                            y: body.button-top;
                             icon: Icons.dots-three-bold;
                             label: root.more-label;
                             clicked => {

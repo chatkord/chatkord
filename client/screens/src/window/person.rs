@@ -161,10 +161,11 @@ pub struct PersonCard {
     pub presence: StatusWord,
     /// The account's status menu, on its own popover opened from its bar.
     pub status: Option<StatusMenu>,
-    /// Every role they hold but the default, highest first, each in its colour; none where the form lists no roles,
-    /// [`CardForm::UserArea`].
+    /// Every role they hold but the default, highest first, each in its colour; none where the card lists no roles:
+    /// [`CardForm::UserArea`], the You page and the custom status dialog's preview.
     pub roles: Option<Vec<RoleBadge>>,
-    /// The account's username under its name, which [`CardForm::UserArea`] alone shows.
+    /// The account's username under its name, which [`CardForm::UserArea`], the You page and the custom status
+    /// dialog's preview show.
     pub username: Option<String>,
     /// What an administrator may do to them, while this account may; none otherwise.
     pub admin: Option<AdminPart>,
@@ -1195,6 +1196,9 @@ mod tests {
             assert!(window.shown_card().is_none(), "no card before the You tab");
             window.update(Message::Tab(crate::Tab::You), clock.at());
             assert_eq!(window.shown_card().map(|card| card.own), Some(true));
+            let page = window.you().expect("the You page's card");
+            assert_eq!(page.roles, None, "Fluxer's You page lists no roles");
+            assert!(page.username.is_some() && page.username.as_deref() == window.places()[0].identity());
             assert!(window.person().is_none(), "no popover is open: the page's own card is acted on");
             window.update(Message::PersonCardPick(PersonCardPick::StatusSheet), clock.at());
             let sheet = window.person().expect("the Set status sheet");

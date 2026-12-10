@@ -51,12 +51,29 @@ pub fn pop_out_size(display: f32) -> (f32, f32) {
     (width, width * POP_OUT_MOST.1 / POP_OUT_MOST.0)
 }
 
-/// The size a server's letters are set at, as a share of its picture's side, by how many letters there are: one or two
-/// at 18 on a 48 picture, then 16, 14, 12 and, from six, 10.
+/// The sizes a server's letters are set at on a 48 picture, by how many there are: one or two at 18, then 16, 14, 12
+/// and, from six, 10.
+const ACRONYM_SIZES: [f32; 6] = [18.0, 18.0, 16.0, 14.0, 12.0, 10.0];
+
+/// The size a server's letters are set at, as a share of its picture's side, by how many letters there are.
 pub fn acronym_share(letters: usize) -> f32 {
-    const SIZES: [f32; 6] = [18.0, 18.0, 16.0, 14.0, 12.0, 10.0];
-    let at = letters.clamp(1, SIZES.len()) - 1;
-    SIZES.get(at).map_or(SIZES[0], |size| size / 48.0)
+    let at = letters.clamp(1, ACRONYM_SIZES.len()) - 1;
+    ACRONYM_SIZES.get(at).map_or(ACRONYM_SIZES[0], |size| size / 48.0)
+}
+
+/// How much of the size `nominal` (a share of the side, [`acronym_share`]'s) the letters are shrunk to fit the picture,
+/// when they are `width` wide at that size, as a share of the side: Fluxer's step down to the largest listed size that
+/// fits, and only past the smallest, a scale to fit exactly. At most 1.
+pub fn acronym_fit(nominal: f32, width: f32) -> f32 {
+    if width <= 0.0 || nominal <= 0.0 {
+        return 1.0;
+    }
+    let most = ACRONYM_FIT_SHARE * nominal / width;
+    if nominal <= most {
+        return 1.0;
+    }
+    let stepped = ACRONYM_SIZES.iter().map(|size| size / 48.0).find(|&size| size < nominal && size <= most);
+    stepped.unwrap_or(most) / nominal
 }
 
 /// A card's corners in the picker.
@@ -519,6 +536,10 @@ listed! {
         ProfileName,
         /// A person's name atop their profile's mobile sheet: Fluxer's 24/32 700.
         SheetName,
+        /// The account's username under its name on the You page: Fluxer's 16, 500.
+        SheetUsername,
+        /// The words of the You page's Edit profile: Fluxer's 16, 500.
+        SheetAction,
         /// An action's words in the group on one's own card: Fluxer's 13, 1.25 leading.
         CardAction,
         /// The username under a person's name on their own popover: Fluxer's 14/18.
@@ -613,6 +634,8 @@ impl TypeStyle {
             | TypeStyle::Message
             | TypeStyle::Author
             | TypeStyle::HomeName
+            | TypeStyle::SheetUsername
+            | TypeStyle::SheetAction
             | TypeStyle::RailTipName
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Toast => 16.0,
@@ -663,7 +686,9 @@ impl TypeStyle {
             | TypeStyle::MemberName
             | TypeStyle::DialogTitle
             | TypeStyle::MonoRow
-            | TypeStyle::HomeName => 20.0,
+            | TypeStyle::HomeName
+            | TypeStyle::SheetUsername
+            | TypeStyle::SheetAction => 20.0,
             TypeStyle::SettingsSub => 19.5,
             TypeStyle::SectionNote => 18.9,
             TypeStyle::OptionLabel | TypeStyle::PreviewLabel | TypeStyle::Bio => 21.0,
@@ -724,6 +749,8 @@ impl TypeStyle {
             | TypeStyle::CardName
             | TypeStyle::CardAction
             | TypeStyle::HomeName
+            | TypeStyle::SheetUsername
+            | TypeStyle::SheetAction
             | TypeStyle::DayLabel
             | TypeStyle::UserName
             | TypeStyle::UserStatus
@@ -823,6 +850,8 @@ impl TypeStyle {
             | TypeStyle::CardName
             | TypeStyle::ProfileName
             | TypeStyle::SheetName
+            | TypeStyle::SheetUsername
+            | TypeStyle::SheetAction
             | TypeStyle::CardAction
             | TypeStyle::CardUsername
             | TypeStyle::PermissionNote
@@ -966,6 +995,18 @@ mod tests {
     fn a_servers_letters_shrink_as_they_grow_in_number() {
         let at_48 = [0, 1, 2, 3, 4, 5, 6, 9].map(|count| acronym_share(count) * 48.0);
         assert_eq!(at_48, [18.0, 18.0, 18.0, 16.0, 14.0, 12.0, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn letters_too_wide_step_down_to_the_largest_size_that_fits_then_scale() {
+        let at_48 = |nominal: f32, width_px: f32| acronym_fit(nominal / 48.0, width_px / 48.0) * nominal;
+        assert_eq!(at_48(18.0, 30.0), 18.0, "narrow letters keep their size");
+        assert_eq!(at_48(18.0, 40.0), 18.0, "exactly the fit stays");
+        assert_eq!(at_48(18.0, 44.0), 16.0, "a step down is a listed size");
+        assert!((at_48(18.0, 50.0) - 14.0).abs() < 1e-4, "14 at 50 wide at 18 is 38.9");
+        let scaled = at_48(10.0, 80.0);
+        assert!(scaled < 10.0 && (scaled * 80.0 / 10.0 - 40.0).abs() < 1e-3, "past the smallest it scales to fit");
+        assert_eq!(acronym_fit(0.3, 0.0), 1.0, "nothing measured is nothing to fit");
     }
 
     #[test]
@@ -1527,6 +1568,10 @@ crate::sized! {
     pub const HOME_ROW_PAD: f32 = 8.0;
     /// The room between a row's picture and its words.
     pub const HOME_ROW_GAP: f32 = 12.0;
+    /// The pill that marks an unread conversation of Home: its width and its height.
+    pub const HOME_UNREAD_PILL: f32 = 8.0;
+    /// How far before a row's start an unread conversation's pill begins.
+    pub const HOME_UNREAD_PILL_OUT: f32 = 12.0;
     /// The dot of a row of the status menu.
     pub const STATUS_MENU_DOT: f32 = 14.0;
     /// The caret that ends a status menu row that opens its durations.
@@ -1837,6 +1882,8 @@ crate::sized! {
     pub const PERSON_CARD_FOOT_ABOVE: f32 = 16.0;
     /// The room each side of a person's card's foot: Fluxer's.
     pub const PERSON_CARD_FOOT_SIDE: f32 = 12.0;
+    /// The room under a person's card's last line, foot or none: Fluxer's card's own.
+    pub const PERSON_CARD_BOTTOM: f32 = 12.0;
     /// The icon of an action on a person's card: Fluxer's.
     pub const PERSON_CARD_ACTION_ICON: f32 = 20.0;
     /// The room between one's own card's group of actions and the button under it: Fluxer's.
@@ -1851,8 +1898,6 @@ crate::sized! {
     pub const OWN_CARD_ACTION_ICON: f32 = 22.0;
     /// The status dot of one's own card's status row: Fluxer's.
     pub const OWN_CARD_STATUS_DOT: f32 = 14.0;
-    /// The rule between one's own card's actions is a dialog's edge drawn at this: Fluxer's.
-    pub const OWN_CARD_RULE_DIM: f32 = 0.3;
     /// The statuses to choose from, beside one's own card: Fluxer's width.
     pub const STATUS_MENU_WIDTH: f32 = 280.0;
     /// The durations of a status, beside the row that opens them: Fluxer's width.
@@ -1919,6 +1964,8 @@ crate::sized! {
     pub const PROFILE_SHEET_PENCIL: f32 = 32.0;
     /// A button's height in a profile's mobile sheet: Fluxer's.
     pub const PROFILE_SHEET_BUTTON: f32 = 40.0;
+    /// The You page's Edit profile button: Fluxer's 12 above and under a 20 line.
+    pub const PROFILE_SHEET_EDIT: f32 = 44.0;
     /// The room round a button in a profile's mobile sheet: Fluxer's.
     pub const PROFILE_SHEET_BUTTON_INSET: f32 = 16.0;
     /// The square a picture is cropped in: Fluxer's.

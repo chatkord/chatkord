@@ -3,7 +3,7 @@
 import { Colors, Easings, Motion, Shadows, Size, Time, Type, Zoom } from "@tokens/tokens.slint";
 import { AvatarLook, AvatarLooks, AvatarSize } from "@tokens/looks.slint";
 import { Icons, Shapes } from "@tokens/icons.slint";
-import { AvatarView, Pictures } from "../components/avatar.slint";
+import { AvatarView, Letters, Pictures } from "../components/avatar.slint";
 import { FaceStack } from "../components/face_stack.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { Icon } from "../components/icon.slint";
@@ -438,20 +438,12 @@ component RailTile inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
-        if root.painted.width == 0 && item.kind != RailKind.home && !item.avatar.glyph: Label {
+        if root.painted.width == 0 && item.kind != RailKind.home && !item.avatar.glyph: Letters {
             text: item.avatar.letters;
-            look: {
-                size: item.avatar.letters-share * root.side,
-                line-height: item.avatar.letters-share * root.side,
-                weight: root.avatar-look.initials.weight,
-                family: root.avatar-look.initials.family,
-                italic: root.avatar-look.initials.italic,
-            };
-            color: face.ink;
-            wrap: no-wrap;
-            transform-scale: min(1, root.side * Size.acronym-fit-share / max(1px, self.preferred-width));
-            horizontal-alignment: center;
-            accessible-role: none;
+            share: item.avatar.letters-share;
+            side: root.side;
+            ink: face.ink;
+            look: root.avatar-look.initials;
         }
     }
     if item.count != "": Ringed {

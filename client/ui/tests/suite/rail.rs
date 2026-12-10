@@ -7,14 +7,14 @@ use design::Scheme;
 use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1 as wire;
 use screens::harness::{self, Clock, every_switch_on};
-use screens::{PlaceId, Window, WindowMessage};
+use screens::{Opening, PlaceId, Window, WindowMessage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition};
+use slint::{ComponentHandle, LogicalPosition, Model};
 use terms::ConversationId;
 use ui::headless::{self, Drawn};
 use words::{Phrase, Sentence};
 
-use crate::common::{Found, click, control, every, focus_on, hover, key, said, settle, shown, typed};
+use crate::common::{Found, click, control, every, focus_on, go, hover, key, said, settle, shown, typed};
 use crate::components::{drawn_in, pointer_states, row_of};
 use crate::fixtures::{WORDS, listed, voices};
 
@@ -164,6 +164,18 @@ fn an_unread_conversation_stands_under_home_and_a_press_opens_it_at_home() {
     assert!(matches!(&sent[..], [WindowMessage::HomeOpen(place, open)] if *place == owls && *open == id), "{sent:?}");
 }
 
+#[test]
+fn homes_list_marks_a_conversation_with_something_unread_and_no_other() {
+    let (mut window, owls) = with_unread_conversation();
+    harness::conversation_told(&mut window, &clock(), owls, harness::conversation_wire("c-grace", Some("grace"), true));
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Home);
+    let rows = drawn.shown.component().global::<ui::Home<'_>>().get_view().rows;
+    let mut marks: Vec<(String, bool)> = rows.iter().map(|row| (row.name.to_string(), row.unread)).collect();
+    marks.sort();
+    assert_eq!(marks, [("Bo".to_owned(), true), ("grace".to_owned(), false)], "only Bo's has anything unread");
+}
+
 /// Every tile of Home, a conversation or a server the rail shows, cut with the rail around it: 12 across for the pill,
 /// and down only the room Home has above it, so every cell is as tall as the others and none is padded.
 fn tiles(drawn: &Drawn) -> Vec<ui::refs::Frame> {
@@ -232,4 +244,48 @@ fn an_icon_button_in_each_state_is_the_reference() {
         let drawn = drawn_in(listed(voices()), scheme);
         pointer_states(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::HideMembers), 12.0)
     });
+}
+
+/// The first and last column of the tile's body across `frame`'s middle row, then the first and last column and the
+/// first and last row of the letters on it: the pixels lighter than the tile's fill, read at its top middle, where the
+/// tile's own edge is darker and the pill beside it is left out.
+fn body_and_ink(frame: &ui::refs::Frame) -> ((u32, u32), (u32, u32), (u32, u32)) {
+    let (width, height) = (frame.size.width, frame.size.height);
+    let at = |x: u32, y: u32| frame.pixels[(y * width + x) as usize];
+    let (ground, fill) = (at(0, height / 2), at(width / 2, height / 4));
+    let span = |from: u32, to: u32, keep: &dyn Fn(u32) -> bool| {
+        let at: Vec<u32> = (from..to).filter(|&at| keep(at)).collect();
+        (at.iter().copied().min().unwrap_or(0), at.iter().copied().max().unwrap_or(0))
+    };
+    let body = span(0, width, &|x| at(x, height / 2) != ground);
+    let lit = |x: u32, y: u32| at(x, y).r > fill.r.saturating_add(40);
+    let across = span(body.0, body.1 + 1, &|x| (height / 8..height * 7 / 8).any(|y| lit(x, y)));
+    let down = span(0, height, &|y| (body.0..=body.1).any(|x| lit(x, y)));
+    (body, across, down)
+}
+
+#[test]
+fn a_servers_widest_letters_step_down_and_stay_inside_the_fit_of_its_tile() {
+    let wide = harness::server("wide.example.invalid", "W W W W W W W W W W W W");
+    let (mut window, _) = Window::launch(vec![Opening::Account(wide, harness::ADA.into())], None, Instant::now());
+    let id = crate::fixtures::first(&window);
+    crate::fixtures::tell(&mut window, id, harness::flow(harness::token()));
+    crate::fixtures::tell(&mut window, id, harness::flow(harness::accepted(proto::rules::Grants::default())));
+    let drawn = drawn_in(window, Scheme::Dark);
+    let tile = every(&drawn, AccessibleRole::ListItem)
+        .into_iter()
+        .rfind(|found| headless::is_a(&found.element, "RailTile"))
+        .expect("the server has a tile");
+    let ((start, end), (left, right), (top, bottom)) = body_and_ink(&drawn.crop(&tile, 0.0));
+    let side = (end - start + 1) as f32;
+    let room = side * (1.0 - design::ACRONYM_FIT_SHARE) / 2.0;
+    assert!(right > left, "the letters are drawn");
+    assert!(
+        left as f32 >= start as f32 + room - 1.0 && right as f32 <= end as f32 - room + 1.0,
+        "the letters span {left} to {right} of the tile's {start} to {end}, which keeps {room} clear each side"
+    );
+    // Twelve letters at the smallest size, 10 on a 48 tile, are 7 rows tall at this scale and wider than the tile: the
+    // fit has them a third of that or less.
+    let tall = bottom - top + 1;
+    assert!(tall <= 4, "the letters are {tall} rows tall: not scaled down to fit");
 }

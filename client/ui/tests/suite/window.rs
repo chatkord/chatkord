@@ -68,3 +68,19 @@ fn homes_list_names_each_conversations_server() {
         assert!(shows(&drawn, AccessibleRole::ListItem, label), "{label}: {:?}", labels(&drawn));
     }
 }
+
+#[test]
+fn the_bottom_bars_you_page_shows_the_custom_status_and_the_note_card_of_one_s_own_profile() {
+    let mut window = launched(1);
+    let owls = window.places()[0].id();
+    let worded = proto::status::Worded::kept(Some("Writing release notes".into()), None, None);
+    let seen = screens::PresenceSeen { shown: proto::status::Shown::Online, custom: worded };
+    let told = screens::PeopleMessage::Presence { generation: 9, shown: vec![(harness::member(ADA), seen)] };
+    crate::fixtures::tell(&mut window, owls, screens::PlaceMessage::People(told));
+    let mut drawn = drawn_in(window, Scheme::Dark, PhysicalSize::new(390, 844));
+    go(&mut drawn, WindowMessage::Tab(Tab::You));
+    let found = crate::common::texts(&drawn);
+    assert!(found.iter().any(|said| said == "Writing release notes"), "the custom status: {found:?}");
+    let note = WORDS.phrase(Phrase::NoteLabel).to_string();
+    assert!(found.contains(&note), "the note card of one's own page: {found:?}");
+}

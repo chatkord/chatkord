@@ -511,9 +511,15 @@ impl Window {
             from: PersonFrom::Card,
             picking: None,
         };
+        // Fluxer's preview here shows the username and no Member since, roles or Message.
         let mut card = self.card_of(&open)?;
         card.form = CardForm::Preview;
-        card.foot = Some(CardFoot::MessageWithheld);
+        card.foot = None;
+        card.roles = None;
+        card.username = place.identity().map(str::to_owned);
+        if let person::CardProfile::Shown { member_since, .. } = &mut card.profile {
+            *member_since = None;
+        }
         card.custom_row = None;
         card.custom = draft.holds_any().then(|| CustomLine {
             words: Some(draft.words().trim().to_owned()).filter(|words| !words.is_empty()),

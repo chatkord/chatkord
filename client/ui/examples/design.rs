@@ -417,6 +417,7 @@ const SCREENS: &[Screen] = &[
         press: None,
     },
     Screen { name: "rail.home", fixture: Fixture::OwlsLounge, then: home_opened, press: None },
+    Screen { name: "rail.home.unread", fixture: Fixture::OwlsLounge, then: home_unread, press: None },
     Screen {
         name: "rail.hover",
         fixture: Fixture::OwlsLounge,
@@ -430,11 +431,11 @@ const SCREENS: &[Screen] = &[
     Screen {
         name: "popover.own.status",
         fixture: Fixture::OwlsGeneral,
-        then: own_card,
+        then: own_card_unset,
         press: Some(Reach::Press("Online", 0)),
     },
     Screen { name: "dialog.customstatus", fixture: Fixture::OwlsGeneral, then: custom_status_dialog, press: None },
-    Screen { name: "mobile.bottombar", fixture: Fixture::OwlsLounge, then: |_| {}, press: None },
+    Screen { name: "mobile.bottombar", fixture: Fixture::OwlsLounge, then: bottom_bar_shown, press: None },
     Screen { name: "mobile.you", fixture: Fixture::OwlsGeneral, then: you_page, press: None },
 ];
 
@@ -1185,6 +1186,7 @@ fn books_signed_in(window: &mut Window) {
     let reading = listed.standings.entry(screens::harness::channel_id("reading-list")).or_default();
     (reading.unread, reading.mentions) = (3, 3);
     at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    serves(window, id);
     conversation(window, id, "mira", 0);
     let owls = owls_of(window);
     conversation(window, owls, "bo", 0);
@@ -2509,13 +2511,19 @@ fn bo_card_bare(window: &mut Window) {
 /// Ada's own card, opened from her account bar: a moderator writing release notes, a member since 9 January 2026.
 fn own_card(window: &mut Window) {
     let owls = owls_of(window);
+    custom_status(window, owls, ME, "Writing release notes");
+    own_card_unset(window);
+}
+
+/// Ada's own card as `own_card` opens it, with no custom status held.
+fn own_card_unset(window: &mut Window) {
+    let owls = owls_of(window);
     people(window, owls, &[HOSTS_ROLE]);
     let held = screens::PeopleMessage::Roles {
         user_id: screens::harness::member(ME),
         roles: vec![screens::harness::role_id(MODS_ROLE)],
     };
     at(window, owls, PlaceMessage::People(held));
-    custom_status(window, owls, ME, "Writing release notes");
     window.update(WindowMessage::Person(owls, screens::harness::member(ME), screens::PersonFrom::AccountBar), moment());
     let bio = "Runs this server. Ask me anything about the rules.";
     at(window, owls, PlaceMessage::People(read_profile(ME, Some("she/her"), bio, 1_767_960_000, true)));
@@ -2563,15 +2571,57 @@ fn more_servers(window: &mut Window) {
     at(window, last, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
 }
 
-/// Home pressed on the rail: its list of conversations, the last one open.
+/// Home pressed on the rail with grace's conversation open: her three unread messages under the New line, which is
+/// kept after the server has told them read, so her row reads as read.
 fn home_opened(window: &mut Window) {
-    window.update(WindowMessage::Home, moment());
+    let lines = ["did you see the clip I posted?", "the one from Saturday", "you're in it, look at the end"];
+    home_conversation(window, "grace", &lines, true);
+    let slid = Moment { now: moment().now + design::RAIL_DM_GONE, ..moment() };
+    window.update(WindowMessage::Tick, slid);
 }
 
-/// One's own card's "Set a custom status": the dialog over #general, its draft the status held.
+/// Home pressed on the rail with Bo's conversation open: grace's three messages are still unread and her row says so.
+fn home_unread(window: &mut Window) {
+    home_conversation(window, "bo", &["see you Saturday?"], false);
+}
+
+/// Home's conversation with `with` opened, its `lines` the last of it after one already read; `told_read` for the
+/// server telling them read as the conversation opens.
+fn home_conversation(window: &mut Window, with: &str, lines: &[&str], told_read: bool) {
+    let owls = owls_of(window);
+    window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
+    window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 12, 9)), moment());
+    window.update(WindowMessage::Home, moment());
+    let conversation = terms::ConversationId::parse(&format!("c-{with}")).expect("a conversation id");
+    window.update(WindowMessage::HomeOpen(owls, conversation), moment());
+    let timeline = screens::harness::timeline_id(&format!("t-c-{with}"));
+    let places = 2_u64..;
+    let messages: Vec<_> = lines
+        .iter()
+        .zip(places)
+        .map(|(line, place)| said(place, with, tonight(21, 20) + 60 * place.cast_signed(), line))
+        .collect();
+    let last = 1 + u64::try_from(messages.len()).unwrap_or(0);
+    let page = screens::chat::Page { messages, older: false, newer: false, revision: 200 };
+    let told = screens::DiscussionMessage::Page { timeline: timeline.clone(), end: None, page: Ok(page) };
+    at(window, owls, PlaceMessage::Discussion(told));
+    if told_read {
+        let standing = screens::TimelineStanding { read: last, ..Default::default() };
+        at(window, owls, PlaceMessage::Talk(screens::TalkMessage::Standing { timeline, standing }));
+    }
+}
+
+/// One's own card's "Set a custom status" with no status held: the dialog over #general, the draft typed.
 fn custom_status_dialog(window: &mut Window) {
-    own_card(window);
+    own_card_unset(window);
     window.update(WindowMessage::PersonCardPick(screens::PersonCardPick::CustomStatus), moment());
+    let typed = screens::CustomMessage::Typed("Writing release notes".into());
+    window.update(WindowMessage::CustomStatus(typed), moment());
+}
+
+/// The mobile window with no channel open: the navigation page's channel list over the content, the bottom bar under it.
+fn bottom_bar_shown(window: &mut Window) {
+    window.update(WindowMessage::Tab(screens::Tab::Home), moment());
 }
 
 /// The mobile bottom bar's You: one's own page, with the custom status and the bio of `own_card`.

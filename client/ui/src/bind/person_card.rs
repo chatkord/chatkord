@@ -7,7 +7,7 @@ use super::place_held::{Colouring, palette, person_avatar, phrase, rgb, said};
 use crate::picture::Painted;
 use crate::{HeldRoleView, PersonCardView};
 use screens::chat::{Around, Body, EmojiId};
-use screens::{CardFoot, CardForm, CardProfile, CustomLine, PersonCard, Place, Window};
+use screens::{CardFoot, CardForm, CardProfile, CustomLine, CustomRow, PersonCard, Place, Window};
 use slint::{ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Text};
@@ -157,7 +157,11 @@ pub(super) fn view(
             shown.member_since = member_since.as_ref().map(|sentence| said(words.say(sentence))).unwrap_or_default();
         }
     }
-    if let Some(custom) = &card.custom {
+    let set = match &card.custom_row {
+        Some(CustomRow::Set(line)) => Some(line),
+        Some(CustomRow::Offer) | None => None,
+    };
+    if let Some(custom) = card.custom.as_ref().or(set) {
         custom_line(custom, place, held, &mut shown);
     }
     shown

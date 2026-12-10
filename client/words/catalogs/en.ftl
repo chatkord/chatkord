@@ -2042,5 +2042,8 @@ tab-home = Home
 tab-voice = Voice
 tab-you = You
 set-status = Set status
+# The You page: its picture, which opens the status sheet, and its cog.
+open-avatar = Open avatar
+open-settings = Open settings
 online-status = Online status
 custom-status = Custom status

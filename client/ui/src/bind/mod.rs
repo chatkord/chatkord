@@ -137,6 +137,7 @@ pub(crate) fn show(window: &Window, ui: &AppWindow, held: &Held) {
 
 /// Makes every screen's callbacks the window's messages, sent by `send`.
 pub(crate) fn wire(ui: &AppWindow, send: &Send, held: &std::rc::Rc<Held>) {
+    ui.global::<crate::AcronymFit<'_>>().on_scale(design::acronym_fit);
     frame::wire(ui, send, held);
     door::wire(ui, send, held);
     rail::wire(ui, send, held);

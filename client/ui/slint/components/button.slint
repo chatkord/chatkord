@@ -24,7 +24,7 @@ export struct ActionView {
 /// How tall a button is: Fluxer's default, small, compact or super compact, a bar's hit target, or the glyph on a
 /// card in the strip, under a hit target so the card's bar keeps every control; or the square set in the end of a
 /// field that clears it, the one that shows its secret, the one at the end of a banned member's row that opens its menu,
-/// or the round one that does so on a member's.
+/// or the round one that does so on a member's; or the You page's Edit profile, Fluxer's 16 words in a 12 round.
 export enum ButtonHeight {
     control,
     target,
@@ -36,6 +36,7 @@ export enum ButtonHeight {
     reveal,
     more,
     member,
+    sheet,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -81,7 +82,9 @@ export component Button {
     // An icon is in the colour of the look's text, which changes with being disabled, never with the pointer.
     property <color> tone: ButtonLooks.button(variant, active ? Interaction.idle : Interaction.disabled).text;
     property <bool> link: variant == ButtonVariant.link;
-    property <TypeLook> type: size == ButtonHeight.small ? Type.caption-strong : link ? Type.small : Type.small-strong;
+    property <TypeLook> type: size == ButtonHeight.small ? Type.caption-strong
+        : size == ButtonHeight.sheet ? Type.sheet-action
+        : link ? Type.small : Type.small-strong;
     property <length> tall: size == ButtonHeight.control ? Size.button-height
         : size == ButtonHeight.compact ? Size.button-small-height
         : size == ButtonHeight.inline ? Size.button-compact-height
@@ -90,8 +93,10 @@ export component Button {
         : size == ButtonHeight.more ? Size.ban-more-button
         : size == ButtonHeight.member ? Size.member-more-button
         : size == ButtonHeight.target ? Size.hit-target
+        : size == ButtonHeight.sheet ? Size.profile-sheet-edit
         : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
-    property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line : Size.icon-s;
+    property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line
+        : size == ButtonHeight.sheet ? Size.icon-m : Size.icon-s;
     property <bool> has-icon: icon.width > 0;
     property <length> least: size == ButtonHeight.control ? Size.button-least
         : size == ButtonHeight.compact ? Size.button-small-least
@@ -99,6 +104,7 @@ export component Button {
     // A link is its words, inline.
     property <length> side: link ? 0 : icon-only ? (tall - glyph) / 2
         : size == ButtonHeight.control ? Size.button-pad
+        : size == ButtonHeight.sheet ? Size.space-l
         : size == ButtonHeight.small ? Size.button-pad-tiny : Size.button-pad-tight;
 
     forward-focus: scope;
@@ -135,6 +141,7 @@ export component Button {
             border-radius: size == ButtonHeight.small || size == ButtonHeight.field || size == ButtonHeight.more
                 ? Size.radius-m
                 : size == ButtonHeight.reveal ? Size.radius-s
+                : size == ButtonHeight.sheet ? Size.profile-sheet-card-radius
                 : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
             animate background, border-color {
                 duration: Motion.reduced ? 0ms : variant == ButtonVariant.chip ? Time.member-more-change : Time.button-change;
@@ -146,7 +153,7 @@ export component Button {
             cross-axis-alignment: center;
             padding-left: side;
             padding-right: side;
-            spacing: Size.space-xs-plus;
+            spacing: size == ButtonHeight.sheet ? Size.space-s : Size.space-xs-plus;
             alignment: center;
             if has-icon: Icon {
                 source: icon;

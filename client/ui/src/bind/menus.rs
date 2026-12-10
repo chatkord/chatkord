@@ -11,8 +11,8 @@ use crate::{
 use proto::status::Choice;
 use screens::{
     CardForm, Clicked, CustomRow, DiscussionMessage, HomePick, ListKey, ListPick, MenuFrom, Moderation, Owner, Pane,
-    PersonCard, PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage,
-    RowPick, SettingsRow, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
+    PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick,
+    SettingsRow, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -313,15 +313,7 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
     let Some(place) = window.places().iter().find(|place| place.id() == card.open.place) else {
         return PersonView::default();
     };
-    let with_status;
-    let drawn: &PersonCard = match &card.custom_row {
-        Some(CustomRow::Set(line)) => {
-            with_status = PersonCard { custom: Some(line.clone()), ..card.clone() };
-            &with_status
-        }
-        Some(CustomRow::Offer) | None => &card,
-    };
-    let mut shown = person_card::view(window, place, held, drawn, "card", &kept.card);
+    let mut shown = person_card::view(window, place, held, &card, "card", &kept.card);
     shown.custom_row = match &card.custom_row {
         Some(CustomRow::Set(_)) => CustomRowKind::Set,
         Some(CustomRow::Offer) => CustomRowKind::Offer,

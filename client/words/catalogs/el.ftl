@@ -1562,5 +1562,7 @@ tab-home = Αρχική
 tab-voice = Φωνή
 tab-you = Εσείς
 set-status = Ορισμός κατάστασης
+open-avatar = Άνοιγμα εικόνας προφίλ
+open-settings = Άνοιγμα ρυθμίσεων
 online-status = Κατάσταση σύνδεσης
 custom-status = Προσαρμοσμένη κατάσταση

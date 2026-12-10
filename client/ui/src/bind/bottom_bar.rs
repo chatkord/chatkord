@@ -79,10 +79,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         Some((card, place)) => {
             let shown = person_card::view(window, place, held, &card, "you", &kept.card);
             super::update(&you.get_card(), shown, |now| you.set_card(now));
-            super::update(&you.get_settings_label(), phrase(words, Phrase::UserSettings), |now| {
+            super::update(&you.get_settings_label(), phrase(words, Phrase::OpenSettings), |now| {
                 you.set_settings_label(now);
             });
-            super::update(&you.get_status_label(), phrase(words, Phrase::SetStatus), |now| {
+            super::update(&you.get_status_label(), phrase(words, Phrase::OpenAvatar), |now| {
                 you.set_status_label(now);
             });
         }

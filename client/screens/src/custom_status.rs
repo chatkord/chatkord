@@ -128,7 +128,11 @@ pub enum CustomMessage {
     InView(PickerSection),
     /// The field's clear button: the words and the emoji go, and the dialog stays.
     Clear,
-    /// A "Clear after" choice.
+    /// The "Clear after" field pressed: its menu opens, or closes while it is open.
+    ClearAfterMenu,
+    /// The "Clear after" menu closed by a press outside it or Escape.
+    ClearAfterDismissed,
+    /// A "Clear after" choice, which closes its menu.
     ClearAfter(ClearAfter),
     /// "Update my status": the draft is asked of the server, and the dialog closes.
     Save,
@@ -143,7 +147,17 @@ pub(crate) enum Outcome {
     Saving,
 }
 
-/// A custom status being written: its words and emoji, how long it lasts, and its emoji picker while it is open. The end
+/// What hangs open from the dialog, one at a time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Hanging {
+    /// The emoji picker: its search and the section in view.
+    Picker(Picking),
+    /// The menu of "Clear after".
+    ClearAfter,
+}
+
+/// A custom status being written: its words and emoji, how long it lasts, and its emoji picker or its "Clear after"
+/// menu while one is open. The end
 /// each choice names is counted from the moment the dialog opened, so it stands still while the dialog is open; the
 /// end saved is counted from the moment it is saved, as Fluxer's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,7 +165,7 @@ pub struct CustomDraft {
     words: String,
     emoji: Option<Reacted>,
     clear: ClearAfter,
-    picker: Option<Picking>,
+    hanging: Option<Hanging>,
     opened: i64,
 }
 
@@ -163,7 +177,7 @@ impl CustomDraft {
             words: current.and_then(Worded::words).unwrap_or_default().to_owned(),
             emoji: current.and_then(Worded::emoji).cloned(),
             clear: ClearAfter::standing_for(current.map(Worded::until), opened),
-            picker: None,
+            hanging: None,
             opened,
         }
     }
@@ -190,12 +204,28 @@ impl CustomDraft {
 
     /// Whether the emoji picker is open.
     pub fn picking(&self) -> bool {
-        self.picker.is_some()
+        self.picker().is_some()
     }
 
     /// The emoji picker while it is open: its search and the section in view, as the composer's and a message's is.
     pub fn picker(&self) -> Option<&Picking> {
-        self.picker.as_ref()
+        match &self.hanging {
+            Some(Hanging::Picker(picker)) => Some(picker),
+            Some(Hanging::ClearAfter) | None => None,
+        }
+    }
+
+    /// Whether the menu of "Clear after" is open.
+    pub fn choosing_clear_after(&self) -> bool {
+        self.hanging == Some(Hanging::ClearAfter)
+    }
+
+    /// The emoji picker, to act on while it is open.
+    fn picker_mut(&mut self) -> Option<&mut Picking> {
+        match &mut self.hanging {
+            Some(Hanging::Picker(picker)) => Some(picker),
+            Some(Hanging::ClearAfter) | None => None,
+        }
     }
 
     /// Whether the draft holds words or an emoji, which the field's clear button then offers to take away.
@@ -219,32 +249,44 @@ impl CustomDraft {
             }
             CustomMessage::Emoji(emoji) => {
                 self.emoji = emoji;
-                self.picker = None;
+                self.hanging = None;
             }
             CustomMessage::PickEmoji => {
-                self.picker = if self.picker.is_some() { None } else { Some(Picking::opened(PickFor::Status)) };
+                self.hanging =
+                    if self.picking() { None } else { Some(Hanging::Picker(Picking::opened(PickFor::Status))) };
             }
             CustomMessage::Query(query) => {
-                if let Some(picker) = self.picker.as_mut() {
+                if let Some(picker) = self.picker_mut() {
                     picker.search(query);
                 }
             }
             CustomMessage::Section(section) => {
-                if let Some(picker) = self.picker.as_mut() {
+                if let Some(picker) = self.picker_mut() {
                     picker.jump_to(section);
                 }
             }
             CustomMessage::InView(section) => {
-                if let Some(picker) = self.picker.as_mut() {
+                if let Some(picker) = self.picker_mut() {
                     picker.in_view(section);
                 }
             }
             CustomMessage::Clear => {
                 self.words.clear();
                 self.emoji = None;
-                self.picker = None;
+                self.hanging = None;
             }
-            CustomMessage::ClearAfter(clear) => self.clear = clear,
+            CustomMessage::ClearAfterMenu => {
+                self.hanging = if self.choosing_clear_after() { None } else { Some(Hanging::ClearAfter) };
+            }
+            CustomMessage::ClearAfterDismissed => {
+                if self.choosing_clear_after() {
+                    self.hanging = None;
+                }
+            }
+            CustomMessage::ClearAfter(clear) => {
+                self.clear = clear;
+                self.hanging = None;
+            }
             CustomMessage::Save => return Outcome::Saving,
         }
         Outcome::Editing
@@ -371,6 +413,44 @@ mod tests {
         draft.take(CustomMessage::Clear);
         assert_eq!((draft.words(), draft.emoji(), draft.holds_any()), ("", None, false));
         assert_eq!(draft.status(WALL), None);
+    }
+
+    #[test]
+    fn the_preview_card_shows_the_username_and_no_member_since_roles_or_message() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = dialog_open(&clock);
+        let profile = wire::Profile { member_since: Some(WALL), ..Default::default() };
+        let told = crate::place::PeopleMessage::Profile { user_id: member(ADA), answer: Ok(profile) };
+        window.update(Message::At(owls, crate::place::Message::People(told)), clock.at());
+        let card = window.custom_status_dialog().expect("the dialog").card;
+        assert_eq!((card.foot, card.roles), (None, None), "no Message and no roles");
+        assert!(card.username.is_some() && card.username.as_deref() == window.places()[0].identity());
+        assert!(
+            matches!(card.profile, crate::CardProfile::Shown { member_since: None, .. }),
+            "no Member since: {:?}",
+            card.profile
+        );
+    }
+
+    #[test]
+    fn clear_afters_menu_opens_from_its_field_and_a_choice_or_a_press_outside_closes_it() {
+        let mut draft = CustomDraft::new(None, WALL);
+        draft.take(CustomMessage::ClearAfterMenu);
+        assert!(draft.choosing_clear_after(), "the field opens its menu");
+        draft.take(CustomMessage::ClearAfter(ClearAfter::Hour1));
+        assert_eq!(
+            (draft.choosing_clear_after(), draft.clear_after()),
+            (false, ClearAfter::Hour1),
+            "a choice closes it"
+        );
+        draft.take(CustomMessage::ClearAfterMenu);
+        draft.take(CustomMessage::ClearAfterDismissed);
+        assert!(!draft.choosing_clear_after(), "a press outside closes it");
+        draft.take(CustomMessage::ClearAfterMenu);
+        draft.take(CustomMessage::PickEmoji);
+        assert!(draft.picking() && !draft.choosing_clear_after(), "one hangs open at a time");
+        draft.take(CustomMessage::ClearAfterDismissed);
+        assert!(draft.picking(), "the menu's dismissal leaves the picker open");
     }
 
     #[test]

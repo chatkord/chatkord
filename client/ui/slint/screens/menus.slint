@@ -736,7 +736,8 @@ component PersonPopup inherits Rectangle {
                                         changed hovered => {
                                             fkeys.hovered(fkeys.status-place(index), index, self.hovered);
                                         }
-                                        selected: row.chosen || row.picking;
+                                        // Fluxer marks no status as held: only the one whose durations are open stands lit.
+                                        selected: row.picking;
                                         label: row.until != "" ? row.label + " " + row.until : row.label;
                                         // A note wraps, the row growing with its lines.
                                         row-height: row.note == "" ? Size.menu-item-height
@@ -783,11 +784,6 @@ component PersonPopup inherits Rectangle {
                                                 color: Colors.content-muted;
                                                 wrap: no-wrap;
                                                 accessible-role: none;
-                                            }
-                                            if row.chosen: Icon {
-                                                source: Icons.check-bold;
-                                                size: Size.icon-s;
-                                                tint: Colors.accent-text;
                                             }
                                             if row.opens: Icon {
                                                 source: Icons.caret-right-bold;

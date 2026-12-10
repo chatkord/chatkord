@@ -1565,5 +1565,7 @@ tab-home = Accueil
 tab-voice = Vocal
 tab-you = Vous
 set-status = Définir le statut
+open-avatar = Ouvrir l’avatar
+open-settings = Ouvrir les paramètres
 online-status = Statut en ligne
 custom-status = Statut personnalisé

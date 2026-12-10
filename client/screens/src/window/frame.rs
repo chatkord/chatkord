@@ -218,7 +218,8 @@ impl Window {
         }
     }
 
-    /// The person's own card as a sheet while the You tab is chosen.
+    /// The person's own card as a sheet while the You tab is chosen: as Fluxer's You page, with the username and no
+    /// roles.
     pub fn you(&self) -> Option<PersonCard> {
         if self.layout.mobile != MobilePage::You {
             return None;
@@ -226,7 +227,10 @@ impl Window {
         let place = self.account()?;
         let open =
             PersonOpen { place: place.id(), user_id: place.me()?.clone(), from: PersonFrom::AccountBar, picking: None };
-        self.card_of(&open)
+        let mut card = self.card_of(&open)?;
+        card.roles = None;
+        card.username = place.identity().map(str::to_owned);
+        Some(card)
     }
 
     /// The server whose top bar runs across the pane and the content in `room`: the open one, while its channels, a

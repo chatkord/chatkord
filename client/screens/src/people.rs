@@ -12,7 +12,8 @@ use words::Phrase;
 pub enum Stand {
     /// A person: the user glyph, never letters.
     Glyph,
-    /// A server: the first letter of each word of its name, in capitals, with what is neither a letter nor a space.
+    /// A server: the first letter of each word of its name, as written, with what is neither a letter nor a space; a
+    /// name that is a host address, its host's first letter.
     Letter(String),
 }
 
@@ -23,10 +24,14 @@ impl Stand {
     }
 
     /// What stands for a server called `name`: a possessive 's dropped, each run of letters, digits and underscores
-    /// becomes its first grapheme, upper-cased by Unicode's rule, what is neither stays and spaces go; "?" when
-    /// nothing is left. A letter is a whole grapheme (an accented letter, an emoji with its modifiers), never part of
-    /// one.
+    /// becomes its first grapheme as written, what is neither stays and spaces go; "?" when nothing is left. A name
+    /// that is a host address stands as its host's first grapheme, a leading "www." dropped: "c.e.i" would be three
+    /// glyphs that read as nothing. A letter is a whole grapheme (an accented letter, an emoji with its modifiers),
+    /// never part of one.
     pub fn server(name: &str) -> Stand {
+        if let Some(host) = host_of(name) {
+            return Stand::Letter(host.graphemes(true).next().unwrap_or("?").to_owned());
+        }
         let graphemes: Vec<&str> = name.graphemes(true).collect();
         let mut letters = String::new();
         let mut in_word = false;
@@ -42,9 +47,8 @@ impl Stand {
             }
             let first = grapheme.chars().next().unwrap_or(' ');
             let word = first.is_alphanumeric() || first == '_';
-            if word && !in_word {
-                letters.push_str(&grapheme.to_uppercase());
-            } else if !word && !first.is_whitespace() {
+            let kept = if word { !in_word } else { !first.is_whitespace() };
+            if kept {
                 letters.push_str(grapheme);
             }
             in_word = word;
@@ -63,6 +67,30 @@ impl Stand {
             Stand::Letter(letters) => design::acronym_share(letters.graphemes(true).count()),
         }
     }
+}
+
+/// The host a name is, when it is a host address: no whitespace, an optional port, then an IP address or dot-separated
+/// labels of letters, digits and hyphens; a leading "www." is dropped.
+fn host_of(name: &str) -> Option<&str> {
+    let bare = name.parse::<std::net::IpAddr>().is_ok();
+    let host = match name.rsplit_once(':') {
+        Some((host, port)) if !bare && !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) => host,
+        _ => name,
+    };
+    let is_ip = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok();
+    let labels = host.split('.');
+    let named = host.contains('.')
+        && labels.clone().all(|label| {
+            !label.is_empty()
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label.chars().all(|c| c.is_alphanumeric() || c == '-')
+        });
+    if !is_ip && !named {
+        return None;
+    }
+    let shown = host.strip_prefix("www.").filter(|rest| !rest.is_empty()).unwrap_or(host);
+    Some(shown.trim_start_matches('['))
 }
 
 /// Which of the six colours an account is, from its id: the same on every device, because the function is fixed (FNV-1a),
@@ -131,18 +159,39 @@ mod tests {
         assert_eq!(Stand::server("Ada Lovelace"), letter("AL"), "each word's first letter");
         assert_eq!(Stand::server("Night Owls"), letter("NO"));
         assert_eq!(Stand::server("Ελένη Παπά"), letter("ΕΠ"));
-        assert_eq!(Stand::server("  spaced   out  "), letter("SO"), "spaces go");
-        assert_eq!(Stand::server("Ada's lab"), letter("AL"), "a possessive 's is dropped");
-        assert_eq!(Stand::server("Ada\u{2019}s lab"), letter("AL"), "with either apostrophe");
-        assert_eq!(Stand::server("Ada's"), letter("A'S"), "only before a space");
-        assert_eq!(Stand::server("rock-n-roll"), letter("R-N-R"), "what is no letter stays");
-        assert_eq!(Stand::server("e\u{301}lan vital"), letter("E\u{301}V"), "an accent stays with its letter");
-        assert_eq!(Stand::server("👨‍👩‍👧 family"), letter("👨‍👩‍👧F"), "a joined emoji is one");
-        assert_eq!(Stand::server("ǆ"), letter("Ǆ"), "capitalised by Unicode's rule, not ASCII's");
+        assert_eq!(Stand::server("  spaced   out  "), letter("so"), "spaces go, the case stays");
+        assert_eq!(Stand::server("night owls"), letter("no"), "as written, never upper-cased");
+        assert_eq!(Stand::server("Ada's lab"), letter("Al"), "a possessive 's is dropped");
+        assert_eq!(Stand::server("Ada\u{2019}s lab"), letter("Al"), "with either apostrophe");
+        assert_eq!(Stand::server("Ada's"), letter("A's"), "only before a space");
+        assert_eq!(Stand::server("rock-n-roll"), letter("r-n-r"), "what is no letter stays");
+        assert_eq!(Stand::server("e\u{301}lan vital"), letter("e\u{301}v"), "an accent stays with its letter");
+        assert_eq!(Stand::server("👨‍👩‍👧 family"), letter("👨‍👩‍👧f"), "a joined emoji is one");
+        assert_eq!(Stand::server("Ǆ"), letter("Ǆ"), "a capital stays one");
         for nothing in ["", "   "] {
             assert_eq!(Stand::server(nothing), letter("?"), "{nothing:?} has nothing to show");
         }
         assert_eq!(Stand::person(), Stand::Glyph, "never letters, whatever the name");
+    }
+
+    #[test]
+    fn a_name_that_is_a_host_address_stands_as_its_hosts_first_letter() {
+        let letter = |name: &str| Stand::Letter(name.into());
+        for (name, first) in [
+            ("chat.example.invalid", "c"),
+            ("www.example.invalid", "e"),
+            ("chat.example.invalid:8443", "c"),
+            ("192.0.2.7", "1"),
+            ("[2001:db8::1]:8443", "2"),
+            ("2001:db8::1", "2"),
+        ] {
+            assert_eq!(Stand::server(name), letter(first), "{name}");
+        }
+        for name in ["e.g. owls", "v1.2 beta", "-a.b", "Ada."] {
+            assert!(host_of(name).is_none(), "{name} is no address");
+        }
+        assert_eq!(Stand::server("Night Owls"), letter("NO"), "a name with a space is a name");
+        assert_eq!(Stand::server("a..b"), letter("a..b"), "an empty label is no address");
     }
 
     #[test]

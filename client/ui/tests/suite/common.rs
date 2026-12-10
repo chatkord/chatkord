@@ -270,12 +270,6 @@ pub(crate) fn in_each_scheme(drawn: &Drawn, each: impl Fn(&Drawn, &str)) {
     }
 }
 
-/// The whole window as it stands in each scheme, the pointer gone, is the reference `{name}-light` and `{name}-dark`.
-pub(crate) fn window_both(drawn: &mut Drawn, name: &str) {
-    pointer_gone(drawn);
-    in_each_scheme(drawn, |drawn, scheme| drawn.matches_window(&format!("{name}-{scheme}")));
-}
-
 /// `part` of the window as it stands in each scheme, the pointer gone, is the reference `{name}-light` and
 /// `{name}-dark`.
 pub(crate) fn part_both(drawn: &mut Drawn, part: &Part<'_>, name: &str) {

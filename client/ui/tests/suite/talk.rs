@@ -19,8 +19,7 @@ use terms::{ConversationId, TimelineId};
 use ui::headless::{Drawn, Part};
 
 use crate::common::{
-    all, click, control, control_in, hover, key, labels, now, part, part_both, parts, said, settle, shows, texts,
-    typed, window_both,
+    all, click, control, control_in, hover, key, labels, now, part, part_both, parts, said, settle, shows, texts, typed,
 };
 use ui::headless::Found;
 
@@ -271,7 +270,7 @@ fn a_conversation_at_home_has_no_way_back_and_no_pins_and_one_whose_member_is_go
         "a conversation is no list's row, so it has no way back: {:#?}",
         labels(&drawn)
     );
-    window_both(&mut drawn, "talk-dm-open");
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-open");
     at_home(&mut drawn, owls, "c-cy");
     let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput")).count();
     assert_eq!(fields, 0, "no composer: {:#?}", labels(&drawn));
@@ -370,7 +369,7 @@ fn a_space_typed_in_a_thread_begun_from_the_menu_reaches_the_thread_and_not_the_
 fn a_thread_open_beside_the_channel_has_its_bell_and_its_close_and_a_composer_of_its_own() {
     let (window, _) = with_thread();
     let mut drawn = drawn(window, WINDOW);
-    window_both(&mut drawn, "talk-thread-open");
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-thread-open");
     assert!(shows(&drawn, FIELD, &word(words::Phrase::ReplyInThread)), "{:#?}", labels(&drawn));
     assert!(shows(&drawn, FIELD, "Message #general"), "the channel's too");
     let timeline = TimelineId::parse("t-thread").unwrap();
@@ -387,7 +386,7 @@ fn a_thread_open_beside_the_channel_has_its_bell_and_its_close_and_a_composer_of
 fn a_thread_covers_the_channel_where_there_is_no_room_for_both_and_its_back_arrow_closes_it() {
     let (window, _) = with_thread();
     let mut drawn = drawn(window, NARROW);
-    window_both(&mut drawn, "talk-thread-narrow");
+    part_both(&mut drawn, &Part::component("PlaceContent"), "talk-thread-narrow");
     assert!(!shows(&drawn, BUTTON, &word(words::Phrase::CloseThread)), "a back arrow stands where the close does");
     assert!(!shows(&drawn, FIELD, "Message #general"), "the channel is covered: {:#?}", labels(&drawn));
     let pressing = pressed(&drawn, BUTTON, &word(words::Phrase::Back));

@@ -103,9 +103,15 @@ allow_attributes = "warn"
 debug = false
 strip = "debuginfo"
 
+# A little optimisation on Slint's code and the window's, both needed: the ui tests run in 31 s, unoptimised 339 s
+# (each alone gained nothing; opt-level 2 on dependencies gained nothing over 1).
+[profile.dev.package."*"]
+opt-level = 1
+
 # The window's generated code in fewer units: its one rustc 6.0 GB and 124 s against 6.4 GB and 131 s at the default.
 [profile.dev.package.ui]
 codegen-units = 16
+opt-level = 1
 
 # `design`'s tests search a palette for every accent on the hue circle: 23 s of the gate unoptimised, about 3 s here.
 [profile.dev.package.design]

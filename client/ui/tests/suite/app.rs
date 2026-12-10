@@ -2490,7 +2490,7 @@ fn the_transfer_confirm_counts_down_from_ten_in_both_schemes() {
             texts(&drawn).iter().any(|text| text == "Transfer ownership (10)"),
             "the confirm counts from ten while time stands"
         );
-        drawn.matches_part(&Part::component("Dialog"), &named_in("app-transfer-counting", scheme));
+        drawn.matches_part(&panel(), &named_in("app-transfer-counting", scheme));
     }
 }
 
@@ -3239,9 +3239,15 @@ fn setting_up(picking: bool) -> Window {
     window
 }
 
-/// A state named for its reference, the part of the window it shows (none: the whole window) and the window of a
-/// fixture, built the way the state is reached: by messages.
-type State = (&'static str, Option<Part<'static>>, Window);
+/// A state named for its reference, the part of the window it shows (none: the whole window) and what builds the
+/// window of its fixture, the way the state is reached: by messages.
+type State = (&'static str, Option<Part<'static>>, fn() -> Window);
+
+/// The panel of the one dialog open: the card alone, the scrim and the window behind it left out (the scrim has its own
+/// reference, `dialog`).
+fn panel() -> Part<'static> {
+    Part::component("DialogPanel")
+}
 
 /// The side pane of the open server, Night Owls, with the user panel floated over its foot.
 fn side_pane() -> Part<'static> {
@@ -3253,92 +3259,162 @@ fn rail_and_panel() -> Part<'static> {
     Part::component("RailRegion").span(Part::component("UserPanelRegion"))
 }
 
-/// A window of a fixture, for each state the person meets.
+/// A window of a fixture, for each state the person meets, each cut to the region it proves; the whole window is
+/// the smoke of the lobby, a call, a server signed out of, the members page and the account page. Built when asked,
+/// so a state timed by the clock (a toast) is drawn as it was made.
 fn states() -> Vec<State> {
-    let mut joining = listed(voices());
-    let id = first(&joining);
-    tell(&mut joining, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(harness::channel_id("a"))));
     vec![
-        ("no-servers", Some(Part::component("CentreCard")), launched(0)),
-        ("lobby", None, listed(voices())),
-        ("lobby-empty", None, listed(Vec::new())),
+        ("no-servers", Some(Part::component("CentreCard")), || launched(0)),
+        ("lobby", None, || listed(voices())),
+        ("lobby-empty", Some(side_pane()), || listed(Vec::new())),
         ("joining", Some(Part::component("CallContent")), joining),
-        ("call", None, call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"])),
-        ("lost", Some(Part::component("PlaceContent")), lost()),
-        ("down", Some(Part::component("PlaceContent")), down()),
-        ("signed-out-reset", None, signed_out(CloseReason::PasswordReset)),
-        ("signed-out-deleted", None, signed_out(CloseReason::AccountDeleted)),
-        ("menu-open", Some(Part::component("MenuCard")), menu_open()),
-        ("asked-sign-out", Some(Part::component("Dialog")), asked(Pick::SignOut)),
-        ("asked-remove", Some(Part::component("Dialog")), asked(Pick::Remove)),
-        ("left-wrong", Some(Part::component("Dialog")), left_wrong()),
-        ("owner-leaving", Some(Part::component("Dialog")), owner_leaving()),
-        ("adding", Some(Part::component("Dialog")), adding(None)),
-        ("adding-typed", Some(Part::component("Dialog")), adding(Some("chat.example.invalid"))),
-        ("owner-menu", Some(Part::component("MenuCard")), owner_menu()),
-        ("inviting", Some(Part::component("InviteDialog")), inviting()),
-        ("inviting-settings", Some(Part::component("InviteDialog")), inviting_settings()),
-        ("invites-page", Some(Part::component("SettingsContent")), invites_page()),
-        ("invite-revoking", Some(Part::component("SettingsContent")), invite_revoking()),
-        ("members-page-owner", None, members_page(true)),
-        ("members-page-admin", None, members_page(false)),
-        ("reset-asked", Some(Part::component("Dialog")), reset_asked()),
-        ("reset-done", Some(Part::component("Dialog")), reset_done()),
-        ("transfer-asked", Some(Part::component("Dialog")), transfer_asked()),
-        ("pane-owner", Some(side_pane()), owner().0),
-        ("pane-owner-calls", Some(side_pane()), owner_with_calls()),
-        ("channel-create", Some(Part::component("Dialog")), channel_asked(None)),
-        ("channel-rename", Some(Part::component("Dialog")), channel_asked(Some(ChannelAction::Rename))),
-        ("channel-delete", Some(Part::component("Dialog")), channel_asked(Some(ChannelAction::Delete))),
-        ("account-page", None, account_page()),
-        ("password-form", Some(Part::component("Dialog")), password_form(false)),
-        ("password-form-filled", Some(Part::component("Dialog")), password_form(true)),
-        ("password-wrong", Some(Part::component("Dialog")), password_wrong()),
-        ("devices-open", Some(Part::component("DevicesPanel")), devices_open()),
-        ("connection-open", Some(Part::component("StatsPopover")), connection_open()),
-        ("voice-settings", Some(Part::component("SettingsContent")), voice_settings(false)),
-        ("voice-settings-away", Some(Part::component("SettingsContent")), voice_settings(true)),
-        ("stage-notice", Some(Part::component("CallContent")), stage_notice()),
-        ("toast-in-call", Some(Part::component("CallContent")), toast_in_call()),
-        ("members-refused", Some(Part::component("SettingsContent")), members_refused()),
-        ("voice-settings-noticed", Some(Part::component("SettingsContent")), voice_settings_noticed()),
-        ("person-menu-open", Some(Part::component("PersonCard")), person_menu_open()),
-        ("held-in-call", Some(Part::component("CallStage")), held_in_call()),
-        ("taken-out", Some(Part::component("EndCard")), taken_out()),
-        ("account-named", Some(Part::component("SettingsContent")), account_named(None)),
-        (
-            "account-named-long",
-            Some(Part::component("SettingsContent")),
-            account_named(Some("Countess Ada of the long evenings")),
-        ),
-        ("profile-refused", Some(Part::component("SettingsContent")), profile_refused()),
-        ("appearance-page", Some(Part::component("SettingsContent")), appearance_page()),
-        ("overview-page", Some(Part::component("SettingsContent")), overview_page(false, None)),
-        ("overview-picking", Some(Part::component("SettingsContent")), overview_page(true, None)),
-        (
-            "overview-long-name",
-            Some(Part::component("SettingsContent")),
-            overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up")),
-        ),
-        ("in-call-elsewhere", Some(rail_and_panel()), in_call_elsewhere(false)),
-        ("in-call-elsewhere-ended", Some(rail_and_panel()), in_call_elsewhere(true)),
-        ("overview-picture-held", Some(Part::component("SettingsContent")), overview_picture(&Stage::Held)),
-        ("overview-picture-uploading", Some(Part::component("SettingsContent")), overview_picture(&Stage::Uploading)),
-        ("overview-picture-refused", Some(Part::component("SettingsContent")), overview_picture(&Stage::Refused)),
-        ("notifications-page", Some(Part::component("SettingsContent")), notifications_page()),
-        ("asked-quit", Some(Part::component("Dialog")), asked_quit()),
-        ("view-menu", Some(Part::control(DIALOG, "Voice options")), view_menu()),
-        ("startup-page", Some(Part::component("SettingsContent")), startup_page()),
-        ("roles-page-owner", Some(Part::component("SettingsContent")), roles_page(true)),
-        ("roles-page-admin", Some(Part::component("SettingsContent")), roles_page(false)),
-        ("member-menu-roles", Some(Part::component("MenuCard")), member_menu_open(screens::MemberMenu::Roles)),
-        ("member-menu-more", Some(Part::component("MenuCard")), member_menu_open(screens::MemberMenu::More)),
-        ("invite-custom", Some(Part::component("Dialog")), invite_custom("12")),
-        ("invite-custom-over", Some(Part::component("Dialog")), invite_custom("101")),
-        ("invite-role-menu", Some(Part::component("MenuCard")), invite_role_menu()),
-        ("held-own-muted", Some(Part::component("CallContent")), held_own(true)),
-        ("held-own", Some(Part::component("CallContent")), held_own(false)),
+        ("call", None, || call(&["Ada Lovelace", "Grace Hopper", "Μαργαρίτα"])),
+        ("lost", Some(Part::component("PlaceContent")), lost),
+        ("down", Some(Part::component("PlaceContent")), down),
+        ("signed-out-reset", None, || signed_out(CloseReason::PasswordReset)),
+        ("signed-out-deleted", Some(Part::component("DoorSteps")), || signed_out(CloseReason::AccountDeleted)),
+        ("menu-open", Some(Part::component("MenuCard")), menu_open),
+        ("asked-sign-out", Some(panel()), || asked(Pick::SignOut)),
+        ("asked-remove", Some(panel()), || asked(Pick::Remove)),
+        ("left-wrong", Some(panel()), left_wrong),
+        ("owner-leaving", Some(panel()), owner_leaving),
+        ("adding", Some(panel()), || adding(None)),
+        ("adding-typed", Some(panel()), || adding(Some("chat.example.invalid"))),
+        ("owner-menu", Some(Part::component("MenuCard")), owner_menu),
+        ("inviting", Some(panel()), inviting),
+        ("inviting-settings", Some(panel()), inviting_settings),
+        ("invites-page", Some(Part::component("SettingsContent")), invites_page),
+        ("invite-revoking", Some(Part::component("SettingsContent")), invite_revoking),
+        ("members-page-owner", None, || members_page(true)),
+        ("members-page-admin", Some(Part::component("SettingsContent")), || members_page(false)),
+        ("reset-asked", Some(panel()), reset_asked),
+        ("reset-done", Some(panel()), reset_done),
+        ("transfer-asked", Some(panel()), transfer_asked),
+        ("pane-owner", Some(side_pane()), || owner().0),
+        ("pane-owner-calls", Some(side_pane()), owner_with_calls),
+        ("channel-create", Some(panel()), || channel_asked(None)),
+        ("channel-rename", Some(panel()), || channel_asked(Some(ChannelAction::Rename))),
+        ("channel-delete", Some(panel()), || channel_asked(Some(ChannelAction::Delete))),
+        ("account-page", None, account_page),
+        ("password-form", Some(panel()), || password_form(false)),
+        ("password-form-filled", Some(panel()), || password_form(true)),
+        ("password-wrong", Some(panel()), password_wrong),
+        ("devices-open", Some(Part::component("DevicesPanel")), devices_open),
+        ("connection-open", Some(Part::component("StatsPopover")), connection_open),
+        ("voice-settings", Some(Part::component("SettingsContent")), || voice_settings(false)),
+        ("voice-settings-away", Some(Part::component("SettingsContent")), || voice_settings(true)),
+        ("stage-notice", Some(Part::component("CallContent")), stage_notice),
+        ("toast-in-call", Some(Part::component("CallContent")), toast_in_call),
+        ("members-refused", Some(Part::component("SettingsContent")), members_refused),
+        ("voice-settings-noticed", Some(Part::component("SettingsContent")), voice_settings_noticed),
+        ("person-menu-open", Some(Part::component("PersonCard")), person_menu_open),
+        ("held-in-call", Some(Part::component("CallStage")), held_in_call),
+        ("taken-out", Some(Part::component("EndCard")), taken_out),
+        ("account-named", Some(Part::component("SettingsContent")), || account_named(None)),
+        ("account-named-long", Some(Part::component("SettingsContent")), || {
+            account_named(Some("Countess Ada of the long evenings"))
+        }),
+        ("profile-refused", Some(Part::component("SettingsContent")), profile_refused),
+        ("appearance-page", Some(Part::component("SettingsContent")), appearance_page),
+        ("overview-page", Some(Part::component("SettingsContent")), || overview_page(false, None)),
+        ("overview-picking", Some(Part::component("SettingsContent")), || overview_page(true, None)),
+        ("overview-long-name", Some(Part::component("SettingsContent")), || {
+            overview_page(false, Some("Night Owls, the late-night gaming and film club for everyone who stays up"))
+        }),
+        ("in-call-elsewhere", Some(rail_and_panel()), || in_call_elsewhere(false)),
+        ("in-call-elsewhere-ended", Some(rail_and_panel()), || in_call_elsewhere(true)),
+        ("overview-picture-held", Some(Part::component("SettingsContent")), || overview_picture(&Stage::Held)),
+        ("overview-picture-uploading", Some(Part::component("SettingsContent")), || {
+            overview_picture(&Stage::Uploading)
+        }),
+        ("overview-picture-refused", Some(Part::component("SettingsContent")), || overview_picture(&Stage::Refused)),
+        ("notifications-page", Some(Part::component("SettingsContent")), notifications_page),
+        ("asked-quit", Some(panel()), asked_quit),
+        ("view-menu", Some(Part::control(DIALOG, "Voice options")), view_menu),
+        ("startup-page", Some(Part::component("SettingsContent")), startup_page),
+        ("roles-page-owner", Some(Part::component("SettingsContent")), || roles_page(true)),
+        ("roles-page-admin", Some(Part::component("SettingsContent")), || roles_page(false)),
+        ("member-menu-roles", Some(Part::component("MenuCard")), || member_menu_open(screens::MemberMenu::Roles)),
+        ("member-menu-more", Some(Part::component("MenuCard")), || member_menu_open(screens::MemberMenu::More)),
+        ("invite-custom", Some(panel()), || invite_custom("12")),
+        ("invite-custom-over", Some(panel()), || invite_custom("101")),
+        ("invite-role-menu", Some(Part::component("MenuCard")), invite_role_menu),
+        ("held-own-muted", Some(Part::component("CallContent")), || held_own(true)),
+        ("held-own", Some(Part::component("CallContent")), || held_own(false)),
+        ("invite-made", Some(panel()), invite_made),
+        ("bans-page", Some(Part::component("SettingsContent")), bans_page),
+        ("bans-asked", Some(panel()), bans_asked),
+        ("channel-overview", Some(Part::component("SettingsContent")), || channel_page(screens::ChannelPage::Overview)),
+        ("channel-permissions", Some(Part::component("SettingsContent")), || {
+            channel_page(screens::ChannelPage::Permissions)
+        }),
+        ("section-tree", Some(Part::component("SettingsContent")), section_tree_open),
     ]
+}
+
+/// The invite dialog's link made from its settings.
+fn invite_made() -> Window {
+    let mut window = inviting_settings();
+    let id = first(&window);
+    window.update(WindowMessage::Dialog(DialogMessage::Confirm), now());
+    link_made(&mut window, id);
+    window
+}
+
+/// Revoke asked of the banned member on the Bans tab.
+fn bans_asked() -> Window {
+    let mut window = bans_page();
+    let id = first(&window);
+    window.update(WindowMessage::Member(id, MemberAction::Unban, harness::member("3")), now());
+    window
+}
+
+/// The Lounge's own window on `page`, its overrides read: members barred from reading it, Bo let in.
+fn channel_page(page: screens::ChannelPage) -> Window {
+    use proto::chatkord_v1::{ChannelOverwrite, OverwriteState, channel_overwrite::Whom};
+    let (mut window, id) = owner();
+    harness::people_listed(&mut window, &Clock(Instant::now()), id);
+    harness::roles_listed(&mut window, &Clock(Instant::now()), id);
+    let key = screens::ListKey::Channel(harness::channel_id("b"));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key)));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::ChannelPage(page)));
+    if page == screens::ChannelPage::Permissions {
+        let read = proto::rules::Grant::ChannelRead.word().to_string();
+        let mark = |whom, state: OverwriteState| ChannelOverwrite {
+            whom: Some(whom),
+            word: read.clone(),
+            state: state.into(),
+        };
+        let marks = vec![
+            mark(Whom::RoleId(MEMBER_ROLE.into()), OverwriteState::Deny),
+            mark(Whom::UserId("bo".into()), OverwriteState::Allow),
+        ];
+        let told = screens::ServerMessage::Overwrites { channel: harness::channel_id("b"), listed: Ok(marks) };
+        tell(&mut window, id, PlaceMessage::Server(told));
+    }
+    window
+}
+
+/// The Appearance page with its sections' tops measured and the second one in view, its tree beneath its row.
+fn section_tree_open() -> Window {
+    let mut window = appearance_page();
+    let target = window.settings_target().expect("a page is open");
+    let sections: Vec<_> = window.sections_shown(target).iter().map(|section| section.id).collect();
+    let mut top = 0.0_f32;
+    for id in sections {
+        window.update(WindowMessage::Spy(screens::SpyMessage::Top(id, top)), now());
+        top += 400.0;
+    }
+    window.update(WindowMessage::Spy(screens::SpyMessage::Scrolled { by: 380.0, reach: 2000.0, height: 600.0 }), now());
+    window
+}
+
+/// The lobby with a join to the first voice channel asked.
+fn joining() -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Join(harness::channel_id("a"))));
+    window
 }
 
 /// An administrator muted this account for everyone, its own mute `muted`: the microphone on the danger ground, its
@@ -3399,8 +3475,8 @@ const TALL: PhysicalSize = PhysicalSize::new(960, 1100);
 fn each_screen_is_the_reference_in_both_schemes() {
     let mut failed = Vec::new();
     for scheme in Scheme::ALL {
-        for (name, part, window) in states() {
-            let drawn = drawn_in(window, scheme, REFERENCE);
+        for (name, part, make) in states() {
+            let drawn = drawn_in(make(), scheme, REFERENCE);
             let reference = named_in(&format!("app-{name}"), scheme);
             let held = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match part {
                 Some(part) => drawn.matches_part(&part, &reference),
@@ -3428,11 +3504,11 @@ fn every_screen_fits_the_least_window_and_keeps_its_targets() {
         sides
     };
     let wide = PhysicalSize::new(1280, 1600);
-    let at_wide: Vec<_> = states().into_iter().map(|(_, _, window)| side(&sized(window, wide, false), wide)).collect();
+    let at_wide: Vec<_> = states().into_iter().map(|(_, _, make)| side(&sized(make(), wide, false), wide)).collect();
     for size in [least(), PhysicalSize::new(480, 360), PhysicalSize::new(640, 400)] {
         let tall = PhysicalSize::new(size.width, 1600);
-        for (at, ((_, _, window), (_, _, whole))) in states().into_iter().zip(states()).enumerate() {
-            let drawn = sized(window, size, false);
+        for (at, (_, _, make)) in states().into_iter().enumerate() {
+            let drawn = sized(make(), size, false);
             for found in reachable(&drawn, size) {
                 assert!(
                     found.at.x >= -0.5 && found.at.x + found.size.width <= size.width as f32 + 0.5,
@@ -3441,7 +3517,7 @@ fn every_screen_fits_the_least_window_and_keeps_its_targets() {
                     found.at
                 );
             }
-            for (said, narrow) in side(&sized(whole, tall, false), tall) {
+            for (said, narrow) in side(&sized(make(), tall, false), tall) {
                 let roomy = at_wide[at].get(&said).copied().unwrap_or(design::SMALL_TARGET);
                 assert!(
                     narrow >= design::SMALL_TARGET.min(roomy) - 0.5,
@@ -4388,9 +4464,9 @@ type PartState = (&'static str, &'static str, fn() -> Window);
 #[test]
 fn the_client_debug_report_is_the_reference_shown_and_saved_on_advanced_and_from_the_door_in_both_schemes() {
     let states: [PartState; 3] = [
-        ("advanced-report-shown", "ReportDialog", || reported(advanced_page(true), Reported::Shown)),
+        ("advanced-report-shown", "DialogPanel", || reported(advanced_page(true), Reported::Shown)),
         ("advanced-report-saved", "SettingsContent", || reported(advanced_page(true), Reported::Saved)),
-        ("door-report", "ReportDialog", || reported(door_licences(), Reported::Shown)),
+        ("door-report", "DialogPanel", || reported(door_licences(), Reported::Shown)),
     ];
     for scheme in Scheme::ALL {
         for (name, part, make) in states {

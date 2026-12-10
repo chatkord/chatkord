@@ -195,6 +195,9 @@ export global DialogShape {
     in property <bool> narrow;
 }
 
+/// The card of a dialog, named so a reference can be cut to it.
+component DialogPanel inherits Surface { }
+
 /// A dialog: the scrim over the whole window, and on it a panel `wide` across with its title, a ✕, and what
 /// `@children` lays out, scrolling where the window is shorter. Escape and the ✕ are `close`; a press on the scrim is
 /// `outside`, which the model may ignore.
@@ -282,7 +285,7 @@ export component Dialog inherits Rectangle {
                     }
                 }
 
-                panel := Surface {
+                panel := DialogPanel {
                     fill: Colors.surface-raised;
                     lift: Lift.dialog;
                     radius: root.radius;

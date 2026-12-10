@@ -497,7 +497,6 @@ fn every_step_is_the_reference_in_both_schemes() {
             settle(&mut drawn);
             let reference = format!("door-{name}-{}", word(scheme));
             match name {
-                "sign-in-wrong" => drawn.matches_window(&reference),
                 "opening" => drawn.matches_part(&Part::component("CentreCard"), &reference),
                 _ => drawn.matches_part(&Part::component("DoorSteps"), &reference),
             }

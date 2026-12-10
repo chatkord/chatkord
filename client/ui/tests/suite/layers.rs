@@ -456,6 +456,7 @@ fn escape_closes_the_pins_opened_from_a_channel_being_written_in() {
     assert!(sent.iter().any(closed), "{sent:?}");
 }
 
+/// The one whole-window reference of a dialog: what it proves is the scrim over the screen behind.
 #[test]
 fn a_dialog_over_its_screen_is_the_reference() {
     for scheme in design::Scheme::ALL {

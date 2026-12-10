@@ -232,10 +232,11 @@ fn the_picker_in_each_tab_with_a_card_selected_and_in_the_least_window_is_the_re
         let mut drawn = Drawn::new(picking(canvas_listed(), tab, selected), design::Scheme::Dark, size);
         drawn.settle(now);
         painted(&drawn);
+        let panel = ui::headless::Part::component("DialogPanel");
         if name == "least" {
-            drawn.matches_window("picker-least-dark");
+            drawn.matches_part(&panel, "picker-least-dark");
         } else {
-            crate::common::window_both(&mut drawn, &format!("picker-{name}"));
+            crate::common::part_both(&mut drawn, &panel, &format!("picker-{name}"));
         }
     }
 }

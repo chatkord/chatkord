@@ -188,7 +188,7 @@ fn paint_owl(drawn: &mut ui::headless::Drawn) -> bool {
 #[test]
 fn every_style_and_mark_is_the_reference_with_the_spoiler_hidden_and_shown() {
     let mut drawn = every_style(true);
-    crate::common::window_both(&mut drawn, "chat-format");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("PlaceContent"), "chat-format");
     let hidden = WORDS.phrase(words::Phrase::SpoilerHidden).into_owned();
     let revealed = pressed(&drawn, BUTTON, &hidden);
     for message in revealed {
@@ -211,5 +211,5 @@ fn a_server_emoji_is_its_name_until_its_picture_is_held() {
     drawn.shown.show(&drawn.window);
     crate::common::settle(&mut drawn);
     assert!(paint_owl(&mut drawn), "its row is drawn again with the picture");
-    crate::common::window_both(&mut drawn, "chat-format");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("PlaceContent"), "chat-format");
 }

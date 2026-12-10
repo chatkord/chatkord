@@ -658,13 +658,22 @@ fn icons() -> Result<String, Box<dyn std::error::Error>> {
     Ok(out)
 }
 
+/// Writes `text` to `path` unless it already holds it.
+fn generate(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    // The compiler takes each generated file as an input, so one rewritten unchanged makes every build stale.
+    if std::fs::read_to_string(path).is_ok_and(|held| held == text) {
+        return Ok(());
+    }
+    std::fs::write(path, text)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = PathBuf::from(std::env::var("OUT_DIR")?);
     let generated = out.join("tokens");
     std::fs::create_dir_all(&generated)?;
-    std::fs::write(generated.join("tokens.slint"), tokens()?)?;
-    std::fs::write(generated.join("looks.slint"), looks()?)?;
-    std::fs::write(generated.join("icons.slint"), icons()?)?;
+    generate(&generated.join("tokens.slint"), &tokens()?)?;
+    generate(&generated.join("looks.slint"), &looks()?)?;
+    generate(&generated.join("icons.slint"), &icons()?)?;
     let config = slint_build::CompilerConfiguration::new()
         .with_library_paths(std::collections::HashMap::from([("tokens".to_string(), generated)]))
         // The tests find elements by what a screen reader reads, which needs the compiler's debug info.

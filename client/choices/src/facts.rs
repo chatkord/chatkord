@@ -9,7 +9,7 @@ use design::{MessageScale, MotionPreference, Preference};
 use report::{Fact, Full, Section, word};
 
 const SHARE_ROWS: usize = 6;
-const LOOK_ROWS: usize = 13;
+const LOOK_ROWS: usize = 15;
 const PROCESSING_ROWS: usize = 6;
 const CAMERA_ROWS: usize = 4;
 /// The rows of a device that offers a startup choice.

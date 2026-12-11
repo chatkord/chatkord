@@ -1,5 +1,5 @@
 # What a gate on each system cannot run, whatever it is asked: a pass records these sentences beside it, and a push to
-# main reports them (protocol/scripts/gate/record.py).
+# main reports them (tools/gate/record.py).
 [systems]
 windows = ["the client's tests on Linux's hardware", "a call to a server whose media listens on its container's loopback"]
 linux = ["the client's tests on Windows' hardware and its Windows code"]

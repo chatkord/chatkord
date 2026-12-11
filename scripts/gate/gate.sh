@@ -3,10 +3,10 @@
 # workspace. The fuzz targets' lint and the shaders run in the builder image, as CI runs them; the client's run
 # on this machine, whose hardware its lab tests need. A tool that is absent fails the gate; nothing here reports a pass
 # it did not earn. A pass on a clean tree is recorded by its tree's id with what it left out
-# (protocol/scripts/gate/record.py), for the next gate and for a push.
+# (tools/gate/record.py), for the next gate and for a push.
 set -euo pipefail
-# shellcheck source=../../protocol/scripts/cargo/guarded.sh
-. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
+# shellcheck source=../../tools/cargo/guarded.sh
+. "$(dirname "$0")/../../tools/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # A reference image is written instead of compared while UPDATE_REFS is set, so every such test would pass.
 [[ -z "${UPDATE_REFS+set}" ]] || { echo "FAIL: UPDATE_REFS is set, so the reference images would be written, not compared"; exit 1; }
@@ -38,9 +38,9 @@ done
 failed=()
 step() { if (( keep )); then "$@" || failed+=("$*"); else "$@"; fi; }
 (( keep )) && export GATE_KEEP_GOING=1
-bash scripts/gate/pinned.sh
-# shellcheck source=../../protocol/scripts/find-python.sh
-. protocol/scripts/find-python.sh
+bash tools/gate/pinned.sh
+# shellcheck source=../../tools/find-python.sh
+. tools/find-python.sh
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
 clean_tree() { [[ -z "$(git status --porcelain)" ]] && git rev-parse 'HEAD^{tree}'; }
 tree="$(clean_tree || true)"
@@ -51,7 +51,7 @@ left=(); base=-
 if [[ -n "${GATE_WORKSPACES+set}" ]]; then
   left+=("every workspace but: ${GATE_WORKSPACES:-none}")
 elif (( ! all )); then
-  commit="$($PYTHON -I protocol/scripts/gate/record.py base "$system")"
+  commit="$($PYTHON -I tools/gate/record.py base "$system")"
   if [[ -n "$commit" ]]; then
     GATE_WORKSPACES="$($PYTHON -I scripts/ci/changes.py "$commit")"; export GATE_WORKSPACES
     base="$(git rev-parse "$commit^{tree}")"
@@ -92,7 +92,7 @@ if (( ${#failed[@]} )); then
   exit 1
 fi
 if [[ -n "$tree" && "$(clean_tree || true)" == "$tree" ]]; then
-  $PYTHON -I protocol/scripts/gate/record.py write "$tree" "$system" "$base" "${left[@]}"
+  $PYTHON -I tools/gate/record.py write "$tree" "$system" "$base" "${left[@]}"
   echo "GATE: pass, tree $tree, recorded${left[*]:+, leaving out: ${left[*]}} ($(( SECONDS - started )) s)"
 else
   echo "GATE: pass, but the tree was not clean or moved while it ran, so not recorded for a push ($(( SECONDS - started )) s)"

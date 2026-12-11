@@ -1,4 +1,4 @@
-# Permanent exceptions to protocol/scripts/privacy/guard.py's own rules: `path rule-id  # reason`. gitleaks' rules keep
+# Permanent exceptions to tools/privacy/guard.py's own rules: `path rule-id  # reason`. gitleaks' rules keep
 # their allowances in allow.gitleaks.toml beside this. A path ending in / covers the directory. A stale entry fails the
 # gate, so this stays short.
 client/ui/assets/fonts/ unscannable  # the bundled typefaces: third-party binary font files (IBM Plex Sans, IBM Plex Mono, Twemoji; licences beside them)

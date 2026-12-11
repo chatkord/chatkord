@@ -6,8 +6,8 @@
 # time, and a pinned nightly is installed if missing. Each run writes its output to build/sanitize/ and keeps the
 # exit code of what it ran.
 set -euo pipefail
-# shellcheck source=../../protocol/scripts/cargo/guarded.sh
-. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
+# shellcheck source=../../tools/cargo/guarded.sh
+. "$(dirname "$0")/../../tools/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 root=$PWD
 

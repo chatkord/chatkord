@@ -12,8 +12,8 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# shellcheck source=../protocol/scripts/cargo/guarded.sh
-. "$ROOT/protocol/scripts/cargo/guarded.sh" "$@"
+# shellcheck source=../tools/cargo/guarded.sh
+. "$ROOT/tools/cargo/guarded.sh" "$@"
 NAME=localhost/chatkord-server
 # On every image this builds, so a prune finds only its own leftovers.
 MARK=org.chatkord.build=test-image

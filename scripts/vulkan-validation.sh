@@ -4,8 +4,8 @@
 # `tier::validated` says the test was skipped. `gpu` adds GPU-assisted validation, which sees a shader's stores.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# shellcheck source=../protocol/scripts/find-python.sh
-. "$root/protocol/scripts/find-python.sh"
+# shellcheck source=../tools/find-python.sh
+. "$root/tools/find-python.sh"
 [ -n "$PYTHON" ] || { echo "no Python $PYTHON_FLOOR or later on PATH" >&2; exit 1; }
 
 # The loader is asked, as every Vulkan program asks it, so a layer it would not load is not claimed.

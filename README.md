@@ -13,7 +13,8 @@ screen share (Linux) with hardware encode and decode, and a command line.
 
 | | |
 |---|---|
-| `protocol/` | The submodule of `chatkord-protocol`: the protocol's schema (the only place an op exists), the Rust types generated from it, and the checks every repository gates with |
+| `protocol/` | The submodule of `chatkord-protocol`: the protocol's schema (the only place an op exists) and the Rust types generated from it |
+| `tools/` | The submodule of `chatkord-tools`: the privacy guard, the build budget and the checks every repository gates with |
 | `client/` | The client's workspace; `client/desktop` is the window |
 | `scripts/` | The gate, CI's builder and the native dependencies' builds (`scripts/deps`) |
 
@@ -34,9 +35,9 @@ older compiler, naming both versions. Where the distribution's is older, LLVM's 
 (`https://apt.llvm.org/llvm.sh <major>`, then `CC`/`CXX` set to `clang-<major>`, as `.github/workflows/ci.yml` does).
 None of this is needed to run the result (the client loads `libpipewire` at run time).
 
-Clone with `git clone --recurse-submodules` (the protocol is `protocol/`; `git submodule update --init` after a plain
-clone), and `git config --global submodule.recurse true` so a pull or a branch switch moves it to its pin too; the
-gate stops when it is not. Before the first build, `scripts/deps/ffmpeg.sh` (with `scripts/deps/libs.sh` under it), `scripts/deps/glslang.sh` and
+Clone, then `git submodule update --init -- protocol tools` (the protocol and the tools, each by its path and never
+recursively: the protocol's own `tools/` is not this tree's), and `git config --global submodule.recurse true` so a
+pull or a branch switch moves them to their pins too; the gate stops when they are not. Before the first build, `scripts/deps/ffmpeg.sh` (with `scripts/deps/libs.sh` under it), `scripts/deps/glslang.sh` and
 `scripts/deps/dxc.sh` build or fetch the pinned FFmpeg and the shader compilers, and `scripts/deps/webrtc.sh` unpacks
 the pinned engine crates with our patches and renames the engine's FFmpeg and dav1d symbols once (`nm` from
 binutils, `rust-objcopy` from the Rust toolchain); a full run of the gate does all three. The gate also needs [mise](https://mise.jdx.dev),
@@ -137,7 +138,7 @@ mise run gate           # the gate, on demand and before main (gate:fast before 
 
 ## Licence
 
-The client (this repository) is [GPL-3.0-or-later](LICENSE-GPL-3.0.txt). The protocol, in its own repository
-`chatkord-protocol`, is MIT OR Apache-2.0; the server is not open source. Each manifest names its licence, and the
+The client (this repository) is [GPL-3.0-or-later](LICENSE-GPL-3.0.txt). The protocol and the tools, in their own repositories
+`chatkord-protocol` and `chatkord-tools`, are MIT OR Apache-2.0; the server is not open source. Each manifest names its licence, and the
 About page lists what the client is built with. The name is covered by [TRADEMARKS.md](TRADEMARKS.md); security
 reports go as [SECURITY.md](SECURITY.md) says.

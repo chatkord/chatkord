@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/protocol/scripts/hooks/privacy-hook.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tools/hooks/privacy-hook.sh\"",
             "timeout": 15
           }
         ]

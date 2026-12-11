@@ -14,8 +14,8 @@ export CHATKORD_CHANNEL=dev
 unset CHATKORD_REPOSITORY CHATKORD_VERSION
 # shellcheck source=../package/channel.sh
 . scripts/package/channel.sh
-# shellcheck source=../../protocol/scripts/find-python.sh
-. protocol/scripts/find-python.sh
+# shellcheck source=../../tools/find-python.sh
+. tools/find-python.sh
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
 
 [[ -z "$(git status --porcelain)" ]] || { echo "FAIL: the tree is not clean, so its build would not be HEAD's"; exit 1; }

@@ -1,4 +1,4 @@
-# Written by the protocol repository's scripts/gate/clippy_configs.py from its clippy.toml and each
+# Written by chatkord-tools' gate/clippy_configs.py from its clippy.toml and each
 # clippy.extra.toml from the root to this directory: edit those, never this.
 
 allow-unwrap-in-tests = true

@@ -78,7 +78,7 @@ RUN PREFIX=/opt/chatkord/deps SRC=/opt/chatkord/deps-src scripts/deps/dxc.sh \
 FROM tools AS webrtc
 COPY scripts/deps/webrtc.sh scripts/deps/
 COPY scripts/download.sh scripts/
-COPY protocol/scripts/find-python.sh protocol/scripts/
+COPY tools/find-python.sh tools/
 COPY patches/webrtc patches/webrtc
 RUN OUT=/opt/chatkord/deps-src/webrtc scripts/deps/webrtc.sh
 

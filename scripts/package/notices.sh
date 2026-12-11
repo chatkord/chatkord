@@ -17,7 +17,7 @@ for text in "$ROOT"/client/ui/assets/fonts/LICENSE-*.txt "$ROOT"/client/ui-slint
   install -m 644 "$text" "$folder/${text##*/LICENSE-}"
 done
 install -m 644 "$ROOT/LICENSE-GPL-3.0.txt" "$folder/"
-# shellcheck source=../../protocol/scripts/find-python.sh
-. "$ROOT/protocol/scripts/find-python.sh"
+# shellcheck source=../../tools/find-python.sh
+. "$ROOT/tools/find-python.sh"
 [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to write the notices"; exit 1; }
 $PYTHON -I "$ROOT/scripts/package/notices.py" "$@"

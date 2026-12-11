@@ -58,7 +58,7 @@ jobs:
           PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
           PRIVACY_TERMS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork && '1' || '' }}
           MISE_AUTO_INSTALL: "false"
-        run: bash protocol/scripts/privacy/run.sh
+        run: bash tools/privacy/run.sh
 
   # Everything that builds nothing: the privacy guard, formatting, links, the lints, dependencies.
   lint:

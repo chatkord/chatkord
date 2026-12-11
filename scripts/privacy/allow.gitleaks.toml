@@ -1,5 +1,5 @@
-# This repository's allowances for the privacy guard's shapes (protocol/.gitleaks.toml), joined to them at run time by
-# protocol/scripts/privacy/guard.py. Each names its shape (`targetRules`) or its value, and says why.
+# This repository's allowances for the privacy guard's shapes (tools/.gitleaks.toml), joined to them at run time by
+# tools/privacy/guard.py. Each names its shape (`targetRules`) or its value, and says why.
 
 [[allowlists]]
 description = "the link preview's address guard and a voice candidate's scope: the ranges each refuses are its rule, and its tests name each"

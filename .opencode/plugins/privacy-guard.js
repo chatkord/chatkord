@@ -1,6 +1,6 @@
 // The harness layer of the privacy guard: before a write or an edit lands, the
-// payload is handed to protocol/scripts/hooks/privacy-hook.sh, which runs the one guard
-// (protocol/scripts/privacy/guard.py). A refusal names the rule and the file, never the
+// payload is handed to tools/hooks/privacy-hook.sh, which runs the one guard
+// (tools/privacy/guard.py). A refusal names the rule and the file, never the
 // matched text. The payload is handed as spawnSync's
 // `input` so stdin closes with it: the guard reads stdin to EOF (json.load),
 // and a payload merely written to an open pipe leaves that guard waiting
@@ -19,7 +19,7 @@ export default {
     const root = ctx.location.project?.canonical || ctx.location.directory;
     if (!root) return;
     const dir = ctx.location.directory || root;
-    const launcher = `${root}/protocol/scripts/hooks/privacy-hook.sh`;
+    const launcher = `${root}/tools/hooks/privacy-hook.sh`;
     const registration = await ctx.tool.hook("execute.before", (event) =>
       guardWrite(event, launcher, dir));
     return () => {

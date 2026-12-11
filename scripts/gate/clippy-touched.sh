@@ -4,14 +4,14 @@
 # the fuzz targets in the builder, the client on this machine after the native dependencies.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/../.." && pwd)"
-# shellcheck source=../../protocol/scripts/find-python.sh
-. "$here/protocol/scripts/find-python.sh"
+# shellcheck source=../../tools/find-python.sh
+. "$here/tools/find-python.sh"
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
 # Nothing to lint takes no memory reservation; the run under the budget computes the lines again, cheaply.
 lines="$(cd "$here" && $PYTHON -I scripts/gate/clippy_touched.py)"
 [[ -n "$lines" ]] || { echo "clippy: no package touched"; exit 0; }
-# shellcheck source=../../protocol/scripts/cargo/guarded.sh
-. "$here/protocol/scripts/cargo/guarded.sh" "$@"
+# shellcheck source=../../tools/cargo/guarded.sh
+. "$here/tools/cargo/guarded.sh" "$@"
 cd "$here"
 builder() { if [[ -n "${CHATKORD_IN_BUILDER:-}" ]]; then "$@"; else scripts/ci/builder.sh run "$@"; fi; }
 

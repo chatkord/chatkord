@@ -14,8 +14,8 @@ unset CHATKORD_REPOSITORY CHATKORD_VERSION
 . scripts/package/channel.sh
 (( $# == 1 )) || { echo "usage: dev-windows.sh TAG"; exit 2; }
 tag=$1
-# shellcheck source=../../protocol/scripts/find-python.sh
-. protocol/scripts/find-python.sh
+# shellcheck source=../../tools/find-python.sh
+. tools/find-python.sh
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
 command -v gh > /dev/null || { echo "FAIL: gh is not installed, so the setup cannot be added to $tag"; exit 1; }
 

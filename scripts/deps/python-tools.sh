@@ -9,8 +9,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 LOCK=$ROOT/scripts/deps/python-tools.txt
 OUT=${WHEELS:-$ROOT/build/deps-src/wheels}
-# shellcheck source=../../protocol/scripts/find-python.sh
-. "$ROOT/protocol/scripts/find-python.sh"
+# shellcheck source=../../tools/find-python.sh
+. "$ROOT/tools/find-python.sh"
 [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to fetch the build's Python tools"; exit 1; }
 
 if [ "${1:-}" = --lock ]; then

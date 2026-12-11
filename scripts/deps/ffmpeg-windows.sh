@@ -5,7 +5,7 @@
 # encodes AV1 or H.264, the decoders that can fall back to software, no programs. Linux's is scripts/deps/ffmpeg.sh.
 #
 # Usage: scripts/deps/ffmpeg-windows.sh   (from Git Bash; needs Visual Studio's C++ build tools, MSYS2 with
-#        make, nasm, pkgconf and diffutils, git and Python at protocol/scripts/find-python.sh's floor)
+#        make, nasm, pkgconf and diffutils, git and Python at tools/find-python.sh's floor)
 #        scripts/deps/ffmpeg-windows.sh --recipe   the digests of what it builds from, which build/deps/.recipe holds
 # Output: build/deps (headers, import libraries, DLLs in bin/, pkg-config files, each project's licence in
 # share/licenses).
@@ -75,8 +75,8 @@ export PKG_CONFIG_LIBDIR=$PKG_CONFIG_PATH   # only ours: nothing else on this ma
 # shellcheck source=source.sh
 . "$ROOT/scripts/deps/source.sh"
 
-# shellcheck source=../../protocol/scripts/find-python.sh
-. "$ROOT/protocol/scripts/find-python.sh"
+# shellcheck source=../../tools/find-python.sh
+. "$ROOT/tools/find-python.sh"
 [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ for meson"; exit 1; }
 # The build tools, from the wheels scripts/deps/python-tools.sh checked, into a venv of their own made again when they change.
 "$ROOT/scripts/deps/python-tools.sh"

@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "protocol", "scripts"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
 from check_commit_msg import kind  # noqa: E402  (the commit-msg hook's own parser)
 
 root = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))

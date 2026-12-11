@@ -1,3 +1,6 @@
 [submodule "protocol"]
 	path = protocol
 	url = https://github.com/chatkord/chatkord-protocol.git
+[submodule "tools"]
+	path = tools
+	url = https://github.com/chatkord/chatkord-tools.git

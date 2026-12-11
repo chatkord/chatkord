@@ -12,8 +12,8 @@
 # CHATKORD_CHANNEL names the channel built (stable by default). CHATKORD_REPOSITORY, when set, is the public repository the
 # build was made from, which its update feed and links derive from; a local build has none.
 set -euo pipefail
-# shellcheck source=../../protocol/scripts/cargo/guarded.sh
-. "$(dirname "$0")/../../protocol/scripts/cargo/guarded.sh" "$@"
+# shellcheck source=../../tools/cargo/guarded.sh
+. "$(dirname "$0")/../../tools/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # shellcheck source=channel.sh
 . scripts/package/channel.sh
@@ -110,8 +110,8 @@ EOF
 case "${1:-}" in
   appimage) appimage "$2" ;;
   "")
-    # shellcheck source=../../protocol/scripts/find-python.sh
-    . protocol/scripts/find-python.sh
+    # shellcheck source=../../tools/find-python.sh
+    . tools/find-python.sh
     [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
     version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
     if [[ ! -f "$runtime" ]]; then

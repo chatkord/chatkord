@@ -1,4 +1,4 @@
-# The gate checks bans, licences and sources from the locks (protocol/scripts/gate/deny.sh); the advisories, which need the
+# The gate checks bans, licences and sources from the locks (tools/gate/deny.sh); the advisories, which need the
 # network, are .github/workflows/audit.yml's.
 [graph]
 all-features = false

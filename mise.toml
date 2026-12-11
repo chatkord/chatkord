@@ -27,7 +27,13 @@ locked = true
 # empty elsewhere, where nothing reads it.
 LLVM_HOME = { value = "{% if tools['github:llvm/llvm-project'] is defined %}{{ tools['github:llvm/llvm-project'].path }}{% endif %}", tools = true }
 
+# chatkord-tools' path from this root, which its shared tasks (tools/gate/tasks.toml) read.
+[vars]
+tools = "tools"
+# What makes the engine crates' locks, which cargo-deny reads (gate:deny).
+deny_prepare = "scripts/deps/webrtc.sh"
+
 # The gate's tasks are their own file, so a task's edit leaves the tools' pins, which the builder image is made from,
 # alone.
 [task_config]
-includes = ["scripts/gate/tasks.toml"]
+includes = ["tools/gate/tasks.toml", "scripts/gate/tasks.toml"]

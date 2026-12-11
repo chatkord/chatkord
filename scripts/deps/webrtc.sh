@@ -204,8 +204,8 @@ if [ "$(cat "$OUT/prebuilt/.sha256" 2>/dev/null)" != "$(engine_stamp "$OUT/prebu
   mkdir -p "$OUT/download"
   [ -f "$zip" ] || download "$zip" "https://github.com/livekit/rust-sdks/releases/download/$ENGINE_TAG/webrtc-$ENGINE_TRIPLE.zip"
   [ "$(sha256sum "$zip" | cut -d' ' -f1)" = "$ENGINE_SHA256" ] || { echo "FAIL: $zip is not the published engine $ENGINE_TAG"; exit 1; }
-  # shellcheck source=../../protocol/scripts/find-python.sh
-  . "$ROOT/protocol/scripts/find-python.sh"
+  # shellcheck source=../../tools/find-python.sh
+  . "$ROOT/tools/find-python.sh"
   [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to unpack the engine"; exit 1; }
   # Unpacked beside the engine in use and swapped in whole, so a failed unpack leaves that one in place.
   rm -rf "$OUT/prebuilt.tmp"

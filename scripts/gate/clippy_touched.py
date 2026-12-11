@@ -129,7 +129,7 @@ def self_test():
             (["client/Cargo.lock"], ["client"]), {"client": [WHOLE]}),
         "a path no workspace holds lints each it reaches whole": (
             (["protocol/proto/src/lib.rs"], ["client", "fuzz"]), {"client": [WHOLE], "fuzz": [WHOLE]}),
-        "a protocol script lints nothing": ((["protocol/scripts/gate/x.sh"], ["client", "fuzz"]), {}),
+        "a tools script lints nothing": ((["tools/gate/x.sh"], ["client", "fuzz"]), {}),
         "a protocol path-dependency's data lints whole": (
             (["protocol/proto/data/x.bin"], ["client", "fuzz"]), {"client": [WHOLE], "fuzz": [WHOLE]}),
         "a gate script lints nothing": ((["scripts/gate/android.sh"], ["client", "fuzz"]), {}),

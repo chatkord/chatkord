@@ -1,4 +1,4 @@
-# What this tree's builds need beyond the build budget's defaults (protocol/scripts/cargo/budget.py reads it).
+# What this tree's builds need beyond the build budget's defaults (tools/cargo/budget.py reads it).
 # The window's one rustc, the heaviest crate here, peaks at 8.0 GiB on a cold build of `ui-slint`'s 61.4 MB of
 # generated code; the other jobs run beside it.
 heaviest_gb = 9

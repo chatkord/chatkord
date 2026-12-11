@@ -18,7 +18,7 @@ sources() {
   local named
   named=$(awk '/^COPY / && !/--from/ { for (i = 2; i < NF; i++) print $i }' "$DOCKERFILE")
   # shellcheck disable=SC2086 # a word list of paths
-  # A source in the protocol submodule is listed only through it: --recurse-submodules takes tracked files alone.
+  # A source in a submodule is listed only through it: --recurse-submodules takes tracked files alone.
   { git --no-optional-locks ls-files -z --cached --recurse-submodules -- $named
     git --no-optional-locks ls-files -z --others --exclude-standard -- $named; } |
     sort -z -u

@@ -20,7 +20,7 @@ screen share (Linux) with hardware encode and decode, and a command line.
 
 ## Building
 
-Rust 1.100.0 through rustup (`rust-toolchain.toml`, with `rustfmt` and `clippy`; the gate calls `rustup`, so its
+Rust 1.100.1 through rustup (`rust-toolchain.toml`, with `rustfmt` and `clippy`; the gate calls `rustup`, so its
 `~/.cargo/bin` comes before a distribution's `cargo` on `PATH`), `git`, `pkg-config`, `ninja`, `make`, `curl`,
 Python 3.11 or later, `ld.lld` (the client's linker) and, for the pinned FFmpeg, `gcc`,
 `g++` with a static `libstdc++`, `cmake`, `meson`, `nasm` (on x86-64) and `clang` with its headers. The client also

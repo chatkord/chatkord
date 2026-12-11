@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fails when a git pin's retiring release is published, a native source a recipe pins by tag has a later release,
 or one it pins by branch (a project that publishes no tags) has moved past the pinned commit; when the engine crates
-(webrtc-sys, libwebrtc) or the engine's branch have a later release; when a base image's tag names another digest than
-the Containerfile's; when the newest stable Rust is not rust-toolchain.toml's; or when mise has a later release than the
-Containerfile's.
+(webrtc-sys, libwebrtc) or the engine's branch have a later release; when the newest stable Rust is not
+rust-toolchain.toml's; or when mise has a later release than the Containerfile's.
+A base image's digest is tools/gate/images.py's, run beside this by .github/workflows/audit.yml.
 Prints one line per finding and nothing else when none is. A locked crate behind is not a finding:
 .github/workflows/update.yml moves the locks once a month.
 
@@ -28,12 +28,6 @@ FFMPEG = "https://github.com/FFmpeg/FFmpeg.git"
 ENGINE_REPOSITORY = "https://github.com/webrtc-sdk/webrtc.git"
 RUST_STABLE = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
 MISE_LATEST = "https://api.github.com/repos/jdx/mise/releases/latest"
-MANIFESTS = ", ".join([
-    "application/vnd.oci.image.index.v1+json",
-    "application/vnd.docker.distribution.manifest.list.v2+json",
-    "application/vnd.oci.image.manifest.v1+json",
-    "application/vnd.docker.distribution.manifest.v2+json",
-])
 
 
 def run(args, cwd=root):
@@ -169,31 +163,8 @@ def later_branch(branch, heads):
     return [f"scripts/deps/webrtc.sh: the engine's branch m{later[-1]}_release exists (pinned {branch})"] if later else []
 
 
-def base_images(dockerfile):
-    """Each `FROM <image>:<tag>@sha256:<digest>` of the Containerfile: (image with its tag, digest)."""
-    return re.findall(r"^FROM (\S+?)@sha256:([0-9a-f]{64})", dockerfile, re.MULTILINE)
-
-
-def registry_digest(image, fetch):
-    """The digest a Docker Hub tag names now, asked anonymously: a pull token, then the manifest's own header."""
-    name, _, tag = image.rpartition(":")
-    host, _, path = name.partition("/")
-    if host != "docker.io":
-        sys.exit(f"FAIL: scripts/ci/builder.Containerfile: {image} is not on Docker Hub, the only registry released.py asks")
-    _, token = fetch(f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{path}:pull")
-    headers, _ = fetch(f"https://registry-1.docker.io/v2/{path}/manifests/{tag}",
-                       {"Authorization": f"Bearer {json.loads(token)['token']}", "Accept": MANIFESTS})
-    return headers["docker-content-digest"].removeprefix("sha256:")
-
-
-def moved_images(dockerfile, fetch):
-    """A finding for each base image whose tag names another digest than the one pinned."""
-    return [f"scripts/ci/builder.Containerfile: {image} names another digest now: re-pin it"
-            for image, digest in base_images(dockerfile) if registry_digest(image, fetch) != digest]
-
-
 def stable_rust(channel):
-    """The version of the stable channel's manifest (`[pkg.rust] version = "1.100.0 (hash date)"`)."""
+    """The version of the stable channel's manifest (`[pkg.rust] version = "1.100.1 (hash date)"`)."""
     return tomllib.loads(channel)["pkg"]["rust"]["version"].split()[0]
 
 
@@ -218,25 +189,11 @@ def newer_mise(dockerfile, latest):
 
 
 def self_test():
-    sha = "a" * 64
-    other = "b" * 64
-    pins = {"rust": "sha256:" + sha, "debian": "sha256:" + other}
-    dockerfile = (f"FROM docker.io/library/rust:1.100.0-trixie@{pins['rust']} AS base\n"
-                  f"ARG MISE_VERSION=2026.10.25\n"
-                  f"FROM docker.io/library/debian:trixie-slim@{pins['debian']} AS runtime\nFROM runtime\n")
-    answers = {}
-
-    def fetch(url, headers=None):
-        if url.startswith("https://auth.docker.io/token"):
-            return {}, json.dumps({"token": "t"})
-        assert headers["Authorization"] == "Bearer t", "the pull token is sent"
-        return {"docker-content-digest": "sha256:" + answers[url.rsplit("/", 3)[-3] + "/" + url.rsplit("/", 1)[-1]]}, ""
-
-    answers.update({"rust/1.100.0-trixie": sha, "debian/trixie-slim": other})
+    dockerfile = "FROM docker.io/library/rust:1.100.1-trixie AS base\nARG MISE_VERSION=2026.10.25\n"
     recipe = "declare -A VERSION=([webrtc-sys]=0.3.54 [libwebrtc]=0.4.1)\nENGINE_BRANCH=m150_release\n"
     pins, branch = engine_pins(recipe)
     channel = '[pkg.rust]\nversion = "1.101.0 (abcdef0 2026-11-01)"\n'
-    toolchain = '[toolchain]\nchannel = "1.100.0"\n'
+    toolchain = '[toolchain]\nchannel = "1.100.1"\n'
     cases = {
         "the engine crates are read": (pins, {"webrtc-sys": "0.3.54", "libwebrtc": "0.4.1"}),
         "a later crate is found, a yanked-looking pre-release is not": (
@@ -247,15 +204,8 @@ def self_test():
             later_branch(branch, ["refs/heads/m149_release", "refs/heads/m150_release", "refs/heads/m151_release", "refs/heads/main"]),
             ["scripts/deps/webrtc.sh: the engine's branch m151_release exists (pinned m150_release)"]),
         "the same engine branch is no finding": (later_branch(branch, ["refs/heads/m150_release", "refs/heads/dev"]), []),
-        "both images are read": (base_images(dockerfile), [("docker.io/library/rust:1.100.0-trixie", sha),
-                                                          ("docker.io/library/debian:trixie-slim", other)]),
-        "an image at its digest is no finding": (moved_images(dockerfile, fetch), []),
-        "a moved tag is found": (
-            moved_images(dockerfile, lambda url, headers=None: ({"docker-content-digest": "sha256:" + other}, "")
-                         if "manifests" in url else fetch(url, headers)),
-            ["scripts/ci/builder.Containerfile: docker.io/library/rust:1.100.0-trixie names another digest now: re-pin it"]),
-        "a later stable Rust is found": (newer_toolchain(toolchain, channel), ["rust-toolchain.toml: Rust 1.101.0 is stable (pinned 1.100.0)"]),
-        "the stable Rust itself is no finding": (newer_toolchain(toolchain, channel.replace("1.101.0", "1.100.0")), []),
+        "a later stable Rust is found": (newer_toolchain(toolchain, channel), ["rust-toolchain.toml: Rust 1.101.0 is stable (pinned 1.100.1)"]),
+        "the stable Rust itself is no finding": (newer_toolchain(toolchain, channel.replace("1.101.0", "1.100.1")), []),
         "a later mise is found": (newer_mise(dockerfile, '{"tag_name": "v2026.11.2"}'),
                                   ["scripts/ci/builder.Containerfile: mise 2026.11.2 is released (pinned 2026.10.25)"]),
         "the pinned mise is no finding": (newer_mise(dockerfile, '{"tag_name": "v2026.10.25"}'), []),
@@ -301,7 +251,6 @@ def main():
     findings += later_crates(pins, published)
     heads = run(["git", "ls-remote", "--heads", ENGINE_REPOSITORY, "refs/heads/m*_release"]).stdout.split()[1::2]
     findings += later_branch(branch, heads)
-    findings += moved_images(read("scripts/ci/builder.Containerfile"), get)
     findings += newer_toolchain(read("rust-toolchain.toml"), get(RUST_STABLE)[1])
     findings += newer_mise(read("scripts/ci/builder.Containerfile"), get(MISE_LATEST)[1])
     for finding in findings:

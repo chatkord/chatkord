@@ -7,7 +7,7 @@ on:
     - cron: "17 5 * * 1"
   # A lockfile is the only thing in a commit that changes what this scan says about the tree.
   push:
-    paths: ["**/Cargo.lock", "deny.toml", ".github/workflows/audit.yml", "scripts/deps/released.py"]
+    paths: ["**/Cargo.lock", "deny.toml", ".github/workflows/audit.yml", "scripts/deps/released.py", "scripts/ci/builder.Containerfile"]
   workflow_dispatch:
 
 permissions:
@@ -67,3 +67,4 @@ jobs:
         with:
           submodules: true
       - run: python3 scripts/deps/released.py
+      - run: python3 tools/gate/images.py scripts/ci/builder.Containerfile

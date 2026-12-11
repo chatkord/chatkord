@@ -15,5 +15,13 @@ jiff = { workspace = true, features = ["std"] }
 # Apache-2.0 with the Unicode-3.0 data, the latest release.
 emojis = "0.9.1"
 
+# This thread's own processor time, so a budget test is not failed by the machine's load: the clock on Unix, the
+# thread's times on Windows; both already in the lock.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["std", "time"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
 [lints]
 workspace = true

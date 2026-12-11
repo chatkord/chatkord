@@ -389,7 +389,7 @@ fn draw(icon: HICON) -> Option<Icon> {
 }
 
 #[cfg(test)]
-mod tests {
+mod lab {
     use super::*;
 
     #[test]
@@ -407,9 +407,19 @@ mod tests {
     #[test]
     fn a_listed_monitor_selects_into_an_item_of_its_size() {
         let primary = candidates().into_iter().next().expect("a monitor");
-        let selection = select(primary.id, Cursor::Embedded).expect("an item");
-        assert_eq!(selection.source.size, primary.size);
-        assert_eq!(selection.source.kind, Some(Kind::Monitor));
+        // Windows Graphics Capture has been seen to answer after two minutes on a loaded desktop: a wait that says so.
+        let (answer, answered) = std::sync::mpsc::channel();
+        let id = primary.id;
+        std::thread::spawn(move || {
+            let chosen = select(id, Cursor::Embedded).map(|selection| selection.source);
+            let _ = answer.send(chosen);
+        });
+        let source = answered
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("Windows Graphics Capture answered within 30 s")
+            .expect("an item");
+        assert_eq!(source.size, primary.size);
+        assert_eq!(source.kind, Some(Kind::Monitor));
     }
 
     #[test]

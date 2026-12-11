@@ -139,7 +139,7 @@ mod tests {
 
     const SETTLE: Duration = Duration::from_millis(60);
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_burst_of_changes_is_one_wake_up_told_when_it_has_settled() {
         let (tell, mut seen) = watch::channel(0u64);
         let started = tokio::time::Instant::now();

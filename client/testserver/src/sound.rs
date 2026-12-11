@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use crate::Undo;
+
 /// The rate the virtual microphone is fed at, and the length of each frame written into it.
 const RATE_HZ: u32 = 48_000;
 const FRAME_MS: u32 = 10;
@@ -239,7 +241,7 @@ impl<'lab> Virtual<'lab> {
             .stderr(Stdio::null())
             .spawn()
             .ok()?;
-        let recording = Recording { child: Some(child), file };
+        let recording = Recording::of(child, file);
         let deadline = tokio::time::Instant::now() + within;
         // pw-record grows its file while it runs, and once connected writes the speaker's silence within ~50 ms.
         while samples(&std::fs::read(&recording.file).unwrap_or_default()).is_empty() {
@@ -269,10 +271,17 @@ impl Drop for Virtual<'_> {
 /// either way.
 pub struct Recording {
     child: Option<Child>,
+    /// Interrupts the recorder when this test's process dies without running a `Drop`.
+    guard: Option<Undo>,
     file: PathBuf,
 }
 
 impl Recording {
+    fn of(child: Child, file: PathBuf) -> Self {
+        let guard = Undo::new("kill", &["-INT", &child.id().to_string()]);
+        Self { child: Some(child), guard, file }
+    }
+
     /// The loudest sample recorded so far; the recorder keeps running.
     pub fn peak(&self) -> i16 {
         loudest(&std::fs::read(&self.file).unwrap_or_default())
@@ -316,6 +325,10 @@ impl Recording {
         if let Some(mut child) = self.child.take() {
             let _ = Command::new("kill").args(["-INT", &child.id().to_string()]).status();
             let _ = child.wait();
+            // The process id is free once waited for; the guard must not interrupt whoever takes it next.
+            if let Some(guard) = self.guard.take() {
+                guard.forget();
+            }
         }
     }
 }
@@ -338,4 +351,49 @@ fn samples(wav: &[u8]) -> &[[u8; 2]] {
 
 fn loudest(wav: &[u8]) -> i16 {
     samples(wav).iter().map(|pair| i16::from_le_bytes(*pair).saturating_abs()).max().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Recording;
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::time::Duration;
+
+    /// Set in the process the test below starts and kills.
+    const MARK: &str = "CHATKORD_RECORDER_MARK";
+
+    /// The process the test kills: it has a recorder, which shares its output, says so, and waits to be killed.
+    #[test]
+    #[ignore = "started by the test below, never on its own"]
+    fn a_process_that_is_killed_with_its_recorder_running() {
+        if std::env::var(MARK).is_ok() {
+            let child = Command::new("sleep").arg("600").spawn().expect("sleep");
+            let _recording = Recording::of(child, std::env::temp_dir().join("chatkord-recorder-test.wav"));
+            println!("recording");
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    }
+
+    #[test]
+    fn a_recorder_ends_when_its_test_process_is_killed() {
+        let mut parent = Command::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", "sound::tests::a_process_that_is_killed_with_its_recorder_running", "--ignored"])
+            .args(["--nocapture"])
+            .env(MARK, "1")
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("the test binary again");
+        let mut lines = BufReader::new(parent.stdout.take().expect("its output")).lines();
+        while lines.next().expect("it says its recorder runs").expect("a line") != "recording" {}
+        parent.kill().expect("killed");
+        parent.wait().expect("reaped");
+        // The recorder holds the output too, so the output ends when the recorder does.
+        let (ended, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = ended.send(lines.count());
+        });
+        // Only ends a test whose recorder outlives it.
+        assert!(told.recv_timeout(Duration::from_secs(60)).is_ok(), "a killed test's recorder is ended");
+    }
 }

@@ -11,23 +11,27 @@ max-threads = 8
 [test-groups.lab]
 max-threads = "num-cpus"
 
-[[profile.default.overrides]]
-filter = "test(/(^|::)lab::/)"
-test-group = "lab"
-
-[[profile.default.overrides]]
-filter = "test(/(^|::)server::/)"
-test-group = "server"
-
+# The first override to name a setting wins, so this comes before the lab's.
 # A test that asserts a budget of this machine's speed is in a `timing` module, and runs with nothing beside it: beside
 # the whole suite on one integrated GPU, the 4K screen's median call went from 10 ms to 24 ms.
 [[profile.default.overrides]]
 filter = "test(/(^|::)timing::/)"
 threads-required = "num-test-threads"
 
+# A lab test holds hardware, a sound server and a call's threads: two slots each, so the whole suite beside it cannot
+# starve the player or recorder it waits for.
+[[profile.default.overrides]]
+filter = "test(/(^|::)lab::/)"
+test-group = "lab"
+threads-required = 2
+
+[[profile.default.overrides]]
+filter = "test(/(^|::)server::/)"
+test-group = "server"
+
 # A machine with no hardware (CI). nextest allows no group() in a default filter, so the tier's pattern is named again.
 [profile.ci]
-default-filter = "not test(/(^|::)lab::/)"
+default-filter = "not test(/(^|::)lab::/) and not test(/(^|::)timing::/)"
 
 # A machine with every need: every test, and each lab test's output at the end, so a SKIPPED line is seen.
 [profile.lab]

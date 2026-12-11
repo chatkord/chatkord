@@ -58,7 +58,8 @@ tier = { path = "../tier" }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
 # The virtual microphone and speaker the lab tests run on.
 testserver = { path = "../testserver" }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }
+# `test-util` pauses the clock a settling test runs on.
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "test-util"] }
 
 [features]
 # A sound owner whose listing a test gives, so no sound server is needed (`Sound::stand_in`).

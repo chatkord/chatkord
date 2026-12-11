@@ -44,14 +44,19 @@ impl Frames for Timed {
     }
 }
 
-/// Shares `gaps` at 30 a second for `running` on every hardware H.264 encoder here, a report each.
-async fn share(gaps: Vec<Duration>, running: Duration) -> Vec<Report> {
+/// How long a loaded machine may take to encode the pictures a share was given, before the share is stopped anyway.
+const LOADED: Duration = Duration::from_secs(60);
+
+/// Shares `gaps` at 30 a second for at least `running`, and until `encoded` pictures are, on every hardware H.264
+/// encoder here, a report each.
+async fn share(gaps: Vec<Duration>, running: Duration, encoded: u64) -> Vec<Report> {
     let mut reports = Vec::new();
     let hardware = candidates_of(media::Codec::H264).into_iter().filter(|(e, _)| e.path() != media::Path::Software);
     for (encoder, canvas) in hardware {
         let surveyed = screen_support::kept(media::Report { encoders: vec![encoder.clone()], unavailable: vec![] });
         let gaps = gaps.clone();
-        let report = tokio::task::spawn_blocking(move || run(&canvas, &surveyed, &gaps, running)).await.unwrap();
+        let report =
+            tokio::task::spawn_blocking(move || run(&canvas, &surveyed, &gaps, running, encoded)).await.unwrap();
         match report {
             Some(report) => reports.push(report),
             None => skipped(format!("{encoder} takes no 720p surface here")),
@@ -68,6 +73,7 @@ fn run(
     surveyed: &std::sync::Arc<media::Survey>,
     gaps: &[Duration],
     running: Duration,
+    encoded: u64,
 ) -> Option<Report> {
     let (width, height) = (1280, 720);
     let screen = |session: &Session| {
@@ -96,8 +102,13 @@ fn run(
         Err(Fail::Encode(why)) => panic!("the share begins: {why}"),
         Err(_) => panic!("the share begins"),
     };
-    let until = Instant::now() + running;
-    Some(started.run(None, None, &Progress::default(), || Instant::now() > until, || true).expect("it runs"))
+    let (until, give_up) = (Instant::now() + running, Instant::now() + LOADED);
+    let progress = Progress::default();
+    let done = || {
+        let now = Instant::now();
+        (now > until && progress.frames.load(Ordering::Relaxed) >= encoded) || now > give_up
+    };
+    Some(started.run(None, None, &progress, done, || true).expect("it runs"))
 }
 
 mod lab {
@@ -107,7 +118,7 @@ mod lab {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_share_at_30_of_a_60_hz_screen_sends_its_encoder_30_a_second() {
         let gaps = vec![SIXTIETH; 6 * 60];
-        for report in share(gaps, Duration::from_secs(7)).await {
+        for report in share(gaps, Duration::from_secs(7), 0).await {
             eprintln!("{}: {} pictures encoded, {} sends", report.encoder, report.frames, report.sends);
             assert!((170..=185).contains(&report.frames), "{}: {} taken of 360", report.encoder, report.frames);
             assert!(
@@ -125,7 +136,7 @@ mod lab {
     #[tokio::test(flavor = "multi_thread")]
     async fn the_last_picture_the_pace_left_out_is_encoded_once_the_screen_is_still() {
         let gaps = vec![Duration::ZERO, Duration::from_millis(100), Duration::from_millis(5)];
-        for report in share(gaps, Duration::from_millis(800)).await {
+        for report in share(gaps, Duration::from_millis(800), 3).await {
             assert_eq!(report.frames, 3, "{}: the last change encoded", report.encoder);
             assert_eq!(report.skipped, 0, "{}: nothing left out for good", report.encoder);
         }

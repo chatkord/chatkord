@@ -953,7 +953,9 @@ dependencies = [
  "emojis",
  "jiff",
  "proto",
+ "rustix 1.1.6",
  "terms",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

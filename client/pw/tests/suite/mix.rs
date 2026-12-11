@@ -89,7 +89,11 @@ impl Player {
             .args(pw_cat_args(name, file))
             .status()
             .ok()?;
-        started.success().then_some(Self::Apart { unit, _stop: undo })
+        if !started.success() {
+            return None;
+        }
+        in_graph(name);
+        Some(Self::Apart { unit, _stop: undo })
     }
 
     fn pid(&self) -> u32 {
@@ -175,6 +179,21 @@ fn hears(chunks: &Receiver<Vec<u8>>, hz: f64, other: f64) -> Result<(), String> 
         last = format!("{} samples, {hz} Hz at {wanted:.0}, {other} Hz at {unwanted:.0}", heard.len());
     }
     Err(last)
+}
+
+/// Returns once `name` plays in the graph, as PipeWire tells it: the player's start, which a loaded machine takes its
+/// time over, is what is waited for, so that what comes after measures a sound and not a start.
+fn in_graph(name: &str) {
+    let (seen, told) = mpsc::channel();
+    let wanted = name.to_owned();
+    let _apps = pw::Apps::watch(move |apps| {
+        if apps.iter().any(|app| app.name == wanted) {
+            let _ = seen.send(());
+        }
+    })
+    .expect("the graph is watched");
+    // Only ends a hung test.
+    told.recv_timeout(Duration::from_secs(120)).expect("the player plays in the graph");
 }
 
 fn ours_left_in_the_graph() -> usize {

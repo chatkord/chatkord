@@ -6,8 +6,9 @@ no hosted interface. It aims to be lighter than the web clients it replaces by r
 not rewriting it cheaper. This repository is the client; the protocol both ends speak is its own repository,
 `chatkord-protocol`, and the server is `chatkord-server`, which is not open source.
 
-Status: no release yet. A release publishes the client's AppImage and Windows setup on its GitHub Release. The client has the window, voice,
-screen share (Linux) with hardware encode and decode, and a command line.
+Status: no stable release yet; the dev channel's pre-releases publish the client's AppImage and Windows setup on
+GitHub Releases, and a stable release will do the same. The client has the window, voice, screen share (Linux) with
+hardware encode and decode, and a command line.
 
 ## Where things are
 

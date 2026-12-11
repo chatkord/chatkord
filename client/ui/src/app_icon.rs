@@ -33,9 +33,6 @@ impl fmt::Display for AppIconError {
 
 impl std::error::Error for AppIconError {}
 
-/// The mark every host's app icon is drawn from.
-const MARK: &str = include_str!("../assets/icons/chatkord-mark.svg");
-
 /// The icon `side` pixels square, as straight (not premultiplied) RGBA rows.
 pub fn rgba(side: u32) -> Result<Vec<u8>, AppIconError> {
     let tree = usvg::Tree::from_str(&svg(side)?, &usvg::Options::default()).map_err(|_| AppIconError::Svg)?;
@@ -54,7 +51,7 @@ pub fn rgba(side: u32) -> Result<Vec<u8>, AppIconError> {
 /// The icon as SVG in a unit square: the tile, and the mark's 24-unit box centred on it.
 fn svg(side: u32) -> Result<String, AppIconError> {
     let icon = design::app_icon(side);
-    let mark = MARK;
+    let mark = ui_slint::MARK;
     let paths = mark
         .split_once("<svg")
         .and_then(|(_, open)| open.split_once('>'))

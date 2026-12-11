@@ -3,20 +3,22 @@ name = "ui"
 edition = "2024"
 publish = false
 license.workspace = true
-description = "The window every system shows, on Slint: its tokens from `design`, its components and screens in .slint, bound to `screens`' values"
+description = "The window every system shows, on Slint: `ui-slint`'s generated components and screens bound to `screens`' values"
 
 [features]
 # The harness: Slint's testing backend, a headless render to pixels and the reference-image comparator.
-testing = ["dep:png", "dep:i-slint-backend-testing", "dep:i-slint-core", "slint/renderer-software"]
+testing = ["ui-slint/testing", "dep:png", "dep:i-slint-backend-testing", "dep:i-slint-core", "slint/renderer-software"]
 
 # Dev only, never in the gate: the design example redraws its states from the interpreter on each `.slint` save, so a
-# save runs no `ui` rustc.
-live = ["testing", "slint/live-preview", "dep:notify"]
+# save runs no `ui-slint` rustc.
+live = ["testing", "ui-slint/live", "slint/live-preview", "dep:notify"]
 
 [dependencies]
 # Skia, the renderer on every system (Android has only Skia), so a screen is drawn the same everywhere; each host
 # brings its own backend.
 slint = { workspace = true, features = ["accessibility", "renderer-skia", "unstable-fontique-012"] }
+# The `.slint` files compiled to Rust, in a crate of their own so an edit here never recompiles them.
+ui-slint = { path = "../ui-slint" }
 design = { path = "../design" }
 terms = { path = "../terms" }
 screens = { path = "../screens" }
@@ -40,11 +42,6 @@ parley = { version = "=0.12.0", features = ["complex-scripts"] }
 # The `live` example's watch of the `.slint` files: the version Slint 1.19.1's live preview watches with, so one
 # copy is built; 9.0.0 moves with Slint.
 notify = { version = "8.2.2", optional = true }
-
-[build-dependencies]
-slint-build.workspace = true
-# The tokens' tables, which the Slint globals are generated from.
-design = { path = "../design" }
 
 [dev-dependencies]
 # Its own tests and the design check run on the harness, so the workspace's test run and lint reach them.

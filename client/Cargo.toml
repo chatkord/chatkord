@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch", "ui", "app", "desktop"]
+members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch", "ui-slint", "ui", "app", "desktop"]
 # The window and its hosts link the whole engine and Slint's renderer; `cargo build` and `cargo test` at the root leave
 # them to `-p desktop` and `--workspace`.
 default-members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch"]
@@ -109,8 +109,11 @@ strip = "debuginfo"
 opt-level = 1
 
 # The window's generated code in fewer units: its one rustc 6.0 GB and 124 s against 6.4 GB and 131 s at the default.
-[profile.dev.package.ui]
+[profile.dev.package.ui-slint]
 codegen-units = 16
+opt-level = 1
+
+[profile.dev.package.ui]
 opt-level = 1
 
 # `design`'s tests search a palette for every accent on the hue circle: 23 s of the gate unoptimised, about 3 s here.
@@ -132,10 +135,3 @@ strip = "symbols"
 
 [profile.release.package.ffmpeg-sys-next]
 opt-level = 3
-
-# The design check, optimised without the release's whole-program link: following every canvas flow took about
-# 4 minutes here against about 2 hours unoptimised, for about 4 minutes of build.
-[profile.design-check]
-inherits = "release"
-lto = false
-codegen-units = 16

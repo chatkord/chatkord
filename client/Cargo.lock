@@ -6863,10 +6863,19 @@ dependencies = [
  "resvg",
  "screens",
  "slint",
- "slint-build",
  "terms",
  "ui",
+ "ui-slint",
  "words",
+]
+
+[[package]]
+name = "ui-slint"
+version = "0.0.0"
+dependencies = [
+ "design",
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

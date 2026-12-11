@@ -1,7 +1,7 @@
 //! The window's generated Rust stays small enough for one rustc to build it beside the desktop.
 
-/// The most bytes Slint's generated `app.rs` may reach. Near 49.6 MB its one rustc peaked at 6.0 GB, so near
-/// 100 MB about 12 GB, which `scripts/gate/budget.toml` states for the build budget; past this it outgrows that.
+/// The most bytes Slint's generated `app.rs` may reach. At 61.4 MB its one rustc peaked at 8.0 GiB, so near 100 MB
+/// about 13 GiB; `heaviest_gb` in `scripts/gate/budget.toml` follows the code as it grows toward this.
 const GENERATED_MOST: u64 = 100_000_000;
 
 #[test]

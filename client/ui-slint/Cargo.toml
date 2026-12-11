@@ -1,0 +1,29 @@
+[package]
+name = "ui-slint"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "The window's `.slint` files compiled to Rust, alone so an edit of `ui`'s own Rust never recompiles them"
+
+# A unit-test target or rustdoc would compile the generated code a second time; its one test is in `tests/`.
+[lib]
+test = false
+doctest = false
+doc = false
+
+[features]
+# The compiler's debug info, which the harness's element queries read.
+testing = []
+# Dev only, never in the gate: Slint's wrappers load the `.slint` files at run time, so a save runs no rustc.
+live = ["testing", "slint/live-preview"]
+
+[dependencies]
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+# The tokens' tables, which the Slint globals are generated from.
+design = { path = "../design" }
+
+[lints]
+workspace = true

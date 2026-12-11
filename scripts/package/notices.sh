@@ -13,7 +13,7 @@ mkdir -p "$folder"
 cp -r "$ROOT/build/deps/share/licenses/." "$folder/"
 install -D -m 644 "$ROOT/build/deps-src/webrtc/prebuilt/LICENSE.md" "$folder/libwebrtc/LICENSE.md"
 install -D -m 644 "$ROOT/protocol/proto/data/LICENSE-SecLists.txt" "$folder/SecLists/LICENSE"
-for text in "$ROOT"/client/ui/assets/fonts/LICENSE-*.txt "$ROOT"/client/ui/assets/icons/LICENSE-*.txt; do
+for text in "$ROOT"/client/ui/assets/fonts/LICENSE-*.txt "$ROOT"/client/ui-slint/assets/icons/LICENSE-*.txt; do
   install -m 644 "$text" "$folder/${text##*/LICENSE-}"
 done
 install -m 644 "$ROOT/LICENSE-GPL-3.0.txt" "$folder/"

@@ -2394,7 +2394,7 @@ fn main() -> ExitCode {
     let failed = render();
     #[cfg(feature = "live")]
     if live {
-        let slint = Path::new(env!("CARGO_MANIFEST_DIR")).join("slint");
+        let slint = Path::new(ui::SLINT_DIR);
         println!("watching {}", slint.display());
         let redraw = || {
             let started = Instant::now();
@@ -2403,7 +2403,7 @@ fn main() -> ExitCode {
             }
             println!("redrawn in {:.2}s", started.elapsed().as_secs_f64());
         };
-        if let Err(error) = ui::live::watch(&slint, redraw) {
+        if let Err(error) = ui::live::watch(slint, redraw) {
             println!("The .slint files could not be watched: {error}.");
             return ExitCode::FAILURE;
         }

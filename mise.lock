@@ -234,6 +234,35 @@ checksum_source = "mise-versions"
 url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-pc-windows-msvc.zip"
 url_api = "https://api.github.com/repos/lycheeverse/lychee/releases/assets/409959491"
 
+[[tools."aqua:mozilla/sccache"]]
+version = "0.21.0"
+backend = "aqua:mozilla/sccache"
+specifiers = ["0.21.0"]
+
+[tools."aqua:mozilla/sccache"."platforms.linux-arm64"]
+checksum = "sha256:3665b29aa28a6bf40eb13cbc559a0597822d3cf6c868015de1dacd8372266918"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/834439618"
+
+[tools."aqua:mozilla/sccache"."platforms.linux-arm64-musl"]
+checksum = "sha256:3665b29aa28a6bf40eb13cbc559a0597822d3cf6c868015de1dacd8372266918"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-aarch64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/834439618"
+
+[tools."aqua:mozilla/sccache"."platforms.linux-x64"]
+checksum = "sha256:178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/834440259"
+
+[tools."aqua:mozilla/sccache"."platforms.linux-x64-musl"]
+checksum = "sha256:178e37c0b0d48f8f95f72b6ea9e1f2c1327be93822dc98de36d25c851dc65c80"
+checksum_source = "mise-versions"
+url = "https://github.com/mozilla/sccache/releases/download/v0.21.0/sccache-v0.21.0-x86_64-unknown-linux-musl.tar.gz"
+url_api = "https://api.github.com/repos/mozilla/sccache/releases/assets/834440259"
+
 [[tools."aqua:nextest-rs/nextest/cargo-nextest"]]
 version = "0.9.152"
 backend = "aqua:nextest-rs/nextest/cargo-nextest"

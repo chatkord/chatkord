@@ -25,8 +25,14 @@ locked = true
 "aqua:koalaman/shellcheck" = "0.12.0"
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:mozilla/sccache" = { version = "0.21.0", os = ["linux"] }
 
 [env]
+# One compiler cache for every tree on the machine (a slot is another root, so a root is stripped from each key): the
+# registry crates a clean build compiles are hits. A run sets RUSTC_WRAPPER itself (empty: none) to replace it.
+RUSTC_WRAPPER = "{% if os() == 'linux' %}{{ get_env(name='RUSTC_WRAPPER', default='sccache') }}{% endif %}"
+SCCACHE_BASEDIRS = "{{ config_root }}"
+SCCACHE_CACHE_SIZE = "20G"
 # skia-bindings takes the LLVM it builds with from LLVM_HOME before any it finds installed: the pin's where it applies,
 # empty elsewhere, where nothing reads it.
 LLVM_HOME = { value = "{% if tools['github:llvm/llvm-project'] is defined %}{{ tools['github:llvm/llvm-project'].path }}{% endif %}", tools = true }

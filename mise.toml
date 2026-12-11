@@ -29,8 +29,9 @@ locked = true
 
 [env]
 # One compiler cache for every tree on the machine (a slot is another root, so a root is stripped from each key): the
-# registry crates a clean build compiles are hits. A run sets RUSTC_WRAPPER itself (empty: none) to replace it.
-RUSTC_WRAPPER = "{% if os() == 'linux' %}{{ get_env(name='RUSTC_WRAPPER', default='sccache') }}{% endif %}"
+# registry crates a clean build compiles are hits. A run sets RUSTC_WRAPPER itself (empty: none) to replace it. Never
+# in the builder: its target tree is its own and kept, and there a clippy waited on sccache's server for minutes.
+RUSTC_WRAPPER = "{% if os() == 'linux' and get_env(name='CHATKORD_IN_BUILDER', default='') == '' %}{{ get_env(name='RUSTC_WRAPPER', default='sccache') }}{% endif %}"
 SCCACHE_BASEDIRS = "{{ config_root }}"
 SCCACHE_CACHE_SIZE = "20G"
 # skia-bindings takes the LLVM it builds with from LLVM_HOME before any it finds installed: the pin's where it applies,

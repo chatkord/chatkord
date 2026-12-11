@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The gate's own rules answer their self-tests: what a change reaches (CI's too); how a package's notices reflow a
-# licence's text; what the weekly dependency check finds; what the next release is; and what a commit's clippy lints.
+# licence's text; what the weekly dependency check finds; what the next release is; what a commit's clippy lints; and that the builder image's stages hold every file
+# their scripts source.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=../../tools/find-python.sh
@@ -16,3 +17,4 @@ $PYTHON -I scripts/gate/clippy_touched.py --self-test
 bash scripts/gate/clippy-touched-test.sh
 bash scripts/deps/stamp.sh --self-test
 bash scripts/deps/store.sh --self-test
+scripts/ci/builder.sh --self-test

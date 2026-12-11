@@ -21,6 +21,10 @@ locked = true
 "github:llvm/llvm-project" = { version = "23.1.6", version_prefix = "llvmorg-", asset_pattern = "clang?llvm-{version}-x86_64-pc-windows-msvc.tar.zst", os = ["windows"] }
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "aqua:evilmartians/lefthook" = "2.2.2"
+# The tooling checked as code (tools/gate/tooling.sh); chatkord-tools holds the same versions.
+"aqua:koalaman/shellcheck" = "0.12.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
 
 [env]
 # skia-bindings takes the LLVM it builds with from LLVM_HOME before any it finds installed: the pin's where it applies,

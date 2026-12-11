@@ -34,6 +34,9 @@ FROM base AS tools
 RUN apt-get update \
     && apt-get install -y --no-install-recommends cmake meson ninja-build nasm pkg-config git \
     && rm -rf /var/lib/apt/lists/*
+# The recipe digest every recipe sources, so a change to it rebuilds them all.
+COPY tools/stamp.sh tools/
+COPY scripts/deps/stamp.sh scripts/deps/
 
 # libdrm, libva and the Vulkan headers (scripts/deps/libs.sh), which FFmpeg and Mesa build against.
 FROM tools AS libs

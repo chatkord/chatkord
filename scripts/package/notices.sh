@@ -10,7 +10,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 (( $# >= 3 )) || { echo "usage: notices.sh <folder> <version> <manifest>..."; exit 2; }
 folder=$1
 mkdir -p "$folder"
-cp -r "$ROOT/build/deps/share/licenses/." "$folder/"
+cp -R "$ROOT/build/deps/share/licenses/." "$folder/"
 install -D -m 644 "$ROOT/build/deps-src/webrtc/prebuilt/LICENSE.md" "$folder/libwebrtc/LICENSE.md"
 install -D -m 644 "$ROOT/protocol/proto/data/LICENSE-SecLists.txt" "$folder/SecLists/LICENSE"
 for text in "$ROOT"/client/ui/assets/fonts/LICENSE-*.txt "$ROOT"/client/ui-slint/assets/icons/LICENSE-*.txt; do
@@ -19,5 +19,5 @@ done
 install -m 644 "$ROOT/LICENSE-GPL-3.0.txt" "$folder/"
 # shellcheck source=../../tools/find-python.sh
 . "$ROOT/tools/find-python.sh"
-[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to write the notices"; exit 1; }
+[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to write the notices" >&2; exit 1; }
 $PYTHON -I "$ROOT/scripts/package/notices.py" "$@"

@@ -2,6 +2,7 @@
 # The builder image: where the gate's Linux stages and CI run.
 #
 # Usage: scripts/ci/builder.sh tag                  the recipe's digest, which names the image
+#        scripts/ci/builder.sh exists               whether this machine has the image (builds and pulls nothing)
 #        scripts/ci/builder.sh build [--push]       build it here (and push it, to the registry CHATKORD_BUILDER names)
 #        scripts/ci/builder.sh run CMD...           run CMD in it, the tree mounted at /src
 # The image is `localhost/chatkord-builder:<digest>`, or `$CHATKORD_BUILDER:<digest>` when that names a registry's,
@@ -10,6 +11,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 DOCKERFILE=scripts/ci/builder.Containerfile
+# shellcheck source=../deps/stamp.sh
+. scripts/deps/stamp.sh
 runtime="${CHATKORD_CONTAINER:-$(command -v podman > /dev/null && echo podman || echo docker)}"
 
 # The recipe is what the builder and the stages it is made of read: the Containerfile and every source its COPY lines
@@ -24,9 +27,11 @@ sources() {
     sort -z -u
 }
 
-# Git Bash's sha256sum marks each path `*` (binary mode) where Linux's does not: --text names one recipe alike on both.
+# The recipe's one digest (scripts/deps/stamp.sh), so the image is named as every other recipe is.
 tag() {
-  { sha256sum --text "$DOCKERFILE"; sources | xargs -0 sha256sum --text; } | sha256sum | cut -c1-32
+  local files
+  mapfile -d '' -t files < <(sources)
+  recipe_digest "$DOCKERFILE" "${files[@]}"
 }
 
 # The build's context: the recipe's files alone, so the image can read nothing its tag does not name.
@@ -41,32 +46,49 @@ context() {
 
 image() { echo "${CHATKORD_BUILDER:-localhost/chatkord-builder}:$(tag)"; }
 
+# Whether the runtime has this recipe's image already; nothing is built or pulled.
+present() { "$runtime" image exists "$1" 2> /dev/null || "$runtime" image inspect "$1" > /dev/null 2>&1; }
+
 # On Windows, Podman runs in a Linux machine: the default one (Podman's to say, by any name) is started when stopped.
 # Making one is the machine's own set-up.
 machine() {
   local list default running name
   list=$(podman machine list --format '{{.Default}} {{.Running}} {{.Name}}') ||
-    { echo "FAIL: Podman could not list its machines"; exit 1; }
+    { echo "FAIL: Podman could not list its machines" >&2; exit 1; }
   while read -r default running name; do
     [[ "$default" == true ]] || continue
     name="${name%\*}" # the list marks the default's name with a star
     [[ "$running" == true ]] || podman machine start "$name" > /dev/null ||
-      { echo "FAIL: Podman's machine $name did not start"; exit 1; }
+      { echo "FAIL: Podman's machine $name did not start" >&2; exit 1; }
     return
   done <<< "$list"
-  echo "FAIL: Podman has no machine here; make one with 'podman machine init'"
+  echo "FAIL: Podman has no machine here; make one with 'podman machine init'" >&2
   exit 1
 }
 case "$(uname -s)" in MINGW* | MSYS*) if [[ "$runtime" == podman ]]; then machine; fi ;; esac
 
+# A push in CI builds through a buildx builder that keeps every stage's layers in the registry beside the image
+# (`:layers`), so a recipe change rebuilds only the stages it reaches; the default builder cannot export a cache.
+layers_build() {
+  local name=$1 file=$2 dir=$3
+  docker buildx inspect chatkord-layers > /dev/null 2>&1 || docker buildx create --name chatkord-layers --driver docker-container > /dev/null
+  docker buildx build --builder chatkord-layers --target builder --tag "$name" --file "$file" \
+    --cache-from "type=registry,ref=${name%:*}:layers" --cache-to "type=registry,ref=${name%:*}:layers,mode=max" --push "$dir"
+}
+
 case "${1:-}" in
   tag) tag ;;
+  exists) present "$(image)" ;;
   build)
     shift
     format=(); [[ "$runtime" == podman ]] && format=(--format docker)
     dir=$(context)
-    "$runtime" build "${format[@]}" --target builder --tag "$(image)" --file "$dir/$DOCKERFILE" "$dir"
     name=$(image)
+    if [[ "${1:-}" == --push && "$runtime" == docker ]]; then
+      layers_build "$name" "$dir/$DOCKERFILE" "$dir"
+      echo "builder: $name"; exit 0
+    fi
+    "$runtime" build "${format[@]}" --target builder --tag "$name" --file "$dir/$DOCKERFILE" "$dir"
     # One builder a machine: an older recipe's image, 4 GB each, is made again if an old commit asks for it.
     "$runtime" images --format '{{.Repository}}:{{.Tag}}' | grep "^${name%:*}:" | grep -vxF "$name" |
       xargs -r "$runtime" rmi > /dev/null || true
@@ -75,7 +97,7 @@ case "${1:-}" in
   run)
     shift; (( $# )) || { echo "usage: builder.sh run CMD..."; exit 2; }
     name=$(image)
-    "$runtime" image exists "$name" 2> /dev/null || "$runtime" image inspect "$name" > /dev/null 2>&1 ||
+    present "$name" ||
       if [[ -n "${CHATKORD_BUILDER:-}" ]]; then "$runtime" pull "$name"; else "$0" build; fi
     # Windows' runtime takes a drive path, and Git Bash would rewrite /src as one.
     host="$ROOT"; vm=0
@@ -103,7 +125,7 @@ case "${1:-}" in
     # Passed by name, so no value is ever on a command line; no secret is passed: none reaches a build.
     passed=(CARGO_BUILD_JOBS GATE_BUILD_JOBS GATE_CHECK_JOBS NEXTEST_PROFILE CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG
       CARGO_LOG GATE_NO_CONTAINERS GATE_WORKSPACES GATE_KEEP_GOING CI PRIVACY_TERMS_UNAVAILABLE CHATKORD_REPOSITORY
-      CHATKORD_CHANNEL CHATKORD_VERSION CHATKORD_SERVER_BASE)
+      CHATKORD_CHANNEL CHATKORD_VERSION CHATKORD_SERVER_BASE GATE_SKIP_FAST)
     for var in "${passed[@]}"; do
       [[ -n "${!var:-}" ]] && args+=(-e "$var")
     done
@@ -111,5 +133,5 @@ case "${1:-}" in
     [[ "${CHATKORD_BUDGET:-}" =~ ^[0-9]+$ ]] && args+=(--memory "$CHATKORD_BUDGET" --memory-swap "$CHATKORD_BUDGET")
     [[ -t 0 ]] && args+=(-it)
     exec "$runtime" run "${args[@]}" "$name" "$@" ;;
-  *) echo "usage: builder.sh tag | build [--push] | run CMD..."; exit 2 ;;
+  *) echo "usage: builder.sh tag | exists | build [--push] | run CMD..."; exit 2 ;;
 esac

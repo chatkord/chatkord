@@ -9,12 +9,12 @@ set -euo pipefail
 . "$(dirname "$0")/../../tools/cargo/guarded.sh" "$@"
 cd "$(dirname "$0")/../.."
 # A reference image is written instead of compared while UPDATE_REFS is set, so every such test would pass.
-[[ -z "${UPDATE_REFS+set}" ]] || { echo "FAIL: UPDATE_REFS is set, so the reference images would be written, not compared"; exit 1; }
+[[ -z "${UPDATE_REFS+set}" ]] || { echo "FAIL: UPDATE_REFS is set, so the reference images would be written, not compared" >&2; exit 1; }
 case "$(uname -s)" in MINGW* | MSYS*) windows=1; system=windows ;; *) windows=0; system=linux ;; esac
 in_builder="${CHATKORD_IN_BUILDER:-}"
 
 if (( ! windows )) && [[ -z "$in_builder" ]]; then
-  command -v ld.lld > /dev/null || { echo "FAIL: ld.lld is required (the client's linker)"; exit 1; }
+  command -v ld.lld > /dev/null || { echo "FAIL: ld.lld is required (the client's linker)" >&2; exit 1; }
 fi
 # In the builder already (CI), a stage runs here; elsewhere it runs in the builder. On Windows that is Podman's machine,
 # another machine, which sizes the jobs a person did not set.
@@ -41,7 +41,7 @@ step() { if (( keep )); then "$@" || failed+=("$*"); else "$@"; fi; }
 bash tools/gate/pinned.sh
 # shellcheck source=../../tools/find-python.sh
 . tools/find-python.sh
-[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
+[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
 clean_tree() { [[ -z "$(git status --porcelain)" ]] && git rev-parse 'HEAD^{tree}'; }
 tree="$(clean_tree || true)"
 # What to run: every workspace, those CI's change reaches (GATE_WORKSPACES), or those the change since the nearest
@@ -59,7 +59,13 @@ elif (( ! all )); then
   fi
 fi
 
-if (( keep )); then step mise run --continue-on-error gate:fast; else mise run gate:fast; fi
+# What this run says it did not prove (the private terms not read, a test skipped or retried) is recorded with the pass.
+$PYTHON -I tools/gate/record.py begin
+if [[ -n "${GATE_SKIP_FAST:-}" ]]; then
+  [[ -n "${CI:-}" ]] || { echo "FAIL: GATE_SKIP_FAST is CI's alone (its lint job runs gate:fast); unset it" >&2; exit 1; }
+  echo "gate: gate:fast skipped (GATE_SKIP_FAST: CI's lint job runs it once)"
+  left+=("gate:fast (GATE_SKIP_FAST)")
+elif (( keep )); then step mise run --continue-on-error gate:fast; else mise run gate:fast; fi
 
 # The native dependencies whose recipes changed, before any cargo call in client/.
 scripts/deps/native.sh
@@ -83,12 +89,14 @@ else
     echo "gate: the client's tests on Linux's hardware are left to a Linux machine's gate"
   fi
 fi
+# The portable core for Android compiles, so it is here, after the native dependencies, not in gate:fast.
+if wanted client; then step mise run gate:android; fi
 if wanted client; then step scripts/gate/workspace.sh client; else echo "gate: client not reached by this change, skipped"; fi
 
 # Recorded only for the tree it ran on from start to end: a commit made meanwhile is not what it tested.
 if (( ${#failed[@]} )); then
-  echo "GATE: FAIL, ${#failed[@]} step(s), not recorded ($(( SECONDS - started )) s):"
-  printf '  %s\n' "${failed[@]}"
+  echo "GATE: FAIL, ${#failed[@]} step(s), not recorded ($(( SECONDS - started )) s):" >&2
+  printf '  %s\n' "${failed[@]}" >&2
   exit 1
 fi
 if [[ -n "$tree" && "$(clean_tree || true)" == "$tree" ]]; then

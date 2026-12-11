@@ -15,19 +15,23 @@ set -euo pipefail
 SANITIZE=${SANITIZE:-}
 case "$SANITIZE" in
   "" | address) ;;
-  *) echo "FAIL: SANITIZE is empty or address"; exit 1 ;;
+  *) echo "FAIL: SANITIZE is empty or address" >&2; exit 1 ;;
 esac
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-recipe() {
-  (cd "$ROOT" && sha256sum scripts/deps/ffmpeg.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/source.sh patches/ffmpeg/*.patch)
+# shellcheck source=stamp.sh
+. "$ROOT/scripts/deps/stamp.sh"
+recipe_files() {
+  printf '%s\n' scripts/deps/ffmpeg.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/source.sh patches/ffmpeg/*.patch
+}
+recipe_words() {
   # libva is linked in with FFmpeg's libraries, so a rebuilt libva is relinked as they are.
-  "$ROOT/scripts/deps/libs.sh" --recipe
+  echo "libs $("$ROOT/scripts/deps/libs.sh" --recipe)"
   [ -z "$SANITIZE" ] || echo "sanitize $SANITIZE"
   # An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again.
   echo "in $ROOT"
 }
-[ "${1:-}" = --recipe ] && { recipe; exit 0; }
+recipe_flag "$@"
 # shellcheck source=ffmpeg-pin.sh
 . "$ROOT/scripts/deps/ffmpeg-pin.sh"
 # shellcheck source=codecs-pin.sh
@@ -38,7 +42,7 @@ if [ -n "$SANITIZE" ]; then
   FFMPEG_TOOLCHAIN=--toolchain=clang-asan
   DAV1D_SANITIZE=-Db_sanitize=address
   # One AddressSanitizer runtime in a process: Rust links LLVM's, so every part is built by clang, never GCC's libasan.
-  command -v clang >/dev/null || { echo "FAIL: clang is needed for the sanitizer build"; exit 1; }
+  command -v clang >/dev/null || { echo "FAIL: clang is needed for the sanitizer build" >&2; exit 1; }
   export CC=clang CXX=clang++
   # A build tree remembers its compiler, so a changed recipe starts the instrumented build from nothing.
   if [ -f "$PREFIX/.recipe" ] && [ "$(recipe)" != "$(cat "$PREFIX/.recipe")" ]; then rm -rf "$PREFIX" "$SRC"; fi
@@ -48,7 +52,6 @@ else
   FFMPEG_TOOLCHAIN=
   DAV1D_SANITIZE=
 fi
-JOBS=${JOBS:-$(nproc)}
 mkdir -p "$PREFIX" "$SRC"
 export PKG_CONFIG_PATH=$PREFIX/lib/pkgconfig:$PREFIX/share/pkgconfig
 export PKG_CONFIG_LIBDIR=$PKG_CONFIG_PATH   # only ours: the host's libva and libdrm must not win
@@ -61,7 +64,7 @@ PREFIX=$PREFIX SRC=$SRC "$ROOT/scripts/deps/libs.sh" >/dev/null
 # AV1 has no software decoder in FFmpeg itself, so dav1d (BSD-2) is the fallback where no hardware decodes it.
 # Without nasm dav1d and FFmpeg build without their assembly, and a 4K H.264 picture took 31.5 ms in software against
 # 14.1 (Machine B), so that is a failure, not a default.
-if [ "$(uname -m)" = x86_64 ]; then command -v nasm >/dev/null || { echo "FAIL: nasm is needed (decoding without assembly is too slow)"; exit 1; }; fi
+if [ "$(uname -m)" = x86_64 ]; then command -v nasm >/dev/null || { echo "FAIL: nasm is needed (decoding without assembly is too slow)" >&2; exit 1; }; fi
 # dav1d's origin is code.videolan.org, and that host sits behind Anubis, an anti-scraper proof-of-work wall whose
 # page a plain git client cannot pass: from a build machine the clone either dies on the challenge or refuses the
 # connection outright (`fatal: unable to access 'https://code.videolan.org/videolan/dav1d.git/': Failed to connect
@@ -89,7 +92,7 @@ licence svt-av1 LICENSE.md PATENTS.md
 # branch is the release. Its own FFmpeg and swscale inputs are off, so it never reads the FFmpeg built below.
 fetch_branch x264 https://code.videolan.org/videolan/x264.git "$X264_BRANCH" "$X264_COMMIT"
 (cd "$SRC/x264" && ./configure --prefix="$PREFIX" "${X264_FLAGS[@]}" --enable-pic \
-  >/dev/null && make -j "$JOBS" >/dev/null && make install-lib-static >/dev/null)
+  >/dev/null && make >/dev/null && make install-lib-static >/dev/null)
 licence x264 COPYING
 
 fetch_ffmpeg "$SRC/ffmpeg"
@@ -104,7 +107,7 @@ cd "$SRC/ffmpeg"
   --enable-hwaccel=h264_vaapi,av1_vaapi,h264_vulkan,av1_vulkan \
   --enable-parser=$FFMPEG_PARSERS --enable-bsf=$FFMPEG_BSFS \
   --enable-filter=$FFMPEG_FILTERS,scale_vaapi >/dev/null
-make -j "$JOBS" >/dev/null
+make >/dev/null
 make install >/dev/null
 licence ffmpeg COPYING.GPLv2 LICENSE.md
 recipe > "$PREFIX/.recipe"

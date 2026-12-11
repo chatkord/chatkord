@@ -16,22 +16,22 @@ unset CHATKORD_REPOSITORY CHATKORD_VERSION
 tag=$1
 # shellcheck source=../../tools/find-python.sh
 . tools/find-python.sh
-[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
-command -v gh > /dev/null || { echo "FAIL: gh is not installed, so the setup cannot be added to $tag"; exit 1; }
+[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
+command -v gh > /dev/null || { echo "FAIL: gh is not installed, so the setup cannot be added to $tag" >&2; exit 1; }
 
-[[ -z "$(git status --porcelain)" ]] || { echo "FAIL: the tree is not clean, so its setup would not be $tag's"; exit 1; }
+[[ -z "$(git status --porcelain)" ]] || { echo "FAIL: the tree is not clean, so its setup would not be $tag's" >&2; exit 1; }
 git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null || git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag"
 [[ "$(git rev-parse "$tag^{commit}")" == "$(git rev-parse HEAD)" ]] ||
-  { echo "FAIL: HEAD is not $tag's commit; check that out first"; exit 1; }
+  { echo "FAIL: HEAD is not $tag's commit; check that out first" >&2; exit 1; }
 [[ "$(gh release view "$tag" --json isPrerelease --jq .isPrerelease)" == true ]] ||
-  { echo "FAIL: $tag is not a pre-release, so this is no dev release's Windows half"; exit 1; }
+  { echo "FAIL: $tag is not a pre-release, so this is no dev release's Windows half" >&2; exit 1; }
 version="$($PYTHON -I scripts/release/next.py --build)"
-[[ "v$version" == "$tag" ]] || { echo "FAIL: a build here would be $version, not $tag's version"; exit 1; }
+[[ "v$version" == "$tag" ]] || { echo "FAIL: a build here would be $version, not $tag's version" >&2; exit 1; }
 
 scripts/deps/native.sh
 scripts/package/windows.sh
 setup="build/package/$CHANNEL_FILE-setup-$version.exe"
-[[ -f "$setup" ]] || { echo "FAIL: windows.sh made no setup of $version"; exit 1; }
+[[ -f "$setup" ]] || { echo "FAIL: windows.sh made no setup of $version" >&2; exit 1; }
 name="${setup##*/}"
 
 sums=build/release

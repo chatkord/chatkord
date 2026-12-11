@@ -11,7 +11,7 @@ LOCK=$ROOT/scripts/deps/python-tools.txt
 OUT=${WHEELS:-$ROOT/build/deps-src/wheels}
 # shellcheck source=../../tools/find-python.sh
 . "$ROOT/tools/find-python.sh"
-[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to fetch the build's Python tools"; exit 1; }
+[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to fetch the build's Python tools" >&2; exit 1; }
 
 if [ "${1:-}" = --lock ]; then
   # Every wheel of the pinned version a build of ours can take: any system, Linux x86-64, Windows x64.
@@ -41,10 +41,12 @@ EOF
   exit 0
 fi
 
-stamp=$(sha256sum "$LOCK" | cut -d' ' -f1)
+# shellcheck source=../../tools/stamp.sh
+. "$ROOT/tools/stamp.sh"
+stamp=$(cd "$ROOT" && recipe_digest scripts/deps/python-tools.txt)
 [ "$(cat "$OUT/.lock" 2>/dev/null)" = "$stamp" ] && exit 0
 # Only what this file names, each checked: a wheel left from another lock is not one.
 rm -rf "$OUT"
-PIP_NO_INDEX= PIP_FIND_LINKS= $PYTHON -m pip download -q --require-hashes --no-deps --only-binary :all: -r "$LOCK" -d "$OUT"
+PIP_NO_INDEX='' PIP_FIND_LINKS='' $PYTHON -m pip download -q --require-hashes --no-deps --only-binary :all: -r "$LOCK" -d "$OUT"
 echo "$stamp" > "$OUT/.lock"
 echo "Python tools checked into $OUT"

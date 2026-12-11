@@ -6,5 +6,5 @@ fresh="$(mktemp -d)"; trap 'rm -rf "$fresh"' EXIT
 scripts/shaders.sh "$fresh" 2> /dev/null
 for built in "$fresh"/*.spv.inc "$fresh"/*.dxil.inc; do
   cmp -s "$built" "client/media/src/encode/screen/shader/$(basename "$built")" ||
-    { echo "FAIL: $(basename "$built") is not what scripts/shaders.sh compiles"; exit 1; }
+    { echo "FAIL: $(basename "$built") is not what scripts/shaders.sh compiles" >&2; exit 1; }
 done

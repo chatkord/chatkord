@@ -24,15 +24,15 @@ AMF_TAG=v1.5.3;                 AMF_COMMIT=57ee0cfb0e1a08d9041f77435653794c1b012
 LIBVPL_TAG=v2.17.0;             LIBVPL_COMMIT=d77f9195cf495b937631607333288fd917ae8939
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-recipe() {
-  # --text: Git Bash's sha256sum marks each path `*` (binary mode), so each shell writes the same lines.
-  (cd "$ROOT" && sha256sum --text scripts/deps/ffmpeg-windows.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh \
-    scripts/deps/source.sh patches/ffmpeg/*.patch)
-  # An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again. The folder
-  # in one form: MSYS2's bash, which writes .recipe, and Git Bash, which checks it, spell it `D:/…` and `/d/…`.
-  echo "in $(cygpath -m "$ROOT")"
+# shellcheck source=stamp.sh
+. "$ROOT/scripts/deps/stamp.sh"
+recipe_files() {
+  printf '%s\n' scripts/deps/ffmpeg-windows.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/source.sh patches/ffmpeg/*.patch
 }
-[ "${1:-}" = --recipe ] && { recipe; exit 0; }
+# An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again. The folder
+# in one form: MSYS2's bash, which writes .recipe, and Git Bash, which checks it, spell it `D:/…` and `/d/…`.
+recipe_words() { echo "in $(cygpath -m "$ROOT")"; }
+recipe_flag "$@"
 # shellcheck source=ffmpeg-pin.sh
 . "$ROOT/scripts/deps/ffmpeg-pin.sh"
 # shellcheck source=codecs-pin.sh
@@ -44,9 +44,9 @@ if [ -z "${VCToolsInstallDir:-}" ]; then
   # ORIGINAL_PATH, which MSYS2's profile would take instead of the PATH vcvars made.
   installer="/c/Program Files (x86)/Microsoft Visual Studio/Installer"
   vs=$("$installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-  [ -n "$vs" ] || { echo "FAIL: no Visual Studio with the C++ build tools"; exit 1; }
+  [ -n "$vs" ] || { echo "FAIL: no Visual Studio with the C++ build tools" >&2; exit 1; }
   msys2=${MSYS2:-C:/msys64}
-  [ -x "$msys2/usr/bin/bash.exe" ] || { echo "FAIL: no MSYS2 at $msys2 (set MSYS2)"; exit 1; }
+  [ -x "$msys2/usr/bin/bash.exe" ] || { echo "FAIL: no MSYS2 at $msys2 (set MSYS2)" >&2; exit 1; }
   mkdir -p "$ROOT/build/deps-src"
   run=$ROOT/build/deps-src/msvc-msys2.cmd
   cat > "$run" <<EOF
@@ -61,12 +61,11 @@ EOF
 fi
 
 for tool in make nasm pkgconf diff; do
-  command -v "$tool" >/dev/null || { echo "FAIL: $tool is needed (pacman -S make nasm pkgconf diffutils)"; exit 1; }
+  command -v "$tool" >/dev/null || { echo "FAIL: $tool is needed (pacman -S make nasm pkgconf diffutils)" >&2; exit 1; }
 done
 # Mixed paths (D:/...) are read the same by MSYS2's tools and by MSVC's.
 PREFIX=$(cygpath -m "${PREFIX:-$ROOT/build/deps}")
 SRC=$(cygpath -m "${SRC:-$ROOT/build/deps-src}")
-JOBS=${JOBS:-$(nproc)}
 mkdir -p "$PREFIX" "$SRC"
 # MSYS2's pkgconf splits this on ':', so it takes the MSYS form (/d/...), not the mixed one.
 PKG_CONFIG_PATH=$(cygpath -u "$PREFIX/lib/pkgconfig")
@@ -77,7 +76,7 @@ export PKG_CONFIG_LIBDIR=$PKG_CONFIG_PATH   # only ours: nothing else on this ma
 
 # shellcheck source=../../tools/find-python.sh
 . "$ROOT/tools/find-python.sh"
-[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ for meson"; exit 1; }
+[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ for meson" >&2; exit 1; }
 # The build tools, from the wheels scripts/deps/python-tools.sh checked, into a venv of their own made again when they change.
 "$ROOT/scripts/deps/python-tools.sh"
 WHEELS=$(cygpath -m "$ROOT/build/deps-src/wheels")
@@ -102,7 +101,7 @@ sed -n '/This copyright notice/,/^ \*\/$/p' "$SRC/nv-codec-headers/include/ffnvc
 
 # AMF: the headers only (FFmpeg includes them as <AMF/...>); the driver is loaded at run time.
 fetch amf https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git "$AMF_TAG" "$AMF_COMMIT" amf/public/include
-rm -rf "$PREFIX/include/AMF" && mkdir -p "$PREFIX/include/AMF" && cp -r "$SRC/amf/amf/public/include/." "$PREFIX/include/AMF/"
+rm -rf "$PREFIX/include/AMF" && mkdir -p "$PREFIX/include/AMF" && cp -R "$SRC/amf/amf/public/include/." "$PREFIX/include/AMF/"
 licence amf LICENSE.txt
 
 # QSV: libvpl's dispatcher (MIT), linked into FFmpeg; it finds the Intel runtime at run time. Its vpl.pc names
@@ -138,7 +137,7 @@ licence svt-av1 LICENSE.md PATENTS.md
 # names no C library of its own for MSVC, so -MT is passed as every library here is built.
 fetch_branch x264 https://code.videolan.org/videolan/x264.git "$X264_BRANCH" "$X264_COMMIT"
 (cd "$SRC/x264" && quiet env CC=cl ./configure --prefix="$PREFIX" "${X264_FLAGS[@]}" --extra-cflags=-MT &&
-  quiet make -j "$JOBS" && quiet make install-lib-static)
+  quiet make && quiet make install-lib-static)
 licence x264 COPYING
 
 fetch_ffmpeg "$SRC/ffmpeg"
@@ -153,7 +152,7 @@ quiet ./configure --prefix="$PREFIX" --toolchain=msvc --target-os=win64 --arch=x
   --enable-hwaccel=h264_d3d11va,h264_d3d11va2,av1_d3d11va,av1_d3d11va2,h264_d3d12va,av1_d3d12va \
   --enable-parser=$FFMPEG_PARSERS --enable-bsf=$FFMPEG_BSFS \
   --enable-filter=$FFMPEG_FILTERS
-quiet make -j "$JOBS"
+quiet make
 quiet make install
 # FFmpeg puts the import libraries beside the DLLs; its .pc files name lib/.
 for lib in avcodec avfilter avutil swscale; do mv -f "$PREFIX/bin/$lib.lib" "$PREFIX/lib/"; done

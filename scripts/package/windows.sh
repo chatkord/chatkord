@@ -28,22 +28,22 @@ if [[ ! -x "$inno/ISCC.exe" ]]; then
   setup="build/tools/innosetup-$INNO_VERSION-x64.exe"
   [[ -f "$setup" ]] || download "$setup" \
     "https://github.com/jrsoftware/issrc/releases/download/is-${INNO_VERSION//./_}/innosetup-$INNO_VERSION-x64.exe"
-  [[ "$(sha256sum "$setup" | cut -d' ' -f1)" == "$INNO_SHA256" ]] || { echo "FAIL: $setup is not Inno Setup $INNO_VERSION"; exit 1; }
+  [[ "$(sha256sum "$setup" | cut -d' ' -f1)" == "$INNO_SHA256" ]] || { echo "FAIL: $setup is not Inno Setup $INNO_VERSION" >&2; exit 1; }
   # Git Bash would read the switches as paths.
   MSYS2_ARG_CONV_EXCL='*' "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /PORTABLE=1 /NOICONS \
     "/DIR=$(cygpath -w "$PWD/$inno")"
-  [[ -x "$inno/ISCC.exe" ]] || { echo "FAIL: Inno Setup $INNO_VERSION did not install into $inno"; exit 1; }
+  [[ -x "$inno/ISCC.exe" ]] || { echo "FAIL: Inno Setup $INNO_VERSION did not install into $inno" >&2; exit 1; }
 fi
 
 recipe=$(scripts/deps/ffmpeg-windows.sh --recipe)
 if [[ "$(cat build/deps/.recipe 2> /dev/null)" != "$recipe" ]]; then
-  echo "FAIL: build/deps is not this tree's FFmpeg; run scripts/deps/ffmpeg-windows.sh. Built from (<) and this tree's (>):"
+  echo "FAIL: build/deps is not this tree's FFmpeg; run scripts/deps/ffmpeg-windows.sh. Built from (<) and this tree's (>):" >&2
   diff build/deps/.recipe - <<< "$recipe" || true
   exit 1
 fi
 # shellcheck source=../../tools/find-python.sh
 . tools/find-python.sh
-[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
+[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
 version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
 scripts/deps/webrtc.sh > /dev/null
 # The window and its resources say the version the setup is named by (terms::BUILD).

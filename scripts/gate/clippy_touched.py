@@ -4,12 +4,11 @@ every package of the workspaces CI's rule reaches (scripts/ci/changes.py) that d
 far. A path no member holds lints each workspace it reaches whole only when it can change a clippy result: Rust,
 manifests, proto and Slint sources, a lock, a cargo config, a file in a directory a member takes as a path dependency, or
 a native-build patch; the gate's scripts and the like lint nothing. A moved protocol pin stands for the paths that
-changed inside the submodule between the two pins. Packages are read from `cargo metadata --no-deps`.
+changed inside the submodule between the two pins. Packages and what a workspace builds from are read from `cargo metadata --no-deps` and the sources (changes.py).
 
 Usage: clippy_touched.py          lines of `WORKSPACE PACKAGE...`, or `WORKSPACE --workspace`
        clippy_touched.py --self-test
 """
-import json
 import os
 import subprocess
 import sys
@@ -17,7 +16,7 @@ import sys
 sys.dont_write_bytecode = True
 root = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(root, "scripts", "ci"))
-from changes import WORKSPACES, changed, reached  # noqa: E402  (CI's own rule of what a change reaches)
+from changes import WORKSPACES, build_graph, changed, graph, members, reached  # noqa: E402  (CI's own rule of what a change reaches)
 
 WHOLE = "--workspace"
 SOURCES = {".rs", ".toml", ".proto", ".slint"}
@@ -56,24 +55,11 @@ def can_lint(path, inputs):
             or path.split("/")[0] in BUILD_INPUTS or any(holds(directory, path) for directory in inputs))
 
 
-def members(workspace):
-    """Each member of `workspace` as (name, its directory, the directories of its path dependencies), relative."""
-    found = subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked", "--offline"],
-        cwd=os.path.join(root, workspace), check=True, capture_output=True, encoding="utf-8").stdout
-    relative = lambda path: os.path.relpath(path, root).replace(os.sep, "/")  # noqa: E731
-    return [
-        (package["name"], relative(os.path.dirname(package["manifest_path"])),
-         [relative(dep["path"]) for dep in package["dependencies"] if dep.get("path")])
-        for package in json.loads(found)["packages"]
-    ]
-
-
 def holds(directory, path):
     return path == directory or path.startswith(directory + "/")
 
 
-def plan(paths, workspaces, members_of):
+def plan(paths, workspaces, members_of, built=None):
     """{workspace: sorted packages, or [WHOLE]} for `paths`, over the `workspaces` they reach."""
     packages = {ws: members_of(ws) for ws in workspaces}
     every = [(ws, name, directory, deps) for ws, found in packages.items() for name, directory, deps in found]
@@ -87,7 +73,7 @@ def plan(paths, workspaces, members_of):
             touched.add(max(holding, key=lambda entry: len(entry[2]))[2])
         elif can_lint(path, inputs):
             mine = [ws for ws in workspaces if holds(ws, path)]
-            whole.update(mine or reached([path]))
+            whole.update(mine or reached([path], built))
     # Every package that reaches a touched one through its path dependencies.
     grew = True
     while grew:
@@ -120,6 +106,7 @@ def self_test():
         ],
         "fuzz": [("fuzz", "fuzz", ["client/terms"])],
     }
+    built = graph(WORKSPACES, fixture.get, lambda ws, found: set())
     cases = {
         "a package and what depends on it, however far": (
             (["client/terms/src/lib.rs"], ["client", "fuzz"]), {"client": ["desktop", "screens", "terms"], "fuzz": ["fuzz"]}),
@@ -143,9 +130,9 @@ def self_test():
               "a pin move touching proto sources": (["protocol"], ["proto/src/lib.rs"], {"client": [WHOLE], "fuzz": [WHOLE]}),
               "a pin move touching the lint table": (["protocol"], ["clippy.toml"], {"client": [WHOLE], "fuzz": [WHOLE]})}
     wrong = [name for name, (paths, names, want) in pinned.items()
-             if plan(expand_pin_with(paths, names), ["client", "fuzz"], fixture.get) != want]
+             if plan(expand_pin_with(paths, names), ["client", "fuzz"], fixture.get, built) != want]
     wrong += [name for name, ((paths, workspaces), want) in cases.items()
-             if plan(paths, workspaces, fixture.get) != want]
+             if plan(paths, workspaces, fixture.get, built) != want]
     for name in wrong:
         print(f"clippy_touched self-test: wrong answer for {name}")
     if not wrong:
@@ -161,7 +148,8 @@ def main(args):
         print(__doc__)
         return 2
     paths = expand_pin(changed("HEAD"))
-    for ws, names in plan(paths, reached(paths), members).items():
+    built = build_graph()
+    for ws, names in plan(paths, reached(paths, built), members, built).items():
         print(ws, *names)
     return 0
 

@@ -24,11 +24,20 @@ fi
 # workspace fails at the end.
 keep="${GATE_KEEP_GOING:-}"
 failed=0
-step() { if [[ -n "$keep" ]]; then "$@" || { echo "FAIL ($dir): $*"; failed=1; }; else "$@"; fi; }
+step() { if [[ -n "$keep" ]]; then "$@" || { echo "FAIL ($dir): $*" >&2; failed=1; }; else "$@"; fi; }
 [[ -n "$keep" ]] && filter+=(--no-fail-fast)
+# The run's output is kept for what it says it did not prove (tools/gate/record.py nextest), then recorded with the pass.
+root="$PWD"
+# shellcheck source=../../tools/find-python.sh
+. tools/find-python.sh
+[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
+log="$root/build/gate/nextest.log"
+mkdir -p "$root/build/gate"
+logged() { "$@" 2>&1 | tee "$log"; }
 cd "$dir"
 step cargo clippy --locked -j "${GATE_CHECK_JOBS:-$(nproc)}" --workspace -- -D warnings
 step cargo clippy --locked -j "${GATE_CHECK_JOBS:-$(nproc)}" --workspace --all-targets -- -D warnings
-step cargo nextest run --locked --workspace --build-jobs "${GATE_BUILD_JOBS:-$(nproc)}" --profile "$profile" --no-tests=warn   --tool-config-file "gate:$gate_config" "${filter[@]}"
+step logged cargo nextest run --locked --workspace --build-jobs "${GATE_BUILD_JOBS:-$(nproc)}" --profile "$profile" --no-tests=warn   --tool-config-file "gate:$gate_config" "${filter[@]}"
+(cd "$root" && $PYTHON -I tools/gate/record.py nextest "$log")
 RUSTDOCFLAGS="-D warnings" step cargo doc --locked -j "${GATE_CHECK_JOBS:-$(nproc)}" --no-deps --workspace
 exit "$failed"

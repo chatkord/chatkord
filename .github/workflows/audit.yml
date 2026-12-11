@@ -5,9 +5,9 @@ on:
     # Mondays at 05:17 -- a week's gap between scans, an hour off the top of the morning so a fleet of
     # forks does not start at the same minute.
     - cron: "17 5 * * 1"
-  # A lockfile is the only thing in a commit that changes what this scan says about the tree.
+  # A lockfile, a watcher, or the tools' registry of pins, is all in a commit that changes what this scan says.
   push:
-    paths: ["**/Cargo.lock", "deny.toml", ".github/workflows/audit.yml", "scripts/deps/released.py", "scripts/ci/builder.Containerfile"]
+    paths: ["**/Cargo.lock", "deny.toml", ".github/workflows/audit.yml", "scripts/deps/released.py", "tools"]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
       - id: list
         run: |
@@ -42,6 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
       # Both client manifests patch the pinned engine crates to the unpacked source under
       # build/deps-src/webrtc, so cargo cannot read their graph before that unpack exists.
@@ -52,11 +54,15 @@ jobs:
           key: audit-webrtc-${{ hashFiles('scripts/deps/webrtc.sh', 'patches/webrtc/*.patch') }}
       - if: startsWith(matrix.manifest, 'client/')
         run: ./scripts/deps/webrtc.sh
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      # The cargo-deny that mise.lock pins, the one the gate runs, never a second one an action brings.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          manifest-path: ${{ matrix.manifest }}
-          command: check
-          arguments: --config deny.toml
+          install_args: aqua:EmbarkStudios/cargo-deny
+          cache: false
+      - env:
+          MANIFEST: ${{ matrix.manifest }}
+          MISE_AUTO_INSTALL: "false"
+        run: cargo deny --manifest-path "$MANIFEST" check --config deny.toml
 
   # A git pin whose retiring release is out: retiring it is then a deliberate commit. It reads
   # each manifest's own metadata, which needs no engine unpacked; the locks are update.yml's.
@@ -65,6 +71,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
       - run: python3 scripts/deps/released.py
-      - run: python3 tools/gate/images.py scripts/ci/builder.Containerfile
+
+  # The registry of pins (tools/pins.toml, which the builder and every workflow name only as it says): an image whose
+  # tag now names another digest, an action or mise with a later release. A bump is then a deliberate commit.
+  pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+      - run: python3 -I tools/gate/watch.py

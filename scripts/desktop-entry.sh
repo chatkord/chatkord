@@ -15,7 +15,7 @@ if [[ -z "$binary" ]]; then
         [[ -x "$built" ]] && { binary="$built"; break; }
     done
 fi
-[[ -n "$binary" && -x "$binary" ]] || { echo "FAIL: no window built; cargo build -p desktop in client, or name one"; exit 1; }
+[[ -n "$binary" && -x "$binary" ]] || { echo "FAIL: no window built; cargo build -p desktop in client, or name one" >&2; exit 1; }
 binary="$(realpath "$binary")"
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"

@@ -18,14 +18,14 @@ while IFS= read -r -d '' file; do
     sed 's/^ABI_DT_RELR$/2.36/')
   [[ -n "$needs" ]] || continue
   if grep -qv '^[0-9.]*$' <<< "$needs"; then
-    echo "FAIL: ${file#"$dir"/} needs glibc's $(grep -v '^[0-9.]*$' <<< "$needs" | head -n 1), which this floor does not know"
+    echo "FAIL: ${file#"$dir"/} needs glibc's $(grep -v '^[0-9.]*$' <<< "$needs" | head -n 1), which this floor does not know" >&2
     over=1
     continue
   fi
   highest=$(sort -V <<< "$needs" | tail -n 1)
   echo "${file#"$dir"/}: glibc $highest"
   if [[ "$(printf '%s\n%s\n' "$highest" "$GLIBC_FLOOR" | sort -V | tail -n 1)" != "$GLIBC_FLOOR" ]]; then
-    echo "FAIL: ${file#"$dir"/} needs glibc $highest, above the floor $GLIBC_FLOOR"
+    echo "FAIL: ${file#"$dir"/} needs glibc $highest, above the floor $GLIBC_FLOOR" >&2
     over=1
   fi
 done < <(find "$dir" -type f -print0 | sort -z)

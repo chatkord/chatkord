@@ -9,19 +9,16 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Rebuilt when its recipe changed, like the FFmpeg the client links.
-if [[ "$(cat build/deps/.glslang-recipe 2>/dev/null)" != "$(sha256sum scripts/deps/glslang.sh)" ]]; then
-  scripts/deps/glslang.sh > /dev/null
-fi
-if [[ "$(cat build/deps/.dxc-recipe 2>/dev/null)" != "$(sha256sum scripts/deps/dxc.sh)" ]]; then
-  scripts/deps/dxc.sh > /dev/null
-fi
+# Each compiler is an entry of the machine's store (scripts/deps/store.sh), made once for its recipe's digest, whichever
+# tree asks, and read where it is.
+glslang="$(scripts/deps/store.sh ensure glslang "$(scripts/deps/glslang.sh --recipe)" -- scripts/deps/glslang.sh)"
+dxc="$(scripts/deps/store.sh ensure dxc "$(scripts/deps/dxc.sh --recipe)" -- scripts/deps/dxc.sh)"
 
 for source in client/media/src/encode/screen/shader/*.comp; do
   out="${1:-$(dirname "$source")}"
   mkdir -p "$out"
   words="$(mktemp)"
-  build/deps/bin/glslangValidator -V --target-env vulkan1.3 -x -o "$words" "$source" >&2
+  "$glslang/bin/glslangValidator" -V --target-env vulkan1.3 -x -o "$words" "$source" >&2
   { echo "["; cat "$words"; echo "]"; } > "$out/$(basename "${source%.comp}").spv.inc"
   rm -f "$words"
 done
@@ -31,7 +28,7 @@ for source in client/media/src/encode/screen/shader/*.hlsl; do
   out="${1:-$(dirname "$source")}"
   mkdir -p "$out"
   binary="$(mktemp)"
-  LD_LIBRARY_PATH="$PWD/build/deps/dxc/lib" build/deps/dxc/bin/dxc -T cs_6_0 -E main -O3 -Qstrip_debug -Qstrip_reflect \
+  LD_LIBRARY_PATH="$dxc/dxc/lib" "$dxc/dxc/bin/dxc" -T cs_6_0 -E main -O3 -Qstrip_debug -Qstrip_reflect \
     -Fo "$binary" "$source" >&2
   {
     echo "["

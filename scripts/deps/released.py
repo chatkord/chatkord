@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Fails when a git pin's retiring release is published, a native source a recipe pins by tag has a later release,
 or one it pins by branch (a project that publishes no tags) has moved past the pinned commit; when the engine crates
-(webrtc-sys, libwebrtc) or the engine's branch have a later release; when the newest stable Rust is not
-rust-toolchain.toml's; or when mise has a later release than the Containerfile's.
-A base image's digest is tools/gate/images.py's, run beside this by .github/workflows/audit.yml.
+(webrtc-sys, libwebrtc) or the engine's branch have a later release; or when the newest stable Rust is not
+rust-toolchain.toml's. Images, actions and mise are pinned in tools/pins.toml and watched by tools/gate/watch.py,
+which .github/workflows/audit.yml runs beside this.
 Prints one line per finding and nothing else when none is. A locked crate behind is not a finding:
 .github/workflows/update.yml moves the locks once a month.
 
@@ -27,7 +27,6 @@ INDEX = "https://index.crates.io"
 FFMPEG = "https://github.com/FFmpeg/FFmpeg.git"
 ENGINE_REPOSITORY = "https://github.com/webrtc-sdk/webrtc.git"
 RUST_STABLE = "https://static.rust-lang.org/dist/channel-rust-stable.toml"
-MISE_LATEST = "https://api.github.com/repos/jdx/mise/releases/latest"
 
 
 def run(args, cwd=root):
@@ -177,19 +176,7 @@ def newer_toolchain(toolchain, channel):
     return [f"rust-toolchain.toml: Rust {newest} is stable (pinned {pinned})"] if version(newest) > version(pinned) else []
 
 
-def newer_mise(dockerfile, latest):
-    """A finding when mise's latest release (a GitHub release answer) is later than the Containerfile's `MISE_VERSION`."""
-    pinned = re.search(r"^ARG MISE_VERSION=(\S+)$", dockerfile, re.MULTILINE)
-    if not pinned:
-        sys.exit("FAIL: scripts/ci/builder.Containerfile names no MISE_VERSION")
-    newest = json.loads(latest)["tag_name"].removeprefix("v")
-    # mise numbers its releases by year and month: 2026.10.25 is a (year, month, patch) like any other.
-    return [f"scripts/ci/builder.Containerfile: mise {newest} is released (pinned {pinned.group(1)})"] if (
-        version(newest) and version(newest) > version(pinned.group(1))) else []
-
-
 def self_test():
-    dockerfile = "FROM docker.io/library/rust:1.100.1-trixie AS base\nARG MISE_VERSION=2026.10.25\n"
     recipe = "declare -A VERSION=([webrtc-sys]=0.3.54 [libwebrtc]=0.4.1)\nENGINE_BRANCH=m150_release\n"
     pins, branch = engine_pins(recipe)
     channel = '[pkg.rust]\nversion = "1.101.0 (abcdef0 2026-11-01)"\n'
@@ -206,9 +193,6 @@ def self_test():
         "the same engine branch is no finding": (later_branch(branch, ["refs/heads/m150_release", "refs/heads/dev"]), []),
         "a later stable Rust is found": (newer_toolchain(toolchain, channel), ["rust-toolchain.toml: Rust 1.101.0 is stable (pinned 1.100.1)"]),
         "the stable Rust itself is no finding": (newer_toolchain(toolchain, channel.replace("1.101.0", "1.100.1")), []),
-        "a later mise is found": (newer_mise(dockerfile, '{"tag_name": "v2026.11.2"}'),
-                                  ["scripts/ci/builder.Containerfile: mise 2026.11.2 is released (pinned 2026.10.25)"]),
-        "the pinned mise is no finding": (newer_mise(dockerfile, '{"tag_name": "v2026.10.25"}'), []),
         "a later release of a line is a successor, a candidate is not": (
             (successor(release("mesa-26.2.6"), release("mesa-26.3.0")), release("v1.0.0-rc1")), (True, None)),
     }
@@ -252,7 +236,6 @@ def main():
     heads = run(["git", "ls-remote", "--heads", ENGINE_REPOSITORY, "refs/heads/m*_release"]).stdout.split()[1::2]
     findings += later_branch(branch, heads)
     findings += newer_toolchain(read("rust-toolchain.toml"), get(RUST_STABLE)[1])
-    findings += newer_mise(read("scripts/ci/builder.Containerfile"), get(MISE_LATEST)[1])
     for finding in findings:
         print(finding)
     return 1 if findings else 0

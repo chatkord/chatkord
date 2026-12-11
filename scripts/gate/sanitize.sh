@@ -14,7 +14,7 @@ root=$PWD
 # The nightly every sanitizer run is built with, one dated toolchain named once.
 NIGHTLY=nightly-2026-11-17
 
-[[ "$(uname -s)" == Linux ]] || { echo "FAIL: the sanitizer runs are Linux only"; exit 1; }
+[[ "$(uname -s)" == Linux ]] || { echo "FAIL: the sanitizer runs are Linux only" >&2; exit 1; }
 mode="${1:-}"
 case "$mode" in fuzz | lab) ;; *) echo "usage: sanitize.sh fuzz [SECONDS] | lab"; exit 2 ;; esac
 
@@ -22,14 +22,14 @@ case "$mode" in fuzz | lab) ;; *) echo "usage: sanitize.sh fuzz [SECONDS] | lab"
 rustup toolchain install "$NIGHTLY" --profile minimal --component rustfmt
 # One AddressSanitizer runtime, clang's: a machine without it is told so here, not deep in a build.
 printf 'int main(void) { return 0; }\n' | clang -fsanitize=address -x c - -o /dev/null 2>/dev/null || {
-  echo "FAIL: clang cannot link AddressSanitizer: install its runtime (Fedora: compiler-rt; Debian, Ubuntu: libclang-rt-dev)"
+  echo "FAIL: clang cannot link AddressSanitizer: install its runtime (Fedora: compiler-rt; Debian, Ubuntu: libclang-rt-dev)" >&2
   exit 1
 }
 [[ "$(SANITIZE=address scripts/deps/ffmpeg.sh --recipe)" == "$(cat build/deps-asan/.recipe 2>/dev/null)" ]] ||
   SANITIZE=address scripts/deps/ffmpeg.sh
 # cargo-fuzz at the version mise.toml pins, for a machine without mise.
 fuzz_version=$(sed -n 's/^"cargo:cargo-fuzz" = { version = "\([^"]*\)".*/\1/p' mise.toml)
-cargo fuzz --version 2>/dev/null | grep -qF "$fuzz_version" || cargo install --locked cargo-fuzz --version "$fuzz_version"
+[[ "$(cargo fuzz --version 2>/dev/null)" == *"$fuzz_version"* ]] || cargo install --locked cargo-fuzz --version "$fuzz_version"
 
 mkdir -p build/sanitize
 log="build/sanitize/$mode.log"
@@ -40,8 +40,9 @@ export ASAN_OPTIONS=detect_leaks=0
 # cc gives the build scripts' C Rust's target triple, under which Fedora's clang has no sanitizer runtime,
 # so clang's own triple is passed last; cc drops its default warnings once CFLAGS is set, so they are restated.
 export CC=clang CXX=clang++
-export CFLAGS_x86_64_unknown_linux_gnu="--target=$(clang -print-target-triple) -Wall -Wextra"
-export CXXFLAGS_x86_64_unknown_linux_gnu="--target=$(clang -print-target-triple) -Wall -Wextra"
+triple="$(clang -print-target-triple)"
+export CFLAGS_x86_64_unknown_linux_gnu="--target=$triple -Wall -Wextra"
+export CXXFLAGS_x86_64_unknown_linux_gnu="--target=$triple -Wall -Wextra"
 # A tree apart from the gate's, so neither rebuilds the other.
 export CARGO_TARGET_DIR="$root/build/target/asan"
 

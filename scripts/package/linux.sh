@@ -35,7 +35,9 @@ metainfo_checked() {
   local said
   said=$(appstreamcli validate --no-net "$1" || true)
   echo "$said"
-  ! grep -E '^[WE]: ' <<< "$said" | grep -vE ': (cid-desktopapp-is-not-rdns|url-homepage-missing)( |$)' | grep -q .
+  local rest
+  rest=$(grep -E '^[WE]: ' <<< "$said" | grep -vE ': (cid-desktopapp-is-not-rdns|url-homepage-missing)( |$)' || true)
+  [[ -z "$rest" ]]
 }
 
 appimage() {
@@ -85,16 +87,17 @@ EOF
   # The recipe that made what the AppImage carries, for anyone who rebuilds it, as the GPL of FFmpeg and x264 asks.
   local recipe="$dir/usr/share/doc/$CHANNEL_ID/recipe"
   mkdir -p "$recipe"
+  # shellcheck disable=SC2154  # channel_env is set by channel.sh
   cp "$channel_env" scripts/package/channel.sh scripts/package/linux.sh scripts/package/linux.env \
     scripts/package/va-system-drivers.txt scripts/package/budget.sh scripts/deps/ffmpeg.sh scripts/deps/libs.sh \
     scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/mesa.sh scripts/deps/source.sh \
     scripts/deps/webrtc.sh "$recipe/"
-  cp -r patches/webrtc "$recipe/webrtc-patches"
-  cp -r patches/ffmpeg "$recipe/ffmpeg-patches"
+  cp -R patches/webrtc "$recipe/webrtc-patches"
+  cp -R patches/ffmpeg "$recipe/ffmpeg-patches"
 
   desktop-file-validate "$dir/$CHANNEL_ID.desktop"
   metainfo_checked "$dir/usr/share/metainfo/$CHANNEL_ID.metainfo.xml" ||
-    { echo "FAIL: the metainfo has a warning not let through"; exit 1; }
+    { echo "FAIL: the metainfo has a warning not let through" >&2; exit 1; }
   bash scripts/package/glibc-floor.sh "$dir"
   # Every time and owner in the image is the commit's and root's, so the same commit makes the same AppImage.
   local made="build/package/$CHANNEL_FILE-$version-x86_64.AppImage" epoch
@@ -112,7 +115,7 @@ case "${1:-}" in
   "")
     # shellcheck source=../../tools/find-python.sh
     . tools/find-python.sh
-    [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
+    [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
     version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
     if [[ ! -f "$runtime" ]]; then
       mkdir -p build/tools
@@ -122,7 +125,7 @@ case "${1:-}" in
         "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_RELEASE/runtime-x86_64"
     fi
     [[ "$(sha256sum "$runtime" | cut -d' ' -f1)" == "$RUNTIME_SHA256" ]] ||
-      { rm -f "$runtime"; echo "FAIL: $runtime is not AppImage's runtime $RUNTIME_RELEASE"; exit 1; }
+      { rm -f "$runtime"; echo "FAIL: $runtime is not AppImage's runtime $RUNTIME_RELEASE" >&2; exit 1; }
     # The builder's build/ is the tree's build/builder: the runtime goes in, the AppImage comes out.
     mkdir -p build/builder/tools build/package
     cp "$runtime" "build/builder/${runtime#build/}"

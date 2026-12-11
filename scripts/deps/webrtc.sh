@@ -60,6 +60,12 @@ export GIT_AUTHOR_DATE="2026-01-01T00:00:00+0000" GIT_COMMITTER_DATE="2026-01-01
 # The series in its numbered order, which a glob breaks from the tenth patch on (10- sorts before 2-).
 ordered() { printf '%s\n' "$1"/*.patch | sort -V; }
 concat() { local f; while IFS= read -r f; do cat "$f"; done < <(ordered "$1"); }
+# shellcheck source=stamp.sh
+. "$ROOT/scripts/deps/stamp.sh"
+# The same bytes as always, so a tree's patched sources stay current: this script, then the series in its order.
+recipe_files() { echo scripts/deps/webrtc.sh; ordered patches/webrtc; }
+recipe_words() { :; }
+recipe_flag "$@"
 g() { git -c core.autocrlf=false -c core.safecrlf=false -c core.hooksPath=/dev/null -c commit.gpgsign=false -C "$repo" "$@"; }
 
 # Writes the commits of the repository in $repo after its first as N-<concern>.patch into $1.
@@ -70,7 +76,7 @@ series() {
   for commit in $(g rev-list --reverse "$base..HEAD"); do
     subject=$(g log -1 --format=%s "$commit")
     concern=${subject%%:*}
-    [[ "$concern" =~ ^[a-z0-9-]+$ ]] || { echo "FAIL: commit '$subject' is not '<concern>: what it does'; fold a fixup with \`diff\`"; exit 1; }
+    [[ "$concern" =~ ^[a-z0-9-]+$ ]] || { echo "FAIL: commit '$subject' is not '<concern>: what it does'; fold a fixup with \`diff\`" >&2; exit 1; }
     n=$((n + 1))
     g format-patch --no-signature --zero-commit --no-stat --no-numbered -1 --stdout "$commit" > "$dir/$n-$concern.patch"
   done
@@ -78,14 +84,14 @@ series() {
 
 if [ "${1:-}" = diff ]; then
   repo=$OUT/patched
-  [ -d "$repo/.git" ] || { echo "FAIL: $repo is not unpacked; run scripts/deps/webrtc.sh"; exit 1; }
-  [ -z "$(g status --porcelain)" ] || { echo "FAIL: $repo has changes not committed; commit them as a fixup of their concern's commit"; exit 1; }
+  [ -d "$repo/.git" ] || { echo "FAIL: $repo is not unpacked; run scripts/deps/webrtc.sh" >&2; exit 1; }
+  [ -z "$(g status --porcelain)" ] || { echo "FAIL: $repo has changes not committed; commit them as a fixup of their concern's commit" >&2; exit 1; }
   if [ -n "$(g log --format=%s | grep '^fixup! ' || true)" ]; then
     GIT_SEQUENCE_EDITOR=true g rebase -q -i --autosquash "$(g rev-list --max-parents=0 HEAD)"
   fi
   rm -rf "$OUT/series" && series "$OUT/series"
   rm -f "$ROOT"/patches/webrtc/*.patch && cp "$OUT"/series/*.patch "$ROOT/patches/webrtc/" && rm -rf "$OUT/series"
-  concat "$ROOT/patches/webrtc" | sha256sum > "$OUT/.applied"
+  concat "$ROOT/patches/webrtc" | digest_stream > "$OUT/.applied"
   echo "wrote patches/webrtc/*.patch"
   exit 0
 fi
@@ -113,12 +119,12 @@ rename_copies() (
     # code (and says so for each object). rust-objcopy's run path misses the toolchain's own libLLVM.
     local sysroot host
     sysroot=$(rustc --print sysroot) && host=$(rustc -vV | sed -n 's/^host: //p')
-    [ -x "$sysroot/lib/rustlib/$host/bin/rust-objcopy" ] || { echo "FAIL: the Rust toolchain carries no rust-objcopy"; exit 1; }
+    [ -x "$sysroot/lib/rustlib/$host/bin/rust-objcopy" ] || { echo "FAIL: the Rust toolchain carries no rust-objcopy" >&2; exit 1; }
     rust_objcopy() { LD_LIBRARY_PATH="$sysroot/lib" "$sysroot/lib/rustlib/$host/bin/rust-objcopy" "$@"; }
-    nm=nm; objcopy=rust_objcopy; strip_file=
+    nm="nm"; objcopy="rust_objcopy"; strip_file=''
   else
     for tool in llvm-nm llvm-objcopy llvm-readobj llvm-ar; do
-      [ -n "$(llvm_tool "$tool")" ] || { echo "FAIL: $tool is needed to rename the engine's FFmpeg; run it under mise, whose LLVM it is (mise install)"; exit 1; }
+      [ -n "$(llvm_tool "$tool")" ] || { echo "FAIL: $tool is needed to rename the engine's FFmpeg; run it under mise, whose LLVM it is (mise install)" >&2; exit 1; }
     done
     nm=$(llvm_tool llvm-nm); objcopy=$(llvm_tool llvm-objcopy)
     # NASM's objects carry a `.file` record with an empty name, and llvm-objcopy then writes the object with no symbols
@@ -137,11 +143,11 @@ rename_copies() (
     }
     END { for (i = 1; i <= count; i++) if (ffmpeg[members[i]]) print symbols[i] " webrtc_" symbols[i] }
   ' "$lib.defined" | sort -u > "$map"
-  [ -s "$map" ] || { echo "FAIL: the engine no longer carries an FFmpeg to rename; drop the rename from $0"; exit 1; }
+  [ -s "$map" ] || { echo "FAIL: the engine no longer carries an FFmpeg to rename; drop the rename from $0" >&2; exit 1; }
   if [ -n "$RENAME_DAV1D" ]; then
     awk -v prefix="$RENAME_DAV1D" 'NF >= 3 && index($NF, prefix) == 1 { print $NF " webrtc_" $NF }' "$lib.defined" |
       sort -u > "$map.dav1d"
-    [ -s "$map.dav1d" ] || { echo "FAIL: the engine no longer carries a dav1d to rename; drop RENAME_DAV1D from $0"; exit 1; }
+    [ -s "$map.dav1d" ] || { echo "FAIL: the engine no longer carries a dav1d to rename; drop RENAME_DAV1D from $0" >&2; exit 1; }
     sort -u -o "$map" "$map" "$map.dav1d" && rm "$map.dav1d"
   fi
   rm "$lib.defined"
@@ -186,7 +192,7 @@ unlist_includes() {
         printf "%s", out }
     ' "$lib.drectve" > "$lib.drectve.new"
     size=$(wc -c < "$lib.drectve")
-    [ "$size" = "$(wc -c < "$lib.drectve.new")" ] || { echo "FAIL: the linker directives of $member changed length"; exit 1; }
+    [ "$size" = "$(wc -c < "$lib.drectve.new")" ] || { echo "FAIL: the linker directives of $member changed length" >&2; exit 1; }
     "$objcopy" --update-section=.drectve="$lib.drectve.new" "$lib.work/$member"
     (cd "$lib.work" && "$ar" rP "../$lib" "$member")
   done < "$lib.members"
@@ -195,7 +201,7 @@ unlist_includes() {
 
 # What the unpacked engine in $1 must read as: the zip's digest, the rename's, and the renamed archive's.
 engine_stamp() {
-  echo "$ENGINE_SHA256 $(printf '%s' "$RENAME_PREFIXES${RENAME_DAV1D:+ $RENAME_DAV1D} $RENAME_TOOL" | sha256sum | cut -d' ' -f1) $(sha256sum "$1/$ENGINE_ARCHIVE" 2>/dev/null | cut -d' ' -f1)"
+  echo "$ENGINE_SHA256 $(printf '%s' "$RENAME_PREFIXES${RENAME_DAV1D:+ $RENAME_DAV1D} $RENAME_TOOL" | digest_stream) $(sha256sum "$1/$ENGINE_ARCHIVE" 2>/dev/null | cut -d' ' -f1)"
 }
 
 # The engine: fetched here rather than by webrtc-sys-build, which checks no digest.
@@ -203,10 +209,10 @@ if [ "$(cat "$OUT/prebuilt/.sha256" 2>/dev/null)" != "$(engine_stamp "$OUT/prebu
   zip=$OUT/download/$ENGINE_TAG-$ENGINE_TRIPLE.zip
   mkdir -p "$OUT/download"
   [ -f "$zip" ] || download "$zip" "https://github.com/livekit/rust-sdks/releases/download/$ENGINE_TAG/webrtc-$ENGINE_TRIPLE.zip"
-  [ "$(sha256sum "$zip" | cut -d' ' -f1)" = "$ENGINE_SHA256" ] || { echo "FAIL: $zip is not the published engine $ENGINE_TAG"; exit 1; }
+  [ "$(sha256sum "$zip" | cut -d' ' -f1)" = "$ENGINE_SHA256" ] || { echo "FAIL: $zip is not the published engine $ENGINE_TAG" >&2; exit 1; }
   # shellcheck source=../../tools/find-python.sh
   . "$ROOT/tools/find-python.sh"
-  [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to unpack the engine"; exit 1; }
+  [ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ to unpack the engine" >&2; exit 1; }
   # Unpacked beside the engine in use and swapped in whole, so a failed unpack leaves that one in place.
   rm -rf "$OUT/prebuilt.tmp"
   $PYTHON -I -m zipfile -e "$zip" "$OUT/prebuilt.tmp"
@@ -216,7 +222,7 @@ if [ "$(cat "$OUT/prebuilt/.sha256" 2>/dev/null)" != "$(engine_stamp "$OUT/prebu
   rm -rf "$OUT/prebuilt" && mv "$OUT/prebuilt.tmp/$ENGINE_TRIPLE" "$OUT/prebuilt" && rm -rf "$OUT/prebuilt.tmp"
 fi
 
-recipe=$({ cat "$ROOT/scripts/deps/webrtc.sh"; concat "$ROOT/patches/webrtc"; } | sha256sum | cut -d' ' -f1)
+recipe=$(recipe)
 [ "$(cat "$OUT/.recipe" 2>/dev/null)" = "$recipe" ] && { echo "webrtc patched sources are current"; exit 0; }
 
 # Never throw away edits that are not in the series yet: `patched/` is where the series is written from.
@@ -224,12 +230,12 @@ repo=$OUT/patched
 if [ -d "$repo/.git" ]; then
   # The series `patched/` was built from: a series that changed since (a pull, a rebase) is not an unsaved edit.
   applied=$(cat "$OUT/.applied" 2>/dev/null || true)
-  saved=$(concat "$ROOT/patches/webrtc" | sha256sum)
+  saved=$(concat "$ROOT/patches/webrtc" | digest_stream)
   rm -rf "$OUT/series" && series "$OUT/series"
-  mine=$(concat "$OUT/series" | sha256sum)
+  mine=$(concat "$OUT/series" | digest_stream)
   rm -rf "$OUT/series"
   if [ -n "$(g status --porcelain)" ] || { [ "$mine" != "$saved" ] && [ "$mine" != "$applied" ]; }; then
-    echo "FAIL: $repo has changes the series lacks; commit them as a fixup and run scripts/deps/webrtc.sh diff to keep them, or delete it to drop them"
+    echo "FAIL: $repo has changes the series lacks; commit them as a fixup and run scripts/deps/webrtc.sh diff to keep them, or delete it to drop them" >&2
     exit 1
   fi
 fi
@@ -242,7 +248,7 @@ for crate in $CRATES; do
   version=${VERSION[$crate]}; want=${SHA256[$crate]}
   file=$OUT/download/$crate-$version.crate
   [ -f "$file" ] || download "$file" "https://static.crates.io/crates/$crate/$crate-$version.crate"
-  [ "$(sha256sum "$file" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL: $crate $version is not the published crate"; exit 1; }
+  [ "$(sha256sum "$file" | cut -d' ' -f1)" = "$want" ] || { echo "FAIL: $crate $version is not the published crate" >&2; exit 1; }
   # On stdin: GNU tar reads a Windows drive (`D:`) in an archive's name as a remote host.
   mkdir -p "$next/patched/$crate"; tar -xzf - -C "$next/patched/$crate" --strip-components=1 < "$file"
 done
@@ -251,9 +257,9 @@ repo=$next/patched
 git -c init.defaultBranch=main init -q "$repo"
 g add -A -f && g commit -q -m "base"
 while IFS= read -r p; do
-  g am -q --no-gpg-sign "$p" || { echo "FAIL: $(basename "$p") does not apply to the pinned crates"; exit 1; }
+  g am -q --no-gpg-sign "$p" || { echo "FAIL: $(basename "$p") does not apply to the pinned crates" >&2; exit 1; }
 done < <(ordered "$ROOT/patches/webrtc")
 rm -rf "$OUT/pristine" "$OUT/patched" && mv "$next/patched" "$OUT/" && rmdir "$next"
-concat "$ROOT/patches/webrtc" | sha256sum > "$OUT/.applied"
+concat "$ROOT/patches/webrtc" | digest_stream > "$OUT/.applied"
 echo "$recipe" > "$OUT/.recipe"
 echo "webrtc-sys and libwebrtc patched into $OUT/patched, engine $ENGINE_TAG (webrtc-sdk $ENGINE_BRANCH at $ENGINE_SOURCE) in $OUT/prebuilt"

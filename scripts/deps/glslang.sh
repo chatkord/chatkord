@@ -5,13 +5,18 @@
 # ships; the client carries no shader compiler.
 #
 # Usage: scripts/deps/glslang.sh        (needs cmake, ninja, a C++ compiler, git)
-# Output: build/deps/bin/glslangValidator
+# Output: $PREFIX/bin/glslangValidator (scripts/shaders.sh asks the store for it)
 set -euo pipefail
 
 # A tag AND the commit it must be, so a moved tag fails the build instead of changing it.
 GLSLANG_TAG=16.6.0; GLSLANG_COMMIT=e1b562a8bed273a02f30b59b66a5d499793cede5
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=stamp.sh
+. "$ROOT/scripts/deps/stamp.sh"
+recipe_files() { echo scripts/deps/glslang.sh; }
+recipe_words() { :; }
+recipe_flag "$@"
 PREFIX=${PREFIX:-$ROOT/build/deps}
 SRC=${SRC:-$ROOT/build/deps-src}
 mkdir -p "$PREFIX" "$SRC"
@@ -24,5 +29,4 @@ made_here "$SRC/glslang/build"
 cmake -S "$SRC/glslang" -B "$SRC/glslang/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DENABLE_OPT=OFF -DENABLE_HLSL=OFF -DENABLE_GLSLANG_BINARIES=ON -DGLSLANG_TESTS=OFF -DBUILD_EXTERNAL=OFF >/dev/null
 cmake --build "$SRC/glslang/build" --target install >/dev/null
-sha256sum scripts/deps/glslang.sh > "$PREFIX/.glslang-recipe"
 echo "glslang $GLSLANG_TAG built into $PREFIX"

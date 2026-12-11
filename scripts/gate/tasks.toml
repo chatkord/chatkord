@@ -2,15 +2,15 @@
 # repository shares are chatkord-tools' (tools/gate/tasks.toml); these are this repository's own, each one bash script
 # (Git Bash on Windows) under scripts/gate, so the same line runs under sh and cmd.
 ["gate:fast"]
-description = "The pins, the git hooks, the privacy guard, formatting, links, the lints and dependencies"
-depends = ["gate:hooks", "gate:privacy", "gate:fmt", "gate:links", "gate:lints", "gate:deny", "gate:rules", "gate:android"]
+description = "The pins, the git hooks, the privacy guard, formatting, links, the lints, dependencies and the tooling; it builds nothing"
+depends = ["gate:hooks", "gate:privacy", "gate:fmt", "gate:links", "gate:lints", "gate:deny", "gate:rules", "gate:tooling"]
 run = "echo 'GATE: pass (fast)'"
 
 [gate]
 description = "The fast checks, then every workspace's lints and tests"
 run = "bash scripts/gate/gate.sh"
 
-# The portable core builds for Android: nothing in it may need a desktop.
+# The portable core builds for Android: nothing in it may need a desktop. It compiles, so it is the gate's, not gate:fast's.
 ["gate:android"]
 depends = ["gate:pinned", "gate:toolchain"]
 run = "bash scripts/gate/android.sh"

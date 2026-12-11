@@ -15,13 +15,12 @@ LIBVA_TAG=2.24.1;               LIBVA_COMMIT=710eb465c6277ee2cac3e6948767b01eebe
 VULKAN_HEADERS_TAG=v1.4.368;    VULKAN_HEADERS_COMMIT=88487f687f3100ebe1d3559a8a34d971ee85b977
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-recipe() {
-  (cd "$ROOT" && sha256sum scripts/deps/libs.sh scripts/deps/source.sh scripts/package/linux.env \
-    scripts/package/va-system-drivers.txt)
-  # An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again.
-  echo "in $ROOT"
-}
-[ "${1:-}" = --recipe ] && { recipe; exit 0; }
+# shellcheck source=stamp.sh
+. "$ROOT/scripts/deps/stamp.sh"
+recipe_files() { printf '%s\n' scripts/deps/libs.sh scripts/deps/source.sh scripts/package/linux.env scripts/package/va-system-drivers.txt; }
+# An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again.
+recipe_words() { echo "in $ROOT"; }
+recipe_flag "$@"
 # shellcheck source=../package/linux.env
 . "$ROOT/scripts/package/linux.env"
 PREFIX=${PREFIX:-$ROOT/build/deps}

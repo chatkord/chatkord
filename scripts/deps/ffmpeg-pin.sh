@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # variables read by the recipes that source this file
 # The one FFmpeg both systems build (scripts/deps/ffmpeg.sh, scripts/deps/ffmpeg-windows.sh), sourced by each.
 # A commit on master, not a release, until FFMPEG_UNTIL replaces it (scripts/deps/released.py watches for it): n9.0.2's D3D12 decode gives a reference picture a new slot
 # each time the frame pool hands back a picture it made before, so on a GPU that wants reference-only allocations
@@ -34,7 +35,7 @@ fetch_ffmpeg () {  # fetch_ffmpeg <dir>
     git -C "$1" fetch -q --depth 1 "$FFMPEG_URL" "$FFMPEG_COMMIT"
     git -C "$1" -c advice.detachedHead=false checkout -q --force FETCH_HEAD
   fi
-  [ "$(git -C "$1" rev-parse HEAD)" = "$FFMPEG_COMMIT" ] || { echo "FAIL: FFmpeg is not $FFMPEG_COMMIT"; exit 1; }
+  [ "$(git -C "$1" rev-parse HEAD)" = "$FFMPEG_COMMIT" ] || { echo "FAIL: FFmpeg is not $FFMPEG_COMMIT" >&2; exit 1; }
   git -C "$1" reset -q --hard && git -C "$1" clean -qfdx
-  for p in "$FFMPEG_PATCHES"/*.patch; do git -C "$1" apply "$p" || { echo "FAIL: $p does not apply"; exit 1; }; done
+  for p in "$FFMPEG_PATCHES"/*.patch; do git -C "$1" apply "$p" || { echo "FAIL: $p does not apply" >&2; exit 1; }; done
 }

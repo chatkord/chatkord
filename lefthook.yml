@@ -1,13 +1,18 @@
 # The git hooks (`mise run hooks` installs them). Each refuses with the rule it broke.
+# In order, each only once the one before passed: a commit refused by a check that takes seconds starts no compile.
 pre-commit:
+  piped: true
   commands:
     # What is committed, which the tree's checks below cannot tell from what is not.
     privacy:
+      priority: 1
       run: bash tools/gate/pinned.sh && bash tools/privacy/run.sh --staged
     fast:
+      priority: 2
       run: mise run gate:fast
     # What gate:fast leaves to the gate, as it builds: clippy over the packages the commit touches and their dependents.
     clippy:
+      priority: 3
       run: bash scripts/gate/clippy-touched.sh
 # A push to main only of a tip that passed the gate whole (tools/gate/record.py).
 pre-push:

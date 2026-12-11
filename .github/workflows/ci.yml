@@ -1,18 +1,19 @@
 name: gate
 
-# CI as tiers: checks that build nothing, then each workspace a pull request reaches, linted and
-# tested on Linux in the builder image and on Windows, and one `conclusion` the ruleset requires. CI proves a change
-# once, where it reaches main; a prose-only pull request is covered by the link check gate:fast runs at each commit.
-# main.yml releases only a tree this gate passed, these paths aside (scripts/ci/gated.py reads them
-# from here).
+# CI as tiers: the checks that build nothing run once (`lint`), then each workspace a pull request reaches is built and
+# tested on Linux in the builder image (which skips them: GATE_SKIP_FAST), Windows weekly, monthly and when asked, and
+# one `conclusion` the ruleset requires, which reports whatever happened. No path is ignored beside a required check: a
+# pull request that reaches no workspace (scripts/ci/changes.py) skips the builds and still reports.
+# main.yml releases only a tree this gate passed (scripts/ci/gated.py reads it from here).
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ["**.md"]
-  # Every workspace with cold caches on the 1st of every month, the day the Actions quota resets: with a run the
+  # Every workspace, Windows too, on the 1st of every month, the day the Actions quota resets: with a run the
   # maintainer starts, the only runs that save the caches pull requests restore; it re-proves what a selection left out.
   schedule:
     - cron: "43 4 1 * *"
+    # Mondays: Windows alone, which no pull request runs; every other job skips this one.
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 # A newer push to the same pull request stops its older run.
@@ -33,22 +34,30 @@ env:
   # A 4-core, 16 GB runner: three clippy jobs and two test links at about 1.1 GB each.
   GATE_CHECK_JOBS: "3"
   GATE_BUILD_JOBS: "2"
-  # The private terms reach only the privacy job, never a job that runs a build script; every other run of
+  # `lint` ran gate:fast; the builds do not run it again.
+  GATE_SKIP_FAST: "1"
+  # The private terms reach only the lint job's guard steps, never a job that runs a build script; every other run of
   # the guard says it did not read them rather than failing.
   PRIVACY_TERMS_UNAVAILABLE: "1"
 
 jobs:
-  # The privacy guard over the private terms, in a job of its own: it restores no cache and installs only gitleaks, so
-  # no code a dependency wrote runs on this runner before the secret does.
-  privacy:
+  # Everything that builds nothing (`mise run gate:fast`), and the privacy guard over the private terms. The secret is in
+  # the environment of the two guard steps only, which run before anything but gitleaks is installed, so no code a
+  # dependency wrote runs on this runner before the secret does.
+  lint:
+    needs: changes
+    if: github.event.schedule != '17 3 * * 1'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # Every commit and tag, as a person's own gate sees them.
         with:
           submodules: true
+          fetch-depth: 0
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      # A `cargo:` tool is compiled, running its dependencies' build scripts: the rest is installed after the guard.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: aqua:gitleaks/gitleaks
           cache: false
@@ -59,19 +68,16 @@ jobs:
           PRIVACY_TERMS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork && '1' || '' }}
           MISE_AUTO_INSTALL: "false"
         run: bash tools/privacy/run.sh
-
-  # Everything that builds nothing: the privacy guard, formatting, links, the lints, dependencies.
-  lint:
-    needs: changes
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # Every commit and tag, as a person's own gate sees them.
-        with:
-          submodules: true
-          fetch-depth: 0
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      # Every commit message and file name of the pull request stays in the history, whatever the tip holds.
+      - name: The privacy guard over the pull request's commits
+        if: github.event_name == 'pull_request'
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+          PRIVACY_TERMS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork && '1' || '' }}
+          MISE_AUTO_INSTALL: "false"
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/privacy/run.sh --range "$BASE..$HEAD"
       # The engine's download, which webrtc.sh checks by its digest wherever it came from.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -82,6 +88,7 @@ jobs:
         with:
           path: ~/.cargo/registry
           key: lint-registry-${{ needs.changes.outputs.locks }}
+      - run: mise install
       - run: mise run gate:fast
       - if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && success()
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -99,11 +106,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - id: reached
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          # changes.py reads the workspaces' edges from `cargo metadata`, which needs no particular toolchain.
+          RUSTUP_TOOLCHAIN: stable
         run: |
           if [ -n "$BASE" ]; then reached="$(python3 -I scripts/ci/changes.py "$BASE")"; else reached="$(python3 -I scripts/ci/changes.py --all)"; fi
           echo "workspaces=$reached" >> "$GITHUB_OUTPUT"
@@ -116,7 +126,7 @@ jobs:
 
   builder:
     needs: changes
-    if: needs.changes.outputs.workspaces != ''
+    if: needs.changes.outputs.workspaces != '' && github.event.schedule != '17 3 * * 1'
     uses: ./.github/workflows/builder.yml
     permissions:
       contents: read
@@ -125,6 +135,7 @@ jobs:
   # The gate in the builder image, as `scripts/ci/builder.sh run` reproduces it on any machine.
   linux:
     needs: [changes, builder]
+    if: needs.changes.outputs.workspaces != '' && github.event.schedule != '17 3 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -142,11 +153,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - name: Free the runner's disk
         run: scripts/ci/free-disk.sh
       - name: Log in to GHCR and pull the builder
+        id: pulled
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -158,17 +171,28 @@ jobs:
             echo "server: $(docker image inspect --format '{{index .RepoDigests 0}}' "$CHATKORD_SERVER_BASE")"
           fi
       - run: echo "CHATKORD_BUILDER=${IMAGE%:*}" >> "$GITHUB_ENV"
-      # The dependencies' build and the registry, the workspace's own crates pruned, keyed on the locks and the
-      # builder's toolchain (asked inside it); saved only by a run the maintainer starts, which pull requests restore.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The SQLite the test shell is built from, as tools/pins.toml pins it: the key of its cached source.
+      - name: Read the SQLite pin
+        id: sqlite
+        run: python3 -I tools/gate/pins.py list sqlite | awk '{ print "sqlite_" $1 "=" $2 }' >> "$GITHUB_OUTPUT"
+      # Only cargo's registry is cached, never a target tree: a tree is several GB a run, which fills a runner's disk
+      # and GitHub's 10 GB store, so a pull request builds its crates cold. Saved only by a run the maintainer starts.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          workspaces: client -> ../build/builder/target
-          cache-directories: build/builder/cargo-registry
-          cache-bin: "false"
-          cmd-format: ${{ github.workspace }}/scripts/ci/builder.sh run sh -c 'cd client && {0}'
-          save-if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          path: build/builder/cargo-registry
+          key: linux-registry-${{ needs.changes.outputs.locks }}
+      # The SQLite source the test shell is built from, kept by its pin, so sqlite.org is asked once per release.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/builder/sqlite-src
+          key: sqlite-src-${{ steps.sqlite.outputs.sqlite_sha3_256 }}
       - name: Run the gate in the builder
         run: scripts/ci/builder.sh run mise run gate
+      - if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && success()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/builder/cargo-registry
+          key: linux-registry-${{ needs.changes.outputs.locks }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -176,11 +200,12 @@ jobs:
           path: build/builder/target/tmp/reftest
           if-no-files-found: ignore
 
-  # The same gate on Windows: what Windows can run, naming each stage it leaves to the Linux job. The runner cannot run
-  # Linux containers, so the shaders, the fuzz targets' lint and the client's tests that start a server are the Linux job's.
+  # The same gate on Windows, every Monday, on the monthly run and when asked, never on a pull request: what Windows can
+  # run, naming each stage it leaves to the Linux job. The runner cannot run Linux containers, so the shaders, the fuzz
+  # targets' lint and the client's tests that start a server are the Linux job's.
   windows:
     needs: changes
-    if: contains(needs.changes.outputs.workspaces, 'client')
+    if: github.event_name != 'pull_request' && contains(needs.changes.outputs.workspaces, 'client')
     runs-on: windows-latest
     timeout-minutes: 150
     defaults:
@@ -192,15 +217,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: true
           fetch-depth: 0
       - uses: ./.github/actions/windows-build
-      # As the Linux job's: the dependencies' build, Skia's included, and the registry, saved only by a run the
-      # maintainer starts.
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: client -> target
-          save-if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      # No target tree is cached here either. Skia is built from source on every Windows run (the static CRT the engine
+      # needs has no prebuilt Skia), and that time is accepted: the job runs weekly and when asked, so its length blocks
+      # no pull request, and a cache of the Skia build is a multi-GB entry in a store that holds 10 GB in all.
       - name: Run the gate
         run: mise run gate
       - if: failure()
@@ -212,7 +235,7 @@ jobs:
 
   # The one check the ruleset requires (.github/rulesets/main.json): every job above passed or was not needed.
   conclusion:
-    needs: [privacy, lint, changes, builder, linux, windows]
+    needs: [lint, changes, builder, linux, windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -222,5 +245,5 @@ jobs:
         run: |
           echo "jobs: $RESULTS"
           for result in $RESULTS; do
-            case "$result" in success | skipped) ;; *) echo "FAIL: a job ended $result"; exit 1 ;; esac
+            case "$result" in success | skipped) ;; *) echo "FAIL: a job ended $result" >&2; exit 1 ;; esac
           done

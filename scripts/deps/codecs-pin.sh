@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034  # variables read by the recipes that source this file
 # The software codecs both FFmpeg recipes build (scripts/deps/ffmpeg.sh, scripts/deps/ffmpeg-windows.sh), sourced by
 # each. A tag is pinned with the commit it must be, so a moved tag fails the build; x264 publishes no release tags, so
 # it is pinned by its stable branch's commit (scripts/deps/released.py says when the branch moves on).

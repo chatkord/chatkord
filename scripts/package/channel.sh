@@ -5,7 +5,7 @@
 channel="${CHATKORD_CHANNEL:-stable}"
 channel_env="client/channel/channels/$channel.env"
 if [[ ! "$channel" =~ ^[a-z]+$ || ! -f "$channel_env" ]]; then
-  echo "FAIL: no channel $channel (CHATKORD_CHANNEL); see client/channel/channels/"
+  echo "FAIL: no channel $channel (CHATKORD_CHANNEL); see client/channel/channels/" >&2
   exit 1
 fi
 # A checkout may have made the file CRLF on Windows.

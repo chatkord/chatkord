@@ -5,9 +5,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=../../tools/find-python.sh
 . tools/find-python.sh
-[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+"; exit 1; }
+[[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
 $PYTHON -I scripts/ci/changes.py --self-test
+$PYTHON -I scripts/ci/gated.py --self-test
+$PYTHON -I tools/gate/record.py --self-test
 $PYTHON -I scripts/package/notices.py --self-test
 $PYTHON -I scripts/deps/released.py --self-test
 $PYTHON -I scripts/release/next.py --self-test
 $PYTHON -I scripts/gate/clippy_touched.py --self-test
+bash scripts/gate/clippy-touched-test.sh
+bash scripts/deps/stamp.sh --self-test
+bash scripts/deps/store.sh --self-test

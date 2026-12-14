@@ -45,6 +45,7 @@ pub mod quick;
 mod reading;
 mod reconnect;
 mod roles;
+mod selecting;
 mod server_about;
 mod server_report;
 mod settings;
@@ -217,7 +218,8 @@ pub use settings_catalogue::{
     Step as RowStep, SubEntry,
 };
 pub use window::{
-    AttachmentEdit, DeletingEmoji, DeletingMessage, EditingAttachment, OpenTopic, OpeningLink, TopicView, profile_width,
+    AttachmentEdit, DeletingEmoji, DeletingMessage, EditingAttachment, OpenTopic, OpeningLink, Passage, PassageMessage,
+    TopicView, profile_width,
 };
 pub use window::{
     Found as SettingsFound, FoundItem, LinkItem, Os, OverrideList, Overrides, PageFound, ProfileCard, ProjectLink,

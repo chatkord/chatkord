@@ -205,7 +205,7 @@ pub struct Discussion {
     /// The menu open on one of its messages.
     pub menu: Option<MenuOf>,
     /// The text selected inside one message.
-    pub(super) selecting: super::selecting::Selecting,
+    pub(super) selecting: super::selected::Selected,
     pub(super) zone: TimeZone,
     /// The measured heights of its rows, from which the rows to build and where the list is are known.
     pub(super) heights: chat::Heights,
@@ -296,7 +296,7 @@ impl Discussion {
             editing: None,
             refused: None,
             menu: None,
-            selecting: super::selecting::Selecting::default(),
+            selecting: super::selected::Selected::default(),
             zone,
             heights: chat::Heights::new(super::rows::FIRST_GUESS),
             keys: Vec::new(),

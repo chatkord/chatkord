@@ -35,6 +35,7 @@ mod header;
 mod layers;
 mod marks;
 mod openers;
+mod passages;
 mod people;
 mod popover;
 mod previews;

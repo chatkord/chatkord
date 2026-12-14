@@ -5,7 +5,7 @@ import { Colors, Motion, Size, Time, Type, TypeLook, Zoom } from "@tokens/tokens
 import { AvatarSize, ButtonVariant, RowKind, StatusMark } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Pictures } from "../components/avatar.slint";
-import { BodyFlow } from "../components/body_flow.slint";
+import { BodyFlow, BodyFlows } from "../components/body_flow.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { ColourDot } from "../components/colour_dot.slint";
 import { Icon } from "../components/icon.slint";
@@ -141,6 +141,8 @@ export component Bio inherits Rectangle {
         key: root.key;
         revision: root.revision;
         said: root.said;
+        selection-start: BodyFlows.passage-key == root.key ? BodyFlows.passage-start : 0;
+        selection-end: BodyFlows.passage-key == root.key ? BodyFlows.passage-end : 0;
         setting: {
             words: root.words,
             code: Type.mono,
@@ -149,6 +151,18 @@ export component Bio inherits Rectangle {
             quote-indent: Size.quote-bar + Size.space-m,
             block-gap: Size.block-gap,
         };
+        pressed(x, y) => {
+            BodyFlows.passage-pressed(root.key, x, y);
+        }
+        dragged(x, y) => {
+            BodyFlows.passage-dragged(root.key, x, y);
+        }
+        released => {
+            BodyFlows.passage-released();
+        }
+        copy-asked => {
+            BodyFlows.passage-copy();
+        }
         linked(at, x, top, bottom) => {
             root.linked(at);
         }

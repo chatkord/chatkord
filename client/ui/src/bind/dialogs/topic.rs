@@ -3,7 +3,7 @@
 
 use crate::bind::person_card;
 use crate::{AppWindow, Dialogs, Send, TopicFormView};
-use screens::{Clicked, PlaceId, Window, WindowMessage};
+use screens::{Clicked, Passage, PlaceId, Window, WindowMessage};
 use slint::{ComponentHandle, SharedString};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,7 +35,14 @@ pub(super) fn view(window: &Window, held: &crate::bind::Held, kept: &Kept) -> To
         return TopicFormView::default();
     };
     let key = format!("topic:{}", shown.channel.as_str());
-    let (laid, revision, said) = person_card::bio(window, place, held, key.clone(), shown.topic);
+    let (laid, revision, said) = person_card::bio(
+        window,
+        place,
+        held,
+        key.clone(),
+        shown.topic,
+        Some(Passage::Topic(shown.place, shown.channel.clone())),
+    );
     *kept.open.borrow_mut() = Some((shown.place, key));
     TopicFormView { key: laid, revision, said }
 }

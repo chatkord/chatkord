@@ -22,6 +22,7 @@ mod members;
 mod menus;
 mod new_pill;
 mod pane;
+mod passages;
 mod person_card;
 mod picker;
 mod place;
@@ -74,6 +75,8 @@ pub(crate) struct Held {
     bottom: RefCell<bottom_bar::Kept>,
     /// What the user panel holds.
     user_panel: RefCell<user_panel::Kept>,
+    /// The bodies of words outside the timeline that can be selected.
+    passages: passages::Kept,
     /// What the open dialog holds.
     dialogs: RefCell<dialogs::Kept>,
     /// What the settings' pages hold.
@@ -100,6 +103,7 @@ impl Held {
             quick: RefCell::new(quick::Kept::new()),
             bottom: RefCell::new(bottom_bar::Kept::new()),
             user_panel: RefCell::new(user_panel::Kept::new()),
+            passages: passages::Kept::new(),
             dialogs: RefCell::new(dialogs::Kept::new()),
             settings: settings::Kept::new(),
             zoom: Cell::new(design::Zoom::DEFAULT.factor()),
@@ -147,6 +151,7 @@ pub(crate) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     clipboard::show(window, ui);
     // A popup is placed once, where it is shown: what it hangs from is laid out first.
     menus::show(window, ui, held);
+    passages::show(window, ui, held);
     held.pictures.borrow_mut().end();
 }
 
@@ -177,6 +182,7 @@ pub(crate) fn wire(ui: &AppWindow, send: &Send, held: &std::rc::Rc<Held>) {
     toast::wire(ui, send);
     tip::wire(ui, held);
     clipboard::wire(ui, send);
+    passages::wire(ui, send, held);
 }
 
 /// How many rows of the panes' lists were built since the window was made: what a list only saying where it is

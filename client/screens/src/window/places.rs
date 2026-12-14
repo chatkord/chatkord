@@ -114,6 +114,8 @@ pub(super) struct Desk {
     pub(super) dialog: Option<Dialog>,
     /// Text for the front end to put on the clipboard.
     pub(super) copying: Option<Copying>,
+    /// The text selected in a topic or a bio.
+    pub(super) passage: crate::selecting::Selecting<super::Passage>,
     /// A role's members, open from its mention.
     pub(super) role_open: Option<(PlaceId, terms::RoleId)>,
     /// The quick switcher, while it is open.

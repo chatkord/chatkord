@@ -73,6 +73,7 @@ mod menu;
 mod message;
 mod new_pill;
 mod pane_pills;
+mod passage;
 mod person;
 mod places;
 mod quick;
@@ -131,6 +132,7 @@ pub use menu::{
 pub use message::{Ask, Message, NotCopied};
 pub use new_pill::{Edge, EdgePills, NewPill};
 pub use notices::Origin;
+pub use passage::{Passage, PassageMessage};
 pub(crate) use person::Edited;
 pub use person::{
     AdminPart, CardFoot, CardForm, CardProfile, CustomLine, CustomRow, NoteSheetMessage, NoteSheetView, PersonCard,
@@ -356,6 +358,7 @@ impl Window {
             self.layout.list_scroll = 0.0;
         }
         self.topic_checked();
+        self.passage_checked();
         self.float_back();
         self.note_visit();
         todo.extend(self.tell_unseen());
@@ -391,6 +394,7 @@ impl Window {
             Message::Rail(id) => return self.on_rail(id, at),
             Message::Home => self.on_home(at),
             Message::OpenTopic(id) => self.open_topic(id),
+            Message::Passage(message) => self.on_passage(message, at),
             Message::Quick(message) => self.on_quick(message, at),
             Message::HomeOpen(id, conversation) => self.on_home_open(id, conversation, at),
             Message::HomeTryAgain => self.on_home_try_again(at),

@@ -7,7 +7,7 @@ use super::place_held::{Colouring, palette, person_avatar, phrase, rgb, said};
 use crate::picture::Painted;
 use crate::{HeldRoleView, PersonCardView};
 use screens::chat::{Around, Body, EmojiId};
-use screens::{CardFoot, CardForm, CardProfile, CustomLine, CustomRow, PersonCard, Place, Window};
+use screens::{CardFoot, CardForm, CardProfile, CustomLine, CustomRow, Passage, PersonCard, Place, Window};
 use slint::{ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Sentence, Text};
@@ -31,13 +31,18 @@ pub(super) fn bio_key(surface: &str, card: &PersonCard) -> String {
 }
 
 /// `text` as a body the way a message's is, held under `key`: its key, its revision and what a screen reader says.
+/// A `passage` makes it selectable, the key naming it to the window.
 pub(super) fn bio(
     window: &Window,
     place: &Place,
     held: &Held,
     key: String,
     text: &str,
+    passage: Option<Passage>,
 ) -> (SharedString, i32, SharedString) {
+    if let Some(passage) = passage {
+        held.passages.note(&key, passage);
+    }
     let words = window.words();
     let opens = |channel: &terms::ChannelId| place.opens_channel(channel);
     let colour = |role: &terms::RoleId| place.role_list().role(role).and_then(|role| role.colour);
@@ -163,7 +168,14 @@ pub(super) fn view(
             let on = card.accent.filter(|_| shown.has_banner).map(screens::colour::rgb);
             shown.notch = crate::theme::rgba(colours.color(design::notch(on)));
             if let Some(text) = written.as_deref().filter(|text| !text.trim().is_empty()) {
-                let (key, revision, said_as) = bio(window, place, held, bio_key(surface, card), text);
+                let (key, revision, said_as) = bio(
+                    window,
+                    place,
+                    held,
+                    bio_key(surface, card),
+                    text,
+                    (card.form != CardForm::Preview).then(|| Passage::Bio(card.open.place, card.open.user_id.clone())),
+                );
                 shown.bio_key = key;
                 shown.bio_revision = revision;
                 shown.bio_said = said_as;

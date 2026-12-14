@@ -1,90 +1,13 @@
-//! Text selected inside one message: kept as byte offsets into the body's flow, never points, so a resize or a scroll
-//! keeps it, with the clicks that place, widen and extend it counted here.
+//! The selection in a timeline: which message's text holds it, read through the one selection every body of words
+//! shares ([`crate::selecting`]), with a message's spoilers as it has opened them.
 
 use super::*;
-use chat::{Around, Body, EmojiId, Flow, Time, TimeSaid};
-use design::DOUBLE_PRESS_WITHIN;
+use crate::selecting::{Laying, Selecting};
+use chat::{Body, EmojiId, Time, TimeSaid};
 use std::ops::Range;
 
-/// Where the pointer is in a message's text, as the front end's layout finds it: offsets into [`Flow::text`].
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Spot {
-    /// The offset the pointer is nearest.
-    pub at: usize,
-    /// The word around it.
-    pub word: Range<usize>,
-    /// The paragraph around it: the stretch between line breaks.
-    pub paragraph: Range<usize>,
-}
-
-/// What a press selects, and by what a drag extends it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum By {
-    /// A first press: a caret, which a drag extends by characters.
-    Characters,
-    /// A second press: the word.
-    Words,
-    /// A third press: the paragraph.
-    Paragraphs,
-}
-
-impl By {
-    /// What a press soon after one that made `self` makes: a fourth press begins again.
-    fn next(self) -> By {
-        match self {
-            By::Characters => By::Words,
-            By::Words => By::Paragraphs,
-            By::Paragraphs => By::Characters,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct Held {
-    row: RowKey,
-    message: MessageId,
-    /// The body it was made in, so an edit of the message lets it go.
-    body: Body,
-    /// The text of the flow it was made in, so a custom emoji's picture coming or going, which moves the offsets,
-    /// lets it go.
-    text: String,
-    by: By,
-    /// What the press selected, which a drag by words or paragraphs keeps whole.
-    unit: Range<usize>,
-    anchor: usize,
-    focus: usize,
-    dragging: bool,
-}
-
-#[derive(Clone, Debug)]
-struct Click {
-    row: RowKey,
-    at: Instant,
-    by: By,
-}
-
-/// The selection in a discussion, and the last press that counts toward a double or a triple.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Selecting {
-    held: Option<Held>,
-    last: Option<Click>,
-}
-
-/// `body` as laid out with each custom emoji `pictured` or not and each time token said as `time` says it, in what is
-/// shown of it only so far as its text and offsets go, which no spoiler changes.
-fn flowed(
-    body: &Body,
-    revealed: &dyn Fn(chat::SpoilerId) -> bool,
-    pictured: &dyn Fn(&EmojiId) -> bool,
-    time: &dyn Fn(Time) -> Option<TimeSaid>,
-) -> Flow {
-    Flow::new(body, &Around { opens: &|_| false, colour: &|_| None, revealed, pictured, hidden: "", time })
-}
-
-/// The selection a drag to `to` makes of one that began as `unit`, by words or paragraphs: whole units either side.
-fn extended(unit: &Range<usize>, to: Range<usize>) -> (usize, usize) {
-    if to.start < unit.start { (unit.end, to.start) } else { (unit.start, to.end.max(unit.end)) }
-}
+/// The selection in a discussion: one message's text at a time, by its row.
+pub(super) type Selected = Selecting<RowKey>;
 
 impl Discussion {
     /// The message a row is, if it is a message still held.
@@ -95,17 +18,29 @@ impl Discussion {
         }
     }
 
-    /// The selected range of `row`'s text, in bytes of its [`Flow::text`] with each custom emoji `pictured` or not,
-    /// and in order; none where nothing in it is selected, or it was selected in a flow that is not this one.
+    /// Runs `then` with how the text of `row`'s message is laid out, each custom emoji `pictured` or not, each time
+    /// token said as `time` says it and its spoilers as the reader has them.
+    fn laid<R>(
+        &self,
+        row: &RowKey,
+        pictured: &dyn Fn(&EmojiId) -> bool,
+        time: &dyn Fn(Time) -> Option<TimeSaid>,
+        then: impl FnOnce(&Laying<'_>) -> R,
+    ) -> R {
+        let message = self.message_of(row).map(|message| message.id.clone());
+        let revealed = |spoiler| message.as_ref().is_some_and(|message| self.revealed(message, spoiler));
+        then(&Laying { revealed: &revealed, pictured, time })
+    }
+
+    /// The selected range of `row`'s text, in bytes of its [`chat::Flow::text`] with each custom emoji `pictured` or
+    /// not, and in order; none where nothing in it is selected, or it was selected in a flow that is not this one.
     pub fn selection_in(
         &self,
         row: &RowKey,
         pictured: &dyn Fn(&EmojiId) -> bool,
         time: &dyn Fn(Time) -> Option<TimeSaid>,
     ) -> Option<Range<usize>> {
-        let held = self.selecting.held.as_ref().filter(|held| &held.row == row && held.anchor != held.focus)?;
-        let flow = flowed(&held.body, &|spoiler| self.revealed(&held.message, spoiler), pictured, time);
-        (flow.text() == held.text).then(|| held.anchor.min(held.focus)..held.anchor.max(held.focus))
+        self.laid(row, pictured, time, |laying| self.selecting.range_in(row, laying))
     }
 
     /// What copying the selection puts on the clipboard, each custom emoji `pictured` or not; none where nothing is
@@ -115,14 +50,13 @@ impl Discussion {
         pictured: &dyn Fn(&EmojiId) -> bool,
         time: &dyn Fn(Time) -> Option<TimeSaid>,
     ) -> Option<String> {
-        let held = self.selecting.held.as_ref()?;
-        let range = self.selection_in(&held.row, pictured, time)?;
-        Some(flowed(&held.body, &|spoiler| self.revealed(&held.message, spoiler), pictured, time).copy(range))
+        let row = self.selecting.key()?;
+        self.laid(row, pictured, time, |laying| self.selecting.copied(laying))
     }
 
     /// A press at `spot` on `row`, `now`: it places the caret, selects the word or the paragraph, by how many presses
-    /// of the same row came within [`DOUBLE_PRESS_WITHIN`] of each other, and begins a drag; offsets are in the flow
-    /// with each custom emoji `pictured` or not and each time token said as `time` says it.
+    /// of the same row came within [`design::DOUBLE_PRESS_WITHIN`] of each other, and begins a drag; offsets are in the
+    /// flow with each custom emoji `pictured` or not and each time token said as `time` says it.
     pub(super) fn pressed(
         &mut self,
         row: RowKey,
@@ -132,42 +66,11 @@ impl Discussion {
         time: &dyn Fn(Time) -> Option<TimeSaid>,
     ) {
         self.menu = None;
-        let held = self.message_of(&row).and_then(|message| {
-            let body = message.body.clone()?;
-            let flow = flowed(&body, &|spoiler| self.revealed(&message.id, spoiler), pictured, time);
-            let by = match &self.selecting.last {
-                Some(last) if last.row == row && now.saturating_duration_since(last.at) <= DOUBLE_PRESS_WITHIN => {
-                    last.by.next()
-                }
-                _ => By::Characters,
-            };
-            let at = flow.snapped(spot.at..spot.at).start;
-            let unit = match by {
-                By::Characters => at..at,
-                By::Words => flow.snapped(spot.word),
-                By::Paragraphs => flow.snapped(spot.paragraph),
-            };
-            Some((
-                by,
-                Held {
-                    row: row.clone(),
-                    message: message.id.clone(),
-                    body,
-                    text: flow.text().to_owned(),
-                    by,
-                    anchor: unit.start,
-                    focus: unit.end,
-                    unit,
-                    dragging: true,
-                },
-            ))
-        });
-        match held {
-            Some((by, held)) => {
-                self.selecting = Selecting { held: Some(held), last: Some(Click { row, at: now, by }) };
-            }
-            None => self.selecting = Selecting::default(),
-        }
+        let body: Option<Body> = self.message_of(&row).and_then(|message| message.body.clone());
+        let mut selecting = std::mem::take(&mut self.selecting);
+        let laid_for = row.clone();
+        self.laid(&laid_for, pictured, time, |laying| selecting.pressed(row, body.as_ref(), spot, now, laying));
+        self.selecting = selecting;
     }
 
     /// The pointer dragged to `spot` with the press held: the selection reaches it, by what the press selected.
@@ -177,43 +80,28 @@ impl Discussion {
         pictured: &dyn Fn(&EmojiId) -> bool,
         time: &dyn Fn(Time) -> Option<TimeSaid>,
     ) {
-        let Some(held) = self.selecting.held.as_ref().filter(|held| held.dragging) else { return };
-        let flow = flowed(&held.body, &|spoiler| self.revealed(&held.message, spoiler), pictured, time);
-        if flow.text() != held.text {
-            self.selecting.held = None;
-            return;
-        }
-        let (anchor, focus) = match held.by {
-            By::Characters => (held.anchor, flow.snapped(spot.at..spot.at).start),
-            By::Words => extended(&held.unit, flow.snapped(spot.word)),
-            By::Paragraphs => extended(&held.unit, flow.snapped(spot.paragraph)),
-        };
-        if let Some(held) = self.selecting.held.as_mut() {
-            (held.anchor, held.focus) = (anchor, focus);
-        }
+        let Some(row) = self.selecting.key().cloned() else { return };
+        let mut selecting = std::mem::take(&mut self.selecting);
+        self.laid(&row, pictured, time, |laying| selecting.dragged(spot, laying));
+        self.selecting = selecting;
     }
 
     /// The press let go: the selection stays, and a drag no longer moves it.
     pub(super) fn released(&mut self) {
-        if let Some(held) = self.selecting.held.as_mut() {
-            held.dragging = false;
-        }
+        self.selecting.released();
     }
 
     /// The row holding the selection, which the list builds wherever it is scrolled, so the selection outlives it.
     pub(super) fn selected_rows(&self) -> Vec<RowKey> {
-        self.selecting.held.iter().map(|held| held.row.clone()).collect()
+        self.selecting.key().cloned().into_iter().collect()
     }
 
     /// The timeline changed: the selection goes where its message is no longer held or its body is not the one it was
     /// made in.
     pub(super) fn selection_checked(&mut self) {
-        let intact = self.selecting.held.as_ref().is_none_or(|held| {
-            self.message_of(&held.row).and_then(|message| message.body.as_ref()) == Some(&held.body)
-        });
-        if !intact {
-            self.selecting = Selecting::default();
-        }
+        let mut selecting = std::mem::take(&mut self.selecting);
+        selecting.checked(|row| self.message_of(row).and_then(|message| message.body.as_ref()));
+        self.selecting = selecting;
     }
 }
 
@@ -223,6 +111,7 @@ mod tests {
     use crate::harness::{Clock, chatting, discussion, said, tell, told};
     use crate::place::DiscussionMessage;
     use crate::window::Window;
+    use design::DOUBLE_PRESS_WITHIN;
     use std::time::Instant;
 
     use crate::harness::ADA;

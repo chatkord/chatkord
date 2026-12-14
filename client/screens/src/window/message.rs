@@ -38,6 +38,8 @@ pub enum Message {
     Home,
     /// The topic in the header of the channel open at this server, opened whole.
     OpenTopic(PlaceId),
+    /// A topic or a bio selected or copied.
+    Passage(PassageMessage),
     /// The quick switcher: a key, its button, or something done in it.
     Quick(crate::quick::QuickMessage),
     /// A row of Home's list, or a conversation's tile in the rail: that conversation opens at Home.

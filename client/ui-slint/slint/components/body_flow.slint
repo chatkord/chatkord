@@ -70,6 +70,17 @@ export global BodyFlows {
     in property <string> copied;
     /// Each takes the window's width, a share of which a code block's box is at most.
     pure callback laid(key: string, revision: int, width: length, window: length, setting: BodySetting, titles: [string]) -> BodyLaid;
+    /// The body outside the timeline whose text is selected, as the key it is laid out under, and the stretch of it in
+    /// bytes; none while the key is empty.
+    in property <string> passage-key;
+    in property <int> passage-start;
+    in property <int> passage-end;
+    /// The pointer went down in, moved over, or let go of a body outside the timeline, which the key names; copy was
+    /// asked for with one in focus.
+    callback passage-pressed(key: string, x: length, y: length);
+    callback passage-dragged(key: string, x: length, y: length);
+    callback passage-released();
+    callback passage-copy();
     pure callback selected(key: string, revision: int, width: length, window: length, setting: BodySetting, start: int, end: int) -> [BodyRect];
 }
 

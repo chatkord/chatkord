@@ -537,6 +537,8 @@ listed! {
         OptionLabel,
         /// A search suggestion's title: a member's or a channel's name, a day.
         SuggestTitle,
+        /// A key's or a value's chip in the search suggestions: 13 at 1.2, 500.
+        SuggestChip,
         /// A value under a slider's mark.
         SliderMark,
         /// What the build is and the links under it, at the settings list's foot.
@@ -693,7 +695,7 @@ impl TypeStyle {
             | TypeStyle::ReplyName
             | TypeStyle::ReplyText
             | TypeStyle::Tab => 14.0,
-            TypeStyle::RailTipStat => 13.0,
+            TypeStyle::RailTipStat | TypeStyle::SuggestChip => 13.0,
             TypeStyle::PermissionNote => 12.0,
             TypeStyle::MemberName | TypeStyle::QuickSheetTitle => 15.0,
             TypeStyle::Pip => 7.0,
@@ -768,7 +770,7 @@ impl TypeStyle {
             TypeStyle::Badge => 10.0,
             TypeStyle::SeatName => 20.0,
             TypeStyle::RailTipName => 22.4,
-            TypeStyle::RailTipStat => 15.6,
+            TypeStyle::RailTipStat | TypeStyle::SuggestChip => 15.6,
             TypeStyle::ListTitle => 22.0,
             TypeStyle::PermissionTitle => 17.5,
             TypeStyle::PermissionNote => 15.6,
@@ -863,6 +865,7 @@ impl TypeStyle {
             | TypeStyle::UserStatus
             | TypeStyle::RailTipNote
             | TypeStyle::RailTipStat
+            | TypeStyle::SuggestChip
             | TypeStyle::QuickKey
             | TypeStyle::SeatName
             | TypeStyle::QuickSheetTitle
@@ -1009,6 +1012,7 @@ impl TypeStyle {
             | TypeStyle::ReplyText
             | TypeStyle::RailTipName
             | TypeStyle::RailTipStat
+            | TypeStyle::SuggestChip
             | TypeStyle::KeyCap
             | TypeStyle::QuickKey
             | TypeStyle::QuickTitle
@@ -1411,6 +1415,10 @@ crate::sized! {
     pub const SUGGEST_HEADING_ICON: f32 = 14.0;
     /// The icon before the keys' heading, smaller than another section's.
     pub const SUGGEST_KEYS_ICON: f32 = 12.0;
+    /// The trash can in the recent searches' Clear.
+    pub const SUGGEST_CLEAR_ICON: f32 = 10.0;
+    /// The recent searches' Clear's corners.
+    pub const SUGGEST_CLEAR_RADIUS: f32 = 3.0;
     /// A channel's icon in an entry.
     pub const SUGGEST_CHANNEL_ICON: f32 = 20.0;
     /// The width a header keeps for its title and way back before any of its toolbar.

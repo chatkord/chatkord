@@ -78,6 +78,8 @@ export struct SuggestRow {
     face: FaceView,
     said: string,
     active: bool,
+    /// A search run lately, shown as it was typed.
+    recent: bool,
 }
 
 /// The suggestions under the field.
@@ -90,6 +92,11 @@ export struct SuggestView {
     heading: string,
     /// The entries.
     rows: [SuggestRow],
+    /// Where the recent searches start among the rows; a row past the last when there are none.
+    recent-from: int,
+    /// The recent searches' heading, and the button that forgets them.
+    recent-heading: string,
+    recent-clear: string,
 }
 
 /// The search as Rust says it.
@@ -169,6 +176,10 @@ export global ServerSearch {
     callback search-take(index: int);
     /// Escape while suggestions show: they are put away.
     callback search-quiet();
+    /// The field gained the focus.
+    callback search-focused();
+    /// The recent searches' Clear.
+    callback search-clear-recent();
     /// The field cleared.
     callback search-clear();
     /// The search asked again.
@@ -278,6 +289,9 @@ component SearchBox inherits Rectangle {
                     root.anchor();
                 }
                 ServerSearch.field-focused = self.has-focus;
+                if self.has-focus {
+                    ServerSearch.search-focused();
+                }
                 root.focused(self.has-focus);
             }
         }
@@ -637,13 +651,13 @@ component SuggestChip inherits Rectangle {
     border-color: Colors.border-subtle;
     horizontal-stretch: 0;
     HorizontalLayout {
-        padding-left: Size.space-s;
-        padding-right: Size.space-s;
-        padding-top: Size.suggest-pad-y;
-        padding-bottom: Size.suggest-pad-y;
+        padding-left: Size.space-s + Size.border-width;
+        padding-right: Size.space-s + Size.border-width;
+        padding-top: Size.suggest-pad-y + Size.border-width;
+        padding-bottom: Size.suggest-pad-y + Size.border-width;
         Label {
             text: root.text;
-            look: Type.label;
+            look: Type.suggest-chip;
             wrap: no-wrap;
             accessible-role: none;
         }
@@ -656,17 +670,19 @@ component SuggestOption inherits ListRow {
     in property <SuggestRow> option;
     in property <int> index;
     callback taken(index: int);
+    property <bool> chipped: (section == SuggestKind.filters && !option.recent) || section == SuggestKind.values;
     in-menu: true;
     highlighted: self.hovered;
     label: option.said;
     place: index;
-    row-height: 2 * Size.suggest-pad-y + Type.suggest-title.line-height;
+    row-height: 2 * Size.suggest-pad-y + (chipped ? 2 * (Size.suggest-pad-y + Size.border-width) + Type.suggest-chip.line-height
+        : option.recent ? Type.small.line-height : Type.suggest-title.line-height);
     inset: Size.space-s;
     radius: Size.radius-m;
     clicked => {
         root.taken(root.index);
     }
-    if section == SuggestKind.filters || section == SuggestKind.values: SuggestChip {
+    if chipped: SuggestChip {
         text: option.label;
     }
     if section == SuggestKind.users: Face {
@@ -693,7 +709,16 @@ component SuggestOption inherits ListRow {
         wrap: no-wrap;
         accessible-role: none;
     }
-    if section != SuggestKind.users && section != SuggestKind.channels: Label {
+    if option.recent: Label {
+        text: option.label;
+        look: Type.small;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        accessible-role: none;
+    }
+    if !option.recent && section != SuggestKind.users && section != SuggestKind.channels: Label {
         text: option.hint;
         look: Type.small;
         color: Colors.content-muted;
@@ -709,13 +734,54 @@ component SuggestOption inherits ListRow {
     }
 }
 
+/// The recent searches' Clear: small words and a trash can, in the heading's line.
+component SuggestClear inherits Rectangle {
+    in property <string> text;
+    callback pressed();
+    background: touch.has-hover ? Colors.surface-hover : transparent;
+    border-radius: Size.suggest-clear-radius;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.pressed();
+    }
+    touch := TouchArea {
+        clicked => {
+            root.pressed();
+        }
+    }
+    HorizontalLayout {
+        spacing: Size.space-xs;
+        padding-left: Size.space-xs-plus;
+        padding-right: Size.space-xs-plus;
+        padding-top: Size.suggest-heading-pad-y;
+        padding-bottom: Size.suggest-heading-pad-y;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.trash;
+                size: Size.suggest-clear-icon;
+                tint: touch.has-hover ? Colors.content-primary : Colors.content-muted;
+            }
+        }
+        Label {
+            text: root.text;
+            look: Type.caption;
+            color: touch.has-hover ? Colors.content-primary : Colors.content-muted;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
 /// The suggestions hung under the focused search field, over the window: nothing is drawn while there are none.
 export component SuggestLayer inherits Rectangle {
     property <SuggestView> view: ServerSearch.view.suggest;
     property <length> wide: Math.min(Math.max(ServerSearch.anchor-width, Size.suggest-least),
         Math.min(root.width - 2 * Size.suggest-edge, Size.suggest-most));
     background: transparent;
-    if ServerSearch.field-focused && view.shown: Popover {
+    if ServerSearch.field-focused && view.shown: card := Popover {
         title: view.heading;
         inset: Size.space-xs;
         gap: 0px;
@@ -741,13 +807,44 @@ export component SuggestLayer inherits Rectangle {
                 wrap: no-wrap;
             }
         }
-        for row[index] in view.rows: SuggestOption {
-            section: view.kind;
-            option: row;
-            index: index;
-            active: row.active;
-            taken(at) => {
-                ServerSearch.search-take(at);
+        for row[index] in view.rows: VerticalLayout {
+            if index == view.recent-from: HorizontalLayout {
+                spacing: Size.space-s;
+                padding-left: Size.space-s;
+                padding-right: Size.space-s;
+                padding-top: Size.suggest-heading-pad-y;
+                padding-bottom: Size.suggest-heading-pad-y + Size.suggest-heading-below;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        source: Icons.clock;
+                        size: Size.suggest-keys-icon;
+                        tint: Colors.content-muted;
+                    }
+                }
+                Label {
+                    text: view.recent-heading;
+                    look: Type.caption-strong;
+                    color: Colors.content-muted;
+                    wrap: no-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                SuggestClear {
+                    text: view.recent-clear;
+                    pressed => {
+                        ServerSearch.search-clear-recent();
+                    }
+                }
+            }
+            SuggestOption {
+                section: view.kind;
+                option: row;
+                index: index;
+                active: row.active;
+                taken(at) => {
+                    ServerSearch.search-take(at);
+                }
             }
         }
     }

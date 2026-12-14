@@ -18,6 +18,8 @@ pub(crate) enum Keeping {
     Volume { server: ServerUrl, user_id: MemberId, audio: Audio, volume: Volume },
     /// Which categories of a server's channels are folded.
     Folded { server: ServerUrl, folded: std::collections::BTreeSet<CategoryId> },
+    /// What was searched at a server.
+    Searched { server: ServerUrl, history: choices::SearchHistory },
     /// What a server says it is, kept beside its address.
     Server { server: ServerUrl, identity: ServerIdentity },
 }
@@ -61,6 +63,7 @@ async fn write(platform: &platform::Platform, kept: Keeping) {
             platform::volume::keep(platform, server, user_id, audio, volume).await
         }
         Keeping::Folded { server, folded } => platform::folds::keep(platform, server, folded).await,
+        Keeping::Searched { server, history } => platform::searches::keep(platform, server, history).await,
         Keeping::Server { server, identity } => platform::state::remember_server(platform, server, identity).await,
     };
 }

@@ -105,6 +105,10 @@ pub enum SearchMessage {
     Walk(Walk),
     /// The suggestion at this place was pressed: it is taken.
     Take(usize),
+    /// The field gained the focus: its suggestions, put away when the place changed or Escape closed them, show again.
+    Focus,
+    /// "Clear" over the recent searches: this server's are forgotten.
+    ClearRecent,
     /// Escape while suggestions are shown: they are put away, the text staying.
     Quiet,
     /// The field's clear button, or Escape in it: the text goes, the layer stays as it was.
@@ -277,10 +281,37 @@ impl Place {
         }
         search.quiet = true;
         search.open = true;
-        let SearchStage::Waiting { query, .. } = &search.stage else { return Vec::new() };
+        let mut todo = self.search_recorded();
+        let search = &mut self.search;
+        let SearchStage::Waiting { query, .. } = &search.stage else { return todo };
         let query = query.clone();
         search.stage = SearchStage::Asking(query.clone());
-        ops::search(query, None).into_iter().collect()
+        todo.extend(ops::search(query, None));
+        todo
+    }
+
+    /// What is typed remembered as the latest search run here, and kept when that changed the history.
+    fn search_recorded(&mut self) -> Vec<Ask> {
+        if !self.searched.ran(&self.search.typed) {
+            return Vec::new();
+        }
+        vec![Ask::KeepSearched { server: self.server.url.clone(), history: self.searched.clone() }]
+    }
+
+    /// The searches run here, as this device keeps them for this server.
+    pub fn searched(&self) -> &choices::SearchHistory {
+        &self.searched
+    }
+
+    /// The searches this device kept for this server, as the host read them at the start.
+    pub(crate) fn set_searched(&mut self, searched: choices::SearchHistory) {
+        self.searched = searched;
+    }
+
+    /// The suggestions are put away, as when the header that held the field went: they show again once the field has
+    /// the focus or something is typed.
+    pub(crate) fn quiet_search(&mut self) {
+        self.search.quiet = true;
     }
 
     /// The suggestions for the word under the caret, none while they are put away, where search is not served or for
@@ -299,7 +330,8 @@ impl Place {
             _ => Vec::new(),
         };
         // The wire has no field the server serves in part: search is on, or it is not asked.
-        let pool = chat::Pool { serves: &|_| true, members, channels, now: chat::local(wall, &self.zone)? };
+        let recent = self.searched.searches().to_vec();
+        let pool = chat::Pool { serves: &|_| true, members, channels, now: chat::local(wall, &self.zone)?, recent };
         chat::Suggestions::at(&search.typed, search.caret, &pool)
     }
 
@@ -361,6 +393,17 @@ impl Place {
                 }
             }
             SearchMessage::Quiet => self.search.quiet = true,
+            SearchMessage::Focus => {
+                self.search.quiet = false;
+                self.search.reached = None;
+            }
+            SearchMessage::ClearRecent => {
+                self.search.reached = None;
+                if self.searched.clear() {
+                    let history = self.searched.clone();
+                    return vec![Ask::KeepSearched { server: self.server.url.clone(), history }];
+                }
+            }
             SearchMessage::Walk(walk) => {
                 let Some(shown) = self.suggestions(at.wall) else { return Vec::new() };
                 let last = shown.entries.len() - 1;
@@ -888,5 +931,78 @@ mod tests {
         assert_eq!(shown(&window, &clock), None);
         tell(&mut window, &clock, owls, asked(SearchMessage::Clear));
         assert_eq!(searching(&window).typed, "");
+    }
+
+    fn kept_searches(todo: &[WindowAsk]) -> Vec<Vec<String>> {
+        todo.iter()
+            .filter_map(|done| match done {
+                WindowAsk::At(_, Ask::KeepSearched { history, .. }) => Some(history.searches().to_vec()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_search_run_is_kept_first_once_as_the_device_keeps_it_and_the_field_offers_it_again() {
+        let (mut window, clock, owls) = serving();
+        type_in(&mut window, &clock, owls, "dice");
+        let run = tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        assert_eq!(kept_searches(&run), [["dice"]]);
+        type_in(&mut window, &clock, owls, "from:ada");
+        let second = tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        assert_eq!(kept_searches(&second), [["from:ada", "dice"]]);
+        type_in(&mut window, &clock, owls, "dice");
+        let again = tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        assert_eq!(kept_searches(&again), [["dice", "from:ada"]], "a repeat moves to the front");
+        let same = tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        assert!(kept_searches(&same).is_empty(), "the latest again changes nothing to keep");
+        type_in(&mut window, &clock, owls, "");
+        let shown = shown(&window, &clock).expect("the keys");
+        assert_eq!(shown.recent_from(), Some(shown.entries.len() - 2));
+        assert_eq!(shown.entries.last(), Some(&chat::Entry::Recent("from:ada".into())));
+    }
+
+    #[test]
+    fn taking_a_recent_search_puts_it_in_the_field_and_asks_it_at_once() {
+        let (window, clock, owls) = serving();
+        let history = choices::SearchHistory::new(["dice has:file".to_owned()]);
+        let url = window.places()[0].server().url.as_str().to_owned();
+        let mut window = window.searching(std::collections::BTreeMap::from([(url, history)]));
+        type_in(&mut window, &clock, owls, "x ");
+        let from = shown(&window, &clock).and_then(|held| held.recent_from()).expect("recent searches");
+        tell(&mut window, &clock, owls, asked(SearchMessage::Take(from)));
+        let taken = searching(&window);
+        assert_eq!((taken.typed.as_str(), taken.caret, taken.open), ("dice has:file", 13, true));
+        assert!(matches!(taken.stage, SearchStage::Asking(_)));
+    }
+
+    #[test]
+    fn clear_forgets_the_recent_searches_and_keeps_the_empty_list() {
+        let (mut window, clock, owls) = serving();
+        type_in(&mut window, &clock, owls, "dice");
+        tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        type_in(&mut window, &clock, owls, "");
+        let cleared = tell(&mut window, &clock, owls, asked(SearchMessage::ClearRecent));
+        assert_eq!(kept_searches(&cleared), [Vec::<String>::new()]);
+        assert_eq!(shown(&window, &clock).and_then(|held| held.recent_from()), None);
+        assert!(kept_searches(&tell(&mut window, &clock, owls, asked(SearchMessage::ClearRecent))).is_empty());
+    }
+
+    #[test]
+    fn the_suggestions_close_when_the_place_changes_to_one_without_search_and_show_when_the_field_has_the_focus() {
+        let clock = Clock(Instant::now());
+        let mut window = crate::harness::two_signed_in(&clock);
+        let (owls, books) = (crate::harness::id(&window, 0), crate::harness::id(&window, 1));
+        every_switch_on(&mut window, &clock, owls);
+        window.update(WindowMessage::Rail(owls), clock.at());
+        type_in(&mut window, &clock, owls, "fr");
+        assert!(shown(&window, &clock).is_some(), "the field holds the focus with its list shown");
+        window.update(WindowMessage::Rail(books), clock.at());
+        assert!(window.places()[1].search().is_none(), "the place has no search");
+        assert_eq!(shown(&window, &clock), None, "the list the field held is put away");
+        window.update(WindowMessage::Rail(owls), clock.at());
+        assert_eq!(shown(&window, &clock), None, "coming back, the list waits for the field's focus");
+        tell(&mut window, &clock, owls, asked(SearchMessage::Focus));
+        assert!(shown(&window, &clock).is_some());
     }
 }

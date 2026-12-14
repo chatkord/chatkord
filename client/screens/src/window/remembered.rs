@@ -30,6 +30,17 @@ impl Window {
         self
     }
 
+    /// The window knowing the searches this device kept at each server, by the server's address, as the host read them
+    /// at the start: each goes to its place, their one owner from then on.
+    pub fn searching(mut self, mut searches: BTreeMap<String, choices::SearchHistory>) -> Window {
+        for place in &mut self.places {
+            if let Some(kept) = searches.remove(place.server().url.as_str()) {
+                place.set_searched(kept);
+            }
+        }
+        self
+    }
+
     /// This device's encoders for a screen, in the order they are tried; none until the host has listed them.
     pub fn encoders(&self) -> &[EncoderOption] {
         self.hardware.encoders.as_deref().unwrap_or_default()

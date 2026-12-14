@@ -106,6 +106,7 @@ fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) ->
         hint: said(hint),
         face: Default::default(),
         active: false,
+        recent: false,
     };
     let rows: Vec<SuggestRow> = shown
         .entries
@@ -140,6 +141,7 @@ fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) ->
                 }
                 None => row(value.clone(), String::new()),
             },
+            Entry::Recent(search) => SuggestRow { recent: true, ..row(search.clone(), String::new()) },
             Entry::Value(word) => {
                 let meaning = match (shown.key, *word) {
                     (Some(Key::Has), "image") => Some(Phrase::ValueImage),
@@ -159,6 +161,9 @@ fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) ->
         kind,
         heading: said(words.phrase(heading)),
         rows: ModelRc::from(kept.suggested.clone()),
+        recent_from: i32::try_from(shown.recent_from().unwrap_or(shown.entries.len())).unwrap_or(i32::MAX),
+        recent_heading: said(words.phrase(Phrase::SuggestRecent)),
+        recent_clear: said(words.phrase(Phrase::SuggestClear)),
     };
     (view, at)
 }
@@ -388,6 +393,18 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_quiet(move || {
         if let Some(message) = at(&kept, SearchMessage::Quiet) {
+            sent(message);
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_search_focused(move || {
+        if let Some(message) = at(&kept, SearchMessage::Focus) {
+            sent(message);
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_search_clear_recent(move || {
+        if let Some(message) = at(&kept, SearchMessage::ClearRecent) {
             sent(message);
         }
     });

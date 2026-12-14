@@ -300,7 +300,15 @@ fn ctrl_f_where_no_field_is_shown_leaves_no_focus_for_a_field_shown_later() {
 /// The window with Ada's server's people listed, its header's search field clicked into and `text` typed there as the
 /// field says it, the caret at its end.
 fn suggesting(text: &str, size: PhysicalSize) -> (Drawn, PlaceId, String) {
-    let (mut window, owls) = channel();
+    suggesting_after(text, size, &[])
+}
+
+/// [`suggesting`] on a device that kept `searches` for the server, latest first.
+fn suggesting_after(text: &str, size: PhysicalSize, searches: &[&str]) -> (Drawn, PlaceId, String) {
+    let (window, owls) = channel();
+    let history = choices::SearchHistory::new(searches.iter().map(|search| (*search).to_owned()));
+    let server = window.places()[0].server().url.as_str().to_owned();
+    let mut window = window.searching(std::collections::BTreeMap::from([(server, history)]));
     harness::people_listed(&mut window, &clock(), owls);
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, size);
     let label = along(&drawn).pop().expect("the search");
@@ -429,4 +437,36 @@ fn a_press_on_a_suggestion_takes_it_and_a_value_asks_the_search() {
     feed(&mut drawn);
     let search = screens::Place::search(&drawn.window.places()[0]).cloned().expect("a search");
     assert_eq!((search.typed.as_str(), search.open), ("dice from:Bo ", true));
+}
+
+const RECENT: [&str; 2] = ["from:ada game night", "dice"];
+
+#[test]
+fn the_recent_searches_are_the_reference_under_the_keys_in_both_schemes() {
+    let (mut drawn, _, label) = suggesting_after("", WIDE, &RECENT);
+    assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Search filters").len(), 1);
+    assert!(crate::common::all(&drawn, AccessibleRole::Button, "Clear").len() == 1, "Clear is in the heading");
+    let part = Part::control(FIELD, &label).span(Part::control(AccessibleRole::Groupbox, "Search filters"));
+    part_both(&mut drawn, &part, "header-suggest-recent");
+}
+
+#[test]
+fn a_press_on_a_recent_search_puts_it_in_the_field_and_asks_it_and_clear_forgets_them_all() {
+    let (mut drawn, _, _) = suggesting_after("", WIDE, &RECENT);
+    let row = crate::common::all(&drawn, AccessibleRole::ListItem, "dice")
+        .into_iter()
+        .find(|found| ui::headless::is_a(&found.element, "SuggestOption"))
+        .expect("dice among the recent searches");
+    crate::common::click(&drawn, row.centre);
+    feed(&mut drawn);
+    let search = screens::Place::search(&drawn.window.places()[0]).cloned().expect("a search");
+    assert_eq!((search.typed.as_str(), search.open), ("dice", true));
+
+    let (mut drawn, _, _) = suggesting_after("", WIDE, &RECENT);
+    let clear = crate::common::all(&drawn, AccessibleRole::Button, "Clear").pop().expect("Clear");
+    crate::common::click(&drawn, clear.centre);
+    feed(&mut drawn);
+    assert!(drawn.window.places()[0].searched().is_empty(), "the device forgot them");
+    assert!(crate::common::all(&drawn, AccessibleRole::Button, "Clear").is_empty(), "and the heading went");
+    assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Search filters").len(), 1, "the keys stay");
 }

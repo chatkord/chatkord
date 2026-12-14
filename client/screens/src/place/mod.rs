@@ -393,6 +393,8 @@ pub struct Place {
     pub(crate) roles: RoleList,
     /// The categories folded in the side pane, as this device keeps them for this server.
     folded: std::collections::BTreeSet<CategoryId>,
+    /// The searches run here, as this device keeps them for this server.
+    pub(crate) searched: choices::SearchHistory,
     /// The server's own emoji, as last read: kept across reconnects.
     pub(crate) emoji: EmojiList,
     /// The pictures this run asked the host for (emoji, thumbnails), and where each is.
@@ -470,6 +472,7 @@ impl Place {
             roster_scroll: RosterScroll::default(),
             roles: RoleList::default(),
             folded: std::collections::BTreeSet::new(),
+            searched: choices::SearchHistory::default(),
             emoji: EmojiList::default(),
             files: std::collections::HashMap::new(),
             kinds: std::collections::HashMap::new(),

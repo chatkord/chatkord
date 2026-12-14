@@ -32,6 +32,7 @@ pub mod partial;
 pub mod pick;
 pub mod raise;
 pub mod save;
+pub mod searches;
 pub mod session;
 pub mod share;
 pub mod startup;

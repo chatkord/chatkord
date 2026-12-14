@@ -396,6 +396,18 @@ const SCREENS: &[Screen] = &[
         press: None,
     },
     Screen { name: "header.search.typed", fixture: Fixture::OwlsGeneral, then: search_typed, press: None },
+    Screen {
+        name: "header.search.suggest",
+        fixture: Fixture::OwlsGeneral,
+        then: search_suggested,
+        press: Some(Reach::Press(SEARCH_FIELD, 0)),
+    },
+    Screen {
+        name: "header.search.recent",
+        fixture: Fixture::OwlsGeneral,
+        then: search_recalled,
+        press: Some(Reach::Press(SEARCH_FIELD, 0)),
+    },
     Screen { name: "dialog.topic", fixture: Fixture::OwlsGeneral, then: topic_opened, press: None },
     Screen {
         name: "chat.link.masked",
@@ -1945,6 +1957,13 @@ impl Seen {
             && other.x + other.w <= self.x + self.w
             && other.y + other.h <= self.y + self.h
     }
+
+    fn meets(&self, other: &Seen) -> bool {
+        other.x < self.x + self.w
+            && self.x < other.x + other.w
+            && other.y < self.y + self.h
+            && self.y < other.y + other.h
+    }
 }
 
 /// Every text, field and control of a window, in the order its elements are laid, where it shows.
@@ -1963,6 +1982,9 @@ struct Survey {
 
 /// The components that lay a modal layer over what is under them, as a dialog does.
 const LAYERS: [&str; 7] = ["Dialog", "SearchLayer", "Picker", "Viewer", "StatsPopover", "PersonSheet", "NoteSheet"];
+
+/// The cards laid over a page that stays live under them, as the search suggestions: what they cover is not listed.
+const COVERS: [&str; 1] = ["SuggestLayer::card"];
 
 /// The popups the canvas lays over a click-catcher, as a menu: a menu, a person's popover, a role's card, an app's
 /// About. A popover of a card's picture is not one, and the page under it is listed with it.
@@ -2016,6 +2038,12 @@ impl Survey {
         if LAYERS.iter().any(|layer| headless::is_a(element, layer)) {
             self.texts.clear();
             self.controls.clear();
+        }
+        // A card hung over a live page hides what lies under it, though the page is not inert.
+        if COVERS.iter().any(|card| element.id().as_deref() == Some(*card)) {
+            let card = self.seen(element, "card", "");
+            self.texts.retain(|seen| !card.meets(seen));
+            self.controls.retain(|seen| !card.meets(seen));
         }
         if headless::is_a(element, "SectionHeading") {
             self.capitals = true;
@@ -2575,6 +2603,33 @@ fn search_typed(window: &mut Window) {
         WindowMessage::At(owls, PlaceMessage::Search(screens::SearchMessage::Type(SEARCH_TYPED.into()))),
         moment(),
     );
+}
+
+/// The header's search field, as a screen reader names it at the server of these states.
+const SEARCH_FIELD: &str = "Search Night Owls";
+
+/// "from:" typed in the header's search field, whose focus a press puts there: the members are offered.
+fn search_suggested(window: &mut Window) {
+    let owls = owls_of(window);
+    let say = |window: &mut Window, message| {
+        window.update(WindowMessage::At(owls, PlaceMessage::Search(message)), moment());
+    };
+    say(window, screens::SearchMessage::Type("from:".into()));
+    say(window, screens::SearchMessage::Caret(5));
+}
+
+/// The device's two latest searches kept, the field empty: the keys are offered with the searches under them.
+fn search_recalled(window: &mut Window) {
+    let owls = owls_of(window);
+    let say = |window: &mut Window, message| {
+        window.update(WindowMessage::At(owls, PlaceMessage::Search(message)), moment());
+    };
+    for typed in ["from:ada game night", "dice"] {
+        say(window, screens::SearchMessage::Type(typed.into()));
+        say(window, screens::SearchMessage::Run);
+        say(window, screens::SearchMessage::Close);
+    }
+    say(window, screens::SearchMessage::Clear);
 }
 
 /// What the header's search field holds in its states: a filter, short enough for the field at its medium width.

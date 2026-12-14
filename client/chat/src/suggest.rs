@@ -12,6 +12,8 @@ const MOST_VALUES: usize = 12;
 const MOST_DATES: usize = 10;
 /// The most filters offered once a word is typed.
 const MOST_FILTERS: usize = 15;
+/// The most recent searches offered under the keys.
+const MOST_RECENT: usize = 5;
 
 /// Which group of entries is offered, by the key the word under the caret is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +69,8 @@ pub enum Entry {
     },
     /// One word of a key's values.
     Value(&'static str),
+    /// A search run lately, typed as it was: taking it replaces the whole text and asks it at once.
+    Recent(String),
 }
 
 /// What the suggestions are made from, as the window knows it.
@@ -79,6 +83,8 @@ pub struct Pool<'a> {
     pub channels: Vec<(TimelineId, String)>,
     /// Now, where the person is.
     pub now: DateTime,
+    /// The searches run lately at this server, latest first; the first [`MOST_RECENT`] are offered under the keys.
+    pub recent: Vec<String>,
 }
 
 /// The suggestions for the word under the caret.
@@ -181,11 +187,17 @@ impl Suggestions {
         }
         let keys = offered.into_iter().filter(|key| syntax(*key).contains(&lower));
         let keys: Vec<Entry> = if lower.is_empty() {
-            keys.map(Entry::Filter).collect()
+            let recent = pool.recent.iter().take(MOST_RECENT).cloned().map(Entry::Recent);
+            keys.map(Entry::Filter).chain(recent).collect()
         } else {
             keys.map(Entry::Filter).take(MOST_FILTERS).collect()
         };
         at(Section::Filters, None, keys)
+    }
+
+    /// Where the recent searches start among the entries: after the keys, which are all before them.
+    pub fn recent_from(&self) -> Option<usize> {
+        self.entries.iter().position(|entry| matches!(entry, Entry::Recent(_)))
     }
 
     /// The entry the keys start on: the first of a value's, none of the keys' until an arrow moves to one.
@@ -201,6 +213,10 @@ impl Suggestions {
             Entry::Member { name, .. } | Entry::Channel { name, .. } => (self.key?, name.clone()),
             Entry::Date { value, .. } => (self.key?, value.clone()),
             Entry::Value(word) => (self.key?, (*word).to_owned()),
+            Entry::Recent(search) => {
+                let caret = search.chars().count();
+                return Some(Taken { text: search.clone(), caret, submit: true });
+            }
         };
         let printed = Filter { key, exclude: false, value }.to_string();
         let chars: Vec<char> = text.chars().collect();
@@ -267,6 +283,7 @@ mod tests {
                 (TimelineId::parse("tl-music").unwrap(), "music".into()),
             ],
             now: jiff::civil::date(2026, 12, 14).at(9, 5, 0, 0),
+            recent: vec!["from:ada game".into(), "night".into()],
         }
     }
 
@@ -356,6 +373,23 @@ mod tests {
         let words = at("after:mond", 10).unwrap();
         assert_eq!(words.entries.first(), Some(&Entry::Date { day: None, value: "monday".into() }));
         assert!(words.entries.len() <= MOST_DATES);
+    }
+
+    #[test]
+    fn an_empty_word_lists_the_recent_searches_after_the_keys_and_taking_one_replaces_the_text_and_asks_it() {
+        let all = at("", 0).unwrap();
+        assert_eq!(all.recent_from(), Some(8));
+        assert_eq!(all.entries[8], Entry::Recent("from:ada game".into()));
+        let taken = all.take("hello ", 8).unwrap();
+        assert_eq!((taken.text.as_str(), taken.caret, taken.submit), ("from:ada game", 13, true));
+        assert_eq!(at("hello ", 6).unwrap().recent_from(), Some(8), "any empty word, whatever the text before it");
+        assert_eq!(at("fr", 2).unwrap().recent_from(), None, "a typed word offers keys alone");
+        assert_eq!(at("from:", 5).unwrap().recent_from(), None);
+        let none = Suggestions::at("", 0, &Pool { recent: Vec::new(), ..pool(&serves_all) }).unwrap();
+        assert_eq!(none.recent_from(), None);
+        let many = Pool { recent: (0..9).map(|at| at.to_string()).collect(), ..pool(&serves_all) };
+        let shown = Suggestions::at("", 0, &many).unwrap();
+        assert_eq!(shown.entries.len() - 8, MOST_RECENT, "only the first few are offered");
     }
 
     #[test]

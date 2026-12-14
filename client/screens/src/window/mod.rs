@@ -348,6 +348,13 @@ impl Window {
             self.reveal_shown();
             self.layout.mobile = MobilePage::Content;
         }
+        let moved = {
+            let now = self.showing();
+            (now.0, now.1, now.3) != (before.0, before.1, before.3)
+        };
+        if moved {
+            self.places.iter_mut().for_each(Place::quiet_search);
+        }
         if clears_search {
             self.search.clear();
         }

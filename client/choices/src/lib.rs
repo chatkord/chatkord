@@ -24,6 +24,7 @@ mod popups;
 mod previews;
 mod processing;
 mod remembered;
+mod searches;
 mod share;
 mod startup;
 mod volume;
@@ -51,6 +52,7 @@ pub use processing::{
     on_the_meter,
 };
 pub use remembered::Remembered;
+pub use searches::{RECENT_SEARCHES, SearchHistory};
 pub use share::{
     Ceiling, Codec, EncoderOption, EncodesOn, FrameRate, Kbits, QualityPick, Resolution, ShareQuality, SoundSwitches,
 };

@@ -419,10 +419,15 @@ fn the_search_suggestions_are_the_rows_numbers() {
         (TypeStyle::SuggestTitle.size(), TypeStyle::SuggestTitle.line_height(), TypeStyle::SuggestTitle.weight()),
         (15.0, 20.0, Weight::Medium)
     );
+    assert_eq!(
+        (TypeStyle::SuggestChip.size(), TypeStyle::SuggestChip.line_height(), TypeStyle::SuggestChip.weight()),
+        (13.0, 15.6, Weight::Medium)
+    );
     assert_eq!((design::SUGGEST_GAP, design::SUGGEST_LEAST, design::SUGGEST_MOST), (8.0, 380.0, 480.0));
     assert_eq!((design::SUGGEST_EDGE, design::SUGGEST_PAD_Y, design::SUGGEST_CHANNEL_ICON), (16.0, 3.0, 20.0));
     assert_eq!((design::SUGGEST_HEADING_PAD_Y, design::SUGGEST_HEADING_BELOW), (2.0, 2.0));
     assert_eq!((design::SUGGEST_HEADING_ICON, design::SUGGEST_KEYS_ICON), (14.0, 12.0));
+    assert_eq!((design::SUGGEST_CLEAR_ICON, design::SUGGEST_CLEAR_RADIUS), (10.0, 3.0));
     assert_eq!(design::AvatarSize::Mark.px(), 16.0);
 }
 

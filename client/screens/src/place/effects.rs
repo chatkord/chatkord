@@ -336,6 +336,13 @@ pub enum Ask {
     },
     /// List the members; report [`PageMessage::MembersListed`].
     ListMembers,
+    /// Keep the searches run at the server, for the next run.
+    KeepSearched {
+        /// The address the server is kept under.
+        server: ServerUrl,
+        /// Every search kept there now.
+        history: choices::SearchHistory,
+    },
     /// Keep which categories are folded at the server, for the next run.
     KeepFolded {
         /// The address the server is kept under.

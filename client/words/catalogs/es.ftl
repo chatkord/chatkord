@@ -1298,6 +1298,10 @@ popup-body-direct = { $server } · mensaje directo: { $text }
 popup-body-thread = Hilo en #{ $channel } · { $text }
 search-messages = Buscar en { $server }
 search-results = Resultados de la búsqueda
+search-count = { $count ->
+    [one] { $count } resultado
+   *[other] { $count } resultados
+}
 search-nothing = No se encontró nada para «{ $query }».
 search-finds = La búsqueda encuentra palabras completas y comienzos de palabras, en todos los canales y conversaciones que puedes leer, y archivos por su nombre.
 search-failed = La búsqueda no respondió.

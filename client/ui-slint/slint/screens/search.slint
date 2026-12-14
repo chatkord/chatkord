@@ -1,4 +1,4 @@
-// The server's search: the field in a header's toolbar and the layer it opens.
+// The server's search: the field in a header's toolbar and the column of results it opens.
 
 import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
 import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
@@ -18,8 +18,9 @@ import { StatusSlate, SlateMark, SlateView } from "../components/place/status_sl
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { ListRow } from "../components/list_row.slint";
 import { Popover } from "../components/popover.slint";
+import { PaneHeader } from "../components/pane_header.slint";
 
-/// What the body of the search layer says.
+/// What the body of the results column says.
 export enum SearchBody {
     /// Nothing typed yet.
     start,
@@ -103,9 +104,7 @@ export struct SuggestView {
 export struct SearchView {
     /// Whether the server offers a search: the field shows.
     offered: bool,
-    /// Whether the layer is open.
-    open: bool,
-    /// The field's name and the layer's title.
+    /// The field's name.
     name: string,
     /// The field's words while it holds none: Search messages.
     field: string,
@@ -117,6 +116,8 @@ export struct SearchView {
     clear: string,
     /// The close button's name.
     close: string,
+    /// The results column's title: what the search is doing, or how many it found.
+    results-title: string,
     /// What the body says.
     body: SearchBody,
     /// What the start, empty, failed and waiting states say.
@@ -155,7 +156,7 @@ export global ServerSearch {
     public function search-focus() {
         focus-asks += 1;
     }
-    /// Enter in the header's field: the search is asked and its layer opens.
+    /// Enter in the header's field: the search is asked and its results column opens.
     callback search-run();
     /// The search closed.
     callback search-close();
@@ -530,112 +531,43 @@ component FoundFiles inherits VerticalLayout {
     }
 }
 
-/// The search layer: one large panel over the window with the server's name, the field and what was found.
-export component SearchLayer inherits Rectangle {
-    background: Colors.dialog-scrim;
-    // Messages and files stand side by side where each has room, else the files go under the messages.
-    property <bool> wide: root.width >= Size.picker-width + 2 * Size.space-l;
-    // On Slint's popup: Escape or a press on the scrim closes it, Tab stays in it, and closing gives the focus back.
-    // The model builds it as it opens it, so it is shown as it is built.
-    property <bool> showing: layer.is-open;
-    init => {
-        layer.show();
-    }
-    changed showing => {
-        if !showing {
-            ServerSearch.search-close();
+/// The search's results: a column in the members column's place, under the header's field that asked them, with the
+/// matches as cards and the files found under them.
+export component SearchColumn inherits Rectangle {
+    background: Colors.surface-raised;
+    accessible-role: groupbox;
+    accessible-label: ServerSearch.view.results-title;
+    VerticalLayout {
+        PaneHeader {
+            title: ServerSearch.view.results-title;
+            title-read: true;
+            glyph: Icons.magnifying-glass-bold;
+            IconButton {
+                text: ServerSearch.view.close;
+                icon: Icons.x-bold;
+                glyph-size: Size.icon-bar;
+                clicked => {
+                    ServerSearch.search-close();
+                }
+            }
         }
-    }
-    layer := PopupWindow {
-        x: Size.space-l;
-        y: Size.space-l;
-        width: root.width - 2 * Size.space-l;
-        height: root.height - 2 * Size.space-l;
-        close-policy: close-on-click-outside;
-        Surface {
-            elevation: Elevation.overlay;
-            radius: Size.dialog-radius;
-            accessible-role: AccessibleRole.groupbox;
-            accessible-label: ServerSearch.view.name;
+        ScrollArea {
+            fill-height: true;
             VerticalLayout {
-                VerticalLayout {
-                    padding: Size.space-xl;
-                    padding-bottom: Size.space-l;
-                    spacing: Size.space-s;
-                    HorizontalLayout {
-                        Label {
-                            text: ServerSearch.view.name;
-                            look: Type.title;
-                            wrap: no-wrap;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                        IconButton {
-                            text: ServerSearch.view.close;
-                            icon: Icons.x-bold;
-                            clicked => {
-                                ServerSearch.search-close();
-                            }
-                        }
-                    }
-                    Rectangle {
-                        height: Size.field-height;
-                        field := TextField {
-                            width: parent.width;
-                            height: parent.height;
-                            text: ServerSearch.view.typed;
-                            label: ServerSearch.view.name;
-                            placeholder: ServerSearch.view.placeholder;
-                            leading: Icons.magnifying-glass-bold;
-                            trailing-room: ServerSearch.view.typed != "" ? Size.field-height : 0;
-                            edited(text) => {
-                                ServerSearch.search-typed(text);
-                            }
-                            takes-focus: true;
-                        }
-                        if ServerSearch.view.typed != "": IconButton {
-                            x: parent.width - self.width;
-                            y: (parent.height - self.height) / 2;
-                            text: ServerSearch.view.clear;
-                            glyph-size: Size.icon-line;
-                            icon: Icons.x-bold;
-                            size: ButtonHeight.small;
-                            clicked => {
-                                ServerSearch.search-clear();
-                                field.focus();
-                            }
-                        }
+                padding: Size.space-m;
+                spacing: Size.space-s;
+                if ServerSearch.view.body != SearchBody.found: StatusSlate {
+                    view: ServerSearch.view.state;
+                    offered(index) => {
+                        ServerSearch.search-retry();
                     }
                 }
-                Divider { }
-                ScrollArea {
-                    fill-height: true;
-                    VerticalLayout {
-                        padding: Size.space-xl;
-                        spacing: Size.space-s;
-                        if ServerSearch.view.body != SearchBody.found: StatusSlate {
-                            view: ServerSearch.view.state;
-                            offered(index) => {
-                                ServerSearch.search-retry();
-                            }
-                        }
-                        if ServerSearch.view.body == SearchBody.found && root.wide: HorizontalLayout {
-                            spacing: Size.space-xl;
-                            FoundMessages {
-                                horizontal-stretch: 1;
-                                alignment: start;
-                            }
-                            FoundFiles {
-                                horizontal-stretch: 1;
-                                alignment: start;
-                            }
-                        }
-                        if ServerSearch.view.body == SearchBody.found && !root.wide: VerticalLayout {
-                            spacing: Size.space-xl;
-                            FoundMessages { }
-                            FoundFiles { }
-                        }
-                    }
+                // Few matches stand at the top, never spread down the column.
+                if ServerSearch.view.body == SearchBody.found: VerticalLayout {
+                    alignment: start;
+                    spacing: Size.space-xl;
+                    FoundMessages { }
+                    FoundFiles { }
                 }
             }
         }

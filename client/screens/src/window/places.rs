@@ -300,6 +300,9 @@ impl Window {
     /// A message for one server, and what its change means for the window.
     pub(super) fn at(&mut self, id: PlaceId, message: place::Message, at: Moment) -> Vec<Ask> {
         let next = self.voice.next_call;
+        // A match opened from results laid over the content puts them away, as they would hide it; docked, they stay.
+        let uncover = matches!(message, place::Message::Search(crate::SearchMessage::OpenFound(_)))
+            && self.layout.room.is_some_and(|room| self.results_over(room));
         let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
         // A call that ends leaves the next one as it was, as one state in and out of a call.
         let left = matches!(message, place::Message::Call(place::CallMessage::CallOver(_)))
@@ -310,6 +313,9 @@ impl Window {
         let reading =
             crate::reading::Reading { words: &self.speech.words, zone: &self.times.zone, wall: self.times.wall };
         let (mut asked, told) = place.update(message, at, &reading);
+        if uncover {
+            place.close_search();
+        }
         // Channels that arrive with none open open the first text one; a server with only voice channels says so.
         if !had_channels && let Some(first) = place.first_text() {
             let landing = self.desk.landing.take_if(|(to, _)| *to == id).map(|(_, channel)| channel);

@@ -1433,6 +1433,8 @@ crate::sized! {
     pub const HEADER_TOPIC_FADE: f32 = 40.0;
     /// The members column beside the content: fixed width.
     pub const MEMBERS_WIDTH: f32 = 264.0;
+    /// The search's results beside the content, in the members column's place.
+    pub const SEARCH_RESULTS_WIDTH: f32 = 420.0;
     /// A field that sits at the end of a setting's row, as the Do not disturb choice does.
     pub const SETTING_FIELD_WIDTH: f32 = 190.0;
     /// The field of a custom value beside its slider: an invite's number of people, a share's bitrate.

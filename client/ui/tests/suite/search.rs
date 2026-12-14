@@ -1,4 +1,4 @@
-//! The search layer once the server answered: each match's and each file's Jump opens what it found, Show more reads
+//! The search's results column once the server answered: each match's and each file's Jump opens what it found, Show more reads
 //! on while more follow and is gone once none do, and Try again asks again after a search that failed.
 
 use std::time::Instant;
@@ -102,14 +102,25 @@ fn a_panel_with_no_older_matches_has_no_show_more() {
 }
 
 #[test]
+fn the_column_is_titled_by_what_the_search_did_and_its_close_puts_it_away() {
+    let drawn = shown(searched(Ok(three(true))));
+    let title = WORDS.say(&Sentence::SearchCount(3));
+    assert!(!all(&drawn, AccessibleRole::Groupbox, &title).is_empty(), "{:#?}", labels(&drawn));
+    let sent = pressed(&drawn, BUTTON, &WORDS.phrase(Phrase::Close));
+    assert!(matches!(searching(&sent)[..], [SearchMessage::Close]), "{sent:?}");
+    let failed = shown(searched(Err(terms::LinkError::Timeout)));
+    assert!(!all(&failed, AccessibleRole::Groupbox, &WORDS.phrase(Phrase::SearchResults)).is_empty());
+}
+
+#[test]
 fn try_again_asks_again_after_a_search_that_failed() {
     let drawn = shown(searched(Err(terms::LinkError::Timeout)));
     let sent = pressed(&drawn, BUTTON, &WORDS.phrase(Phrase::TryAgain));
     assert!(matches!(searching(&sent)[..], [SearchMessage::Retry]), "{sent:?}");
 }
 
-/// Night Owls serving search with the layer open, `typed` typed and asked where it is not empty, and `page` the
-/// server's answer where one came.
+/// Night Owls serving search with the results column open, `typed` typed and asked (emptied again after a search
+/// where it is empty), and `page` the server's answer where one came.
 fn asked(typed: &str, page: Option<Result<Results, terms::LinkError>>) -> Window {
     let clock = Clock(Instant::now());
     let (mut window, owls) = harness::chatting(&clock);
@@ -119,7 +130,7 @@ fn asked(typed: &str, page: Option<Result<Results, terms::LinkError>>) -> Window
     window.update(WindowMessage::Today(today), clock.at());
     let search = |message| PlaceMessage::Search(message);
     if typed.is_empty() {
-        for message in [SearchMessage::Type("?".into()), SearchMessage::Run, SearchMessage::Clear] {
+        for message in [SearchMessage::Type("?".into()), SearchMessage::Run, SearchMessage::Type(String::new())] {
             harness::tell(&mut window, &clock, owls, search(message));
         }
     } else {
@@ -142,10 +153,11 @@ fn asked(typed: &str, page: Option<Result<Results, terms::LinkError>>) -> Window
 type SearchState = (&'static str, &'static str, Option<Result<Results, terms::LinkError>>, (u32, u32));
 
 #[test]
-fn the_search_layer_is_the_reference_with_matches_before_a_search_with_none_failed_and_waiting() {
+fn the_results_column_is_the_reference_with_matches_before_a_search_with_none_failed_and_waiting() {
     let nothing = || Some(Ok(Results { found: Vec::new(), older: false }));
-    let states: [SearchState; 6] = [
+    let states: [SearchState; 7] = [
         ("", "dice", Some(Ok(three(true))), (920, 560)),
+        ("-docked", "dice", Some(Ok(three(true))), (1280, 560)),
         ("-narrow", "dice", Some(Ok(three(true))), (420, 700)),
         ("-start", "", None, (600, 420)),
         ("-empty", "xyzzy", nothing(), (600, 420)),
@@ -158,7 +170,7 @@ fn the_search_layer_is_the_reference_with_matches_before_a_search_with_none_fail
         crate::common::settle(&mut drawn);
         crate::common::part_both(
             &mut drawn,
-            &ui::headless::Part::component("SearchLayer"),
+            &ui::headless::Part::component("SearchColumn"),
             &format!("app-search{state}"),
         );
     }

@@ -1684,6 +1684,10 @@ popup-body-thread = Thread in #{ $channel } · { $text }
 # Message search: the header's field, named for the server, and the panel its results hang in.
 search-messages = Search { $server }
 search-results = Search results
+search-count = { $count ->
+    [one] { $count } result
+   *[other] { $count } results
+}
 search-nothing = Nothing found for “{ $query }”.
 # Text: what a search reaches, under its field.
 search-finds = Search finds whole words and their starts in every channel and conversation you can read, and files by name.

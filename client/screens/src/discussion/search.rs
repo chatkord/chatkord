@@ -1,7 +1,7 @@
 //! Searching the messages this account reads, from the field at the server's level that every page of the server shows:
 //! one search per place, always of the whole server. What is typed in the header's field, words and `key:value`
-//! filters ([`chat::Typed`]), is asked of the server once typing pauses; Enter asks it at once and opens a layer over
-//! the window listing the matches newest first as messages and as files, and a press on one opens where it was
+//! filters ([`chat::Typed`]), is asked of the server once typing pauses; Enter asks it at once and opens a column
+//! in the members' place listing the matches newest first as messages and as files, and a press on one opens where it was
 //! written, at the message.
 
 use super::*;
@@ -12,12 +12,13 @@ use proto::rules::MAX_SEARCH_CHARS;
 /// How long typing must pause before what is typed is asked of the server.
 pub const SEARCH_PAUSE: Duration = Duration::from_millis(300);
 
-/// A search being made: what is typed, whether its layer is open, and where it stands.
+/// A search being made: what is typed, whether its results column is open, and where it stands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Search {
     /// What is typed, within [`MAX_SEARCH_CHARS`] scalar values.
     pub typed: String,
-    /// The layer is open; Escape and a press outside it put it away, the text staying.
+    /// The results column is open; its close and a press outside it where it is over the content put it away, the text
+    /// staying; clearing the field closes it too.
     pub open: bool,
     /// Where it stands.
     pub stage: SearchStage,
@@ -89,13 +90,13 @@ impl FoundFile<'_> {
     }
 }
 
-/// What a search layer asks of the place.
+/// What the search column asks of the place.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchMessage {
-    /// Enter in the header's field holding text: what it says is asked at once and the layer opens over what is shown,
-    /// with what it has to say where there is nothing to ask.
+    /// Enter in the header's field holding text: what it says is asked at once and the results column opens, with what
+    /// it has to say where there is nothing to ask.
     Run,
-    /// Escape or a press outside the layer: it is put away, the text staying.
+    /// The column's close, or a press on the scrim of one over the content: it is put away, the text staying.
     Close,
     /// The field's text changed.
     Type(String),
@@ -111,7 +112,7 @@ pub enum SearchMessage {
     ClearRecent,
     /// Escape while suggestions are shown: they are put away, the text staying.
     Quiet,
-    /// The field's clear button, or Escape in it: the text goes, the layer stays as it was.
+    /// The field's clear button, or Escape in it: the text goes and the results column is put away.
     Clear,
     /// "Try again" over a search that could not be had.
     Retry,
@@ -165,12 +166,12 @@ impl Search {
         }
     }
 
-    /// The matches whose message text matched, newest first: the layer's Messages.
+    /// The matches whose message text matched, newest first: the column's Messages.
     pub fn messages(&self) -> impl Iterator<Item = &Found> {
         self.found().iter().filter(|found| found.in_body)
     }
 
-    /// The attachments whose names matched, newest message first and each message's in the order sent: the layer's
+    /// The attachments whose names matched, newest message first and each message's in the order sent: the column's
     /// Files. A file its message does not carry is passed over.
     pub fn files(&self) -> impl Iterator<Item = FoundFile<'_>> {
         self.found().iter().flat_map(|found| {
@@ -186,7 +187,7 @@ impl Search {
         matches!(&self.stage, SearchStage::Found { found, reading: false, .. } if found.more())
     }
 
-    /// What is searched for, as the layer says it found nothing for it: what is typed, without the spaces around it.
+    /// What is searched for, as the column says it found nothing for it: what is typed, without the spaces around it.
     pub fn searched(&self) -> &str {
         self.typed.trim()
     }
@@ -273,7 +274,7 @@ impl Place {
         self.search = Search::typed(text, ask, at.now, Some(&self.search));
     }
 
-    /// Enter with nothing taken: what is typed is asked at once and the layer opens over what is shown.
+    /// Enter with nothing taken: what is typed is asked at once and the results column opens.
     fn run_search(&mut self) -> Vec<Ask> {
         let search = &mut self.search;
         if search.typed.trim().is_empty() {
@@ -368,6 +369,11 @@ impl Place {
         ops::search(query, None).into_iter().collect()
     }
 
+    /// The results column put away, what is typed and found staying.
+    pub(crate) fn close_search(&mut self) {
+        self.search.open = false;
+    }
+
     /// What is done in the search, or reported for it. Nothing from a server that does not serve search, and nothing
     /// that opens or types before this account is signed in.
     pub(crate) fn on_search(&mut self, message: SearchMessage, told: &mut Option<Told>, at: Moment) -> Vec<Ask> {
@@ -424,7 +430,7 @@ impl Place {
                 };
             }
             SearchMessage::Clear => {
-                self.search = Search { open: self.search.open, ..Search::typed(String::new(), None, at.now, None) };
+                self.search = Search::typed(String::new(), None, at.now, None);
             }
             SearchMessage::Close => self.search.open = false,
             SearchMessage::Retry => {
@@ -467,13 +473,12 @@ impl Place {
         Vec::new()
     }
 
-    /// A result pressed: the layer is put away, the pages over the server close, and the timeline it was written in
-    /// opens where the message stands.
+    /// A result pressed: the pages over the server close, and the timeline it was written in opens where the message
+    /// stands, the results staying open beside it.
     fn open_found(&mut self, id: &MessageId, told: &mut Option<Told>) -> Vec<Ask> {
         let Some(found) = self.search.found().iter().find(|found| found.message.id == *id).cloned() else {
             return Vec::new();
         };
-        self.search.open = false;
         let thread = match found.home {
             Home::Timeline => None,
             Home::Thread { channel, root } => Some((channel, root)),
@@ -716,7 +721,6 @@ mod tests {
         tell(&mut window, &clock, owls, asked(answered("dice", None, vec![there, here], false)));
         let todo = tell(&mut window, &clock, owls, asked(SearchMessage::OpenFound(message_id(1))));
         assert!(todo.is_empty(), "the message is held: the list goes to it, nothing is asked: {todo:?}");
-        assert!(!searching(&window).open, "the layer is put away");
         type_in(&mut window, &clock, owls, "dice");
         after(&mut window, &mut clock, SEARCH_PAUSE);
         let there = Found {
@@ -731,6 +735,30 @@ mod tests {
         let read = |done: &WindowAsk| matches!(done, WindowAsk::At(_, ask) if sends(ask, wire::History { timeline_id: ideas.as_str().into(), anchor: Some(wire::history::Anchor::Around(7)), limit: 0 }));
         assert!(todo.iter().any(read), "{todo:?}");
         assert_eq!(window.places()[0].discussion().and_then(|open| open.timeline_id().cloned()), Some(ideas));
+    }
+
+    #[test]
+    fn a_match_opened_leaves_docked_results_beside_it_and_puts_away_those_over_the_content() {
+        use crate::frame::{MembersColumn, Room};
+        let (mut window, mut clock, owls) = serving();
+        let (wide, narrow) = (Room { width: 1280.0, height: 800.0 }, Room { width: 1000.0, height: 800.0 });
+        for (room, stays) in [(wide, true), (narrow, false)] {
+            window.set_room(room);
+            type_in(&mut window, &clock, owls, "dice");
+            tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+            after(&mut window, &mut clock, SEARCH_PAUSE);
+            tell(
+                &mut window,
+                &clock,
+                owls,
+                asked(answered("dice", None, vec![found_in(&general_timeline(), 1)], false)),
+            );
+            let column = window.frame(room).members;
+            assert!(matches!(column, Some(MembersColumn::Docked(_))) == stays, "{column:?}");
+            tell(&mut window, &clock, owls, asked(SearchMessage::OpenFound(message_id(1))));
+            assert_eq!(searching(&window).open, stays, "{column:?}");
+            assert_eq!(searching(&window).typed, "dice", "what was typed stays");
+        }
     }
 
     #[test]

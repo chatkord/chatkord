@@ -62,6 +62,7 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
     let thread = place.and_then(|place| place.thread()).map(|_| frame.thread_column());
     let members = frame.members.filter(|_| place.is_some() && frame.members_shown(thread));
     let call_chat = place.and_then(|place| place.call_chat()).and(frame.call_chat);
+    let members_results = frame.results && members.is_some();
     let (members, members_width) = column(members, zoom);
     let (call_chat, call_chat_width) = column(call_chat, zoom);
     let words = window.words();
@@ -95,6 +96,7 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
         content,
         members,
         members_width,
+        results: members_results,
         call_chat,
         call_chat_width,
         call_chat_splitter: phrase(words, Phrase::CallChatWidth),

@@ -1,4 +1,4 @@
-//! The search of the open server: the field in each header's toolbar and the layer it opens.
+//! The search of the open server: the field in each header's toolbar and the results column it opens.
 
 use super::Held;
 use super::marked::{marked, plain};
@@ -168,7 +168,7 @@ fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) ->
     (view, at)
 }
 
-/// The search of `place`, as its field and its layer show it.
+/// The search of `place`, as its field and its results column show it.
 fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> SearchView {
     let words = window.words();
     let Some(search) = place.search() else {
@@ -295,6 +295,15 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
             ),
         ),
     };
+    let results_title = match &search.stage {
+        SearchStage::Waiting { .. } | SearchStage::Asking(_) => phrase(words, Phrase::SearchWaiting),
+        SearchStage::Found { .. } if !nothing => {
+            said(words.say(&Sentence::SearchCount(u32::try_from(kept.messages.len()).unwrap_or(u32::MAX))))
+        }
+        SearchStage::Blank | SearchStage::Found { .. } | SearchStage::Failed { .. } => {
+            phrase(words, Phrase::SearchResults)
+        }
+    };
     let count = |count: usize| said(words.count(u64::try_from(count).unwrap_or(u64::MAX)));
     let (suggest, caret_at) = suggest_view(window, place, held, kept);
     SearchView {
@@ -302,13 +311,13 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
         caret_placed: caret_at.is_some(),
         caret_at: caret_at.unwrap_or_default(),
         offered: true,
-        open: search.open,
         name: name.clone(),
         field: phrase(words, Phrase::SearchField),
         placeholder: said(words.phrase(Phrase::SearchPlaceholder)),
         typed: said(&search.typed),
         clear: phrase(words, Phrase::ClearSearch),
         close: phrase(words, Phrase::Close),
+        results_title,
         body,
         state: centre,
         messages_heading: said(format!("{} {}", words.phrase(Phrase::MessagesHeading), count(kept.messages.len()))),

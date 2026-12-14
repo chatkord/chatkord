@@ -185,10 +185,27 @@ impl Window {
 
     /// The frame in `room`: the room the view is drawn in, which the host also told [`Window::set_room`].
     pub fn frame(&self, room: Room) -> Frame {
-        let frame = Frame::of(self.viewport(room), self.pane_kept(), self.layout.drawer, self.members_ask())
+        self.frame_with(room, self.members_ask())
+    }
+
+    /// The frame in `room` as the members' toggle reads it: the members in the column's place even while the search's
+    /// results stand there, so the toggle shows and flips the members' own state.
+    pub fn members_frame(&self, room: Room) -> Frame {
+        self.frame_with(room, self.members_ask().map(|ask| MembersAsk { results: false, ..ask }))
+    }
+
+    /// The frame in `room` with the members column as `members` asks.
+    fn frame_with(&self, room: Room, members: Option<MembersAsk>) -> Frame {
+        let frame = Frame::of(self.viewport(room), self.pane_kept(), self.layout.drawer, members)
             .with_call_chat(room, self.call_chat_ask());
         let frame = frame.with_user_panel(self.account().is_some(), self.panel_card().map(|card| card.rows()));
         frame.with_bottom_bar(self.bottom_bar_shown())
+    }
+
+    /// Whether the search's results stand over the content in `room`, not beside it.
+    pub(super) fn results_over(&self, room: Room) -> bool {
+        let frame = self.frame(room);
+        frame.results && matches!(frame.members, Some(crate::frame::MembersColumn::Over(_)))
     }
 
     /// The pane's kept width where the pane shows: the server shown has one, and Home has its list.
@@ -342,7 +359,8 @@ impl Window {
             | Panel::Settings
             | Panel::Account => return None,
         };
-        Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call })
+        let results = place.search().is_some_and(|search| search.open);
+        Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call, results })
     }
 
     /// The members column's toggle: open or closed, kept, beside the content where it docks and over it where it
@@ -351,7 +369,7 @@ impl Window {
         // One column at a time beside a call: asked for while the chat shows, the members take its place.
         if self.layout.room.is_some_and(|room| self.frame(room).call_chat.is_some()) {
             let mut asks = self.close_call_chat();
-            if self.layout.room.is_some_and(|room| self.frame(room).members.is_none()) {
+            if self.layout.room.is_some_and(|room| self.members_frame(room).members.is_none()) {
                 asks.extend(self.flip_members());
             }
             return asks;
@@ -361,7 +379,11 @@ impl Window {
 
     /// Whether the members column, opened, docks in `room`.
     fn members_dock(&self, room: Room) -> bool {
-        let docked = self.members_ask().map(|ask| MembersAsk { kept: Members { shown: MembersShown::Open }, ..ask });
+        let docked = self.members_ask().map(|ask| MembersAsk {
+            kept: Members { shown: MembersShown::Open },
+            results: false,
+            ..ask
+        });
         Frame::of(self.viewport(room), self.pane_kept(), self.layout.drawer, docked).members_dock()
     }
 
@@ -779,6 +801,53 @@ mod tests {
         window.set_room(WIDE);
         assert_eq!(window.open().map(Place::panel), Some(Panel::Discussion), "the first text channel opens");
         assert_eq!(window.frame(WIDE).members, docked, "the first text channel");
+    }
+
+    #[test]
+    fn an_open_search_fills_the_members_column_with_its_results_and_closing_or_clearing_it_gives_the_members_back() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting(&clock);
+        crate::harness::every_switch_on(&mut window, &clock, owls);
+        window.set_room(WIDE);
+        let search = place::Message::Search;
+        let docked = Some(crate::frame::MembersColumn::Docked(design::MEMBERS_WIDTH));
+        assert_eq!(window.frame(WIDE).members, docked);
+        assert!(!window.frame(WIDE).results);
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Type("dice".into())));
+        assert!(!window.frame(WIDE).results, "typing alone asks no column");
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Run));
+        let frame = window.frame(WIDE);
+        assert_eq!(frame.members, Some(crate::frame::MembersColumn::Docked(design::SEARCH_RESULTS_WIDTH)));
+        assert!(frame.results);
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Close));
+        assert_eq!((window.frame(WIDE).members, window.frame(WIDE).results), (docked, false));
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Run));
+        assert!(window.frame(WIDE).results);
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Clear));
+        assert_eq!((window.frame(WIDE).members, window.frame(WIDE).results), (docked, false), "clearing closes it");
+    }
+
+    #[test]
+    fn the_members_toggle_under_open_results_flips_and_shows_the_members_own_state_which_closing_them_gives_back() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting(&clock);
+        crate::harness::every_switch_on(&mut window, &clock, owls);
+        window.set_room(WIDE);
+        let search = place::Message::Search;
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Type("dice".into())));
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Run));
+        assert!(window.members_frame(WIDE).members.is_some(), "the toggle reads the members, open");
+        window.update(Message::ToggleMembers, clock.at());
+        assert!(window.frame(WIDE).results, "the results stay");
+        assert_eq!(window.members_frame(WIDE).members, None, "the toggle reads them closed");
+        assert_eq!(window.voice.look.members.shown, MembersShown::Closed);
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Close));
+        assert_eq!(window.frame(WIDE).members, None, "closed as the toggle left them");
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Run));
+        window.update(Message::ToggleMembers, clock.at());
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Close));
+        let docked = Some(crate::frame::MembersColumn::Docked(design::MEMBERS_WIDTH));
+        assert_eq!(window.frame(WIDE).members, docked, "open again");
     }
 
     #[test]

@@ -1298,6 +1298,10 @@ popup-body-direct = { $server } · προσωπικό μήνυμα: { $text }
 popup-body-thread = Νήμα στο #{ $channel } · { $text }
 search-messages = Αναζήτηση στο { $server }
 search-results = Αποτελέσματα αναζήτησης
+search-count = { $count ->
+    [one] { $count } αποτέλεσμα
+   *[other] { $count } αποτελέσματα
+}
 search-nothing = Δεν βρέθηκε τίποτα για «{ $query }».
 search-finds = Η αναζήτηση βρίσκει ολόκληρες λέξεις και αρχές λέξεων, σε κάθε κανάλι και συνομιλία που μπορείτε να διαβάσετε, και αρχεία με βάση τα ονόματά τους.
 search-failed = Η αναζήτηση δεν απάντησε.

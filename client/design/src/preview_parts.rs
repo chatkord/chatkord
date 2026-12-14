@@ -1,15 +1,5 @@
-//! Message search and link previews as the canvas draws them: the layer its results
-//! fill, the card under a message whose link has a preview, and the card above the composer while a draft's link is
+//! Link previews as the canvas draws them: the card under a message whose link has a preview, and the card above the composer while a draft's link is
 //! fetched.
-
-/// How far the search layer is kept from the window's edges, in logical pixels.
-pub const SEARCH_LAYER_INSET: f32 = crate::scale::Space::L.px();
-/// The least room Messages keep beside Files in the search layer; narrower, Files go under them.
-pub const SEARCH_MESSAGES_LEAST: f32 = 380.0;
-/// The least room Files keep beside Messages in the search layer, in logical pixels.
-pub const SEARCH_FILES_LEAST: f32 = 260.0;
-/// The room the layer's start, empty, failed or waiting state takes, in logical pixels.
-pub const SEARCH_STATE_WIDTH: f32 = 420.0;
 
 crate::sized! {
     /// Every one-number length here by its name, as a toolkit's tokens are generated from.

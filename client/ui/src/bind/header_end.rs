@@ -41,9 +41,10 @@ fn controls(window: &Window, place: &Place, members_open: bool) -> ControlsView 
     }
 }
 
-/// Whether the members column shows beside `place`'s content now.
+/// Whether the members column shows beside `place`'s content now, or would where the search's results stand in its
+/// place: the toggle says the members' own state.
 fn members_shown(window: &Window, place: &Place, room: screens::frame::Room) -> bool {
-    let frame = window.frame(room);
+    let frame = window.members_frame(room);
     let thread = place.thread().filter(|_| place.panel() == screens::Panel::Discussion).map(|_| frame.thread_column());
     frame.members.is_some() && frame.members_shown(thread)
 }

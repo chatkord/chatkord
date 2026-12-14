@@ -408,6 +408,7 @@ const SCREENS: &[Screen] = &[
         then: search_recalled,
         press: Some(Reach::Press(SEARCH_FIELD, 0)),
     },
+    Screen { name: "header.search.results", fixture: Fixture::OwlsGeneral, then: search_found, press: None },
     Screen { name: "dialog.topic", fixture: Fixture::OwlsGeneral, then: topic_opened, press: None },
     Screen {
         name: "chat.link.masked",
@@ -1982,7 +1983,7 @@ struct Survey {
 }
 
 /// The components that lay a modal layer over what is under them, as a dialog does.
-const LAYERS: [&str; 7] = ["Dialog", "SearchLayer", "Picker", "Viewer", "StatsPopover", "PersonSheet", "NoteSheet"];
+const LAYERS: [&str; 6] = ["Dialog", "Picker", "Viewer", "StatsPopover", "PersonSheet", "NoteSheet"];
 
 /// The cards laid over a page that stays live under them, as the search suggestions: what they cover is not listed.
 const COVERS: [&str; 1] = ["SuggestLayer::card"];
@@ -2631,6 +2632,35 @@ fn search_recalled(window: &mut Window) {
         say(window, screens::SearchMessage::Close);
     }
     say(window, screens::SearchMessage::Clear);
+}
+
+/// What the results column's state asks: a word two of #general's plain messages hold.
+const SEARCH_FOUND: &str = "time";
+
+/// [`SEARCH_FOUND`] asked from the header's field and answered: its results stand in the members column's place.
+fn search_found(window: &mut Window) {
+    use screens::chat::{Fields, Found, Home, Results};
+    let owls = owls_of(window);
+    let say = |window: &mut Window, message| {
+        window.update(WindowMessage::At(owls, PlaceMessage::Search(message)), moment());
+    };
+    say(window, screens::SearchMessage::Type(SEARCH_FOUND.into()));
+    say(window, screens::SearchMessage::Run);
+    let found = general()
+        .into_iter()
+        .rev()
+        .filter(|message| matches!(message.place, 5 | 6))
+        .map(|message| Found {
+            message,
+            timeline: screens::harness::general_timeline(),
+            home: Home::Timeline,
+            files: Vec::new(),
+            in_body: true,
+        })
+        .collect();
+    let query = Fields { words: SEARCH_FOUND.into(), ..Fields::default() };
+    let page = Ok(Results { found, older: false });
+    say(window, screens::SearchMessage::Answered { query: Box::new(query), before: None, page });
 }
 
 /// What the header's search field holds in its states: a filter, short enough for the field at its medium width.

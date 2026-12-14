@@ -1301,6 +1301,10 @@ popup-body-direct = { $server } · message privé : { $text }
 popup-body-thread = Fil dans #{ $channel } · { $text }
 search-messages = Rechercher dans { $server }
 search-results = Résultats de la recherche
+search-count = { $count ->
+    [one] { $count } résultat
+   *[other] { $count } résultats
+}
 search-nothing = Aucun résultat pour « { $query } ».
 search-finds = La recherche trouve les mots entiers et les débuts de mots, dans tous les salons et conversations que vous pouvez lire, et les fichiers par leur nom.
 search-failed = La recherche n'a pas répondu.

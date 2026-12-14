@@ -1463,9 +1463,10 @@ fn the_search_ctrl_f_focuses_takes_what_is_typed_next() {
     assert!(ran, "Enter runs it: {sent:?}");
 }
 
-/// The search stands over the window as a dialog does: Tab walks only what is in it, and Escape closes it.
+/// The results stand in the members' place, not over the window: the field keeps its keys, and Escape in it clears the
+/// search, which closes the column.
 #[test]
-fn the_search_keeps_tab_inside_it_and_escape_closes_it() {
+fn the_results_column_leaves_the_field_its_keys_and_escape_clears_the_search() {
     let mut window = listed(voices());
     let id = first(&window);
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(screens::Served::read(&[]))));
@@ -1478,19 +1479,11 @@ fn the_search_keeps_tab_inside_it_and_escape_closes_it() {
     for message in said(&drawn) {
         go(&mut drawn, message);
     }
-    let search = |each: &WindowMessage| matches!(each, WindowMessage::At(_, PlaceMessage::Search(_)));
-    let mut heard = Vec::new();
-    for _ in 0..24 {
-        key(&drawn, Key::Tab);
-        key(&drawn, Key::Return);
-        heard.extend(said(&drawn));
-    }
-    assert!(heard.iter().all(search), "nothing under it is reached: {heard:?}");
     key(&drawn, Key::Escape);
     let sent = said(&drawn);
     assert!(
         sent.iter()
-            .any(|each| matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Close)))),
+            .any(|each| matches!(each, WindowMessage::At(_, PlaceMessage::Search(screens::SearchMessage::Clear)))),
         "{sent:?}"
     );
 }

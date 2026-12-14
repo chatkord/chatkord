@@ -635,6 +635,8 @@ pub enum Sentence {
     QuickSearchingMembers(String),
     /// The quick switcher's line naming the servers it could not search: their names, joined.
     QuickUnreached(String),
+    /// The results column's title once the search answered: how many messages it found.
+    SearchCount(u32),
     /// A search that finds nothing: what was typed.
     SearchNothing(String),
     /// Where a reply in a thread was found: the thread's channel.
@@ -1135,6 +1137,7 @@ impl Words {
             Sentence::SearchMessages(server) => self.search_messages(server),
             Sentence::QuickSearchingMembers(server) => self.quick_searching_members(server),
             Sentence::QuickUnreached(servers) => self.quick_unreached(servers),
+            Sentence::SearchCount(count) => self.search_count(*count),
             Sentence::SearchNothing(query) => self.search_nothing(query),
             Sentence::SearchInThread(channel) => self.search_in_thread(channel),
             Sentence::FoundFile { size, place, at, today } => self.found_file(FoundFileValues {
@@ -1626,6 +1629,8 @@ mod tests {
         assert_eq!(words.said(&Sentence::Replies(12)), "12 replies");
         assert_eq!(words.said(&Sentence::SearchNothing("xyzzy".into())), "Nothing found for “xyzzy”.");
         assert_eq!(words.said(&Sentence::SearchInThread("general".into())), "#general › thread");
+        assert_eq!(words.said(&Sentence::SearchCount(1)), "1 result");
+        assert_eq!(words.said(&Sentence::SearchCount(25)), "25 results");
         assert_eq!(words.said(&Sentence::SearchMessages("Owls".into())), "Search Owls");
         assert_eq!(words.said(&Sentence::QuickSearchingMembers("Owls".into())), "Searching members of Owls");
         assert_eq!(words.said(&Sentence::QuickUnreached("Owls, Books".into())), "Not connected: Owls, Books");

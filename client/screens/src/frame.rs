@@ -71,6 +71,9 @@ pub struct MembersAsk {
     pub over: MembersOver,
     /// The cards in the grid of the call the content shows; none outside a call.
     pub call: Option<usize>,
+    /// The search's results are open: they stand in the column's place, [`design::SEARCH_RESULTS_WIDTH`] wide, and
+    /// open it wherever the members' toggle left it.
+    pub results: bool,
 }
 
 /// What a call's chat column asks of the frame where a call shows.
@@ -132,6 +135,8 @@ pub struct Frame {
     pub pane_most: f32,
     /// The members column, where it shows.
     pub members: Option<MembersColumn>,
+    /// The column holds the search's results where the members would stand.
+    pub results: bool,
     /// A call's chat column, where it shows; the members column shows beside a call only while this does not.
     pub call_chat: Option<MembersColumn>,
     /// The user panel floated over the rail and the pane, where it shows.
@@ -496,6 +501,7 @@ impl Frame {
                     content,
                     pane_most,
                     members: None,
+                    results: false,
                     call_chat: None,
                     panel: None,
                     bottom: None,
@@ -513,6 +519,7 @@ impl Frame {
                     content,
                     pane_most,
                     members: None,
+                    results: false,
                     call_chat: None,
                     panel: None,
                     bottom: None,
@@ -530,9 +537,13 @@ impl Frame {
     /// least beside it (in a call, while the grid keeps its least card, unless the call holds it even without the
     /// column); else over the content while its toggle opened it there.
     fn with_members(self, room: Room, ask: MembersAsk) -> Frame {
-        let open = ask.kept.shown == MembersShown::Open;
-        let (members, content) = self.column(room, design::MEMBERS_WIDTH, open, ask.over, ask.call);
-        Frame { members, content, ..self }
+        let (width, open, over) = if ask.results {
+            (design::SEARCH_RESULTS_WIDTH, true, MembersOver::Open)
+        } else {
+            (design::MEMBERS_WIDTH, ask.kept.shown == MembersShown::Open, ask.over)
+        };
+        let (members, content) = self.column(room, width, open, over, ask.call);
+        Frame { members, content, results: ask.results && members.is_some(), ..self }
     }
 
     /// This frame with a call's chat column, as `ask` asks: by the members column's rule, the call's grid for the
@@ -547,7 +558,7 @@ impl Frame {
         let unmembered = Frame { content, members, ..self };
         let (call_chat, content) = unmembered.column(room, ask.kept.width.px(), open, ask.over, Some(ask.cards));
         match call_chat {
-            Some(_) => Frame { call_chat, content, members: None, ..unmembered },
+            Some(_) => Frame { call_chat, content, members: None, results: false, ..unmembered },
             None => self,
         }
     }
@@ -1015,7 +1026,7 @@ mod tests {
     }
 
     fn members(shown: MembersShown, over: MembersOver, call: Option<usize>) -> Option<MembersAsk> {
-        Some(MembersAsk { kept: Members { shown }, over, call })
+        Some(MembersAsk { kept: Members { shown }, over, call, results: false })
     }
 
     #[test]
@@ -1040,6 +1051,24 @@ mod tests {
             members(MembersShown::Open, MembersOver::Shut, None),
         );
         assert_eq!(folded.members, None, "never docked beside a pane in a drawer");
+    }
+
+    #[test]
+    fn the_results_stand_in_the_members_place_wide_and_open_wherever_the_toggle_left_it() {
+        let wide = design::SEARCH_RESULTS_WIDTH;
+        let from = DOCKS_FROM + wide + BORDER_WIDTH;
+        let at = |room_width: f32, shown| {
+            let ask = MembersAsk { results: true, ..members(shown, MembersOver::Shut, None).expect("an ask") };
+            Frame::of(view(room_width), Some(PaneWidth::LEAST), Drawer::Shut, Some(ask))
+        };
+        let docked = at(from, MembersShown::Closed);
+        assert_eq!(docked.members, Some(MembersColumn::Docked(wide)), "open though the members were closed");
+        assert!(docked.results);
+        assert_eq!(docked.content, CONTENT_LEAST);
+        let over = at(from - 1.0, MembersShown::Open);
+        assert_eq!(over.members, Some(MembersColumn::Over(wide)), "a pixel less: over the content, never dropped");
+        assert!(over.results);
+        assert!(!Frame::of(view(from), Some(PaneWidth::LEAST), Drawer::Shut, None).results);
     }
 
     #[test]

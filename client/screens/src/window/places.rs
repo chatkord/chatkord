@@ -94,6 +94,12 @@ pub(super) struct Desk {
     pub(super) rail_dms: Vec<(PlaceId, ConversationId)>,
     /// The conversations leaving the rail, each since when.
     pub(super) leaving: Vec<(PlaceId, ConversationId, Instant)>,
+    /// The folders open at the rail's last settling, which one put away leaves.
+    pub(super) rail_open: Vec<choices::FolderId>,
+    /// The folders put away, each since when: their servers shrink out of the rail for [`design::RAIL_FOLDER_OPEN`].
+    pub(super) folding: Vec<(choices::FolderId, Instant)>,
+    /// What a tile held over the rail would do now, while one is held.
+    pub(super) rail_over: Option<super::RailDrag>,
     /// The row the rail is to scroll to, until it reports a scroll.
     pub(super) reveal: Option<super::rail::RailKey>,
     /// The server being added, by the welcome steps or the add dialog.
@@ -536,6 +542,7 @@ impl Window {
         self.desk.copying = self.desk.copying.take().filter(|copying| copying.place != Some(id));
         self.desk.rail_dms.retain(|(held, _)| *held != id);
         self.desk.leaving.retain(|(held, ..)| *held != id);
+        self.desk.rail_over = None;
         self.desk.home.last = self.desk.home.last.take().filter(|(held, _)| *held != id);
         if self.places.is_empty() {
             self.desk = Desk { next: self.desk.next, ..Desk::default() };

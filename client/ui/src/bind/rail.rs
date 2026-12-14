@@ -68,6 +68,8 @@ pub(super) struct Kept {
     tips: HashMap<Key, Tip>,
     /// The pictures of each closed folder's first four servers, by its row.
     minis: HashMap<Key, Rc<VecModel<AvatarView>>>,
+    /// The row a held tile is over, with what its drop would do there, as last told the window.
+    over: Option<(i32, screens::RailDrag)>,
     /// The rail has shown its rows once: a row made after that arrives, one that was there to begin with does not.
     populated: bool,
     /// The last "New" pill shown, whose edge, kind and target it keeps while it leaves.
@@ -95,6 +97,7 @@ impl Kept {
             parts: Vec::new(),
             tips: HashMap::new(),
             minis: HashMap::new(),
+            over: None,
             populated: false,
             pill: new_pill::idle(true),
         }
@@ -390,10 +393,11 @@ fn rows(window: &Window, model: &RailModel, held: &Held, kept: &mut Kept) -> Vec
             }
             RailRow::Divider => (Key::Divider, bare(RailKind::Divider, SharedString::default())),
             RailRow::Server(id, tile) => server_row(window, *id, tile, &mut tips, kept, &palette, &mut pictures),
-            RailRow::Inside { place, tile, last, colour } => {
+            RailRow::Inside { place, tile, last, colour, leaving } => {
                 let (key, mut view) = server_row(window, *place, tile, &mut tips, kept, &palette, &mut pictures);
                 view.kind = RailKind::Inside;
                 view.last = *last;
+                view.leaving = *leaving;
                 view.folder = folder_look(*colour, &palette);
                 // A server listed as its folder opens unfolds; one there to begin with stands at once.
                 let shown =
@@ -447,6 +451,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         bottom_room: model.bottom_room,
         has_reveal: model.scroll_to.is_some(),
         reveal: model.scroll_to.unwrap_or_default(),
+        has_drop: model.drop.is_some(),
+        drop_row: model.drop.and_then(|drag| i32::try_from(drag.onto).ok()).unwrap_or_default(),
+        drop: model.drop.map_or(RailDropMark::None, |drag| mark_of(drag.edge)),
     };
     let global = ui.global::<Rail<'_>>();
     super::update(&global.get_view(), view, |now| global.set_view(now));
@@ -484,18 +491,40 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let kept = held.clone();
     global.on_drag_data(move |index| super::settings::reorder::drag_data(key_at(&kept, index)));
     let kept = held.clone();
-    global.on_drop_mark(move |data, index, at| match drag_of(&kept, &data, index, at).map(|drag| drag.edge) {
-        Some(Edge::Before) => RailDropMark::Before,
-        Some(Edge::After) => RailDropMark::After,
-        Some(Edge::Onto) => RailDropMark::Onto,
-        None => RailDropMark::None,
+    let sent = send.clone();
+    global.on_over(move |data, index, at| {
+        let drag = drag_of(&kept, &data, index, at);
+        let now = drag.map(|drag| (index, drag));
+        let changed = std::mem::replace(&mut kept.placed.rail.borrow_mut().over, now) != now;
+        if changed {
+            sent(WindowMessage::RailOver(drag));
+        }
+        drag.map_or(RailDropMark::None, |drag| mark_of(drag.edge))
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_left(move |index| {
+        let mut rail = kept.placed.rail.borrow_mut();
+        if rail.over.is_some_and(|(over, _)| over == index) {
+            rail.over = None;
+            sent(WindowMessage::RailOver(None));
+        }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_dropped(move |data, index, at| {
+        kept.placed.rail.borrow_mut().over = None;
         if let Some(drag) = drag_of(&kept, &data, index, at) {
             sent(WindowMessage::RailDrop(drag));
         }
     });
+}
+
+/// The mark a drop landing at `edge` shows.
+fn mark_of(edge: Edge) -> RailDropMark {
+    match edge {
+        Edge::Before => RailDropMark::Before,
+        Edge::After => RailDropMark::After,
+        Edge::Onto => RailDropMark::Onto,
+    }
 }
 
 /// What dropping what `data` carries on the row at `index`, `at` the share of its height from its top, does; none where

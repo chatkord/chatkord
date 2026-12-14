@@ -103,6 +103,8 @@ pub enum Message {
     FolderMenu(choices::FolderId),
     /// An entry of a folder's menu.
     FolderPick(super::FolderPick),
+    /// A tile held over the rail is over where a drop would do this, or over nothing it can land on.
+    RailOver(Option<super::RailDrag>),
     /// A tile of the rail dropped on another: the rail's order changes where the drop allows.
     RailDrop(super::RailDrag),
     /// The channel list scrolled, or its room changed: how far it is scrolled, how much room its first row has above

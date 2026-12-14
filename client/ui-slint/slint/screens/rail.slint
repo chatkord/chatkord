@@ -136,7 +136,7 @@ export struct RailRowView {
     condition: RailCondition,
     /// A conversation whose server is muted.
     muted: bool,
-    /// A conversation that is read and slides out.
+    /// A conversation that is read and slides out, or a server whose folder is put away and shrinks out.
     leaving: bool,
     /// A row made after the rail first showed: a conversation slides in, a server inside an opened folder unfolds.
     arrives: bool,
@@ -174,6 +174,12 @@ export struct RailView {
     has-reveal: bool,
     /// Where, in `design`'s unzoomed pixels.
     reveal: float,
+    /// A held tile is over the rail: `drop-row` and `drop` say what its drop would do.
+    has-drop: bool,
+    /// The row that drop would land on, by its place in the rail.
+    drop-row: int,
+    /// What that drop would do.
+    drop: RailDropMark,
 }
 
 /// The rail's view, and what a person does in it.
@@ -188,8 +194,11 @@ export global Rail {
     callback scrolled(by: float);
     /// What a drag of the row at `index` carries.
     pure callback drag-data(index: int) -> data-transfer;
-    /// What dropping what `data` carries on the row at `index` would do, `at` the share of its height from its top.
-    pure callback drop-mark(data: data-transfer, index: int, at: float) -> RailDropMark;
+    /// What dropping what `data` carries on the row at `index` would do, `at` the share of its height from its top: the
+    /// answer, which the rail shows as `view.drop` over the row it lands on.
+    callback over(data: data-transfer, index: int, at: float) -> RailDropMark;
+    /// The tile held is no longer over the row at `index`.
+    callback left(index: int);
     /// Dropped there.
     callback dropped(data: data-transfer, index: int, at: float);
 }
@@ -718,14 +727,16 @@ component RailSlot inherits DropArea {
     in property <bool> grabbed;
     /// The height of its tile, above the room under it.
     in property <length> tile;
-    property <RailDropMark> mark: RailDropMark.none;
     can-drop(event) => {
-        mark = Rail.drop-mark(event.data, index, event.position.y / tile);
-        mark == RailDropMark.none ? DragAction.none : DragAction.move
+        Rail.over(event.data, index, event.position.y / tile) == RailDropMark.none ? DragAction.none : DragAction.move
+    }
+    changed has-drag => {
+        if !self.has-drag {
+            Rail.left(index);
+        }
     }
     dropped(event) => {
         Rail.dropped(event.data, index, event.position.y / tile);
-        mark = RailDropMark.none;
         DragAction.move
     }
     DragArea {
@@ -736,11 +747,11 @@ component RailSlot inherits DropArea {
         data: Rail.drag-data(index);
         @children
     }
-    if root.has-drag: RailDropMarks {
+    if Rail.view.has-drop && Rail.view.drop-row == root.index: RailDropMarks {
         y: 0;
         width: parent.width;
         height: root.tile;
-        mark: root.mark;
+        mark: Rail.view.drop;
         side: Size.avatar-rail;
         radius: Size.avatar-rail * Size.rail-square-share;
     }
@@ -769,7 +780,7 @@ component RailRowItem inherits Rectangle {
     property <bool> unfolds: item.kind == RailKind.inside;
     property <length> whole: tile + item.gap * 1px * Zoom.factor;
     width: Size.rail-width;
-    height: unfolds && !entered ? 0 : whole;
+    height: unfolds && (!entered || item.leaving) ? 0 : whole;
     clip: unfolds && self.height < whole;
     animate height {
         duration: Motion.reduced || !unfolds ? 0ms : Time.rail-folder-open;

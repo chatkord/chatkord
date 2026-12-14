@@ -6,7 +6,7 @@ use super::new_pill::{self, Placed, Reach};
 use super::*;
 use crate::place::{Headcount, Lobby, Status};
 use choices::{Entry, FolderId};
-use design::{RAIL_DIVIDER_HEIGHT, RAIL_DM_GONE, RAIL_GAP, RAIL_TILE, RAIL_TIP_FACES, RAIL_TOP_PAD};
+use design::{RAIL_DIVIDER_HEIGHT, RAIL_DM_GONE, RAIL_FOLDER_OPEN, RAIL_GAP, RAIL_TILE, RAIL_TIP_FACES, RAIL_TOP_PAD};
 use proto::notify::Mute;
 
 /// The rail's rows, and what stands over them.
@@ -20,6 +20,8 @@ pub struct RailModel {
     pub scroll_to: Option<f32>,
     /// The room under the last row: the foot's, and the user panel's over it.
     pub bottom_room: f32,
+    /// What dropping the tile held over the rail would do, while one is held.
+    pub drop: Option<RailDrag>,
 }
 
 /// A row of the rail.
@@ -47,6 +49,8 @@ pub enum RailRow {
         last: bool,
         /// The folder's colour, which its ground takes; none for the theme's.
         colour: Option<proto::rules::Colour>,
+        /// Its folder is put away and it shrinks out of the rail.
+        leaving: bool,
     },
     /// The add button.
     Add,
@@ -295,7 +299,7 @@ impl Window {
         let frame = self.frame(room);
         let bottom_room = frame.foot();
         if self.places.is_empty() {
-            return RailModel { rows: Vec::new(), new_pill: None, scroll_to: None, bottom_room };
+            return RailModel { rows: Vec::new(), new_pill: None, scroll_to: None, bottom_room, drop: None };
         }
         let (rows, keys) = self.rail_rows();
         let placed = placed(&rows);
@@ -307,7 +311,7 @@ impl Window {
             let at = keys.iter().position(|key| key.as_ref() == Some(wanted))?;
             reveal(&placed[at], scrolled, view)
         });
-        RailModel { rows, new_pill, scroll_to, bottom_room }
+        RailModel { rows, new_pill, scroll_to, bottom_room, drop: self.desk.rail_over }
     }
 
     /// Every row of the rail, with the key of each that can be scrolled to or dragged.
@@ -583,11 +587,39 @@ impl Window {
             }
         }
         self.desk.rail_dms = current;
+        self.settle_folders();
+    }
+
+    /// Folders put away since the rail last settled start to shrink their servers out; what has shrunk, or been opened
+    /// again, is forgotten.
+    fn settle_folders(&mut self) {
+        let now = self.times.now;
+        let entries = self.arranged();
+        let open: Vec<FolderId> = entries
+            .entries()
+            .iter()
+            .filter_map(|entry| match entry {
+                Entry::Folder(folder) if folder.open => Some(folder.id),
+                _ => None,
+            })
+            .collect();
+        let exists = |id: &FolderId| {
+            entries.entries().iter().any(|entry| matches!(entry, Entry::Folder(folder) if folder.id == *id))
+        };
+        self.desk.folding.retain(|(id, since)| !open.contains(id) && exists(id) && now < *since + RAIL_FOLDER_OPEN);
+        for id in std::mem::take(&mut self.desk.rail_open) {
+            if exists(&id) && !open.contains(&id) && !self.desk.folding.iter().any(|(held, _)| *held == id) {
+                self.desk.folding.push((id, now));
+            }
+        }
+        self.desk.rail_open = open;
     }
 
     /// The time the next conversation finishes sliding out of the rail.
     pub(super) fn rail_due(&self) -> Option<Instant> {
-        self.desk.leaving.iter().map(|(.., since)| *since + RAIL_DM_GONE).min()
+        let sliding = self.desk.leaving.iter().map(|(.., since)| *since + RAIL_DM_GONE);
+        let folding = self.desk.folding.iter().map(|(_, since)| *since + RAIL_FOLDER_OPEN);
+        sliding.chain(folding).min()
     }
 
     /// The rail was scrolled by the person or to a row asked for: no row is waited for any more.
@@ -713,6 +745,7 @@ fn placed(rows: &[RailRow]) -> Vec<Placed> {
             let height = if matches!(row, RailRow::Divider) { RAIL_DIVIDER_HEIGHT } else { RAIL_TILE };
             let (unread, mention) = match row {
                 RailRow::Conversation(one) => (!one.leaving, one.tile.mention.is_some()),
+                RailRow::Inside { leaving: true, .. } => (false, false),
                 RailRow::Server(_, tile) | RailRow::Inside { tile, .. } => {
                     (tile.rest.pill == Pill::Unread || tile.mention.is_some(), tile.mention.is_some())
                 }

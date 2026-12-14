@@ -413,14 +413,31 @@ pub(crate) fn foldered(mut window: Window, open: bool) -> Window {
     window
 }
 
-/// The rail's top, down to under its servers.
-fn rail_top(drawn: &Drawn) -> ui::refs::Frame {
+/// The rail's top, `height` down from its start.
+fn rail_part(drawn: &Drawn, height: f32) -> ui::refs::Frame {
     let region = ui::headless::shown_elements(drawn)
         .into_iter()
         .find(|found| headless::is_a(&found.element, "RailRegion"))
         .expect("the rail");
-    let top = Found { size: slint::LogicalSize::new(region.size.width, 300.0), ..region };
+    let top = Found { size: slint::LogicalSize::new(region.size.width, height), ..region };
     crate::common::cropped(drawn, &top, 0.0)
+}
+
+/// The rail's top, down to under its servers.
+fn rail_top(drawn: &Drawn) -> ui::refs::Frame {
+    rail_part(drawn, 300.0)
+}
+
+/// The rows of `window`'s rail that are servers at the top, then the rows inside a folder, then its folder, in order.
+fn rail_places(window: &Window) -> (Vec<usize>, Vec<usize>, Option<usize>) {
+    let rows = window.rail(screens::frame::Room { width: 1280.0, height: 800.0 }).rows;
+    let of = |kind: fn(&screens::RailRow) -> bool| (0..rows.len()).filter(|at| kind(&rows[*at])).collect::<Vec<_>>();
+    let folder = of(|row| matches!(row, screens::RailRow::Folder(_))).first().copied();
+    (
+        of(|row| matches!(row, screens::RailRow::Server(..))),
+        of(|row| matches!(row, screens::RailRow::Inside { .. })),
+        folder,
+    )
 }
 
 #[test]
@@ -469,4 +486,62 @@ fn a_folder_says_its_name_and_a_press_opens_it_under_its_head() {
     let open = format!("{folder}, {}", WORDS.phrase(Phrase::RailExpanded));
     assert!(control(&drawn, AccessibleRole::ListItem, &open).size.width > 0.0);
     assert!(control(&drawn, AccessibleRole::ListItem, "Book club").at.y > tile.at.y, "its servers under its head");
+}
+
+/// Night Owls, Book club and Chess club remembered and signed in.
+fn three_launched() -> Window {
+    let chess = harness::server("chess.example.invalid", "Chess club");
+    let rows = vec![
+        Opening::Account(harness::owls(), harness::ADA.into()),
+        Opening::Account(harness::books(), harness::ADA.into()),
+        Opening::Account(chess, harness::ADA.into()),
+    ];
+    let (mut window, _) = Window::launch(rows, None, Instant::now());
+    for at in 0..3 {
+        let id = window.places()[at].id();
+        crate::fixtures::tell(&mut window, id, harness::flow(harness::token()));
+        crate::fixtures::tell(&mut window, id, harness::flow(harness::accepted(proto::rules::Grants::default())));
+    }
+    window
+}
+
+/// `window` with a tile held over the rail, `from` the row it was picked up at, over row `onto` at `at` of its height:
+/// the window is told as the app tells it.
+fn held(mut window: Window, from: usize, onto: usize, at: f32) -> Window {
+    let drag = window.rail_drag(from, onto, at).expect("the drop lands");
+    window.update(WindowMessage::RailOver(Some(drag)), crate::common::now());
+    window
+}
+
+#[test]
+fn a_tile_held_over_the_rail_shows_its_drop_before_a_tile_onto_it_or_after_a_folders_last_as_the_reference() {
+    row_of("rail-drop-marks", |scheme| {
+        let three = three_launched;
+        let (tops, ..) = rail_places(&three());
+        let before = held(three(), tops[2], tops[1], 0.1);
+        let onto = held(three(), tops[2], tops[1], 0.9);
+        let mut gathered = foldered(three(), true);
+        let (tops, inside, _) = rail_places(&gathered);
+        gathered = held(gathered, tops[0], inside[1], 0.9);
+        [before, onto, gathered].into_iter().map(|window| rail_part(&drawn_in(window, scheme), 400.0)).collect()
+    });
+}
+
+#[test]
+fn a_held_tile_tells_the_window_where_its_drop_lands_once_and_is_taken_back_as_it_leaves() {
+    let (tops, ..) = rail_places(&three_launched());
+    let mut drawn = shown(three_launched());
+    let rail = drawn.shown.component().global::<ui::Rail<'_>>();
+    let carried = rail.invoke_drag_data(i32::try_from(tops[2]).expect("a row"));
+    let onto = i32::try_from(tops[1]).expect("a row");
+    assert_eq!(rail.invoke_over(carried.clone(), onto, 0.9), ui::RailDropMark::Onto);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::RailOver(Some(drag))] if drag.onto == tops[1]), "{sent:?}");
+    rail.invoke_over(carried.clone(), onto, 0.95);
+    assert!(said(&drawn).is_empty(), "the same landing is told once");
+    assert_eq!(rail.invoke_over(carried, onto, 0.1), ui::RailDropMark::Before);
+    assert_eq!(said(&drawn).len(), 1, "a new landing is told");
+    rail.invoke_left(onto);
+    assert!(matches!(&said(&drawn)[..], [WindowMessage::RailOver(None)]), "leaving takes the mark back");
+    go(&mut drawn, WindowMessage::RailOver(None));
 }

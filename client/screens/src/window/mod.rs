@@ -457,6 +457,7 @@ impl Window {
             Message::RailFolder(id) => self.on_rail_folder(id),
             Message::FolderMenu(id) => self.on_folder_menu(id),
             Message::FolderPick(pick) => self.on_folder_pick(pick),
+            Message::RailOver(drag) => self.on_rail_over(drag),
             Message::RailDrop(drag) => self.on_rail_dropped(drag),
             Message::PaneScrolled { scrolled, lead, view } => self.on_pane_scrolled(scrolled, lead, view),
             Message::CloseMenu => self.on_close_menu(),

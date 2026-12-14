@@ -41,6 +41,7 @@ impl RailRow {
         match self {
             RailRow::Server(..) => Some(RailPart::Top),
             RailRow::Folder(_) => Some(RailPart::Folder),
+            RailRow::Inside { leaving: true, .. } => None,
             RailRow::Inside { last, .. } => Some(RailPart::Inside { last: *last }),
             RailRow::Add => Some(RailPart::Foot),
             RailRow::Home(_) | RailRow::Favourites(_) | RailRow::Conversation(_) | RailRow::Divider => None,
@@ -96,11 +97,13 @@ impl Window {
             .collect();
         keys.push(Some(RailKey::Folder(folder.id)));
         rows.push(RailRow::Folder(self.folder_tile(folder, &members)));
-        if folder.open {
+        let leaving = !folder.open && self.desk.folding.iter().any(|(id, _)| *id == folder.id);
+        if folder.open || leaving {
             let count = members.len();
             for (at, (place, tile)) in members.into_iter().enumerate() {
                 keys.push(Some(RailKey::Server(place.id())));
-                rows.push(RailRow::Inside { place: place.id(), tile, last: at + 1 == count, colour: folder.colour });
+                let last = at + 1 == count;
+                rows.push(RailRow::Inside { place: place.id(), tile, last, colour: folder.colour, leaving });
             }
         }
     }
@@ -217,8 +220,15 @@ impl Window {
         rail_drop(&parts, from, onto, at).filter(|drag| self.rail_dropped(*drag).is_some())
     }
 
+    /// A tile held over the rail: the mark of what its drop would do shows, until it is let go or leaves.
+    pub(super) fn on_rail_over(&mut self, drag: Option<RailDrag>) -> Vec<Ask> {
+        self.desk.rail_over = drag;
+        Vec::new()
+    }
+
     /// The rail's order as dropped: kept, and every tile where it now stands.
     pub(super) fn on_rail_dropped(&mut self, drag: RailDrag) -> Vec<Ask> {
+        self.desk.rail_over = None;
         match self.rail_dropped(drag) {
             Some(order) => self.keep_arrangement(order),
             None => Vec::new(),
@@ -313,7 +323,9 @@ pub(super) mod tests {
         assert_eq!(folder_of(&window).tile.pointed.pill, Pill::None, "an open head raises no pill under the pointer");
         assert_eq!(window.rail(ROOM).rows.len(), 6, "Home, the divider, the head, its two servers, the add button");
         let todo = window.update(Message::RailFolder(id), clock.at());
-        assert!(matches!(&todo[..], [Ask::Keep(Keep::Rail(order))] if order.folder_of(id).is_some_and(|f| !f.open)));
+        let kept =
+            |ask: &Ask| matches!(ask, Ask::Keep(Keep::Rail(order)) if order.folder_of(id).is_some_and(|f| !f.open));
+        assert!(todo.iter().any(kept), "kept, and the window woken for the servers' closing: {todo:?}");
     }
 
     #[test]
@@ -450,6 +462,58 @@ pub(super) mod tests {
         let (rows, _) = window.rail_rows();
         let gaps: Vec<f32> = rows.iter().filter(|row| matches!(row, RailRow::Inside { .. })).map(gap_after).collect();
         assert_eq!(gaps, [design::RAIL_FOLDER_GAP, design::RAIL_GAP]);
+    }
+
+    #[test]
+    fn a_folder_put_away_keeps_its_servers_leaving_for_the_opening_time_and_reopened_keeps_them() {
+        let mut clock = Clock(Instant::now());
+        let (mut window, owls, books) = gathered(&clock);
+        let id = folder_of(&window).id;
+        let inside = |window: &Window| -> Vec<(PlaceId, bool)> {
+            window
+                .rail_rows()
+                .0
+                .iter()
+                .filter_map(|row| match row {
+                    RailRow::Inside { place, leaving, .. } => Some((*place, *leaving)),
+                    _ => None,
+                })
+                .collect()
+        };
+        window.update(Message::RailFolder(id), clock.at());
+        assert_eq!(inside(&window), [(owls, false), (books, false)]);
+        window.update(Message::RailFolder(id), clock.at());
+        assert_eq!(inside(&window), [(owls, true), (books, true)], "put away: they shrink out");
+        assert!(window.rail_due().is_some(), "and the window wakes for the end");
+        let rows = window.rail_rows().0;
+        assert!(
+            rows.iter().all(|row| row.part().is_none() || !matches!(row, RailRow::Inside { .. })),
+            "none is dropped on"
+        );
+        clock.pass(design::RAIL_FOLDER_OPEN);
+        window.update(Message::Tick, clock.at());
+        assert_eq!(inside(&window), [], "gone once the closing is done");
+        assert!(window.rail_due().is_none());
+        window.update(Message::RailFolder(id), clock.at());
+        window.update(Message::RailFolder(id), clock.at());
+        window.update(Message::RailFolder(id), clock.at());
+        assert_eq!(inside(&window), [(owls, false), (books, false)], "opened again: they stand");
+    }
+
+    #[test]
+    fn a_tile_held_over_the_rail_has_its_mark_until_it_is_let_go_or_leaves() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let (owls, books) = (id(&window, 0), id(&window, 1));
+        let drag = RailDrag { from: server_row(&window, books), onto: server_row(&window, owls), edge: Edge::Onto };
+        assert_eq!(window.rail(ROOM).drop, None);
+        window.update(Message::RailOver(Some(drag)), clock.at());
+        assert_eq!(window.rail(ROOM).drop, Some(drag), "the mark shows where a drop would land");
+        window.update(Message::RailOver(None), clock.at());
+        assert_eq!(window.rail(ROOM).drop, None, "gone as it leaves");
+        window.update(Message::RailOver(Some(drag)), clock.at());
+        window.update(Message::RailDrop(drag), clock.at());
+        assert_eq!(window.rail(ROOM).drop, None, "and as it is dropped");
     }
 
     /// `place`'s connection lost and its long try failed: it does not answer.

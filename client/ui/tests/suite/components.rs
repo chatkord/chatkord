@@ -193,7 +193,7 @@ fn a_long_name_keeps_the_row_one_line_tall_and_inside_it() {
 #[test]
 fn a_restart_is_offered_only_when_offered_and_it_is_never_taken_for_the_person() {
     let restart = WORDS.phrase(Phrase::UpdateRestart);
-    let states = [
+    let states = vec![
         (updated(listed(voices()), UpdateMessage::Progress(Percent::new(64))), false),
         (updated(listed(voices()), UpdateMessage::Placed), true),
         (updated(in_voice(), UpdateMessage::Placed), false),
@@ -892,7 +892,7 @@ fn the_tooltip_is_the_reference() {
 #[test]
 fn every_update_notice_is_the_reference() {
     row_of("update-notice", |scheme| {
-        [
+        vec![
             updated(listed(voices()), UpdateMessage::Progress(Percent::new(64))),
             updated(listed(voices()), UpdateMessage::Placed),
             updated(in_voice(), UpdateMessage::Placed),

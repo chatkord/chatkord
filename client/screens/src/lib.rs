@@ -157,7 +157,7 @@ pub use place::{
     Edit as FavouriteEdit, Favourite, FavouriteGroup, FavouriteKind, FavouriteList, FavouriteRow, FavouritesMessage,
     Folder, Kept, Refused as FavouriteRefused, Starred, Target as FavouriteTarget,
 };
-pub use place::{EditAnswer, MenuOf};
+pub use place::{EditAnswer, ListView, MenuOf, ViewMessage};
 pub use place::{Fetched, PickFor, PickerMessage, PickerSection, Picking};
 pub use place::{
     FoundFile, FoundIn, LinkPreviewShown, PREVIEW_PAUSE, PreviewMade, PreviewPicture, SEARCH_PAUSE, Search,

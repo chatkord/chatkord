@@ -80,8 +80,7 @@ impl Product {
             runner.mark_exit(exit);
         }
         let (window, mut todo, startup) = remembered(&runner, &platform);
-        let mut window = window.folding(runner.block_on(platform::folds::kept(&platform)));
-        window = window.searching(runner.block_on(platform::searches::kept(&platform)));
+        let mut window = window.searching(runner.block_on(platform::searches::kept(&platform)));
         runner.starts_calls(window.next_call());
         let machine = screens::Machine {
             system: platform::system::section(&platform::system::read())

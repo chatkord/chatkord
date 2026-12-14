@@ -282,6 +282,7 @@ impl Place {
                 todo.push(self.emoji.read_again());
                 todo.push(ops::get_notify());
                 todo.extend(self.read_favourites());
+                todo.extend(self.read_view());
                 todo
             }
             SessionMessage::TrustNewKey => match self.door().and_then(Door::problem) {
@@ -364,6 +365,7 @@ impl Place {
         ];
         reads.extend(self.talk_reads());
         reads.extend(self.read_favourites());
+        reads.extend(self.read_view());
         reads
     }
 
@@ -463,6 +465,7 @@ impl Place {
                 todo.push(self.emoji.read_again());
                 todo.push(ops::get_notify());
                 todo.extend(self.read_favourites());
+                todo.extend(self.read_view());
                 signed.content = discussion.map_or(Content::Call, Content::seated);
                 self.status = Status::Signed(Box::new(signed));
                 self.search = Search::default();

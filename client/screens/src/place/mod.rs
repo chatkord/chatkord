@@ -66,6 +66,7 @@ mod server;
 mod session;
 mod shown;
 mod talk;
+mod view;
 mod wire;
 
 pub use crate::call::{
@@ -96,6 +97,7 @@ pub use roster::*;
 pub use server::*;
 pub use session::*;
 pub use talk::*;
+pub use view::{ListView, ViewMessage};
 pub use wire::*;
 
 /// A server's place in the window, issued by the window and never reused, so a late report for a server that was
@@ -307,6 +309,8 @@ pub enum Message {
     Notify(NotifyMessage),
     /// About the account's Favourites here.
     Favourites(FavouritesMessage),
+    /// About how the account keeps the channel list here.
+    View(ViewMessage),
     /// About the members every member sees.
     People(PeopleMessage),
     /// From the members column.
@@ -340,6 +344,7 @@ family!(
     EmojiMessage => Emoji,
     NotifyMessage => Notify,
     FavouritesMessage => Favourites,
+    ViewMessage => View,
     PeopleMessage => People,
     RosterMessage => Roster,
     PageMessage => Page,
@@ -393,8 +398,8 @@ pub struct Place {
     /// The server's roles in their order, as last read: one list every page and popover reads, kept across
     /// reconnects.
     pub(crate) roles: RoleList,
-    /// The categories folded in the side pane, as this device keeps them for this server.
-    folded: std::collections::BTreeSet<CategoryId>,
+    /// How this account keeps the channel list, which the pane draws: the one owner of its folds.
+    pub(crate) view: view::Held,
     /// The searches run here, as this device keeps them for this server.
     pub(crate) searched: choices::SearchHistories,
     /// The server's own emoji, as last read: kept across reconnects.
@@ -473,7 +478,7 @@ impl Place {
             directory: Directory::default(),
             roster_scroll: RosterScroll::default(),
             roles: RoleList::default(),
-            folded: std::collections::BTreeSet::new(),
+            view: view::Held::default(),
             searched: choices::SearchHistories::default(),
             emoji: EmojiList::default(),
             files: std::collections::HashMap::new(),
@@ -676,6 +681,7 @@ impl Place {
             Message::Emoji(message) => self.on_emoji(message),
             Message::Notify(message) => self.on_notify(message, at),
             Message::Favourites(message) => self.on_favourites(message),
+            Message::View(message) => self.on_view(message, &mut told),
             Message::People(message) => self.on_people(message),
             Message::Roster(message) => self.on_roster(message),
             Message::Call(message) => self.on_call(message, &mut told, at),

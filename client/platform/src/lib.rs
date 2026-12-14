@@ -13,7 +13,6 @@ pub mod descriptors;
 mod device;
 pub mod emoji;
 pub mod event_target;
-pub mod folds;
 pub mod forget;
 pub mod idle;
 pub mod input;

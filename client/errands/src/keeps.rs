@@ -3,7 +3,7 @@
 
 use choices::{Audio, State, Volume};
 use screens::{Keep, LastOpen};
-use terms::{CategoryId, MemberId, ServerIdentity, ServerUrl};
+use terms::{MemberId, ServerIdentity, ServerUrl};
 use tokio::sync::mpsc;
 
 /// One thing kept.
@@ -16,8 +16,6 @@ pub(crate) enum Keeping {
     Open(LastOpen),
     /// How loud a member's sound plays at a server.
     Volume { server: ServerUrl, user_id: MemberId, audio: Audio, volume: Volume },
-    /// Which categories of a server's channels are folded.
-    Folded { server: ServerUrl, folded: std::collections::BTreeSet<CategoryId> },
     /// What was searched at a server.
     Searched { server: ServerUrl, histories: choices::SearchHistories },
     /// What a server says it is, kept beside its address.
@@ -63,7 +61,6 @@ async fn write(platform: &platform::Platform, kept: Keeping) {
         Keeping::Volume { server, user_id, audio, volume } => {
             platform::volume::keep(platform, server, user_id, audio, volume).await
         }
-        Keeping::Folded { server, folded } => platform::folds::keep(platform, server, folded).await,
         Keeping::Searched { server, histories } => platform::searches::keep(platform, server, histories).await,
         Keeping::Server { server, identity } => platform::state::remember_server(platform, server, identity).await,
     };

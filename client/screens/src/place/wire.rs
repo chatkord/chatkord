@@ -298,6 +298,9 @@ impl Message {
                 kept: Kept::read(changed.place.as_ref()?),
                 version: changed.version,
             }))),
+            event::Kind::ChannelListViewChanged(changed) => {
+                Some(Message::View(ViewMessage::Changed(ListView::read(changed.view.as_ref()?))))
+            }
             event::Kind::PersonArrived(arrived) => {
                 let (user_id, person, _) = arrived.person.as_ref().and_then(person_of)?;
                 Some(Message::People(PeopleMessage::Arrived { user_id, person }))

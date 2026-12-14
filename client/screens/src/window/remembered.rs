@@ -19,17 +19,6 @@ impl Window {
         self
     }
 
-    /// The window knowing which categories this device keeps folded on each server, by the server's address, as the
-    /// host read them at the start: each goes to its place, their one owner from then on.
-    pub fn folding(mut self, mut folds: BTreeMap<String, std::collections::BTreeSet<terms::CategoryId>>) -> Window {
-        for place in &mut self.places {
-            if let Some(kept) = folds.remove(place.server().url.as_str()) {
-                place.set_folded(kept);
-            }
-        }
-        self
-    }
-
     /// The window knowing the searches this device kept at each server, by the server's address, as the host read them
     /// at the start: each goes to its place, their one owner from then on.
     pub fn searching(mut self, mut searches: BTreeMap<String, choices::SearchHistories>) -> Window {
@@ -176,7 +165,7 @@ mod tests {
     use crate::call::room::{Event as RoomEvent, Track};
     use crate::harness::{
         ADA, Clock, accepted_as, ada_in_call, books, cards, channels, flow, id, in_call, member, owls, sharer_in_call,
-        tell, the_call, token, two_signed_in,
+        tell, the_call, token,
     };
     use choices::{Audio, Volume};
 
@@ -216,18 +205,6 @@ mod tests {
         let todo = tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::CallOver(None)));
         assert_eq!(window.next_call(), deafened, "the call ended deafened, so the next one starts so");
         assert!(todo.iter().any(|done| matches!(done, Ask::NextCall(state) if *state == deafened)), "{todo:?}");
-    }
-
-    #[test]
-    fn each_server_is_handed_its_own_kept_folds_at_the_start() {
-        let clock = Clock(Instant::now());
-        let window = two_signed_in(&clock);
-        let projects: std::collections::BTreeSet<terms::CategoryId> =
-            terms::CategoryId::parse("projects").into_iter().collect();
-        let folds = BTreeMap::from([(owls().url.as_str().to_owned(), projects.clone())]);
-        let window = window.folding(folds);
-        assert_eq!(window.places()[0].folded(), &projects);
-        assert!(window.places()[1].folded().is_empty(), "and no other: a category's id is the server's own");
     }
 
     #[test]

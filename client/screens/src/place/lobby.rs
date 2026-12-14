@@ -518,6 +518,10 @@ pub enum LobbyMessage {
     Rejoin,
     /// A category's header pressed: it folds, or opens again.
     Fold(CategoryId),
+    /// "Collapse all categories", or "Expand all categories" once every one is folded.
+    FoldAll,
+    /// "Hide muted channels" checked or unchecked: muted channels are left out of the list, or listed again.
+    HideMuted(bool),
     /// A row of the list dragged, or moved by Alt and an arrow key.
     Move(crate::order::Moved<ListKey>),
     /// The server's answer to a move.
@@ -634,12 +638,15 @@ impl Place {
     pub(super) fn on_lobby(&mut self, message: LobbyMessage, told: &mut Option<Told>) -> Vec<Ask> {
         let manages = self.manages_channels();
         let lists = self.lists_overwrites();
-        if let LobbyMessage::Fold(category) = message {
-            return self.fold(category);
+        match message {
+            LobbyMessage::Fold(category) => return self.fold(category),
+            LobbyMessage::FoldAll => return self.fold_all(),
+            LobbyMessage::HideMuted(hide) => return self.hide_muted(hide),
+            _ => {}
         }
         let Status::Signed(signed) = &mut self.status else { return Vec::new() };
         match message {
-            LobbyMessage::Fold(_) => Vec::new(),
+            LobbyMessage::Fold(_) | LobbyMessage::FoldAll | LobbyMessage::HideMuted(_) => Vec::new(),
             LobbyMessage::Move(moved) => super::arrange::moved(signed, manages, moved),
             LobbyMessage::Moved(answer) => super::arrange::answered(signed, answer, told),
             LobbyMessage::Channels(listed) => {

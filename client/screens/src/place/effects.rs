@@ -343,13 +343,6 @@ pub enum Ask {
         /// Every search kept there now.
         histories: choices::SearchHistories,
     },
-    /// Keep which categories are folded at the server, for the next run.
-    KeepFolded {
-        /// The address the server is kept under.
-        server: ServerUrl,
-        /// Every category folded there now.
-        folded: std::collections::BTreeSet<CategoryId>,
-    },
 }
 
 /// What a person asks of the call they are in.

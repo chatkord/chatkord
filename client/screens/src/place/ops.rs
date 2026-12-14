@@ -77,6 +77,20 @@ fn held_of(told: wire::Favourites) -> Result<Starred, LinkError> {
     Ok(Starred { kept: Kept::read(&place), version: told.version })
 }
 
+/// How the account keeps the channel list here.
+pub(crate) fn get_view() -> Ask {
+    op(wire::GetChannelListView {}, |read| ViewMessage::Read(read.map(|told| ListView::read(&told))))
+}
+
+/// Changes how the account keeps the channel list here: folds the categories `fold`, opens those in `unfold`, and sets
+/// whether muted channels are hidden where `hide_muted` says; the rest stays as the server has it.
+pub(crate) fn set_view(fold: &[CategoryId], unfold: &[CategoryId], hide_muted: Option<bool>) -> Ask {
+    let ids = |categories: &[CategoryId]| categories.iter().map(|id| id.as_str().to_owned()).collect();
+    op(wire::SetChannelListView { fold: ids(fold), unfold: ids(unfold), hide_muted }, |answer| {
+        ViewMessage::Set(answer.map(|told| ListView::read(&told)))
+    })
+}
+
 /// This account's conversations.
 pub(crate) fn list_conversations() -> Ask {
     op(wire::ListConversations {}, TalkMessage::Conversations)

@@ -514,6 +514,7 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
             | event::Kind::EmojiRemoved(_)
             | event::Kind::NotifyChanged(_)
             | event::Kind::FavouritesChanged(_)
+            | event::Kind::ChannelListViewChanged(_)
             | event::Kind::ConversationOpened(_)
             | event::Kind::TimelineStanding(_)
             | event::Kind::DeviceInUse(_)

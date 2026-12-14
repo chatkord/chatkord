@@ -116,7 +116,6 @@ impl<H: Host> Runner<H> {
                 Row::SignedOut => platform::state::signed_out(&platform, server.url.clone()).await,
                 Row::Forgotten => {
                     let _ = platform::volume::forget(&platform, server.url.clone()).await;
-                    let _ = platform::folds::forget(&platform, server.url.clone()).await;
                     let _ = platform::searches::forget(&platform, server.url.clone()).await;
                     platform::state::forget_server(&platform, server.url.clone()).await
                 }
@@ -403,7 +402,6 @@ impl<H: Host> Runner<H> {
                     mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::MembersListed(members)))).await;
                 });
             }
-            PlaceAsk::KeepFolded { server, folded } => drop(self.keeping.send(Keeping::Folded { server, folded })),
             PlaceAsk::KeepSearched { server, histories } => {
                 drop(self.keeping.send(Keeping::Searched { server, histories }))
             }

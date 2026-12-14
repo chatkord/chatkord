@@ -24,6 +24,7 @@ mod e2e_call;
 mod e2e_call_camera;
 #[cfg(target_os = "linux")]
 mod e2e_call_screen;
+mod e2e_channel_list_view;
 #[cfg(any(target_os = "linux", windows))]
 mod e2e_encoded;
 #[cfg(target_os = "linux")]

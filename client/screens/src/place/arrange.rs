@@ -8,7 +8,6 @@ use design::{
     BUTTON_TINY_HEIGHT, FOLDED_CHANNEL_MARGIN_TOP, FOLDED_FACE, FOLDED_FACES, FOLDED_ROW_PAD_Y, LIST_HEADING_ABOVE,
     LIST_ROW_GAP, PANE_RULE_HEIGHT, PANE_SEAT_GAP, RowDensity, SEAT_ROW_HEIGHT, SMALL_TARGET,
 };
-use std::collections::BTreeSet;
 
 /// A row of the channel list, as a drag and a menu name it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -314,7 +313,7 @@ impl Place {
             Owner::Conversation(_) | Owner::Thread { .. } => None,
         });
         let call = self.live_call().map(|channel| &channel.id);
-        let hide_muted = self.favourites().ready().is_some_and(|held| held.kept.hide_muted);
+        let hide_muted = self.view.kept.hide_muted;
         let kept = |id: &ChannelId, voice: Option<&Channel>| {
             Some(id) == open
                 || Some(id) == call
@@ -328,7 +327,7 @@ impl Place {
         for (at, entry) in entries.iter().enumerate() {
             match *entry {
                 ListEntry::Category(category) => {
-                    fold = if self.folded.contains(&category.id) { Fold::Folded } else { Fold::Open };
+                    fold = if self.view.kept.folded.contains(&category.id) { Fold::Folded } else { Fold::Open };
                     let empty = !matches!(
                         entries.get(at + 1),
                         Some(ListEntry::Text(_) | ListEntry::Voice(_) | ListEntry::Link(_))
@@ -453,30 +452,12 @@ impl Place {
         stands
     }
 
-    /// The categories folded here, as this device keeps them for this server.
-    pub fn folded(&self) -> &BTreeSet<CategoryId> {
-        &self.folded
-    }
-
-    /// The categories this device kept folded for this server, as the host read them at the start.
-    pub(crate) fn set_folded(&mut self, folded: BTreeSet<CategoryId>) {
-        self.folded = folded;
-    }
-
     /// Whether `moved` may be made here now: by whoever manages the channels, a move that changes something, while no
     /// other awaits the server.
     pub fn may_move(&self, moved: &Moved<ListKey>) -> bool {
         let Status::Signed(signed) = &self.status else { return false };
         let Lobby::Ready(listed) = &signed.lobby else { return false };
         self.manages_channels() && signed.moving.is_none() && listed.move_of(moved).is_some()
-    }
-
-    /// A category's header pressed: it folds, or opens, and this device keeps it.
-    pub(super) fn fold(&mut self, category: CategoryId) -> Vec<Ask> {
-        if !self.folded.remove(&category) {
-            self.folded.insert(category);
-        }
-        vec![Ask::KeepFolded { server: self.server.url.clone(), folded: self.folded.clone() }]
     }
 }
 
@@ -783,10 +764,7 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut window, owls) = manager(&clock);
         let todo = tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Fold(category_id("projects"))));
-        assert!(
-            matches!(&todo[..], [crate::Ask::At(_, Ask::KeepFolded { folded, .. })] if folded.contains(&category_id("projects"))),
-            "kept: {todo:?}"
-        );
+        assert!(todo.is_empty(), "this server keeps no view, so the fold stands for the run: {todo:?}");
         let staff = DiscussionMessage::Open(channel_id("staff"));
         window.update(crate::WindowMessage::At(owls, Message::Discussion(staff)), clock.at());
         let rows = |window: &Window| -> Vec<String> {
@@ -810,8 +788,7 @@ mod tests {
             ["Chat ▾", "general", "Hangouts ▾", "clips", "lounge", "Projects ▸", "staff", "Archive ▾"],
             "the channel open stays under its folded category"
         );
-        let todo = tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Fold(category_id("projects"))));
-        assert!(matches!(&todo[..], [crate::Ask::At(_, Ask::KeepFolded { folded, .. })] if folded.is_empty()));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Fold(category_id("projects"))));
         let (mut member, owls) = holding(&clock, Grants::default());
         tell(&mut member, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&summary(7)))))));
         assert!(!rows(&member).contains(&"Archive ▾".to_string()), "an empty category is the managers'");
@@ -850,10 +827,8 @@ mod tests {
         standing(&mut window, "staff", 2, 1);
         assert_eq!(names(&window), ["general", "clips", "lounge", "staff"], "a mention still counts");
         standing(&mut window, "staff", 0, 0);
-        let mut held = crate::Starred::default();
-        held.kept.hide_muted = true;
-        tell(&mut window, &clock, owls, Message::Favourites(crate::FavouritesMessage::Read(Ok(held))));
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Fold(category_id("projects"))));
+        let hidden = crate::ListView { hide_muted: true, ..crate::ListView::default() };
+        tell(&mut window, &clock, owls, Message::View(crate::ViewMessage::Changed(hidden)));
         assert_eq!(names(&window), ["general", "clips", "lounge", "game-night"], "hidden while muted");
         let open = DiscussionMessage::Open(channel_id("staff"));
         window.update(crate::WindowMessage::At(owls, Message::Discussion(open)), clock.at());

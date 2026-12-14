@@ -22,6 +22,9 @@ pub(crate) trait Section: Serialize + DeserializeOwned + Default {
     const FORMAT: u32;
 }
 
+/// Sections no build keeps any more, taken out of the file at its next write, so what they held is not left behind.
+const RETIRED: &[&str] = &["folds"];
+
 /// A section as the file holds it: its settings beside the format a build wrote them in, which a section must name.
 #[derive(Deserialize)]
 struct Held {
@@ -90,6 +93,9 @@ impl Kept {
             .map_err(|_| Unavailable)?;
         lock.lock().map_err(|_| Unavailable)?;
         let mut sections = self.sections()?;
+        for retired in RETIRED {
+            sections.remove(*retired);
+        }
         let mut section = match sections.remove(S::NAME) {
             None => S::default(),
             Some(raw) => match section(&raw) {
@@ -213,6 +219,16 @@ mod tests {
         let kept = Kept::in_folder(folder.to_path_buf());
         let window = json!({"format": 1, "settings": {"x": 3}});
         written(&kept, &json!({"window": window, "look": {"format": 1, "settings": {"zoom": 90}}}));
+        kept.change(|look: &mut Look| look.zoom = 125).expect("kept");
+        assert_eq!(on_disk(&kept), json!({"window": window, "look": {"format": 1, "settings": {"zoom": 125}}}));
+    }
+
+    #[test]
+    fn a_retired_section_is_taken_out_at_the_next_write() {
+        let folder = Scratch::new("kept-retired");
+        let kept = Kept::in_folder(folder.to_path_buf());
+        let window = json!({"format": 1, "settings": {"x": 3}});
+        written(&kept, &json!({"window": window, "folds": {"format": 1, "settings": {"example.invalid": ["c"]}}}));
         kept.change(|look: &mut Look| look.zoom = 125).expect("kept");
         assert_eq!(on_disk(&kept), json!({"window": window, "look": {"format": 1, "settings": {"zoom": 125}}}));
     }

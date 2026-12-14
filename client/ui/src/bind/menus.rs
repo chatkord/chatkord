@@ -696,7 +696,7 @@ fn spot(window: &Window, held: &Held) -> MenuSpot {
                 index: place.and_then(|place| i32::try_from(place).ok()).unwrap_or_default(),
                 ..at(MenuOrigin::Rail)
             },
-            MenuFrom::Pane => at(MenuOrigin::Pointer),
+            MenuFrom::Pane | MenuFrom::Pointer => at(MenuOrigin::Pointer),
         };
     }
     if window.home_menu().is_some() {

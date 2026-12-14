@@ -207,5 +207,11 @@ pub(super) fn wire(ui: &AppWindow, send: &Send) {
         }
     });
     let sent = send.clone();
+    global.on_menu(move |row| {
+        if let Ok(row) = usize::try_from(row) {
+            tell(&sent, QuickMessage::Menu(row));
+        }
+    });
+    let sent = send.clone();
     global.on_enter(move || tell(&sent, QuickMessage::Enter));
 }

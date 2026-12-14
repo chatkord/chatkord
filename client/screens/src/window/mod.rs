@@ -360,7 +360,10 @@ impl Window {
         let opened_settings =
             matches!(message, Message::OpenSettings | Message::Shortcut(crate::shortcut::Shortcut::Settings));
         let clears_search = page_picked || matches!(message, Message::CloseDevice | Message::SettingsList);
+        let switcher_menu = self.desk.quick.as_ref().is_some_and(|quick| quick.menued) && self.desk.menu.is_some();
+        let puts_away = matches!(message, Message::CloseMenu);
         let mut todo = self.apply(message, at);
+        self.settle_switcher_menu(switcher_menu, puts_away);
         if self.showing().0 != before.0 {
             self.reveal_shown();
             self.layout.mobile = MobilePage::Content;

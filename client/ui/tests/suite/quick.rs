@@ -11,7 +11,7 @@ use slint::PhysicalSize;
 use slint::platform::Key;
 use ui::headless::{Drawn, Part};
 
-use crate::common::{all, chord, click, control, drawn_in, go, key, said, settle, shown};
+use crate::common::{all, chord, click, control, drawn_in, go, key, right_click, said, settle, shown};
 
 const ROW: AccessibleRole = AccessibleRole::ListItem;
 const PHONE: PhysicalSize = PhysicalSize::new(390, 844);
@@ -149,5 +149,35 @@ fn the_mobile_sheet_is_the_reference_with_a_prefix_a_query_and_none() {
         let mut drawn = Drawn::new(window, design::Scheme::Dark, PHONE);
         settle(&mut drawn);
         crate::common::part_both(&mut drawn, &Part::component("QuickLayer"), &format!("app-quick-sheet{state}"));
+    }
+}
+
+#[test]
+fn a_right_press_on_a_row_asks_for_that_rows_menu() {
+    let (window, server) = opened("lou");
+    let mut drawn = shown(window);
+    settle(&mut drawn);
+    let row = control(&drawn, ROW, &format!("Lounge, {server}"));
+    right_click(&drawn, row.centre);
+    let sent = said(&drawn);
+    assert!(sent.iter().any(|each| is(each, &QuickMessage::Menu(0))), "{sent:?}");
+    assert!(!sent.iter().any(|each| is(each, &QuickMessage::Pick(0))), "a right press opens nothing: {sent:?}");
+}
+
+#[test]
+fn a_rows_menu_hangs_at_the_press_over_the_switcher_in_each_scheme() {
+    for (state, typed) in [("channel", "lou"), ("server", "*")] {
+        for scheme in design::Scheme::ALL {
+            let (window, server) = opened(typed);
+            let mut drawn = drawn_in(window, scheme, slint::PhysicalSize::new(920, 640));
+            let label = if state == "channel" { format!("Lounge, {server}") } else { server };
+            let at = control(&drawn, ROW, &label).centre;
+            right_click(&drawn, at);
+            settle(&mut drawn);
+            drop(said(&drawn));
+            let part = Part::component("QuickLayer").span(Part::component("MenuCard").layered());
+            crate::common::pointer_gone(&mut drawn);
+            drawn.matches_part(&part, &format!("app-quick-menu-{state}-{scheme:?}").to_lowercase());
+        }
     }
 }

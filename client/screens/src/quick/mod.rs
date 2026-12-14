@@ -178,6 +178,8 @@ pub enum QuickMessage {
     Point(usize),
     /// A row pressed, counted through every section.
     Pick(usize),
+    /// A right press on a row, counted through every section: that thing's own menu opens at the pointer.
+    Menu(usize),
     /// Enter: the selected row opens.
     Enter,
 }
@@ -187,6 +189,8 @@ pub enum QuickMessage {
 pub struct Opened {
     pub(crate) query: String,
     pub(crate) selected: Option<Subject>,
+    /// A row's own menu was opened over it: putting that menu away leaves the switcher open, an item chosen puts both away.
+    pub(crate) menued: bool,
 }
 
 /// The query as the prefix reads it.

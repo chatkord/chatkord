@@ -17,6 +17,7 @@ import { Tip } from "../components/tip.slint";
 import { CountBadge } from "../components/place/count_badge.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { NavIcon, NavIcons } from "settings_pages.slint";
+import { Menus } from "menus.slint";
 
 /// What a row's picture is.
 export enum QuickIcon {
@@ -135,6 +136,8 @@ export global Quick {
     callback point(row: int);
     /// A row pressed.
     callback pick(row: int);
+    /// A row pressed with the secondary button: its own menu hangs from `Menus.anchor`.
+    callback menu(row: int);
     /// Enter.
     callback enter();
 }
@@ -296,6 +299,12 @@ component QuickRow inherits Rectangle {
         }
         clicked => {
             Quick.pick(item.row);
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                Menus.anchor-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                Quick.menu(item.row);
+            }
         }
     }
     HorizontalLayout {
@@ -599,6 +608,12 @@ component SheetRow inherits Rectangle {
         }
         clicked => {
             Quick.pick(item.row);
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                Menus.anchor-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                Quick.menu(item.row);
+            }
         }
     }
     HorizontalLayout {

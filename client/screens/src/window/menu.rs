@@ -11,6 +11,8 @@ pub enum MenuFrom {
     Header,
     /// A right press on the server in the rail.
     Rail,
+    /// A right press on a row of the quick switcher: it hangs from the press.
+    Pointer,
     /// A right press on the pane's channel list where no row is: what is made there, for whoever manages the
     /// channels.
     Pane,

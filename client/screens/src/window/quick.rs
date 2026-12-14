@@ -62,6 +62,7 @@ impl Window {
             QuickMessage::Move(step) => self.quick_move(step),
             QuickMessage::Point(at) => self.quick_select(at),
             QuickMessage::Pick(index) => return self.quick_pick(Some(index), at),
+            QuickMessage::Menu(index) => return self.quick_menu(index),
             QuickMessage::Enter => return self.quick_pick(None, at),
         }
         Vec::new()
@@ -119,6 +120,39 @@ impl Window {
         let Some(subject) = row.map(|row| row.subject.clone()) else { return Vec::new() };
         self.desk.quick = None;
         self.quick_open_subject(subject, at)
+    }
+
+    /// The menu of what the `index`th row names opens at the pointer, over the switcher, which stays open: the one the
+    /// thing has everywhere else. Home, Favourites, a page and a link have none.
+    fn quick_menu(&mut self, index: usize) -> Vec<Ask> {
+        let Some(subject) = self.quick().and_then(|view| view.rows().nth(index).map(|row| row.subject.clone())) else {
+            return Vec::new();
+        };
+        let todo = match subject {
+            Subject::Server(id) => self.open_menu(id, MenuFrom::Pointer),
+            Subject::Channel(id, channel) => self.open_list_menu(id, place::ListKey::Channel(channel)),
+            Subject::Conversation(id, conversation) => {
+                self.open_conversation_menu(id, conversation, ConversationFrom::List)
+            }
+            Subject::Person(id, member) => self.open_person(id, member, PersonFrom::Press),
+            Subject::Home | Subject::Favourites | Subject::Page(_) | Subject::Link(..) => return Vec::new(),
+        };
+        let shown = self.desk.menu.is_some();
+        if let Some(opened) = self.desk.quick.as_mut() {
+            opened.menued = shown;
+        }
+        todo
+    }
+
+    /// A row's menu over the switcher (`was`) is gone: put away, the switcher stays; with an item chosen, it goes too.
+    pub(super) fn settle_switcher_menu(&mut self, was: bool, put_away: bool) {
+        if !was || self.desk.menu.is_some() {
+            return;
+        }
+        match self.desk.quick.as_mut() {
+            Some(opened) if put_away => opened.menued = false,
+            _ => self.desk.quick = None,
+        }
     }
 
     /// What a row opens.
@@ -767,6 +801,75 @@ mod tests {
         assert_eq!(servers.len(), 3, "Home and the two servers: {servers:?}");
         let heading = window.quick().and_then(|view| view.sections.first().and_then(|section| section.heading.clone()));
         assert_eq!(heading, Some(Sentence::Phrase(Phrase::QuickSearchingServers)));
+    }
+
+    fn row_of(window: &Window, wanted: impl Fn(&Subject) -> bool) -> usize {
+        window.quick().and_then(|view| view.rows().position(|row| wanted(&row.subject))).expect("a row")
+    }
+
+    #[test]
+    fn a_right_press_on_a_server_a_channel_or_a_person_opens_its_own_menu_and_the_switcher_stays() {
+        let clock = Clock(Instant::now());
+        let window = &mut two_signed_in(&clock);
+        let first = id(window, 0);
+        crate::harness::people_listed(window, &clock, first);
+        let menu = |window: &mut Window, index| window.update(Message::Quick(QuickMessage::Menu(index)), clock.at());
+        window.update(Message::Quick(QuickMessage::Open), clock.at());
+        typed(window, &clock, "*");
+        menu(window, row_of(window, |subject| matches!(subject, Subject::Server(_))));
+        let (server, _) = window.menu().expect("the server's menu");
+        assert_eq!(server.from, MenuFrom::Pointer);
+        assert!(window.quick().is_some());
+        typed(window, &clock, "#");
+        menu(window, 0);
+        assert!(window.menu().is_none(), "one menu at a time: the channel's replaces the server's");
+        assert!(window.list_menu().is_some());
+        assert!(window.quick().is_some());
+        typed(window, &clock, "@@");
+        menu(window, row_of(window, |subject| matches!(subject, Subject::Person(..))));
+        assert!(window.list_menu().is_none() && window.person().is_some());
+        assert!(window.quick().is_some());
+    }
+
+    #[test]
+    fn home_and_favourites_have_no_menu_and_a_menu_put_away_leaves_the_switcher_open() {
+        let clock = Clock(Instant::now());
+        let window = &mut two_signed_in(&clock);
+        window.update(Message::Quick(QuickMessage::Open), clock.at());
+        typed(window, &clock, "*");
+        window.update(
+            Message::Quick(QuickMessage::Menu(row_of(window, |subject| *subject == Subject::Home))),
+            clock.at(),
+        );
+        assert!(window.menu().is_none() && window.home_menu().is_none());
+        window.update(
+            Message::Quick(QuickMessage::Menu(row_of(window, |s| matches!(s, Subject::Server(_))))),
+            clock.at(),
+        );
+        assert!(window.menu().is_some());
+        window.update(Message::CloseMenu, clock.at());
+        assert!(window.menu().is_none());
+        assert!(window.quick().is_some(), "putting the menu away leaves the switcher");
+        window.update(Message::Quick(QuickMessage::Escape), clock.at());
+        window.update(Message::Quick(QuickMessage::Escape), clock.at());
+        assert!(window.quick().is_none());
+    }
+
+    #[test]
+    fn an_item_chosen_in_a_rows_menu_puts_the_switcher_away_too() {
+        let clock = Clock(Instant::now());
+        let window = &mut two_signed_in(&clock);
+        window.update(Message::Quick(QuickMessage::Open), clock.at());
+        typed(window, &clock, "*");
+        window.update(
+            Message::Quick(QuickMessage::Menu(row_of(window, |s| matches!(s, Subject::Server(_))))),
+            clock.at(),
+        );
+        let (menu, entries) = window.menu().expect("open");
+        let copy = entries.iter().find(|entry| entry.pick == Pick::Copy).expect("copy address").pick;
+        window.update(Message::Pick(menu.place, copy), clock.at());
+        assert!(window.menu().is_none());
+        assert!(window.quick().is_none());
     }
 
     #[test]

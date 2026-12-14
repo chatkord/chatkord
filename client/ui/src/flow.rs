@@ -1,6 +1,7 @@
 //! A message body laid out on Slint's own fonts: a [`Flow`] broken into lines by parley, and handed to Slint as
 //! positioned pieces (runs of text, grounds, pictures, press areas), with the pointer's spot and a selection's
-//! rectangles read back from the same layout. A body shaped once is held per row, so a new width only breaks it again.
+//! rectangles read back from the same layout. A body shaped once is held per row, so a new width only breaks it again,
+//! unless a table begins or stops being scrolled across, whose scroll bar takes room under it.
 
 use crate::blocks::{self, Boxed, Mark, Para};
 use crate::theme;
@@ -283,6 +284,8 @@ pub(crate) struct TableAt {
     pub(crate) rect: Rect,
     /// How wide it is whole, which the box scrolls across.
     pub(crate) content: f32,
+    /// How tall it is, which is the box's height but for the scroll bar's rail under it while it scrolls across.
+    pub(crate) tall: f32,
     /// Its cells' pieces, from its own top left.
     pub(crate) pieces: Pieces,
 }
@@ -347,7 +350,7 @@ struct Entry {
     shaped: Option<Shaped>,
 }
 
-/// A body shaped for one setting, and what it was last broken and laid out at.
+/// A body shaped for one setting and the tables a width scrolls across, and what it was last broken and laid out at.
 struct Shaped {
     setting: Setting,
     text: String,
@@ -355,6 +358,8 @@ struct Shaped {
     blocks: Vec<Para>,
     layout: Layout<()>,
     tables: Vec<TableLaid>,
+    /// Which tables are wider than the width it was shaped for, each standing over its scroll bar's rail.
+    across: Vec<bool>,
     /// The width and the widest code block it was broken at, as bits, and what that made.
     broken: Option<((u32, u32), Pieces)>,
 }
@@ -476,7 +481,7 @@ pub(crate) fn press(key: &str, index: usize) -> Option<Press> {
 }
 
 /// The body `key` as it is drawn at `width` in `setting`, a code block's box at most `most` wide: shaped again only
-/// when its setting changed, broken again only when a width did.
+/// when its setting changed or a table began or stopped being scrolled across, broken again only when a width did.
 pub(crate) fn laid(key: &str, width: f32, most: f32, setting: &Setting) -> Option<Pieces> {
     held(|held| {
         let Held { fonts, scratch, emoji_family, entries, .. } = held;
@@ -520,10 +525,23 @@ impl Entry {
         setting: &Setting,
     ) -> Option<&Pieces> {
         let Entry { flow, looks, table_looks, pictures, hidden, shaped, .. } = self;
-        if shaped.as_ref().is_none_or(|shaped| shaped.setting != *setting) {
-            let mut kit = Kit { fonts, scratch, emoji_family, hidden };
-            let tables = lay_tables(&mut kit, flow, table_looks, setting);
-            *shaped = Some(shape(fonts, scratch, flow, setting, tables));
+        let tables = match shaped.take() {
+            Some(held) if held.setting == *setting => {
+                if held.across == across(&held.tables, width) {
+                    *shaped = Some(held);
+                    None
+                } else {
+                    Some(held.tables)
+                }
+            }
+            _ => {
+                let mut kit = Kit { fonts, scratch, emoji_family, hidden };
+                Some(lay_tables(&mut kit, flow, table_looks, pictures, setting))
+            }
+        };
+        if let Some(tables) = tables {
+            let across = across(&tables, width);
+            *shaped = Some(shape(fonts, scratch, flow, setting, (tables, across)));
         }
         let shaped = shaped.as_mut()?;
         let bits = (width.to_bits(), most.to_bits());
@@ -614,7 +632,7 @@ fn shape(
     scratch: &mut LayoutContext<()>,
     flow: &Flow,
     setting: &Setting,
-    tables: Vec<TableLaid>,
+    (tables, across): (Vec<TableLaid>, Vec<bool>),
 ) -> Shaped {
     let words = &setting.words;
     let side = words.size * if flow.jumbo() { design::JUMBO_EMOJI_EM } else { design::CUSTOM_EMOJI_EM };
@@ -701,20 +719,26 @@ fn shape(
             vertical_align: VerticalAlign::default(),
         });
     }
-    for (id, (table, laid)) in flow.tables().iter().zip(&tables).enumerate() {
+    for (id, ((table, laid), scrolled)) in flow.tables().iter().zip(&tables).zip(&across).enumerate() {
         let index = if flow.text().is_char_boundary(table.at) { table.at } else { 0 };
         builder.push_inline_box(InlineBox {
             id: TABLE_BOX + u64::try_from(id).unwrap_or_default(),
             kind: InlineBoxKind::InFlow,
             index,
             width: 0.0,
-            height: laid.height,
+            height: laid.height + if *scrolled { design::SCROLL_RAIL } else { 0.0 },
             baseline: None,
             vertical_align: VerticalAlign::TOP,
         });
     }
     let layout = builder.build(&text);
-    Shaped { setting: setting.clone(), text, blocks: blocks::paras(flow, setting), layout, tables, broken: None }
+    let blocks = blocks::paras(flow, setting);
+    Shaped { setting: setting.clone(), text, blocks, layout, tables, across, broken: None }
+}
+
+/// Which of `tables` are wider than `width`, so scrolled across with a bar under them that takes its own room.
+fn across(tables: &[TableLaid], width: f32) -> Vec<bool> {
+    tables.iter().map(|table| width.is_finite() && table.width > width).collect()
 }
 
 /// Breaks `layout` into lines `width` wide: a quote's lines stand in by its indent, a code block's from both sides of
@@ -1023,6 +1047,7 @@ fn pieces_of(
                     out.tables.push(TableAt {
                         rect: Rect { x: placed.x, y: placed.y, width: shown, height: placed.height },
                         content: table.width,
+                        tall: table.height,
                         pieces: table.pieces.clone(),
                     });
                     continue;
@@ -1066,27 +1091,43 @@ struct Measured {
     height: f32,
 }
 
-/// The tables of `flow`, each laid out to its natural size; `looks` is each cell's spans' inks, by table, row, cell.
-fn lay_tables(kit: &mut Kit<'_>, flow: &Flow, looks: &[Vec<Vec<Vec<Inked>>>], setting: &Setting) -> Vec<TableLaid> {
-    let mut press_base = flow.spans().iter().filter(|span| span.press.is_some()).count();
+/// The tables of `flow`, each laid out to its natural size; `looks` is each cell's spans' inks, by table, row, cell, and
+/// `pictures` the slot of each custom emoji of the flow and then of its cells.
+fn lay_tables(
+    kit: &mut Kit<'_>,
+    flow: &Flow,
+    looks: &[Vec<Vec<Vec<Inked>>>],
+    pictures: &[Option<i32>],
+    setting: &Setting,
+) -> Vec<TableLaid> {
+    let mut bases = Bases {
+        presses: flow.spans().iter().filter(|span| span.press.is_some()).count(),
+        pictures: flow.emojis().len(),
+    };
     flow.tables()
         .iter()
         .enumerate()
         .map(|(at, table)| {
-            lay_table(kit, table, looks.get(at).map_or(&[][..], Vec::as_slice), setting, &mut press_base)
+            lay_table(kit, table, (looks.get(at).map_or(&[][..], Vec::as_slice), pictures), setting, &mut bases)
         })
         .collect()
 }
 
+/// How many presses and custom emoji pictures come before the next table cell's, in the order a body's are numbered.
+struct Bases {
+    presses: usize,
+    pictures: usize,
+}
+
 /// `table` as wide as its widest cells (at least the least a column is) and as tall as its rows: the edge round it, a
 /// ground behind each row, a rule under each but the last, and each cell's words where its column's alignment puts them.
-/// `press_base` is how many presses come before its first cell's, and is left past its last's.
+/// `bases` is how many presses and pictures come before its first cell's, and is left past its last's.
 fn lay_table(
     kit: &mut Kit<'_>,
     table: &Tabled,
-    looks: &[Vec<Vec<Inked>>],
+    (looks, pictures): (&[Vec<Vec<Inked>>], &[Option<i32>]),
     setting: &Setting,
-    press_base: &mut usize,
+    bases: &mut Bases,
 ) -> TableLaid {
     let words = &setting.words;
     let size = words.size * design::TABLE_EM;
@@ -1101,7 +1142,7 @@ fn lay_table(
         let mut cells = Vec::new();
         for (cell_at, flow) in row.iter().enumerate() {
             let inks = looks.get(row_at).and_then(|row| row.get(cell_at)).map_or(&[][..], Vec::as_slice);
-            let mut shaped = shape(kit.fonts, kit.scratch, flow, set, Vec::new());
+            let mut shaped = shape(kit.fonts, kit.scratch, flow, set, (Vec::new(), Vec::new()));
             break_lines(&mut shaped.layout, (f32::INFINITY, f32::INFINITY), &shaped.blocks, set);
             let laid = Laid {
                 layout: &shaped.layout,
@@ -1111,9 +1152,11 @@ fn lay_table(
                 tables: &[],
                 most: f32::INFINITY,
             };
-            let marked = Marked { flow, looks: inks, press_base: *press_base };
-            let pieces = pieces_of(&laid, &marked, &[], kit.hidden, set, kit.emoji_family);
-            *press_base += flow.spans().iter().filter(|span| span.press.is_some()).count();
+            let marked = Marked { flow, looks: inks, press_base: bases.presses };
+            let held = pictures.get(bases.pictures..).unwrap_or_default();
+            let pieces = pieces_of(&laid, &marked, held, kit.hidden, set, kit.emoji_family);
+            bases.presses += flow.spans().iter().filter(|span| span.press.is_some()).count();
+            bases.pictures += flow.emojis().len();
             cells.push(Measured {
                 width: shaped.layout.width(),
                 height: pieces.height.max(set.words.line_height),
@@ -1460,6 +1503,12 @@ fn presses_model(presses: Vec<PressAt>) -> ModelRc<BodyPress> {
     )
 }
 
+fn pictures_model(pictures: Vec<PictureAt>) -> ModelRc<BodyPicture> {
+    model(
+        pictures.into_iter().map(|picture| BodyPicture { picture: picture.slot, rect: picture.rect.into() }).collect(),
+    )
+}
+
 fn times_model(times: Vec<TimeAt>) -> ModelRc<BodyTime> {
     model(
         times.into_iter().map(|time| BodyTime { tip: SharedString::from(time.tip), rect: time.rect.into() }).collect(),
@@ -1468,14 +1517,16 @@ fn times_model(times: Vec<TimeAt>) -> ModelRc<BodyTime> {
 
 impl From<TableAt> for BodyTable {
     fn from(table: TableAt) -> BodyTable {
-        let Pieces { runs, grounds, strokes, presses, times, .. } = table.pieces;
+        let Pieces { runs, grounds, pictures, strokes, presses, times, .. } = table.pieces;
         BodyTable {
             rect: table.rect.into(),
             content_width: table.content,
+            content_height: table.tall,
             edge: design::TABLE_EDGE,
             radius: design::TABLE_RADIUS,
             runs: runs_model(runs),
             grounds: grounds_model(grounds),
+            pictures: pictures_model(pictures),
             strokes: strokes_model(strokes),
             presses: presses_model(presses),
             times: times_model(times),
@@ -1496,13 +1547,7 @@ impl From<Pieces> for BodyLaid {
                     .map(|icon| BodyIcon { alert: alert_drawn(icon.alert), rect: icon.rect.into() })
                     .collect(),
             ),
-            pictures: model(
-                pieces
-                    .pictures
-                    .into_iter()
-                    .map(|picture| BodyPicture { picture: picture.slot, rect: picture.rect.into() })
-                    .collect(),
-            ),
+            pictures: pictures_model(pieces.pictures),
             strokes: strokes_model(pieces.strokes),
             presses: presses_model(pieces.presses),
             times: times_model(pieces.times),
@@ -1931,16 +1976,62 @@ mod tests {
     }
 
     #[test]
-    fn a_table_is_scrolled_across_where_the_message_is_narrower_and_every_column_is_at_least_80() {
+    fn a_table_is_scrolled_across_where_the_message_is_narrower_with_its_bar_under_it_and_every_column_is_at_least_80()
+    {
         start();
         hold(KEY, flow_of(&Body::plain("a|b\n-|-\n1|2")), Vec::new(), "", &palette());
         let setting = setting("");
         let table = laid(KEY, 600.0, f32::INFINITY, &setting).unwrap().tables.remove(0);
         assert!((table.content - (2.0 * design::TABLE_MIN_CELL + 2.0 * design::TABLE_EDGE)).abs() < 0.01);
+        assert!((table.rect.height - table.tall).abs() < 0.01, "no bar under a table that fits: {table:?}");
         hold(KEY, flow_of(&Body::plain(TABLE)), Vec::new(), "", &palette());
-        let narrow = laid(KEY, 200.0, f32::INFINITY, &setting).unwrap().tables.remove(0);
+        let wide = laid(KEY, 600.0, f32::INFINITY, &setting).unwrap();
+        let narrow = laid(KEY, 200.0, f32::INFINITY, &setting).unwrap();
+        let (whole, narrow) = (wide.tables.first().expect("a table"), narrow.tables.first().expect("a table").clone());
         assert!((narrow.rect.width - 200.0).abs() < 0.01, "shown {} wide", narrow.rect.width);
         assert!(narrow.content > 200.0, "whole {} wide", narrow.content);
+        assert!((narrow.tall - whole.tall).abs() < 0.01, "{narrow:?}");
+        assert!(
+            (narrow.rect.height - narrow.tall - design::SCROLL_RAIL).abs() < 0.01,
+            "its scroll bar takes a rail of room under it: {} against {}",
+            narrow.rect.height,
+            narrow.tall
+        );
+        let again = laid(KEY, 600.0, f32::INFINITY, &setting).unwrap();
+        assert!((again.height - wide.height).abs() < 0.01, "the rail goes once it fits again: {}", again.height);
+    }
+
+    #[test]
+    fn a_cells_custom_emoji_is_its_picture_in_the_cell_and_its_time_has_its_tip_there() {
+        start();
+        let said = |time: chat::Time| {
+            Some(chat::TimeSaid { text: format!("at {}", time.seconds), tip: format!("full {}", time.seconds) })
+        };
+        let around = Around {
+            opens: &|_| false,
+            colour: &|_| None,
+            revealed: &|_| false,
+            pictured: &|_| true,
+            hidden: "",
+            time: &said,
+        };
+        let text = "own :owl:\n\na|b\n-|-\n:owl:|<t:9:f>\nx|:owl: y";
+        let mark = |at: usize| Mark { range: at..at + 5, kind: MarkKind::CustomEmoji(EmojiId::parse("e1").unwrap()) };
+        let marks = text.match_indices(":owl:").map(|(at, _)| mark(at)).collect();
+        let body = Body::new(text, marks).unwrap();
+        let held = Flow::new(&body, &around);
+        let slots = held.pictured().enumerate().map(|(at, _)| Some(7 + i32::try_from(at).unwrap())).collect();
+        hold(KEY, held, slots, "", &palette());
+        let setting = setting("");
+        let pieces = laid(KEY, 800.0, f32::INFINITY, &setting).unwrap();
+        let table = pieces.tables.first().expect("a table");
+        let in_cells: Vec<i32> = table.pieces.pictures.iter().map(|picture| picture.slot).collect();
+        assert_eq!(in_cells, vec![8, 9], "each cell's own picture, after the body's own");
+        assert_eq!(pieces.pictures.iter().map(|picture| picture.slot).collect::<Vec<_>>(), vec![7]);
+        let cell = design::TABLE_CELL_X;
+        assert!(table.pieces.pictures.iter().all(|picture| picture.rect.x >= cell && picture.rect.width > 0.0));
+        let tips: Vec<_> = table.pieces.times.iter().map(|time| time.tip.as_str()).collect();
+        assert_eq!(tips, vec!["full 9"], "a time in a cell has its tooltip box");
     }
 
     #[test]

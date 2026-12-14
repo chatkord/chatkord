@@ -3,8 +3,7 @@
 
 import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
 import { BodyTableView } from "body_table.slint";
-import { BodyAlert, BodyAlerts, BodyGround, BodyInk, BodyPieces, BodyPress, BodyRect, BodyRun, BodyStroke, BodyTable, BodyTime } from "body_pieces.slint";
-import { Pictures } from "avatar.slint";
+import { BodyAlert, BodyAlerts, BodyGround, BodyInk, BodyPicture, BodyPieces, BodyPress, BodyRect, BodyRun, BodyStroke, BodyTable, BodyTime } from "body_pieces.slint";
 import { Icons } from "@tokens/icons.slint";
 import { Icon } from "icon.slint";
 import { Tip } from "tip.slint";
@@ -14,12 +13,6 @@ import { Hang } from "menu.slint";
 /// An alert title's icon.
 export struct BodyIcon {
     alert: BodyAlert,
-    rect: BodyRect,
-}
-
-/// A custom emoji's picture, as a slot of `Pictures`.
-export struct BodyPicture {
-    picture: int,
     rect: BodyRect,
 }
 
@@ -68,6 +61,12 @@ export global BodyFlows {
     /// What a code block's copy button says, and says once it copied.
     in property <string> copy-code;
     in property <string> copied;
+    /// The body outside the timeline, as the key it is laid out under, whose code block `code-nth` has a copy button
+    /// that says it copied; none while the key is empty.
+    in property <string> code-key;
+    in property <int> code-nth;
+    /// The copy button of the `nth` code block of a body outside the timeline, which the key names, was pressed.
+    callback passage-code-copy(key: string, nth: int);
     /// Each takes the window's width, a share of which a code block's box is at most.
     pure callback laid(key: string, revision: int, width: length, window: length, setting: BodySetting, titles: [string]) -> BodyLaid;
     /// The body outside the timeline whose text is selected, as the key it is laid out under, and the stretch of it in
@@ -110,8 +109,7 @@ export component BodyFlow inherits Rectangle {
     /// in the window, where what it opens hangs.
     callback linked(at: int, x: length, top: length, bottom: length);
 
-    /// Whether its code blocks have copy buttons, and which says it copied while `code-copied` holds.
-    in property <bool> copies: false;
+    /// Whether the copy button of the code block `copied-code` says it copied.
     in property <bool> code-copied: false;
     in property <int> copied-code: 0;
     /// The copy button of the `nth` code block from the body's start was pressed.
@@ -171,6 +169,7 @@ export component BodyFlow inherits Rectangle {
         height: root.height;
         grounds: root.laid.grounds;
         runs: root.laid.runs;
+        pictures: root.laid.pictures;
         strokes: root.laid.strokes;
         presses: root.laid.presses;
         times: root.laid.times;
@@ -183,6 +182,21 @@ export component BodyFlow inherits Rectangle {
     }
     for table in root.laid.tables: BodyTableView {
         table: table;
+        pointer(event, x, y) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    scope.focus();
+                    root.pressed(x, y);
+                } else if event.kind == PointerEventKind.up {
+                    root.released();
+                }
+            } else if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.menu-asked(touch.absolute-position.x + x, touch.absolute-position.y + y);
+            }
+        }
+        dragged(x, y) => {
+            root.dragged(x, y);
+        }
         linked(at, x, top, bottom) => {
             root.linked(at, x, top, bottom);
         }
@@ -201,7 +215,7 @@ export component BodyFlow inherits Rectangle {
             text: root.edited-tip;
         }
     }
-    if root.copies: Rectangle {
+    Rectangle {
         // The body's own touch area says where the pointer is, so a press on the code still selects it.
         for code[nth] in root.laid.codes: CopyButton {
             property <bool> over: touch.has-hover && touch.mouse-x >= code.x && touch.mouse-x < code.x + code.width
@@ -223,14 +237,5 @@ export component BodyFlow inherits Rectangle {
         size: icon.rect.width;
         source: BodyAlerts.icon(icon.alert);
         tint: BodyAlerts.tint(icon.alert);
-    }
-    for picture in root.laid.pictures: Image {
-        x: picture.rect.x;
-        y: picture.rect.y;
-        width: picture.rect.width;
-        height: picture.rect.height;
-        source: Pictures.slots[picture.picture];
-        image-fit: contain;
-        accessible-role: none;
     }
 }

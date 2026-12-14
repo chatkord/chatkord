@@ -16,12 +16,18 @@ pub(super) struct Kept {
     of: RefCell<HashMap<String, Passage>>,
     /// The key of the flow the pointer was last pressed in, which is where the selection is painted.
     pressed: RefCell<String>,
+    /// The key of the flow whose code block's copy button was last pressed, which is where it says it copied.
+    copied: RefCell<String>,
 }
 
 impl Kept {
     /// Nothing shown.
     pub(super) fn new() -> Kept {
-        Kept { of: RefCell::new(HashMap::new()), pressed: RefCell::new(String::new()) }
+        Kept {
+            of: RefCell::new(HashMap::new()),
+            pressed: RefCell::new(String::new()),
+            copied: RefCell::new(String::new()),
+        }
     }
 
     /// The body flow under `key` shows `passage`.
@@ -49,6 +55,20 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     update(&global.get_passage_key(), key, |now| global.set_passage_key(now));
     update(&global.get_passage_start(), start, |now| global.set_passage_start(now));
     update(&global.get_passage_end(), end, |now| global.set_passage_end(now));
+    let copied = held.passages.copied.borrow();
+    let code = held
+        .passages
+        .of
+        .borrow()
+        .get(copied.as_str())
+        .and_then(|passage| window.passage_code_copied(passage, window.now()))
+        .and_then(|nth| i32::try_from(nth).ok());
+    let (key, nth) = match code {
+        Some(nth) => (SharedString::from(copied.as_str()), nth),
+        None => (SharedString::default(), 0),
+    };
+    update(&global.get_code_key(), key, |now| global.set_code_key(now));
+    update(&global.get_code_nth(), nth, |now| global.set_code_nth(now));
 }
 
 /// The pointer's presses, drags and copies in a passage.
@@ -71,6 +91,14 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let sent = send.clone();
     global.on_passage_released(move || sent(WindowMessage::Passage(PassageMessage::Released)));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_passage_code_copy(move |key, nth| {
+        let passage = kept.passages.of.borrow().get(key.as_str()).cloned();
+        if let (Some(passage), Ok(block)) = (passage, usize::try_from(nth)) {
+            *kept.passages.copied.borrow_mut() = key.to_string();
+            sent(WindowMessage::Passage(PassageMessage::CopyCode { passage, block }));
+        }
+    });
     let sent = send.clone();
     global.on_passage_copy(move || sent(WindowMessage::Passage(PassageMessage::Copy)));
 }

@@ -11,7 +11,7 @@ use crate::{AttachmentView, MessageRowView, ReactionView, TimelineRow};
 use proto::files::{AttachmentName, FileId};
 use screens::chat::{Author, MessageId, ReactionEmoji, RowKey};
 use screens::{
-    AuthorShown, Discussion, Opened, Pane, PersonFrom, PickFor, Place, Quoted, Revision, TimelineLine,
+    AuthorShown, CodeIn, Discussion, Opened, Pane, PersonFrom, PickFor, Place, Quoted, Revision, TimelineLine,
     TimelineStanding, Window,
 };
 use slint::VecModel;
@@ -210,7 +210,7 @@ fn facts(
         thread: message.thread.as_ref().map(|thread| place.thread_standing(&thread.timeline)),
         reacted: message.reactions.iter().map(|reaction| open.reacted(message, &reaction.emoji)).collect(),
         revealed: open.revealed_in(&message.id),
-        code_copied: open.code_copied(&message.id, window.now()),
+        code_copied: open.code_copied(&message.id, CodeIn::Timeline, window.now()),
         mentions_me: place.mentions_me(message),
         pictured: custom_emoji(message).map(|emoji| place.emoji_picture(emoji).is_some()).collect(),
     }))

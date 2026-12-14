@@ -1,41 +1,81 @@
-// A table in a message: a box as wide as its cells, scrolled across where the message is narrower. Rust lays the cells
-// out; this draws their pieces inside the edge and the rounded corners.
+// A table in a message: a box as wide as its cells, scrolled across where the message is narrower, with a thumb in the
+// room under it while it is. Rust lays the cells out; this draws their pieces inside the edge and the rounded corners.
 
 import { Colors } from "@tokens/tokens.slint";
 import { BodyPieces, BodyTable } from "body_pieces.slint";
+import { ScrollAxis, ScrollLately, ScrollThumb } from "scroll_area.slint";
 
-export component BodyTableView inherits Flickable {
+export component BodyTableView inherits Rectangle {
     in property <BodyTable> table;
     /// A press in a cell was pressed: see `BodyPieces`.
     callback linked(at: int, x: length, top: length, bottom: length);
+    /// A pointer event over the table, at `x`, `y` of the body it stands in: the table holds every press, so the body's
+    /// selection hears one only here.
+    callback pointer(event: PointerEvent, x: length, y: length);
+    /// The pointer moved with a press that began in the table held, at `x`, `y` of the body.
+    callback dragged(x: length, y: length);
 
     x: root.table.rect.x;
     y: root.table.rect.y;
     width: root.table.rect.width;
     height: root.table.rect.height;
-    content-width: root.table.content-width;
-    content-height: root.table.rect.height;
 
-    Rectangle {
-        width: root.table.content-width;
-        height: root.table.rect.height;
-        border-radius: root.table.radius;
-        border-width: root.table.edge;
-        border-color: Colors.markup-table-edge;
-        clip: true;
-        BodyPieces {
+    lately := ScrollLately {
+        scrolled: -view.content-x;
+    }
+    over := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        pointer-event(event) => {
+            root.pointer(event, root.x + self.mouse-x, root.y + self.mouse-y);
+        }
+        moved => {
+            if self.pressed {
+                root.dragged(root.x + self.mouse-x, root.y + self.mouse-y);
+            }
+        }
+        view := Flickable {
             x: 0;
             y: 0;
             width: parent.width;
-            height: parent.height;
-            grounds: root.table.grounds;
-            runs: root.table.runs;
-            strokes: root.table.strokes;
-            presses: root.table.presses;
-            times: root.table.times;
-            linked(at, x, top, bottom) => {
-                root.linked(at, x, top, bottom);
+            height: root.table.rect.height;
+            content-width: root.table.content-width;
+            content-height: root.table.rect.height;
+            // A pointer's drag is a selection's, as on every desktop; a finger's still scrolls.
+            mouse-drag-pan-enabled: false;
+            Rectangle {
+                width: root.table.content-width;
+                height: root.table.content-height;
+                border-radius: root.table.radius;
+                border-width: root.table.edge;
+                border-color: Colors.markup-table-edge;
+                clip: true;
+                BodyPieces {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    grounds: root.table.grounds;
+                    runs: root.table.runs;
+                    pictures: root.table.pictures;
+                    strokes: root.table.strokes;
+                    presses: root.table.presses;
+                    times: root.table.times;
+                    hovering: over.has-hover;
+                    pointer-x: over.mouse-x - view.content-x;
+                    pointer-y: over.mouse-y;
+                    linked(at, x, top, bottom) => {
+                        root.linked(at, x, top, bottom);
+                    }
+                }
             }
+        }
+        ScrollThumb {
+            axis: ScrollAxis.horizontal;
+            width: parent.width;
+            height: parent.height;
+            lit: over.has-hover || lately.lately;
+            content-width: root.table.content-width;
+            content-x <=> view.content-x;
         }
     }
 }

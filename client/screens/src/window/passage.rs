@@ -3,8 +3,10 @@
 //! from where it is shown, so a selection goes with its dialog or card, and with the words it was made in.
 
 use super::*;
+use crate::discussion::CodeCopy;
 use crate::selecting::{Laying, Spot};
 use chat::Body;
+use std::time::Instant;
 use terms::MemberId;
 
 /// A body of words outside the timeline that can be selected, at one server.
@@ -41,6 +43,13 @@ pub enum PassageMessage {
     Released,
     /// Copy was asked for with a passage in focus.
     Copy,
+    /// The copy button of `passage`'s `block`th code block, from its words' start, was pressed.
+    CopyCode {
+        /// The passage.
+        passage: Passage,
+        /// Which of its code blocks.
+        block: usize,
+    },
 }
 
 impl Window {
@@ -86,6 +95,10 @@ impl Window {
                     self.laid(&passage, |laying| selecting.dragged(spot, laying));
                 }
             }
+            PassageMessage::CopyCode { passage, block } => {
+                self.desk.passage = selecting;
+                return self.copy_passage_code(passage, block);
+            }
             PassageMessage::Released => selecting.released(),
             PassageMessage::Copy => {
                 let copied = selecting.key().and_then(|passage| {
@@ -102,6 +115,35 @@ impl Window {
         Vec::new()
     }
 
+    /// The copy button of `passage`'s `block`th code block was pressed: its text goes on the clipboard, which the
+    /// button says once it went.
+    pub(super) fn copy_passage_code(&mut self, passage: Passage, block: usize) -> Vec<Ask> {
+        let text = self.passage_text(&passage).and_then(|words| Body::plain(words).code_block(block));
+        if let Some(text) = text {
+            let place = passage.place();
+            self.desk.copying =
+                Some(Copying { place: Some(place), text: Secret::new(text), what: Copied::PassageCode });
+            self.desk.passage_code = Some(CodeCopy::asked(passage, block));
+        }
+        Vec::new()
+    }
+
+    /// The clipboard took, or did not take, the code block last asked for at `now`.
+    pub(super) fn passage_code_done(&mut self, done: bool, now: Instant) {
+        self.desk.passage_code = self.desk.passage_code.take().and_then(|copy| copy.taken(done, now));
+    }
+
+    /// Which of `passage`'s code blocks has a copy button that says it copied at `now`, by its place from the words'
+    /// start.
+    pub fn passage_code_copied(&self, passage: &Passage, now: Instant) -> Option<usize> {
+        self.desk.passage_code.as_ref()?.copied(passage, now)
+    }
+
+    /// When a passage's code block copy button stops saying it copied, which the window wakes for.
+    pub(super) fn passage_code_due(&self) -> Option<Instant> {
+        self.desk.passage_code.as_ref()?.due()
+    }
+
     /// The passage holding the selection or its caret.
     pub fn passage_held(&self) -> Option<&Passage> {
         self.desk.passage.key()
@@ -116,6 +158,11 @@ impl Window {
     /// What was shown changed: a selection goes where its passage is no longer on show or its words are not the ones
     /// it was made in.
     pub(super) fn passage_checked(&mut self) {
+        if let Some(shown) = self.desk.passage_code.as_ref().map(|copy| copy.of().clone())
+            && self.passage_text(&shown).is_none()
+        {
+            self.desk.passage_code = None;
+        }
         if !self.desk.passage.is_held() {
             return;
         }
@@ -199,6 +246,39 @@ mod tests {
         let profile = wire::Profile { bio: Some(bio.into()), ..Default::default() };
         let told = place::PeopleMessage::Profile { user_id: member("bo"), answer: Ok(profile) };
         tell(window, clock, owls, place::Message::People(told));
+    }
+
+    #[test]
+    fn a_code_block_in_a_topic_or_a_bio_copies_its_text_and_says_so_for_two_seconds() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        people_listed(&mut window, &clock, owls);
+        window.update(Message::Person(owls, member("bo"), PersonFrom::Members), clock.at());
+        bio_told(&mut window, &clock, owls, "```rs\nlet a;\n```\nand\n```\nmake\n```");
+        let bio = Passage::Bio(owls, member("bo"));
+        say(&mut window, &clock, PassageMessage::CopyCode { passage: bio.clone(), block: 1 });
+        assert_eq!(window.copying(), Some("make"));
+        assert_eq!(window.passage_code_copied(&bio, clock.0), None, "not until it went");
+        let todo = window.update(Message::Copied(Ok(())), clock.at());
+        let later = clock.0 + std::time::Duration::from_secs(2);
+        assert_eq!(window.passage_code_copied(&bio, clock.0), Some(1));
+        assert!(todo.iter().any(|ask| matches!(ask, Ask::WakeAt(when) if *when == later)), "woken then: {todo:?}");
+        assert_eq!(window.passage_code_copied(&bio, later), None, "two seconds");
+        say(&mut window, &clock, PassageMessage::CopyCode { passage: bio.clone(), block: 5 });
+        assert_eq!(window.copying(), None, "no such block copies nothing");
+        let (mut window, _, topic) = topic_open(&clock);
+        say(&mut window, &clock, PassageMessage::CopyCode { passage: topic.clone(), block: 0 });
+        assert_eq!(window.copying(), None, "a topic with no code block");
+        let (owls, channel) = (
+            match &topic {
+                Passage::Topic(place, _) => *place,
+                Passage::Bio(place, _) => *place,
+            },
+            window.topic_dialog().expect("open").channel.clone(),
+        );
+        general_topic(&mut window, &clock, owls, Some("Run `x`\n```\nmake\n```"), 2);
+        say(&mut window, &clock, PassageMessage::CopyCode { passage: Passage::Topic(owls, channel), block: 0 });
+        assert_eq!(window.copying(), Some("make"));
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub(crate) enum Copied {
     Message,
     /// A code block's text, from the discussion in a pane: its copy button says it went.
     Code(place::Pane),
+    /// A code block's text, from a topic or a bio: its copy button says it went.
+    PassageCode,
     /// The client's version lines, from the settings' footer.
     ClientInfo,
     /// A member's id: a toast says it went.
@@ -84,6 +86,10 @@ impl Window {
                 {
                     open.code_copy_done(done, now);
                 }
+                Vec::new()
+            }
+            Some(Copying { what: Copied::PassageCode, .. }) => {
+                self.passage_code_done(done, now);
                 Vec::new()
             }
             Some(Copying { place: Some(place), what: Copied::Webhook, .. }) => {
@@ -164,24 +170,19 @@ impl Window {
         Vec::new()
     }
 
-    /// The copy button of `message`'s `block`th code block in `pane`: its text goes on the clipboard, which the button
-    /// says once it went.
+    /// The copy button of `message`'s `block`th code block in `pane`, in `from`: its text goes on the clipboard, which
+    /// the button says once it went.
     pub(super) fn copy_code(
         &mut self,
         id: PlaceId,
         pane: place::Pane,
-        message: chat::MessageId,
-        block: usize,
+        (message, from, block): (chat::MessageId, place::CodeIn, usize),
     ) -> Vec<Ask> {
-        let text = self
-            .place(id)
-            .and_then(|place| place.in_pane(pane))
-            .and_then(place::Discussion::timeline)
-            .and_then(|timeline| timeline.get(&message))
-            .and_then(|found| found.body.as_ref()?.code_block(block));
+        let text =
+            self.place(id).and_then(|place| place.in_pane(pane)).and_then(|open| open.code_text(&message, from, block));
         let open = self.places.iter_mut().find(|held| held.id() == id).and_then(|held| held.pane_mut(pane));
         if let (Some(text), Some(open)) = (text, open) {
-            open.copying_code(message, block);
+            open.copying_code(message, from, block);
             self.desk.copying = Some(Copying { place: Some(id), text: Secret::new(text), what: Copied::Code(pane) });
         }
         Vec::new()

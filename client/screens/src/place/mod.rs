@@ -73,8 +73,8 @@ pub use crate::call::{
     RateMessage, Received, Sending, Strip, WayBack,
 };
 pub use crate::discussion::{
-    AttachState, Attaching, AuthorShown, CHOICES_SHOWN, Caught, Choice, Choosing, Compose, ComposerGone, Composing,
-    Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown,
+    AttachState, Attaching, AuthorShown, CHOICES_SHOWN, Caught, Choice, Choosing, CodeIn, Compose, ComposerGone,
+    Composing, Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown,
     MARK_EVERY, MenuOf, NoPicker, Opened, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins,
     PlaceUnread, PreviewMade, PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search,
     SearchMessage, SearchStage, Spot, TextChannel, TimelineLine, Title, Toolbar, ToolbarBell, ToolbarStar, Typers,

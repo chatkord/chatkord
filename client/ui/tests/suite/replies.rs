@@ -96,12 +96,17 @@ fn pins(grants: &[Grant]) -> Drawn {
 
 /// #general's pins panel open, the account holding `grants`, over Bo's and grace's pinned messages if `any`.
 fn pinned_panel(grants: &[Grant], any: bool) -> Drawn {
+    pinned_saying(grants, any, BO_SAID)
+}
+
+/// The same, Bo's pinned message saying `bo_said`.
+fn pinned_saying(grants: &[Grant], any: bool, bo_said: &str) -> Drawn {
     let pinned = |place: u64, who: &str, said: &str| {
         let mut message = harness::said(place, place + 5, who, said);
         message.pinned_at = Some(1_763_035_200);
         message
     };
-    let (first, second) = (pinned(2, "bo", BO_SAID), pinned(3, "grace", "bring the dice"));
+    let (first, second) = (pinned(2, "bo", bo_said), pinned(3, "grace", "bring the dice"));
     let mut drawn = shown(chatting(grants, vec![first.clone(), second.clone()]));
     told(&mut drawn, DiscussionMessage::TogglePins);
     let messages = if any { vec![second, first] } else { Vec::new() };
@@ -177,4 +182,37 @@ fn the_pins_panel_is_the_reference_with_unpin_without_it_and_empty() {
     crate::common::part_both(&mut pinned_panel(&pinner, true), &panel, "chat-pins");
     crate::common::part_both(&mut pinned_panel(&READ, true), &panel, "chat-pins-member");
     crate::common::part_both(&mut pinned_panel(&READ, false), &panel, "chat-pins-empty");
+}
+
+/// A pinned message's code block has its copy button, which asks for its pin's text and says "Copied" once it went,
+/// the reference in both schemes; the same message in the timeline does not say it.
+#[test]
+fn a_pinned_messages_code_block_has_its_copy_button_which_says_it_copied() {
+    let mut drawn = pinned_saying(&READ, true, "run:\n```sh\nmake all\n```");
+    let title = WORDS.phrase(Phrase::PinnedMessages).into_owned();
+    let panel = Part::control(AccessibleRole::Groupbox, &title);
+    assert_eq!(crate::common::all(&drawn, BUTTON, "Copy code").len(), 2, "one in the timeline, one in the pins");
+    let pinned = control_in(&drawn, &control(&drawn, AccessibleRole::Groupbox, &title), BUTTON, "Copy code").centre;
+    drop(said(&drawn));
+    crate::common::hover(&drawn, pinned);
+    crate::common::settle(&mut drawn);
+    crate::common::click(&drawn, pinned);
+    let asked = said(&drawn);
+    assert!(
+        matches!(
+            &asked[..],
+            [WindowMessage::At(
+                _,
+                PlaceMessage::Discussion(DiscussionMessage::CopyCode { block: 0, from: screens::CodeIn::Pins, .. })
+            )]
+        ),
+        "{asked:?}"
+    );
+    for message in asked {
+        drop(drawn.window.update(message, crate::common::now()));
+    }
+    assert_eq!(drawn.window.copying(), Some("make all"));
+    go(&mut drawn, WindowMessage::Copied(Ok(())));
+    assert_eq!(crate::common::all(&drawn, BUTTON, "Copied").len(), 1, "the pin's alone says it");
+    crate::common::part_both(&mut drawn, &panel, "chat-pins-code-copied");
 }

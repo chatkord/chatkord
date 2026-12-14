@@ -2,29 +2,46 @@
 
 import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
 
-/// The thumb at the right edge of a view as tall as this, whose content is `content-height` tall and scrolled to
-/// `content-y`: as long as the share of the content in view, where the scroll puts it, and only while the content is
-/// taller. A drag on it scrolls the view and is told by `dragged`. Its size is bound to the layout and never animates;
-/// it fades in and out as `lit` says.
+/// Which way a view scrolls.
+export enum ScrollAxis {
+    vertical,
+    horizontal,
+}
+
+/// The thumb at the right edge of a view as tall as this, or along the bottom of one as wide, whose content is
+/// `content-height` tall, or `content-width` wide, and scrolled to `content-y`, or `content-x`: as long as the share of
+/// the content in view, where the scroll puts it, and only while the content is longer. A drag on it scrolls the view and
+/// is told by `dragged`. Its size is bound to the layout and never animates; it fades in and out as `lit` says.
 export component ScrollThumb {
+    /// Which way the view scrolls, which of the contents' sizes and offsets count.
+    in property <ScrollAxis> axis: ScrollAxis.vertical;
     /// Whether the area is hovered or was scrolled lately: the thumb shows while it is, and while it is dragged.
     in property <bool> lit: true;
-    /// How tall the content is.
+    /// How tall the content is, for a view that scrolls up and down.
     in property <length> content-height;
+    /// How wide the content is, for a view that scrolls across.
+    in property <length> content-width;
     /// Where the content is, 0 at its top and negative as it scrolls down: bound both ways to the view's.
     in-out property <length> content-y;
+    /// Where the content is, 0 at its left and negative as it scrolls right: bound both ways to the view's.
+    in-out property <length> content-x;
     /// The person dragged the thumb.
     callback dragged();
-    property <length> reach: max(0px, content-height - root.height);
+    property <bool> across: root.axis == ScrollAxis.horizontal;
+    property <length> extent: root.across ? root.width : root.height;
+    property <length> content: root.across ? root.content-width : root.content-height;
+    property <length> reach: max(0px, root.content - root.extent);
 
     // Hidden inside rather than left out by an `if` where it is used: each `if` is a sub-component of its own.
     Rectangle {
-        visible: root.content-height > root.height;
-        x: parent.width - Size.scroll-rail + (Size.scroll-rail - Size.scroller) / 2;
-        width: Size.scroller;
-        height: max(Size.small-target, root.height * root.height / max(1px, root.content-height));
-        y: (root.height - self.height) * (-root.content-y / max(1px, root.reach));
-        border-radius: self.width / 2;
+        visible: root.content > root.extent;
+        x: root.across ? (root.width - self.width) * (-root.content-x / max(1px, root.reach))
+            : parent.width - Size.scroll-rail + (Size.scroll-rail - Size.scroller) / 2;
+        y: root.across ? parent.height - Size.scroll-rail + (Size.scroll-rail - Size.scroller) / 2
+            : (root.height - self.height) * (-root.content-y / max(1px, root.reach));
+        width: root.across ? max(Size.small-target, root.extent * root.extent / max(1px, root.content)) : Size.scroller;
+        height: root.across ? Size.scroller : max(Size.small-target, root.extent * root.extent / max(1px, root.content));
+        border-radius: Math.min(self.width, self.height) / 2;
         opacity: root.lit || thumb.pressed ? 1 : 0;
         animate opacity {
             duration: Motion.reduced ? 0ms : Time.scroller-fade;
@@ -35,20 +52,48 @@ export component ScrollThumb {
         thumb := TouchArea {
             property <length> grabbed;
             property <length> from;
+            property <length> along: root.across ? self.mouse-x : self.mouse-y;
             pointer-event(event) => {
                 if event.kind == PointerEventKind.down {
-                    grabbed = self.mouse-y;
-                    from = -root.content-y;
+                    grabbed = self.along;
+                    from = root.across ? -root.content-x : -root.content-y;
                 }
             }
             moved => {
                 if self.pressed {
-                    root.content-y = -clamp(
-                        from + (self.mouse-y - grabbed) / max(1px, root.height - parent.height) * root.reach,
+                    let to = -clamp(
+                        from + (self.along - grabbed) / max(1px, root.extent - (root.across ? parent.width : parent.height)) * root.reach,
                         0px, root.reach);
+                    if root.across {
+                        root.content-x = to;
+                    } else {
+                        root.content-y = to;
+                    }
                     root.dragged();
                 }
             }
+        }
+    }
+}
+
+/// Whether a view was scrolled lately: `lately` holds for a moment after `scrolled` changes.
+export component ScrollLately inherits Rectangle {
+    /// How far the view is scrolled, which a change of is a scroll.
+    in property <length> scrolled;
+    out property <bool> lately;
+    width: 0;
+    height: 0;
+    changed scrolled => {
+        root.lately = true;
+        linger.running = true;
+        linger.restart();
+    }
+    linger := Timer {
+        interval: Time.scroller-linger;
+        running: false;
+        triggered => {
+            root.lately = false;
+            self.running = false;
         }
     }
 }
@@ -65,11 +110,7 @@ export component ScrollArea inherits Rectangle {
     /// How far the content is scrolled, from 0 down.
     out property <length> scrolled: -view.content-y;
     property <bool> own-move;
-    property <bool> scrolled-lately;
     changed scrolled => {
-        scrolled-lately = true;
-        linger.running = true;
-        linger.restart();
         if own-move {
             own-move = false;
         } else {
@@ -109,13 +150,8 @@ export component ScrollArea inherits Rectangle {
     horizontal-stretch: 1;
     vertical-stretch: 1;
 
-    linger := Timer {
-        interval: Time.scroller-linger;
-        running: false;
-        triggered => {
-            root.scrolled-lately = false;
-            self.running = false;
-        }
+    lately := ScrollLately {
+        scrolled: root.scrolled;
     }
 
     // It sees the pointer before what is inside it, which takes a press first: only to know it is over the area.
@@ -142,7 +178,7 @@ export component ScrollArea inherits Rectangle {
         ScrollThumb {
             width: parent.width;
             height: view.height;
-            lit: over.has-hover || root.scrolled-lately;
+            lit: over.has-hover || lately.lately;
             content-height: view.content-height;
             content-y <=> view.content-y;
         }

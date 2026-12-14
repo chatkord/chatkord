@@ -685,14 +685,15 @@ impl Window {
             Message::At(id, place::Message::Thread(place::DiscussionMessage::Copy(message))) => {
                 self.copy_message(id, place::Pane::Thread, &message, at)
             }
-            Message::At(id, place::Message::Discussion(place::DiscussionMessage::CopyCode { message, block })) => {
-                self.copy_code(id, place::Pane::Content, message, block)
+            Message::At(
+                id,
+                place::Message::Discussion(place::DiscussionMessage::CopyCode { message, block, from }),
+            ) => self.copy_code(id, place::Pane::Content, (message, from, block)),
+            Message::At(id, place::Message::CallChat(place::DiscussionMessage::CopyCode { message, block, from })) => {
+                self.copy_code(id, place::Pane::CallChat, (message, from, block))
             }
-            Message::At(id, place::Message::CallChat(place::DiscussionMessage::CopyCode { message, block })) => {
-                self.copy_code(id, place::Pane::CallChat, message, block)
-            }
-            Message::At(id, place::Message::Thread(place::DiscussionMessage::CopyCode { message, block })) => {
-                self.copy_code(id, place::Pane::Thread, message, block)
+            Message::At(id, place::Message::Thread(place::DiscussionMessage::CopyCode { message, block, from })) => {
+                self.copy_code(id, place::Pane::Thread, (message, from, block))
             }
             Message::At(id, place::Message::Discussion(place::DiscussionMessage::CopySelection)) => {
                 self.copy_selection(id, place::Pane::Content)
@@ -752,6 +753,7 @@ impl Window {
             .chain(places)
             .chain(self.idle_due())
             .chain(self.search.due())
+            .chain(self.passage_code_due())
             .chain(self.flash_due())
             .chain(self.dialog_due())
             .chain(self.rail_due());

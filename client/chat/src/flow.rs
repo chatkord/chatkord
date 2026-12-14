@@ -167,7 +167,7 @@ pub struct Flow {
 }
 
 /// A table standing in a flow: its place in the text, which is an empty line of its own, its columns' alignments and
-/// its rows, the header first, each cell a flow of its own that holds no table and no custom emoji picture.
+/// its rows, the header first, each cell a flow of its own that holds no table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tabled {
     /// The byte offset in [`Flow::text`] of the empty line it stands on.
@@ -220,13 +220,11 @@ impl Flow {
                 continue;
             }
             if let Some(table) = run.style.table.and_then(|id| body.table(id)) {
-                // A cell's words are in no picture's place, so a custom emoji stands as its written name there.
-                let cells = Around { pictured: &|_| false, ..*around };
                 let rows = table
                     .rows()
                     .iter()
                     .map(|row| {
-                        row.iter().map(|cell| Flow::gather(body, &mut body.cell_runs(cell), &cells, false)).collect()
+                        row.iter().map(|cell| Flow::gather(body, &mut body.cell_runs(cell), around, false)).collect()
                     })
                     .collect();
                 flow.tables.push(Tabled { at: flow.text.len(), aligns: table.aligns().to_vec(), rows });
@@ -306,6 +304,13 @@ impl Flow {
     /// The custom emoji standing as objects, in order of their offsets.
     pub fn emojis(&self) -> &[Emoji] {
         &self.emojis
+    }
+
+    /// Every custom emoji standing as an object, in the order a layout is given their pictures: this flow's, then each
+    /// table's cells', row by row.
+    pub fn pictured(&self) -> Box<dyn Iterator<Item = &Emoji> + '_> {
+        let cells = self.tables.iter().flat_map(|table| table.rows.iter().flatten()).flat_map(Flow::pictured);
+        Box::new(self.emojis.iter().chain(cells))
     }
 
     /// The body as a screen reader says it: a custom emoji by its name, a hidden spoiler as the phrase given.
@@ -565,6 +570,44 @@ mod tests {
         assert_eq!(at, vec![(0, OWL), (2, OWL), (4, OWL)]);
         assert_eq!(flow.spans().len(), 1, "words either side of an emoji are one span");
         assert_eq!(flow.said(), format!("{OWL}ab{OWL}cd{OWL}"));
+    }
+
+    #[test]
+    fn a_table_cells_custom_emoji_is_an_object_and_its_time_has_its_tip_as_in_the_words() {
+        let text = format!("| a | b |\n|---|---|\n| {OWL} | <t:9:t> |\n| c | d |");
+        let at = text.find(OWL).unwrap();
+        let body = Body::new(text, vec![owl(at..at + OWL.len())]).unwrap();
+        let said =
+            |time: Time| Some(TimeSaid { text: format!("at {}", time.seconds), tip: format!("tip {}", time.seconds) });
+        let laid = |pictured: bool| {
+            Flow::new(
+                &body,
+                &Around {
+                    opens: &|_| false,
+                    colour: &|_| None,
+                    revealed: &|_| false,
+                    pictured: &|_| pictured,
+                    hidden: SECRET,
+                    time: &said,
+                },
+            )
+        };
+        let held = laid(true);
+        let cells = &held.tables().first().expect("a table").rows;
+        let owl_cell = cells.get(1).and_then(|row| row.first()).expect("the cell");
+        assert_eq!(owl_cell.emojis().len(), 1, "the owl is an object in its cell");
+        assert_eq!(owl_cell.text(), "", "with no text of its own");
+        assert_eq!(held.pictured().count(), 1, "the one a layout gives a picture to");
+        let timed = cells.get(1).and_then(|row| row.get(1)).expect("the cell");
+        assert_eq!(timed.text(), "at 9");
+        assert_eq!(
+            timed.spans().first().and_then(|span| span.stamp.as_ref()).map(|stamp| stamp.tip.as_str()),
+            Some("tip 9")
+        );
+        let named = laid(false);
+        let cell =
+            named.tables().first().and_then(|table| table.rows.get(1)).and_then(|row| row.first()).expect("the cell");
+        assert_eq!((cell.text(), named.pictured().count()), (OWL, 0), "without its picture it is its written name");
     }
 
     #[test]

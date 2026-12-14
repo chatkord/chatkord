@@ -141,3 +141,45 @@ fn a_bio_on_the_card_and_in_the_profile_dialog_is_selected_and_copied() {
     let in_the_dialog = drawn.window.passage_selection(&bio);
     assert!(in_the_dialog.is_some() && in_the_dialog != on_the_card, "selected in the dialog: {in_the_dialog:?}");
 }
+
+/// A highlighted block, so the colours are shown wherever the body is.
+const CODE: &str = "Build it:\n```rs\n// all of it\nlet all = make(7);\n```";
+
+/// The copy button of the only code block shown, the pointer over it first as a person's is: what the window is told
+/// pressing it, then the clipboard taking what it asked for; the button then says "Copied", as the reference in both.
+fn code_copied_in(drawn: &mut Drawn, part: &Part<'_>, passage: &Passage, name: &str) {
+    let button = crate::common::control(drawn, AccessibleRole::Button, "Copy code");
+    crate::common::hover(drawn, button.centre);
+    settle(drawn);
+    let asked = crate::common::pressed(drawn, AccessibleRole::Button, "Copy code");
+    assert!(
+        matches!(&asked[..], [WindowMessage::Passage(screens::PassageMessage::CopyCode { passage: asked, block: 0 })]
+            if asked == passage),
+        "{asked:?}"
+    );
+    for message in asked {
+        drop(drawn.window.update(message, now()));
+    }
+    assert_eq!(drawn.window.copying(), Some("// all of it\nlet all = make(7);"));
+    go(drawn, WindowMessage::Copied(Ok(())));
+    assert!(crate::common::shows(drawn, AccessibleRole::Button, "Copied"), "{:?}", crate::common::labels(drawn));
+    part_both(drawn, part, name);
+}
+
+#[test]
+fn a_code_block_in_the_topic_dialog_has_its_copy_button_which_says_it_copied() {
+    let (mut drawn, topic) = topic_open(CODE);
+    code_copied_in(&mut drawn, &Part::component("DialogPanel").layered(), &topic, "header-topic-code-copied");
+}
+
+#[test]
+fn a_code_block_in_a_bio_has_its_copy_button_which_says_it_copied() {
+    let (mut window, owls) = harness::chatting(&clock());
+    every_switch_on(&mut window, &clock(), owls);
+    harness::people_listed(&mut window, &clock(), owls);
+    let mut drawn = shown(window);
+    go(&mut drawn, WindowMessage::Person(owls, harness::member("bo"), PersonFrom::Members));
+    bio_told(&mut drawn, owls, CODE);
+    let bio = Passage::Bio(owls, harness::member("bo"));
+    code_copied_in(&mut drawn, &Part::component("PersonCard").layered(), &bio, "card-bio-code-copied");
+}

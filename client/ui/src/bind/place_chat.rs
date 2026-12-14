@@ -20,9 +20,9 @@ use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, SkinTone, TONES};
 use screens::chat::{Author, MessageId, Press, ReactionEmoji, Scroll};
 use screens::{
-    AttachState, Choice, Clicked, Discussion, DiscussionMessage, LinkPreviewShown, Opened, Owner, Pane, PersonFrom,
-    PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, TalkMessage, TimelineLine, Title, Typers,
-    Upload, Window, WindowMessage,
+    AttachState, Choice, Clicked, CodeIn, Discussion, DiscussionMessage, LinkPreviewShown, Opened, Owner, Pane,
+    PersonFrom, PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, TalkMessage, TimelineLine,
+    Title, Typers, Upload, Window, WindowMessage,
 };
 use slint::Model as _;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -449,7 +449,7 @@ fn message_row(
         .as_ref()
         .and_then(|key| open.selection_in(key, &pictured, &|time| window.time_said(time)))
         .unwrap_or_default();
-    let code_copied = open.code_copied(&message.id, window.now());
+    let code_copied = open.code_copied(&message.id, CodeIn::Timeline, window.now());
     // Files.
     let (pictures, files): (Vec<_>, Vec<_>) =
         message.attachments.iter().partition(|file| file.picture.and_then(|picture| picture.thumbnail).is_some());
@@ -1237,6 +1237,7 @@ fn pins(window: &Window, place: &Place, open: &Discussion, pane: Pane, hold: &mu
             &mut held.pictures.borrow_mut(),
         );
         let has_body = !body.text().is_empty();
+        let code_copied = open.code_copied(&message.id, CodeIn::Pins, window.now());
         let (body_key, body_revision) = if has_body {
             let key = format!("{pane:?}:pin:{}", message.id.as_str());
             let (key, revision, _) = body_of(window, place, open, &message.id, body, key, held);
@@ -1256,6 +1257,8 @@ fn pins(window: &Window, place: &Place, open: &Discussion, pane: Pane, hold: &mu
             has_body,
             jump: phrase(words, Phrase::Jump),
             unpin: if place.may_pin(pane, message) { phrase(words, Phrase::Unpin) } else { SharedString::default() },
+            code_copied: code_copied.is_some(),
+            copied_code: code_copied.and_then(|nth| i32::try_from(nth).ok()).unwrap_or_default(),
         });
         keys.push((message.id.clone(), message.place));
     }
@@ -1576,7 +1579,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_copy_code(move |slot, index, nth| {
         let message = row_of(&kept, slot, index, |_, _, row| row.message.clone());
         if let (Some(message), Ok(block)) = (message, usize::try_from(nth)) {
-            said_in(&sent, &kept, slot, DiscussionMessage::CopyCode { message, block });
+            said_in(&sent, &kept, slot, DiscussionMessage::CopyCode { message, block, from: CodeIn::Timeline });
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -1787,6 +1790,13 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let pinned = at(&kept, slot, |_, _, hold| hold.pinned.get(usize::try_from(index).ok()?).cloned());
         if let Some((message, _)) = pinned {
             said_in(&sent, &kept, slot, DiscussionMessage::Unpin(message));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_pin_copy_code(move |slot, index, nth| {
+        let pinned = at(&kept, slot, |_, _, hold| hold.pinned.get(usize::try_from(index).ok()?).cloned());
+        if let (Some((message, _)), Ok(block)) = (pinned, usize::try_from(nth)) {
+            said_in(&sent, &kept, slot, DiscussionMessage::CopyCode { message, block, from: CodeIn::Pins });
         }
     });
     let (sent, kept) = (send.clone(), held.clone());

@@ -39,6 +39,7 @@ mod viewing;
 
 pub use crate::selecting::Spot;
 pub use compose::*;
+pub(crate) use copying::CodeCopy;
 use editing::*;
 use history::*;
 pub use message::*;

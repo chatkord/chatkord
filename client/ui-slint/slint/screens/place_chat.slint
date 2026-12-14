@@ -439,6 +439,9 @@ export struct PinCardView {
     jump: string,
     /// The unpin's name; empty where it may not be.
     unpin: string,
+    /// Whether the code block `copied-code`'s copy button says it copied.
+    code-copied: bool,
+    copied-code: int,
 }
 
 /// The pins as Rust says them.
@@ -541,6 +544,7 @@ export global Chat {
     callback copy-selection(slot: DiscussionSlot);
     /// The copy button of a message's `nth` code block pressed.
     callback copy-code(slot: DiscussionSlot, index: int, nth: int);
+    callback pin-copy-code(slot: DiscussionSlot, index: int, nth: int);
     callback quote(slot: DiscussionSlot, index: int);
     callback picture(slot: DiscussionSlot, index: int, at: int);
     /// A message's `at`th picture pressed with the right button: its menu.
@@ -1951,6 +1955,11 @@ component Pins inherits Popover {
                     revision: card.body-revision;
                     said: card.text;
                     accessible-role: none;
+                    code-copied: card.code-copied;
+                    copied-code: card.copied-code;
+                    copy-code(nth) => {
+                        Chat.pin-copy-code(slot, index, nth);
+                    }
                     setting: {
                         words: Type.message,
                         code: Type.mono,

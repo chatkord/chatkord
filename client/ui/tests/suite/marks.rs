@@ -205,6 +205,20 @@ fn shown_both(drawn: &mut ui::headless::Drawn, name: &str) {
     });
 }
 
+/// The server's :owl: added to `window`, its picture not yet held.
+fn add_owl(window: &mut screens::Window, clock: &harness::Clock, owls: screens::PlaceId) -> chat::EmojiId {
+    use screens::{EmojiMessage, ServerEmoji};
+    let owl = chat::EmojiId::parse("e-owl").unwrap();
+    let added = ServerEmoji {
+        id: owl.clone(),
+        name: proto::rules::emoji_name("owl").unwrap(),
+        file: owl_file(),
+        made_by: None,
+    };
+    harness::tell(window, clock, owls, PlaceMessage::Emoji(EmojiMessage::Added(added)));
+    owl
+}
+
 /// The picture of the server's :owl:.
 fn owl_file() -> proto::files::FileId {
     proto::files::FileId::from_bytes([5; proto::files::FileId::LEN])
@@ -213,7 +227,7 @@ fn owl_file() -> proto::files::FileId {
 /// The canvas's chat.format in #general, every style and every kind of mark one message each, the server's :owl:
 /// among them, its picture held and painted where `owl_held`, with Regulars a role of its own colour.
 fn every_style(owl_held: bool) -> ui::headless::Drawn {
-    use screens::{EmojiMessage, ServerEmoji, ServerMessage};
+    use screens::ServerMessage;
     let clock = harness::Clock(std::time::Instant::now());
     let (mut window, owls) = harness::chatting(&clock);
     harness::standing(&mut window, &clock, owls, &READ);
@@ -223,10 +237,7 @@ fn every_style(owl_held: bool) -> ui::headless::Drawn {
     regulars.colour = Some("#E2A6FF".into());
     roles.push(regulars);
     harness::tell(&mut window, &clock, owls, PlaceMessage::Server(ServerMessage::RolesListed(Ok(roles))));
-    let owl = chat::EmojiId::parse("e-owl").unwrap();
-    let file = owl_file();
-    let added = ServerEmoji { id: owl.clone(), name: proto::rules::emoji_name("owl").unwrap(), file, made_by: None };
-    harness::tell(&mut window, &clock, owls, PlaceMessage::Emoji(EmojiMessage::Added(added)));
+    let owl = add_owl(&mut window, &clock, owls);
     let everyone = "@everyone the game moves to #general this week, @Regulars you host";
     let linked = format!("@grace full rules: {LINK}");
     let bodies = [
@@ -268,7 +279,7 @@ fn every_style(owl_held: bool) -> ui::headless::Drawn {
         harness::tell(&mut window, &clock, owls, harness::told(message));
     }
     if owl_held {
-        harness::tell(&mut window, &clock, owls, PlaceMessage::Server(ServerMessage::FileReady(file)));
+        harness::tell(&mut window, &clock, owls, PlaceMessage::Server(ServerMessage::FileReady(owl_file())));
     }
     let mut drawn = ui::headless::Drawn::new(window, design::Scheme::Dark, slint::PhysicalSize::new(1280, 768));
     crate::common::settle(&mut drawn);
@@ -397,4 +408,177 @@ fn a_table_wider_than_the_message_scrolls_across_to_each_end() {
         crate::common::settle(&mut drawn);
     }
     crate::common::part_both(&mut drawn, &ui::headless::Part::component("MessageList"), "chat-table-wide-right");
+}
+
+/// A small table of a custom emoji and a time, standing alone in Mira's message, the owl's picture held and painted.
+fn cells_with_an_emoji_and_a_time() -> ui::headless::Drawn {
+    let clock = harness::Clock(std::time::Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::standing(&mut window, &clock, owls, &READ);
+    harness::people_listed(&mut window, &clock, owls);
+    let owl = add_owl(&mut window, &clock, owls);
+    let text = "| Who | When |\n| --- | --- |\n| :owl: hoots | <t:1618936830:t> |";
+    let mut message = harness::said(2, 7, "mira", "");
+    message.body = Some(marked(text, &[(":owl:", MarkKind::CustomEmoji(owl))]));
+    harness::tell(&mut window, &clock, owls, harness::told(message));
+    harness::tell(&mut window, &clock, owls, PlaceMessage::Server(screens::ServerMessage::FileReady(owl_file())));
+    let mut drawn = ui::headless::Drawn::new(window, design::Scheme::Dark, slint::PhysicalSize::new(1280, 768));
+    crate::common::settle(&mut drawn);
+    assert!(paint_owl(&mut drawn), "the cell's picture is named where it is held");
+    drawn
+}
+
+/// The message's words, which are the table where it is the only block.
+fn body_found(drawn: &ui::headless::Drawn) -> ui::headless::Found {
+    let bodies: Vec<_> = crate::common::every(drawn, AccessibleRole::Text)
+        .into_iter()
+        .filter(|found| ui::headless::is_a(&found.element, "BodyFlow"))
+        .collect();
+    bodies.into_iter().max_by(|a, b| a.at.y.total_cmp(&b.at.y)).expect("the message's words")
+}
+
+/// A cell's custom emoji is its picture beside its words, and a time in a cell is the reader's clock on its faint
+/// ground, the reference in both schemes; the pointer on the time reads it whole.
+#[test]
+fn a_cell_holds_a_custom_emoji_as_its_picture_and_a_time_as_the_readers_clock_with_its_tooltip() {
+    let mut drawn = cells_with_an_emoji_and_a_time();
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("MessageList"), "chat-table-cells");
+    let at = body_found(&drawn).at;
+    let time = slint::LogicalPosition::new(at.x + 121.0, at.y + 56.0);
+    let texts = |drawn: &ui::headless::Drawn| crate::common::texts(drawn);
+    let before = texts(&drawn);
+    crate::common::hover(&drawn, time);
+    ui::headless::wait(crate::common::PAST_TOOLTIP_DELAY);
+    slint::platform::update_timers_and_animations();
+    drop(drawn.draw());
+    let after = texts(&drawn);
+    assert!(
+        after.iter().any(|said| said.contains("Tuesday, 20 April 2021") && !before.contains(said)),
+        "the whole date and time, which the table's own words do not say: {after:?}"
+    );
+    crate::common::hover(&drawn, slint::LogicalPosition::new(at.x + 20.0, at.y + 56.0));
+    ui::headless::wait(crate::common::PAST_TOOLTIP_DELAY);
+    slint::platform::update_timers_and_animations();
+    drop(drawn.draw());
+    assert_eq!(texts(&drawn), before, "off the time, no tooltip");
+}
+
+/// A drag that begins in a table's cells selects as one in the words does: the window is told the press and where it
+/// went.
+#[test]
+fn a_press_and_a_drag_in_a_table_select_as_in_the_words() {
+    use slint::ComponentHandle;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let drawn = cells_with_an_emoji_and_a_time();
+    drop(crate::common::said(&drawn));
+    let at = body_found(&drawn).at;
+    let (from, to) =
+        (slint::LogicalPosition::new(at.x + 30.0, at.y + 56.0), slint::LogicalPosition::new(at.x + 150.0, at.y + 56.0));
+    let window = drawn.shown.component().window();
+    let button = PointerEventButton::Left;
+    window.dispatch_event(WindowEvent::PointerMoved { position: from });
+    window.dispatch_event(WindowEvent::PointerPressed { position: from, button });
+    window.dispatch_event(WindowEvent::PointerMoved { position: to });
+    window.dispatch_event(WindowEvent::PointerReleased { position: to, button });
+    let told = crate::common::said(&drawn);
+    let of = |wanted: fn(&DiscussionMessage) -> bool| {
+        told.iter()
+            .filter(|said| matches!(said, WindowMessage::At(_, PlaceMessage::Discussion(said)) if wanted(said)))
+            .count()
+    };
+    assert_eq!(of(|said| matches!(said, DiscussionMessage::Pressed { .. })), 1, "{told:?}");
+    assert!(of(|said| matches!(said, DiscussionMessage::Dragged(_))) >= 1, "{told:?}");
+    assert_eq!(of(|said| matches!(said, DiscussionMessage::Released)), 1, "{told:?}");
+}
+
+/// A wide table's thumb, dragged along its length, scrolls the table to its far end.
+#[test]
+fn a_wide_tables_thumb_drags_it_across() {
+    use slint::ComponentHandle;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let mut drawn = block_message("mira", WIDE);
+    let table = body_found(&drawn);
+    let thumb = slint::LogicalPosition::new(table.at.x + 163.0, table.at.y + table.size.height - 5.0);
+    crate::common::hover(&drawn, slint::LogicalPosition::new(thumb.x, thumb.y - 40.0));
+    crate::common::settle(&mut drawn);
+    let window = drawn.shown.component().window();
+    let (button, far) = (PointerEventButton::Left, slint::LogicalPosition::new(thumb.x + 400.0, thumb.y));
+    window.dispatch_event(WindowEvent::PointerMoved { position: thumb });
+    window.dispatch_event(WindowEvent::PointerPressed { position: thumb, button });
+    window.dispatch_event(WindowEvent::PointerMoved { position: slint::LogicalPosition::new(thumb.x + 50.0, thumb.y) });
+    window.dispatch_event(WindowEvent::PointerMoved { position: far });
+    window.dispatch_event(WindowEvent::PointerReleased { position: far, button });
+    crate::common::settle(&mut drawn);
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("MessageList"), "chat-table-wide-right");
+}
+
+/// Thirty lines of Ada's, then Mira's wide table at the foot of the timeline.
+fn a_wide_table_under_a_long_timeline() -> ui::headless::Drawn {
+    let clock = harness::Clock(std::time::Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::standing(&mut window, &clock, owls, &READ);
+    harness::people_listed(&mut window, &clock, owls);
+    for place in 2..32 {
+        harness::tell(&mut window, &clock, owls, harness::told(harness::said(place, place + 5, "ada", "a line")));
+    }
+    let mut message = harness::said(40, 45, "mira", "");
+    message.body = Some(Body::plain(WIDE));
+    harness::tell(&mut window, &clock, owls, harness::told(message));
+    let mut drawn = ui::headless::Drawn::new(window, design::Scheme::Dark, slint::PhysicalSize::new(1280, 768));
+    crate::common::settle(&mut drawn);
+    drawn
+}
+
+/// A wheel with Shift held over a table wider than its message scrolls the table across, the timeline staying, and an
+/// upward wheel over it scrolls the timeline, never stopping in the table.
+#[test]
+fn a_wheel_over_a_wide_table_scrolls_the_timeline_and_with_shift_the_table() {
+    use slint::ComponentHandle;
+    use slint::platform::{Key, WindowEvent};
+    let mut drawn = a_wide_table_under_a_long_timeline();
+    let before = body_found(&drawn);
+    let over = slint::LogicalPosition::new(before.at.x + 100.0, before.at.y + 30.0);
+    crate::common::hover(&drawn, over);
+    let window = drawn.shown.component().window();
+    let shift = slint::SharedString::from(Key::Shift);
+    window.dispatch_event(WindowEvent::KeyPressed { text: shift.clone() });
+    for _ in 0..3 {
+        window.dispatch_event(WindowEvent::PointerScrolled { position: over, delta_x: 0.0, delta_y: -2000.0 });
+    }
+    window.dispatch_event(WindowEvent::KeyReleased { text: shift });
+    crate::common::settle(&mut drawn);
+    let across = body_found(&drawn);
+    assert!((across.at.y - before.at.y).abs() < 0.5, "the timeline stays: {} from {}", across.at.y, before.at.y);
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("BodyTableView"), "chat-table-shifted");
+    crate::common::hover(&drawn, over);
+    drawn.shown.component().window().dispatch_event(WindowEvent::PointerScrolled {
+        position: over,
+        delta_x: 0.0,
+        delta_y: 120.0,
+    });
+    crate::common::settle(&mut drawn);
+    let after = body_found(&drawn);
+    assert!(after.at.y > before.at.y + 50.0, "the timeline moved down: {} from {}", after.at.y, before.at.y);
+}
+
+/// A right press on a table's cells asks for its message's menu, as one on its words does.
+#[test]
+fn a_right_press_in_a_table_asks_for_its_messages_menu() {
+    use slint::ComponentHandle;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let drawn = cells_with_an_emoji_and_a_time();
+    drop(crate::common::said(&drawn));
+    let at = body_found(&drawn).at;
+    let cell = slint::LogicalPosition::new(at.x + 30.0, at.y + 56.0);
+    let window = drawn.shown.component().window();
+    let button = PointerEventButton::Right;
+    window.dispatch_event(WindowEvent::PointerMoved { position: cell });
+    window.dispatch_event(WindowEvent::PointerPressed { position: cell, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position: cell, button });
+    let told = crate::common::said(&drawn);
+    assert!(
+        told.iter()
+            .any(|said| matches!(said, WindowMessage::At(_, PlaceMessage::Discussion(DiscussionMessage::Menu(_))))),
+        "{told:?}"
+    );
 }

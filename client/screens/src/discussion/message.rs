@@ -2,6 +2,15 @@
 
 use super::*;
 
+/// Where a message with a code block stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeIn {
+    /// The timeline.
+    Timeline,
+    /// The panel of pinned messages.
+    Pins,
+}
+
 /// What a person does in a text channel, and what the host reports about it.
 #[derive(Clone, Debug)]
 pub enum DiscussionMessage {
@@ -97,6 +106,8 @@ pub enum DiscussionMessage {
         message: MessageId,
         /// Which of its code blocks.
         block: usize,
+        /// Where the message stands: the timeline, or the pins.
+        from: CodeIn,
     },
     /// Edit one's own message in place.
     Edit(MessageId),

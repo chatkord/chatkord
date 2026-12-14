@@ -116,6 +116,8 @@ pub(super) struct Desk {
     pub(super) copying: Option<Copying>,
     /// The text selected in a topic or a bio.
     pub(super) passage: crate::selecting::Selecting<super::Passage>,
+    /// The copy button of a code block in a topic or a bio last pressed.
+    pub(super) passage_code: Option<crate::discussion::CodeCopy<super::Passage>>,
     /// A role's members, open from its mention.
     pub(super) role_open: Option<(PlaceId, terms::RoleId)>,
     /// The quick switcher, while it is open.

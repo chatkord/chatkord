@@ -254,7 +254,7 @@ pub struct Discussion {
     /// this account sends here. The marks sent while it is open never move it.
     pub(super) unread_after: Option<u64>,
     /// The code block whose copy button was pressed last, and once the clipboard took it, until when it says so.
-    pub(super) code_copy: Option<super::copying::CodeCopy>,
+    pub(super) code_copy: Option<super::copying::CodeCopy<(MessageId, CodeIn)>>,
 }
 
 impl Discussion {

@@ -143,6 +143,11 @@ export component Bio inherits Rectangle {
         said: root.said;
         selection-start: BodyFlows.passage-key == root.key ? BodyFlows.passage-start : 0;
         selection-end: BodyFlows.passage-key == root.key ? BodyFlows.passage-end : 0;
+        code-copied: BodyFlows.code-key == root.key;
+        copied-code: BodyFlows.code-nth;
+        copy-code(nth) => {
+            BodyFlows.passage-code-copy(root.key, nth);
+        }
         setting: {
             words: root.words,
             code: Type.mono,

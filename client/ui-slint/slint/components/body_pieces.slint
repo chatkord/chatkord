@@ -3,6 +3,7 @@
 
 import { Colors, Size } from "@tokens/tokens.slint";
 import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "avatar.slint";
 import { Tip } from "tip.slint";
 import { TipDelay, TipKind, TipSide } from "tip_view.slint";
 
@@ -68,6 +69,12 @@ export struct BodyRect {
     height: length,
 }
 
+/// A custom emoji's picture, as a slot of `Pictures`.
+export struct BodyPicture {
+    picture: int,
+    rect: BodyRect,
+}
+
 /// One stretch of a line in one look; `baseline` is the line's, from the body's top.
 export struct BodyRun {
     text: string,
@@ -124,15 +131,18 @@ export struct BodyPress {
     rect: BodyRect,
 }
 
-/// A table laid out: its box in the body (as wide as the body, at most), how wide it is whole, its edge and corners, and
-/// the pieces of its cells in its own pixels.
+/// A table laid out: its box in the body (as wide as the body, at most, and taller by its scroll bar's rail while it is
+/// narrower than the table), how wide and tall the table is, its edge and corners, and the pieces of its cells in its
+/// own pixels.
 export struct BodyTable {
     rect: BodyRect,
     content-width: length,
+    content-height: length,
     edge: length,
     radius: length,
     runs: [BodyRun],
     grounds: [BodyGround],
+    pictures: [BodyPicture],
     strokes: [BodyStroke],
     presses: [BodyPress],
     times: [BodyTime],
@@ -157,11 +167,12 @@ export global BodyAlerts {
 }
 
 
-/// The pieces of a laid-out body or table cell, drawn where they are laid: the grounds, the text and its strokes, the
+/// The pieces of a laid-out body or table cell, drawn where they are laid: the grounds, the text, its custom emoji and strokes, the
 /// time tokens' tooltips and the areas a press answers.
 export component BodyPieces inherits Rectangle {
     in property <[BodyGround]> grounds;
     in property <[BodyRun]> runs;
+    in property <[BodyPicture]> pictures;
     in property <[BodyStroke]> strokes;
     in property <[BodyPress]> presses;
     in property <[BodyTime]> times;
@@ -236,6 +247,15 @@ export component BodyPieces inherits Rectangle {
             : run.ink == BodyInk.accent ? Colors.accent-text
             : run.ink == BodyInk.secondary ? Colors.content-muted
             : Colors.content-primary;
+        accessible-role: none;
+    }
+    for picture in root.pictures: Image {
+        x: picture.rect.x;
+        y: picture.rect.y;
+        width: picture.rect.width;
+        height: picture.rect.height;
+        source: Pictures.slots[picture.picture];
+        image-fit: contain;
         accessible-role: none;
     }
     for time in root.times: Rectangle {

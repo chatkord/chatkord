@@ -26,7 +26,7 @@ pub(super) fn made(
 ) -> Made {
     let flow = Flow::new(body, around);
     let said = flow.said().to_owned();
-    let pictures = flow.emojis().iter().map(|emoji| picture(&emoji.id)).collect();
+    let pictures = flow.pictured().map(|emoji| picture(&emoji.id)).collect();
     let revision = flow::hold(&key, flow, pictures, around.hidden, palette);
     Made { key, revision, said }
 }

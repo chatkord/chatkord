@@ -5,6 +5,7 @@
 use super::new_pill::{self, Placed, Reach};
 use super::*;
 use crate::place::{Headcount, Lobby, Status};
+use choices::{Entry, FolderId};
 use design::{RAIL_DIVIDER_HEIGHT, RAIL_DM_GONE, RAIL_GAP, RAIL_TILE, RAIL_TIP_FACES, RAIL_TOP_PAD};
 use proto::notify::Mute;
 
@@ -34,8 +35,38 @@ pub enum RailRow {
     Divider,
     /// A server's tile.
     Server(PlaceId, RailTile),
+    /// A folder's tile, or its head while it is open.
+    Folder(FolderTile),
+    /// A server's tile listed under its open folder's head.
+    Inside {
+        /// The server.
+        place: PlaceId,
+        /// Its tile, as it is at the top.
+        tile: RailTile,
+        /// It is the folder's last, where the folder's ground ends.
+        last: bool,
+        /// The folder's colour, which its ground takes; none for the theme's.
+        colour: Option<proto::rules::Colour>,
+    },
     /// The add button.
     Add,
+}
+
+/// A folder's tile: servers gathered, its marks the sum of theirs.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FolderTile {
+    /// Which folder it is.
+    pub id: FolderId,
+    /// The colour its person chose; none for the theme's.
+    pub colour: Option<proto::rules::Colour>,
+    /// Its servers are listed under it.
+    pub open: bool,
+    /// One of its servers is the one shown.
+    pub chosen: bool,
+    /// Its look, marks and words; while it is open it holds no marks, as its servers show theirs.
+    pub tile: RailTile,
+    /// The first four servers, whose pictures its closed tile shows.
+    pub minis: Vec<PlaceId>,
 }
 
 /// What a tile looks like in each of its two states: the front end only chooses between them, by whether the tile
@@ -158,6 +189,12 @@ pub enum RailSaid {
     Unavailable,
     /// There is voice activity.
     VoiceActivity,
+    /// It is a folder, by its name.
+    Folder(String),
+    /// A folder is open.
+    Expanded,
+    /// A folder is closed.
+    Collapsed,
 }
 
 /// Until when a server is muted.
@@ -187,6 +224,8 @@ pub struct RailTip {
     pub counts: Option<Headcount>,
     /// It is temporarily unavailable.
     pub unavailable: bool,
+    /// For a folder, the line naming the servers in it that do not answer; none while each does.
+    pub unreached: Option<String>,
     /// Who is in its voice rooms, a row for each kind there is.
     pub calls: Vec<VoiceTip>,
 }
@@ -235,6 +274,8 @@ pub(super) enum RailKey {
     Conversation(PlaceId, ConversationId),
     /// A server's.
     Server(PlaceId),
+    /// A folder's.
+    Folder(FolderId),
 }
 
 /// A conversation as the rail lists it.
@@ -256,27 +297,7 @@ impl Window {
         if self.places.is_empty() {
             return RailModel { rows: Vec::new(), new_pill: None, scroll_to: None, bottom_room };
         }
-        let mut rows = Vec::new();
-        let mut keys = Vec::new();
-        let conversations = self.rail_conversations();
-        rows.push(RailRow::Home(self.home_tile()));
-        keys.push(Some(RailKey::Home));
-        if self.favourites_offered() {
-            rows.push(RailRow::Favourites(self.favourites_tile()));
-            keys.push(Some(RailKey::Favourites));
-        }
-        for one in conversations {
-            keys.push(Some(RailKey::Conversation(one.place, one.id.clone())));
-            rows.push(RailRow::Conversation(self.conversation_tile(one)));
-        }
-        rows.push(RailRow::Divider);
-        keys.push(None);
-        for place in &self.places {
-            keys.push(Some(RailKey::Server(place.id())));
-            rows.push(RailRow::Server(place.id(), self.server_tile(place)));
-        }
-        rows.push(RailRow::Add);
-        keys.push(None);
+        let (rows, keys) = self.rail_rows();
         let placed = placed(&rows);
         let view = (room.height - frame.bottom.unwrap_or(0.0) - bottom_room).max(0.0);
         let scrolled = self.desk.rail_scrolled;
@@ -287,6 +308,38 @@ impl Window {
             reveal(&placed[at], scrolled, view)
         });
         RailModel { rows, new_pill, scroll_to, bottom_room }
+    }
+
+    /// Every row of the rail, with the key of each that can be scrolled to or dragged.
+    pub(super) fn rail_rows(&self) -> (Vec<RailRow>, Vec<Option<RailKey>>) {
+        let mut rows = Vec::new();
+        let mut keys = Vec::new();
+        rows.push(RailRow::Home(self.home_tile()));
+        keys.push(Some(RailKey::Home));
+        if self.favourites_offered() {
+            rows.push(RailRow::Favourites(self.favourites_tile()));
+            keys.push(Some(RailKey::Favourites));
+        }
+        for one in self.rail_conversations() {
+            keys.push(Some(RailKey::Conversation(one.place, one.id.clone())));
+            rows.push(RailRow::Conversation(self.conversation_tile(one)));
+        }
+        rows.push(RailRow::Divider);
+        keys.push(None);
+        for entry in self.arranged().entries() {
+            match entry {
+                Entry::Server(url) => {
+                    if let Some(place) = self.place_of(url) {
+                        keys.push(Some(RailKey::Server(place.id())));
+                        rows.push(RailRow::Server(place.id(), self.server_tile(place)));
+                    }
+                }
+                Entry::Folder(folder) => self.folder_rows(folder, &mut rows, &mut keys),
+            }
+        }
+        rows.push(RailRow::Add);
+        keys.push(None);
+        (rows, keys)
     }
 
     /// Whether the conversation `id` of `place` is the one Home shows.
@@ -355,7 +408,15 @@ impl Window {
             call: None,
             state: TileState::Ready,
             said,
-            tip: RailTip { name, server: None, muted: None, counts: None, unavailable: false, calls: Vec::new() },
+            tip: RailTip {
+                name,
+                server: None,
+                muted: None,
+                counts: None,
+                unavailable: false,
+                unreached: None,
+                calls: Vec::new(),
+            },
         }
     }
 
@@ -375,7 +436,15 @@ impl Window {
             call: None,
             state: TileState::Ready,
             said,
-            tip: RailTip { name, server: None, muted: None, counts: None, unavailable: false, calls: Vec::new() },
+            tip: RailTip {
+                name,
+                server: None,
+                muted: None,
+                counts: None,
+                unavailable: false,
+                unreached: None,
+                calls: Vec::new(),
+            },
         }
     }
 
@@ -413,6 +482,7 @@ impl Window {
                     muted: None,
                     counts: None,
                     unavailable: false,
+                    unreached: None,
                     calls: Vec::new(),
                 },
             },
@@ -423,7 +493,7 @@ impl Window {
     }
 
     /// A server's tile.
-    fn server_tile(&self, place: &Place) -> RailTile {
+    pub(super) fn server_tile(&self, place: &Place) -> RailTile {
         let id = place.id();
         let chosen = self.open_id() == Some(id);
         let menu = matches!(&self.desk.menu, Some(menu::Opened::Server(open)) if open.place == id);
@@ -484,6 +554,7 @@ impl Window {
                 }),
                 counts,
                 unavailable: state == TileState::Unavailable,
+                unreached: None,
                 calls,
             },
         }
@@ -540,7 +611,7 @@ impl Window {
 
 /// How a tile looks at rest and under the pointer: a chosen tile or one whose menu is open stands squared and an
 /// unread one has its dot; the pointer squares any tile and raises its pill.
-fn looks(chosen: bool, menu: bool, unread: bool) -> (TileLook, TileLook) {
+pub(super) fn looks(chosen: bool, menu: bool, unread: bool) -> (TileLook, TileLook) {
     let rest = TileLook {
         shape: if chosen || menu { TileShape::Squared } else { TileShape::Round },
         pill: match (chosen, unread) {
@@ -642,16 +713,37 @@ fn placed(rows: &[RailRow]) -> Vec<Placed> {
             let height = if matches!(row, RailRow::Divider) { RAIL_DIVIDER_HEIGHT } else { RAIL_TILE };
             let (unread, mention) = match row {
                 RailRow::Conversation(one) => (!one.leaving, one.tile.mention.is_some()),
-                RailRow::Server(_, tile) => {
+                RailRow::Server(_, tile) | RailRow::Inside { tile, .. } => {
                     (tile.rest.pill == Pill::Unread || tile.mention.is_some(), tile.mention.is_some())
                 }
+                RailRow::Folder(folder) => (
+                    folder.tile.rest.pill == Pill::Unread || folder.tile.mention.is_some(),
+                    folder.tile.mention.is_some(),
+                ),
                 RailRow::Home(_) | RailRow::Favourites(_) | RailRow::Divider | RailRow::Add => (false, false),
             };
             let at = Placed { top, height, unread, mention };
-            top += height + RAIL_GAP;
+            top += height + gap_after(row);
             at
         })
         .collect()
+}
+
+/// The room under `row`: a server inside an open folder, short of its last, stands 1 above the next.
+pub(super) fn gap_after(row: &RailRow) -> f32 {
+    row.gap()
+}
+
+impl RailRow {
+    /// The room under the row: 1 under a server inside an open folder short of its last, none under the add button,
+    /// which ends the rail.
+    pub fn gap(&self) -> f32 {
+        match self {
+            RailRow::Inside { last: false, .. } => design::RAIL_FOLDER_GAP,
+            RailRow::Add => 0.0,
+            _ => RAIL_GAP,
+        }
+    }
 }
 
 /// Where the rail scrolls to to bring `row` to the nearest edge, none while it is in view whole.
@@ -702,6 +794,8 @@ mod tests {
                 RailRow::Conversation(_) => "dm",
                 RailRow::Divider => "divider",
                 RailRow::Server(..) => "server",
+                RailRow::Folder(_) => "folder",
+                RailRow::Inside { .. } => "inside",
                 RailRow::Add => "add",
             })
             .collect()

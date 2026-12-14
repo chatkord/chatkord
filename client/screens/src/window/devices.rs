@@ -213,7 +213,8 @@ impl Window {
             | Keep::Camera(_)
             | Keep::Language(_)
             | Keep::AutoUpdate(_)
-            | Keep::Emoji(_) => None,
+            | Keep::Emoji(_)
+            | Keep::Rail(_) => None,
         });
         std::iter::once(Ask::Keep(keep)).chain(call).chain(probe).collect()
     }

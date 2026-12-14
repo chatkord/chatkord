@@ -97,6 +97,10 @@ pub enum Message {
     Tick,
     /// The rail scrolled: how far its first server now is above where it starts.
     RailScrolled(f32),
+    /// A folder's tile pressed on the rail: its servers are listed under it, or put away.
+    RailFolder(choices::FolderId),
+    /// A tile of the rail dropped on another: the rail's order changes where the drop allows.
+    RailDrop(super::RailDrag),
     /// The channel list scrolled, or its room changed: how far it is scrolled, how much room its first row has above
     /// it (the banner's), and how much of it shows, all in unzoomed pixels.
     PaneScrolled {

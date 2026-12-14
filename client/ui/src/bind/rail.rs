@@ -7,14 +7,15 @@ use super::new_pill;
 use super::place_held::{Colouring, person_avatar, phrase, rgb, said, standing};
 use crate::picture::{Painted, Pictures, WITHHELD};
 use crate::{
-    AppWindow, AvatarView, NewPillView, Rail, RailCall, RailCondition, RailKind, RailLookView, RailPill, RailRowView,
-    RailTipRowView, RailTipView, RailView, Send,
+    AppWindow, AvatarView, NewPillView, Rail, RailCall, RailCondition, RailDropMark, RailFolderLook, RailKind,
+    RailLookView, RailPill, RailRowView, RailTipRowView, RailTipView, RailView, Send,
 };
+use choices::{Edge, FolderId};
 use design::Palette;
 use proto::files::FileId;
 use screens::{
-    CallBadge, ConversationFrom, Headcount, MenuFrom, MutedUntil, Pill, PlaceId, RailModel, RailRow, RailSaid,
-    RailTile, TileLook, TileShape, TileState, TipKind, VoiceTip, Window, WindowMessage,
+    CallBadge, ConversationFrom, Headcount, MenuFrom, MutedUntil, Pill, PlaceId, RailModel, RailPart, RailRow,
+    RailSaid, RailTile, TileLook, TileShape, TileState, TipKind, VoiceTip, Window, WindowMessage,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::collections::HashMap;
@@ -33,8 +34,10 @@ enum Key {
     Conversation(PlaceId, ConversationId),
     /// The rule under the conversations.
     Divider,
-    /// A server's tile.
+    /// A server's tile, at the top or under its open folder's head.
     Server(PlaceId),
+    /// A folder's tile, or its head while it is open.
+    Folder(FolderId),
     /// The add button.
     Add,
 }
@@ -59,8 +62,12 @@ pub(super) struct Kept {
     keys: Vec<Key>,
     /// The rows the view reads.
     items: Rc<VecModel<RailRowView>>,
+    /// What each row is to a drag, in the rail's order.
+    parts: Vec<Option<RailPart>>,
     /// The tooltips' models, by their row.
     tips: HashMap<Key, Tip>,
+    /// The pictures of each closed folder's first four servers, by its row.
+    minis: HashMap<Key, Rc<VecModel<AvatarView>>>,
     /// The rail has shown its rows once: a row made after that arrives, one that was there to begin with does not.
     populated: bool,
     /// The last "New" pill shown, whose edge, kind and target it keeps while it leaves.
@@ -79,7 +86,9 @@ impl Kept {
         Kept {
             keys: Vec::new(),
             items: Rc::new(VecModel::default()),
+            parts: Vec::new(),
             tips: HashMap::new(),
+            minis: HashMap::new(),
             populated: false,
             pill: new_pill::idle(true),
         }
@@ -111,6 +120,9 @@ fn said_line(words: &Words, parts_said: &[RailSaid]) -> SharedString {
             RailSaid::Muted => words.phrase(Phrase::RailMuted).into_owned(),
             RailSaid::Unavailable => words.phrase(Phrase::RailUnavailable).into_owned(),
             RailSaid::VoiceActivity => words.phrase(Phrase::RailVoiceActivity).into_owned(),
+            RailSaid::Folder(name) => words.say(&Sentence::FolderNamed(name.clone())),
+            RailSaid::Expanded => words.phrase(Phrase::RailExpanded).into_owned(),
+            RailSaid::Collapsed => words.phrase(Phrase::RailCollapsed).into_owned(),
         })
         .collect();
     said(parts.join(", "))
@@ -212,6 +224,7 @@ fn tip_view(tile: &RailTile, tip: &mut Tip, words: &Words, palette: &Palette, pi
             None => SharedString::default(),
         },
         unavailable: if tile.tip.unavailable { phrase(words, Phrase::RailDown) } else { SharedString::default() },
+        unreached: said(tile.tip.unreached.as_deref().unwrap_or_default()),
         loading: tile.tip.counts == Some(Headcount::Loading),
         online,
         members,
@@ -253,6 +266,11 @@ fn tile_row(
         arrives: false,
         place_index,
         tip,
+        open: false,
+        last: false,
+        gap: 0.0,
+        folder: RailFolderLook::default(),
+        minis: ModelRc::default(),
     }
 }
 
@@ -273,7 +291,54 @@ fn bare(kind: RailKind, said: SharedString) -> RailRowView {
         arrives: false,
         place_index: 0,
         tip: RailTipView::default(),
+        open: false,
+        last: false,
+        gap: 0.0,
+        folder: RailFolderLook::default(),
+        minis: ModelRc::default(),
     }
+}
+
+/// A folder's colours as the view reads them.
+fn folder_look(colour: Option<proto::rules::Colour>, palette: &Palette) -> RailFolderLook {
+    let accent = colour.map(|colour| {
+        let [r, g, b] = colour.rgb();
+        design::Rgb::new(r, g, b)
+    });
+    let look = palette.folder_look(accent);
+    RailFolderLook {
+        tile: rgb(look.tile),
+        hover: rgb(look.hover),
+        chosen: rgb(look.chosen),
+        open: rgb(look.open),
+        mini: rgb(look.mini),
+        icon: rgb(look.icon),
+        icon_chosen: rgb(look.icon_chosen),
+    }
+}
+
+/// A server's row, at the top or under its folder's head, with its tooltip's models taken from `tips`.
+fn server_row(
+    window: &Window,
+    id: PlaceId,
+    tile: &RailTile,
+    tips: &mut HashMap<Key, Tip>,
+    kept: &mut Kept,
+    palette: &Palette,
+    pictures: &mut Pictures,
+) -> (Key, RailRowView) {
+    let words = window.words();
+    let key = Key::Server(id);
+    let mut tip = tips.remove(&key).unwrap_or_else(Tip::new);
+    let shown = tip_view(tile, &mut tip, words, palette, pictures);
+    kept.tips.insert(key.clone(), tip);
+    let index = window.places().iter().position(|place| place.id() == id);
+    let face = match index.and_then(|at| window.places().get(at)) {
+        Some(place) => server_face(place, tile.state == TileState::SignedOut, pictures),
+        None => AvatarView { faint: 1.0, ..AvatarView::default() },
+    };
+    let index = index.and_then(|at| i32::try_from(at).ok()).unwrap_or_default();
+    (key, tile_row(RailKind::Server, tile, face, index, shown, words))
 }
 
 /// Every row of `model`, each with the key that names it.
@@ -318,22 +383,34 @@ fn rows(window: &Window, model: &RailModel, held: &Held, kept: &mut Kept) -> Vec
                 (key, view)
             }
             RailRow::Divider => (Key::Divider, bare(RailKind::Divider, SharedString::default())),
-            RailRow::Server(id, tile) => {
-                let key = Key::Server(*id);
+            RailRow::Server(id, tile) => server_row(window, *id, tile, &mut tips, kept, &palette, &mut pictures),
+            RailRow::Inside { place, tile, last, colour } => {
+                let (key, mut view) = server_row(window, *place, tile, &mut tips, kept, &palette, &mut pictures);
+                view.kind = RailKind::Inside;
+                view.last = *last;
+                view.folder = folder_look(*colour, &palette);
+                (key, view)
+            }
+            RailRow::Folder(folder) => {
+                let key = Key::Folder(folder.id);
                 let mut tip = tips.remove(&key).unwrap_or_else(Tip::new);
-                let shown = tip_view(tile, &mut tip, words, &palette, &mut pictures);
+                let shown = tip_view(&folder.tile, &mut tip, words, &palette, &mut pictures);
                 kept.tips.insert(key.clone(), tip);
-                let index = window.places().iter().position(|place| place.id() == *id);
-                let face = match index.and_then(|at| window.places().get(at)) {
-                    Some(place) => server_face(place, tile.state == TileState::SignedOut, &mut pictures),
-                    None => AvatarView { faint: 1.0, ..AvatarView::default() },
-                };
-                let index = index.and_then(|at| i32::try_from(at).ok()).unwrap_or_default();
-                (key, tile_row(RailKind::Server, tile, face, index, shown, words))
+                let minis = kept.minis.remove(&key).unwrap_or_default();
+                let faces = folder.minis.iter().filter_map(|id| window.places().iter().find(|place| place.id() == *id));
+                super::rows(&minis, faces.map(|place| server_face(place, false, &mut pictures)).collect::<Vec<_>>());
+                let plain = AvatarView { faint: 1.0, ..AvatarView::default() };
+                let mut view = tile_row(RailKind::Folder, &folder.tile, plain, -1, shown, words);
+                view.open = folder.open;
+                view.chosen = folder.chosen;
+                view.folder = folder_look(folder.colour, &palette);
+                view.minis = ModelRc::from(minis.clone());
+                kept.minis.insert(key.clone(), minis);
+                (key, view)
             }
             RailRow::Add => (Key::Add, bare(RailKind::Add, phrase(words, Phrase::AddTitle))),
         };
-        made.push((key, view));
+        made.push((key, RailRowView { gap: row.gap(), ..view }));
     }
     made
 }
@@ -345,6 +422,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let model = window.rail(room);
     let mut kept = held.placed.rail.borrow_mut();
     let made = rows(window, &model, held, &mut kept);
+    kept.parts = model.rows.iter().map(RailRow::part).collect();
     let Kept { keys, items, populated, pill, .. } = &mut *kept;
     super::keyed(items, keys, made);
     let items = items.clone();
@@ -374,6 +452,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Some(Key::Favourites) => WindowMessage::Favourites,
             Some(Key::Conversation(place, id)) => WindowMessage::HomeOpen(place, id),
             Some(Key::Server(place)) => WindowMessage::Rail(place),
+            Some(Key::Folder(id)) => WindowMessage::RailFolder(id),
             Some(Key::Add) => WindowMessage::Add,
             Some(Key::Divider) | None => return,
         };
@@ -385,12 +464,37 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Some(Key::Home) => WindowMessage::HomeMenu,
             Some(Key::Server(place)) => WindowMessage::Menu(place, MenuFrom::Rail),
             Some(Key::Conversation(place, id)) => WindowMessage::ConversationMenu(place, id, ConversationFrom::Rail),
-            Some(Key::Favourites | Key::Divider | Key::Add) | None => return,
+            Some(Key::Favourites | Key::Folder(_) | Key::Divider | Key::Add) | None => return,
         };
         sent(message);
     });
     let sent = send.clone();
     global.on_scrolled(move |by| sent(WindowMessage::RailScrolled(by)));
+    let kept = held.clone();
+    global.on_drag_data(move |index| super::settings::reorder::drag_data(key_at(&kept, index)));
+    let kept = held.clone();
+    global.on_drop_mark(move |data, index, at| match drag_of(&kept, &data, index, at).map(|drag| drag.edge) {
+        Some(Edge::Before) => RailDropMark::Before,
+        Some(Edge::After) => RailDropMark::After,
+        Some(Edge::Onto) => RailDropMark::Onto,
+        None => RailDropMark::None,
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_dropped(move |data, index, at| {
+        if let Some(drag) = drag_of(&kept, &data, index, at) {
+            sent(WindowMessage::RailDrop(drag));
+        }
+    });
+}
+
+/// What dropping what `data` carries on the row at `index`, `at` the share of its height from its top, does; none where
+/// it cannot land. A drag carries its row's key, not its place, as rows come and go above it while it is held.
+fn drag_of(held: &Held, data: &slint::DataTransfer, index: i32, at: f32) -> Option<screens::RailDrag> {
+    let dragged = data.user_data()?.downcast::<Key>().ok()?;
+    let kept = held.placed.rail.borrow();
+    let from = kept.keys.iter().position(|key| *key == *dragged)?;
+    let onto = usize::try_from(index).ok()?;
+    screens::rail_drop(&kept.parts, from, onto, at)
 }
 
 /// The key of the row at `index`.

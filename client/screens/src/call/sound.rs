@@ -156,6 +156,8 @@ pub enum Keep {
     AutoUpdate(choices::AutoUpdate),
     /// The emoji picked lately and the skin tone hands are picked in, as last changed.
     Emoji(choices::EmojiPicks),
+    /// The order of the rail's servers and the folders gathering some of them, as last changed.
+    Rail(choices::Arrangement),
 }
 
 #[cfg(test)]

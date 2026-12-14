@@ -8,15 +8,16 @@ use crate::words::{
     BanBodyValues, CallPlaceValues, ChannelMentionsValues, ChannelMutedMentionsValues, ClearAfterAtValues,
     CountdownValues, CropBannerDescriptionValues, DayFullValues, DayLineValues, DayMonthValues,
     DeleteCategoryBodyValues, DesktopBuildValues, DropNoteValues, EditedAtValues, EmojiFullValues, EmojiNoteValues,
-    FileNoteValues, FoundFileValues, FrozeValues, InviteTermsNotedValues, InviteTermsValues, KeyFramesCountValues,
-    ListCommaValues, MessageDatedValues, MessageMomentValues, OpenPreviewValues, Phrase, PictureNoteValues,
-    PinnedAtValues, PlacedValues, PlacedYouValues, PopupBodyChannelValues, PopupBodyDirectValues,
-    PopupBodyThreadValues, PopupTitleValues, ReactionChipValues, ReactionChipYoursValues, ReducedBusyValues,
-    ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues, SettingsFoundValues, ShareRateOutOfRangeValues,
-    SinceDayValues, SoundGoneValues, StatusLengthValues, SystemLineValues, TakenOutOnValues, TakenValues,
-    TimeAgoValues, TimeDateTimeValues, TimeDateValues, TimeFromNowValues, TimeLongDateValues, TimeShortDateTimeValues,
-    TransferTitleValues, TwoTypingValues, UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues,
-    UsedValues, UsesOfValues, VoiceUnreachedValues, WebhookPostedInValues, Words,
+    FileNoteValues, FolderNamesThreeValues, FolderNamesTwoValues, FoundFileValues, FrozeValues, InviteTermsNotedValues,
+    InviteTermsValues, KeyFramesCountValues, ListCommaValues, MessageDatedValues, MessageMomentValues,
+    OpenPreviewValues, Phrase, PictureNoteValues, PinnedAtValues, PlacedValues, PlacedYouValues,
+    PopupBodyChannelValues, PopupBodyDirectValues, PopupBodyThreadValues, PopupTitleValues, ReactionChipValues,
+    ReactionChipYoursValues, ReducedBusyValues, ReducedCeilingValues, ReportLogCutValues, ServerBuildLineValues,
+    SettingsFoundValues, ShareRateOutOfRangeValues, SinceDayValues, SoundGoneValues, StatusLengthValues,
+    SystemLineValues, TakenOutOnValues, TakenValues, TimeAgoValues, TimeDateTimeValues, TimeDateValues,
+    TimeFromNowValues, TimeLongDateValues, TimeShortDateTimeValues, TransferTitleValues, TwoTypingValues,
+    UnbanBodyValues, UnreadCountValues, UntilValues, UploadProgressValues, UsedValues, UsesOfValues,
+    VoiceUnreachedValues, WebhookPostedInValues, Words,
 };
 use proto::chatkord_v1::CloseReason;
 use proto::rules::{HostingField, HostingRefused, Switch, TextRefused};
@@ -798,6 +799,14 @@ pub enum Sentence {
         /// The day it is now, where the person is; `None` until it is known, when the day is said in full.
         today: Option<chat::Date>,
     },
+    /// A folder of servers on the rail, for a screen reader: its name.
+    FolderNamed(String),
+    /// A folder's tooltip while it is open: the line that collapses it, by its name.
+    FolderCollapse(String),
+    /// A folder's tooltip: the servers in it that do not answer, named, at most three.
+    FolderUnreached(Vec<String>),
+    /// A folder's name when it has none: its first servers' names, at most three, said as a list.
+    FolderNames(Vec<String>),
     /// A server's tooltip: how many are online.
     OnlineCount(u32),
     /// A server's tooltip: how many members it has.
@@ -1047,6 +1056,22 @@ impl Words {
         })
     }
 
+    /// A folder's servers' names said as a list: "A", "A and B", "A, B, and C", the first three only.
+    fn folder_names(&self, names: &[String]) -> String {
+        match names {
+            [] => String::new(),
+            [only] => only.clone(),
+            [first, second] => {
+                self.folder_names_two(FolderNamesTwoValues { first: first.into(), second: second.into() })
+            }
+            [first, second, third, ..] => self.folder_names_three(FolderNamesThreeValues {
+                first: first.into(),
+                second: second.into(),
+                third: third.into(),
+            }),
+        }
+    }
+
     /// `names` said as a list joined by commas: "Regulars, Game hosts, Helpers".
     fn comma_list(&self, names: &[String]) -> String {
         let mut names = names.iter().rev();
@@ -1184,6 +1209,10 @@ impl Words {
             Sentence::UnreadDms(count) => self.direct_messages_tip(*count),
             Sentence::Mentions(count) => self.mention_count(*count),
             Sentence::MutedUntil { at, today } => self.muted_until(self.when(*at, *today)),
+            Sentence::FolderNamed(name) => self.folder_named(name),
+            Sentence::FolderCollapse(name) => self.folder_collapse(name),
+            Sentence::FolderNames(names) => self.folder_names(names),
+            Sentence::FolderUnreached(names) => self.folder_unreached(self.folder_names(names).as_str()),
             Sentence::OnlineCount(count) => self.online_count(*count),
             Sentence::MemberCount(count) => self.member_count(*count),
             Sentence::OpenUserMenuFor(name) => self.open_user_menu_for(name),

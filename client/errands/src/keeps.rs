@@ -56,6 +56,7 @@ async fn write(platform: &platform::Platform, kept: Keeping) {
             Keep::Language(language) => platform::language::keep(platform, language).await,
             Keep::AutoUpdate(auto_update) => platform::auto_update::keep(platform, auto_update).await,
             Keep::Emoji(picks) => platform::emoji::keep(platform, picks).await,
+            Keep::Rail(order) => platform::rail::keep(platform, order).await,
         },
         Keeping::NextCall(state) => platform::voice::keep_next_call(platform, state.mic_muted, state.deafened).await,
         Keeping::Open(url) => platform::state::remember_open(platform, url).await,

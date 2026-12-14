@@ -1458,6 +1458,7 @@ fn devices() -> Window {
         language: None,
         auto_update: choices::AutoUpdate::On,
         emoji: choices::EmojiPicks::default(),
+        rail: choices::Arrangement::default(),
     };
     let mut window = both(in_lounge_reading).remembering(remembered, std::collections::BTreeMap::new());
     window.update(WindowMessage::Encoders(encoders()), moment());

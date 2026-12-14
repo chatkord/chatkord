@@ -1702,6 +1702,28 @@ crate::sized! {
     pub const RAIL_PILL_OUT: f32 = 2.4;
     /// The share of a tile's side its corners are rounded by while it is chosen, pointed at or has its menu open.
     pub const RAIL_SQUARE_SHARE: f32 = 0.3;
+    /// The room between the servers listed under an open folder's head.
+    pub const RAIL_FOLDER_GAP: f32 = 1.0;
+    /// The width of the ground an open folder's head and servers stand on.
+    pub const RAIL_FOLDER_GROUND: f32 = 52.0;
+    /// The share of a tile's side the open folder's ground is rounded by.
+    pub const RAIL_FOLDER_GROUND_SHARE: f32 = 0.32;
+    /// The share of a tile's side a folder's tile is rounded by under the pointer or while a server in it is shown.
+    pub const RAIL_FOLDER_POINTED_SHARE: f32 = 0.24;
+    /// How much larger a closed folder's ground grows under the pointer.
+    pub const RAIL_FOLDER_POINTED_SCALE: f32 = 1.03;
+    /// The room round the grid of a closed folder's servers.
+    pub const RAIL_FOLDER_GRID_PAD: f32 = 4.0;
+    /// The room between its servers.
+    pub const RAIL_FOLDER_GRID_GAP: f32 = 2.0;
+    /// The share of the folder tile's own corners a server's picture in its grid is rounded by.
+    pub const RAIL_FOLDER_MINI_SHARE: f32 = 0.38;
+    /// The open folder's icon.
+    pub const RAIL_FOLDER_ICON: f32 = 24.0;
+    /// The line a drop on the rail shows above or below a tile: its height.
+    pub const RAIL_DROP_LINE: f32 = 2.0;
+    /// The ring a drop onto a tile shows round it: its width, and how far it stands out.
+    pub const RAIL_DROP_RING: f32 = 2.0;
     /// The room above the rail's first row.
     pub const RAIL_TOP_PAD: f32 = 4.0;
     /// The room under the rail's last row, beside what the user panel covers.
@@ -2567,6 +2589,8 @@ crate::sized! {
     pub const CARD_ACTIONS_FADE: std::time::Duration = std::time::Duration::from_millis(300);
     /// How long a rail tile takes to change its corners, round to square and back.
     pub const RAIL_SHAPE: std::time::Duration = std::time::Duration::from_millis(70);
+    /// How long a folder's tile takes to change its ground and its corners.
+    pub const RAIL_FOLDER: std::time::Duration = std::time::Duration::from_millis(120);
     /// How long the rail's pill takes to grow or shrink.
     pub const RAIL_PILL: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long an unread conversation's row takes to slide in under Home.

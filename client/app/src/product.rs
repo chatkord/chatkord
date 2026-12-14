@@ -429,6 +429,7 @@ fn remembered(runner: &Runner<Held>, platform: &Platform) -> (Window, Vec<screen
             language: runner.block_on(platform::language::chosen(platform)).map(choices::LanguageTag::from),
             auto_update: runner.block_on(platform::auto_update::auto_update(platform)),
             emoji: runner.block_on(platform::emoji::picks(platform)),
+            rail: runner.block_on(platform::rail::kept(platform)),
         },
         volumes,
     );

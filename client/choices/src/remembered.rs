@@ -1,7 +1,7 @@
 //! Every choice this device keeps across runs, together.
 
 use crate::{
-    AutoUpdate, CameraSettings, EmojiPicks, EventSounds, LanguageTag, Look, MessageSounds, Picked, Popups,
+    Arrangement, AutoUpdate, CameraSettings, EmojiPicks, EventSounds, LanguageTag, Look, MessageSounds, Picked, Popups,
     ShareQuality, Startup, State, VoiceProcessing,
 };
 
@@ -37,4 +37,6 @@ pub struct Remembered {
     pub auto_update: AutoUpdate,
     /// The emoji picked lately and the skin tone hands are picked in.
     pub emoji: EmojiPicks,
+    /// The order of the rail's servers and the folders that gather some of them.
+    pub rail: Arrangement,
 }

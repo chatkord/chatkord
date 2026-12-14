@@ -1706,6 +1706,7 @@ fn voice_settings(away: bool) -> Window {
         language: None,
         auto_update: choices::AutoUpdate::On,
         emoji: choices::EmojiPicks::default(),
+        rail: choices::Arrangement::default(),
     };
     let mut window = listed(voices()).remembering(remembered, std::collections::BTreeMap::new());
     window.update(WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo), now());

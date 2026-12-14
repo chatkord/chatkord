@@ -32,8 +32,42 @@ export enum RailKind {
     divider,
     /// A server's.
     server,
+    /// A folder's, or its head while it is open.
+    folder,
+    /// A server's under its open folder's head.
+    inside,
     /// The add button.
     add,
+}
+
+/// What a drop on a row would do, which its mark shows.
+export enum RailDropMark {
+    /// Nothing: it cannot land there.
+    none,
+    /// It lands just above: a line over the tile.
+    before,
+    /// It lands just below: a line under the tile.
+    after,
+    /// It lands on the tile, making or joining a folder: a ring round it.
+    onto,
+}
+
+/// A folder's colours, its own mixed into the grounds it stands on.
+export struct RailFolderLook {
+    /// The tile at rest.
+    tile: color,
+    /// The tile under the pointer.
+    hover: color,
+    /// The tile while one of its servers is shown.
+    chosen: color,
+    /// The ground an open folder's servers stand on.
+    open: color,
+    /// A server's letters inside the closed tile.
+    mini: color,
+    /// The open head's icon.
+    icon: color,
+    /// The open head's icon while one of its servers is shown.
+    icon-chosen: color,
 }
 
 /// The mark at a tile's start, which is how tall it stands.
@@ -110,6 +144,16 @@ export struct RailRowView {
     place-index: int,
     /// What its tooltip holds.
     tip: RailTipView,
+    /// A folder whose servers are listed under it.
+    open: bool,
+    /// A server inside a folder that is its last, where the folder's ground ends.
+    last: bool,
+    /// The room under it, in `design`'s unzoomed pixels.
+    gap: float,
+    /// A folder's colours, and those of the ground a server inside one stands on.
+    folder: RailFolderLook,
+    /// A closed folder's first four servers' pictures.
+    minis: [AvatarView],
 }
 
 /// What the rail shows, as Rust says it.
@@ -142,6 +186,12 @@ export global Rail {
     callback menu(index: int);
     /// The rail was scrolled to `by`, in `design`'s unzoomed pixels, by the person or by what asked it to scroll.
     callback scrolled(by: float);
+    /// What a drag of the row at `index` carries.
+    pure callback drag-data(index: int) -> data-transfer;
+    /// What dropping what `data` carries on the row at `index` would do, `at` the share of its height from its top.
+    pure callback drop-mark(data: data-transfer, index: int, at: float) -> RailDropMark;
+    /// Dropped there.
+    callback dropped(data: data-transfer, index: int, at: float);
 }
 
 /// A mark ringed in the rail's own ground, which cuts it out of the picture it stands on.
@@ -150,7 +200,9 @@ component Ringed inherits Rectangle {
     in property <length> inner-radius;
     /// The width its content asks for, ring included: what a count that grows with its digits is given.
     out property <length> fit: inner.preferred-width;
-    background: Colors.surface-chrome;
+    /// What it stands on, which the ring is cut out of.
+    in property <color> ground: Colors.surface-chrome;
+    background: ground;
     border-radius: inner-radius + Size.badge-cutout;
     inner := HorizontalLayout {
         padding: Size.badge-cutout;
@@ -216,6 +268,11 @@ export component RailTipBubble inherits TooltipFrame {
             look: Type.rail-tip-note;
             color: Colors.content-secondary;
         }
+        if tip.unreached != "": Label {
+            text: tip.unreached;
+            look: Type.rail-tip-note;
+            color: Colors.content-secondary;
+        }
         if tip.muted != "": HorizontalLayout {
             spacing: Size.space-xs;
             Icon {
@@ -278,6 +335,13 @@ component RailTile inherits Rectangle {
     property <AvatarLook> avatar-look: AvatarLooks.size(AvatarSize.rail);
     property <image> painted: item.avatar.pictured ? Pictures.slots[item.avatar.picture] : @image-url("");
     property <bool> person: item.kind == RailKind.conversation;
+    property <bool> folder: item.kind == RailKind.folder;
+    // A folder's ground: chosen wins over the pointer, as its servers' tiles do.
+    property <color> folder-ground: item.chosen ? item.folder.chosen : pointed ? item.folder.hover : item.folder.tile;
+    property <length> folder-radius: side * (pointed || item.chosen ? Size.rail-folder-pointed-share : Size.rail-square-share);
+    // What a badge stands on, which its ring is cut out of.
+    property <color> ground: folder ? folder-ground : item.kind == RailKind.inside ? item.folder.open : Colors.surface-chrome;
+    property <length> mini: (side - 2 * Size.rail-folder-grid-pad - Size.rail-folder-grid-gap) / 2;
     property <length> left: (self.width - side) / 2;
     property <length> top: (self.height - side) / 2;
     width: Size.rail-width;
@@ -297,7 +361,7 @@ component RailTile inherits Rectangle {
     }
 
     // A menu hangs from the tile's top right; the host stays on the rail's clip so the menu is reached.
-    if item.kind == RailKind.server: MenuHost {
+    if item.kind == RailKind.server || item.kind == RailKind.inside: MenuHost {
         origin: MenuOrigin.rail;
         index: item.place-index;
         x: root.width;
@@ -345,6 +409,20 @@ component RailTile inherits Rectangle {
         border-width: Size.ring-width;
         border-color: Colors.accent-fill;
     }
+    // A closed folder's ground grows a little under the pointer or while one of its servers is shown.
+    if root.folder: Rectangle {
+        property <float> scale: !item.open && (pointed || item.chosen) ? Size.rail-folder-pointed-scale : 1;
+        width: root.side * scale;
+        height: root.side * scale;
+        x: root.left - (self.width - root.side) / 2;
+        y: root.top - (self.height - root.side) / 2;
+        border-radius: root.folder-radius * scale;
+        background: root.folder-ground;
+        animate width, height, x, y, border-radius, background {
+            duration: Motion.reduced ? 0ms : Time.rail-folder;
+            easing: ease;
+        }
+    }
     face := Rectangle {
         property <color> ink: root.person ? (item.muted ? Colors.shell-tertiary-muted : item.avatar.ink)
             : look.squared ? Colors.accent-on-fill : Colors.content-primary;
@@ -352,10 +430,11 @@ component RailTile inherits Rectangle {
         y: root.top;
         width: root.side;
         height: root.side;
-        border-radius: look.squared ? root.side * Size.rail-square-share : root.side / 2;
-        clip: true;
+        border-radius: root.folder ? root.folder-radius
+            : look.squared ? root.side * Size.rail-square-share : root.side / 2;
+        clip: !root.folder;
         opacity: min(item.avatar.faint, item.muted ? Size.rail-muted-dim : 1);
-        background: root.painted.width > 0 ? transparent
+        background: root.painted.width > 0 || root.folder ? transparent
             : root.person ? item.avatar.fill
             : look.squared ? Colors.accent-fill : Colors.shell-rail-item;
         animate border-radius {
@@ -384,14 +463,47 @@ component RailTile inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
-        if root.painted.width == 0 && item.kind != RailKind.home && item.kind != RailKind.favourites && item.avatar.glyph: Icon {
+        if root.folder && item.open: Icon {
+            source: Icons.folder-fill;
+            size: Size.rail-folder-icon;
+            tint: item.chosen ? item.folder.icon-chosen : item.folder.icon;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.folder && !item.open: Rectangle {
+            for one[index] in item.minis: cell := Rectangle {
+                property <image> shown: one.pictured ? Pictures.slots[one.picture] : @image-url("");
+                x: Size.rail-folder-grid-pad + mod(index, 2) * (root.mini + Size.rail-folder-grid-gap);
+                y: Size.rail-folder-grid-pad + floor(index / 2) * (root.mini + Size.rail-folder-grid-gap);
+                width: root.mini;
+                height: root.mini;
+                border-radius: root.folder-radius * Size.rail-folder-mini-share;
+                clip: true;
+                background: self.shown.width > 0 ? transparent : item.folder.mini;
+                if cell.shown.width > 0: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: cell.shown;
+                    image-fit: cover;
+                    accessible-role: none;
+                }
+                if cell.shown.width == 0: Letters {
+                    text: one.letters;
+                    share: one.letters-share;
+                    side: root.mini;
+                    ink: Colors.content-primary;
+                    look: root.avatar-look.initials;
+                }
+            }
+        }
+        if !root.folder && root.painted.width == 0 && item.kind != RailKind.home && item.kind != RailKind.favourites && item.avatar.glyph: Icon {
             source: Icons.user-fill;
             size: root.side * Size.avatar-glyph-share;
             tint: face.ink;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
         }
-        if root.painted.width == 0 && item.kind != RailKind.home && item.kind != RailKind.favourites && !item.avatar.glyph: Letters {
+        if !root.folder && root.painted.width == 0 && item.kind != RailKind.home && item.kind != RailKind.favourites && !item.avatar.glyph: Letters {
             text: item.avatar.letters;
             share: item.avatar.letters-share;
             side: root.side;
@@ -400,6 +512,7 @@ component RailTile inherits Rectangle {
         }
     }
     if item.count != "": Ringed {
+        ground: root.ground;
         inner-radius: Size.mention-badge-radius;
         x: face.x + face.width + Size.mention-badge-out + Size.badge-cutout - self.width;
         y: face.y + face.height + Size.mention-badge-out + Size.badge-cutout - self.height;
@@ -412,6 +525,7 @@ component RailTile inherits Rectangle {
         }
     }
     if item.condition == RailCondition.unavailable: Ringed {
+        ground: root.ground;
         inner-radius: Size.rail-error-mark / 2;
         x: face.x + face.width + Size.badge-cutout - self.width;
         y: face.y - Size.badge-cutout;
@@ -428,6 +542,7 @@ component RailTile inherits Rectangle {
         }
     }
     if item.call != RailCall.none && item.condition != RailCondition.unavailable: Ringed {
+        ground: root.ground;
         inner-radius: Size.rail-call-mark / 2;
         x: face.x + face.width + Size.rail-call-out + Size.badge-cutout - self.width;
         y: face.y - Size.rail-call-out - Size.badge-cutout;
@@ -562,7 +677,70 @@ component RailAdd inherits Rectangle {
     }
 }
 
-/// A row of the rail: a tile, the rule between Home's and the servers', or the add button.
+/// Where a drop on a tile lands while it may: a line above or below it, or a ring round it.
+component RailDropMarks inherits Rectangle {
+    /// What the drop would do.
+    in property <RailDropMark> mark;
+    /// The tile's side and corners, which the ring follows.
+    in property <length> side;
+    in property <length> radius;
+    property <length> left: (self.width - side) / 2;
+    if mark == RailDropMark.before || mark == RailDropMark.after: Rectangle {
+        x: root.left;
+        y: mark == RailDropMark.before ? 0 : root.height - self.height;
+        width: root.side;
+        height: Size.rail-drop-line;
+        border-radius: self.height / 2;
+        background: Colors.shell-folder-accent;
+    }
+    if mark == RailDropMark.onto: Rectangle {
+        x: root.left - 2 * Size.rail-drop-ring;
+        y: (root.height - root.side) / 2 - 2 * Size.rail-drop-ring;
+        width: root.side + 4 * Size.rail-drop-ring;
+        height: self.width;
+        border-radius: root.radius + 2 * Size.rail-drop-ring;
+        border-width: Size.rail-drop-ring;
+        border-color: Colors.shell-folder-accent;
+    }
+}
+
+/// A tile that is picked up and dropped on, its mark showing where a drop lands while it may.
+component RailSlot inherits DropArea {
+    /// Its place in the rail.
+    in property <int> index;
+    /// It can be picked up.
+    in property <bool> grabbed;
+    /// The height of its tile, above the room under it.
+    in property <length> tile;
+    property <RailDropMark> mark: RailDropMark.none;
+    can-drop(event) => {
+        mark = Rail.drop-mark(event.data, index, event.position.y / tile);
+        mark == RailDropMark.none ? DragAction.none : DragAction.move
+    }
+    dropped(event) => {
+        Rail.dropped(event.data, index, event.position.y / tile);
+        mark = RailDropMark.none;
+        DragAction.move
+    }
+    DragArea {
+        y: 0;
+        width: parent.width;
+        height: root.tile;
+        allow-move: root.grabbed;
+        data: Rail.drag-data(index);
+        @children
+    }
+    if root.has-drag: RailDropMarks {
+        y: 0;
+        width: parent.width;
+        height: root.tile;
+        mark: root.mark;
+        side: Size.avatar-rail;
+        radius: Size.avatar-rail * Size.rail-square-share;
+    }
+}
+
+/// A row of the rail: a tile, the rule between Home's and the servers', or the add button, and the room under it.
 component RailRowItem inherits Rectangle {
     /// What it shows.
     in property <RailRowView> item;
@@ -575,30 +753,55 @@ component RailRowItem inherits Rectangle {
     // A conversation slides in from the rail's side as it is made and out as it is read: the shown state is the first
     // frame, then the move.
     property <bool> entered: !item.arrives;
+    property <length> tile: item.kind == RailKind.divider ? Size.rail-divider-height : Size.rail-tile;
     Later {
         done => {
             root.entered = true;
         }
     }
     width: Size.rail-width;
-    height: item.kind == RailKind.divider ? Size.rail-divider-height : Size.rail-tile;
+    height: tile + item.gap * 1px * Zoom.factor;
 
+    // An open folder's ground, drawn a slice a row: from its head's top, past the room between its rows, to just under
+    // its last server.
+    if (item.kind == RailKind.folder && item.open) || item.kind == RailKind.inside: Rectangle {
+        property <length> radius: Size.rail-tile * Size.rail-folder-ground-share;
+        x: (parent.width - self.width) / 2;
+        y: 0;
+        width: Size.rail-folder-ground;
+        height: item.kind == RailKind.inside && item.last ? root.tile + (Size.rail-folder-ground - Size.avatar-rail) / 2
+            : parent.height;
+        border-top-left-radius: item.kind == RailKind.folder ? self.radius : 0;
+        border-top-right-radius: self.border-top-left-radius;
+        border-bottom-left-radius: item.last ? self.radius : 0;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+        background: item.folder.open;
+        accessible-role: none;
+    }
     if item.kind == RailKind.divider: Rectangle {
         x: (parent.width - self.width) / 2;
+        y: 0;
         width: Size.rail-divider-width;
-        height: parent.height;
+        height: root.tile;
         border-radius: Size.rail-divider-radius;
         background: Colors.surface-hover;
         accessible-role: none;
     }
-    if item.kind == RailKind.add: RailAdd {
-        label: item.said;
-        pressed => {
-            root.pressed();
+    if item.kind == RailKind.add: RailSlot {
+        y: 0;
+        index: root.at;
+        grabbed: false;
+        tile: root.tile;
+        RailAdd {
+            label: item.said;
+            pressed => {
+                root.pressed();
+            }
         }
     }
-    if item.kind == RailKind.home || item.kind == RailKind.favourites || item.kind == RailKind.conversation || item.kind == RailKind.server: RailTile {
+    if item.kind == RailKind.home || item.kind == RailKind.favourites || item.kind == RailKind.conversation: RailTile {
         x: item.kind == RailKind.conversation && (item.leaving || !root.entered) ? -Size.rail-dm-slide : 0;
+        y: 0;
         item: root.item;
         at: root.at;
         animate x {
@@ -610,6 +813,22 @@ component RailRowItem inherits Rectangle {
         }
         menu => {
             root.menu();
+        }
+    }
+    if item.kind == RailKind.server || item.kind == RailKind.folder || item.kind == RailKind.inside: RailSlot {
+        y: 0;
+        index: root.at;
+        grabbed: true;
+        tile: root.tile;
+        RailTile {
+            item: root.item;
+            at: root.at;
+            pressed => {
+                root.pressed();
+            }
+            menu => {
+                root.menu();
+            }
         }
     }
 }
@@ -647,7 +866,6 @@ export component RailRegion inherits Rectangle {
         VerticalLayout {
             padding-top: Size.rail-top-pad;
             padding-bottom: root.foot;
-            spacing: Size.rail-gap;
             for item[index] in Rail.view.rows: RailRowItem {
                 item: item;
                 at: index;

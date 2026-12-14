@@ -30,6 +30,7 @@ pub mod open;
 pub mod package;
 pub mod partial;
 pub mod pick;
+pub mod rail;
 pub mod raise;
 pub mod save;
 pub mod searches;

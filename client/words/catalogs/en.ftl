@@ -2132,6 +2132,14 @@ rail-unread = unread
 rail-muted = muted
 rail-voice-activity = voice activity
 rail-unavailable = temporarily unavailable
+# A folder of servers on the rail: its name for a screen reader, the tooltip's collapse line, and a name made of its first servers'.
+rail-expanded = expanded
+rail-collapsed = collapsed
+folder-named = { $name } folder
+folder-unreached = { $names }: temporarily unavailable
+folder-collapse = Collapse { $name }
+folder-names-two = { $first } and { $second }
+folder-names-three = { $first }, { $second }, and { $third }
 # A tile's tooltip while its server is muted until a time.
 muted-until = Muted until { $when }
 rail-down = Something went wrong. We're working on it.

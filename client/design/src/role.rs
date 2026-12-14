@@ -262,6 +262,8 @@ listed! {
     pub enum ShellRole {
         /// A rail tile's ground where it has no picture, and the add and Home tiles'.
         RailItem,
+        /// A folder's colour while none was chosen, and the mark showing where a drop on the rail lands.
+        FolderAccent,
         /// The user panel's ground.
         PanelControl,
         /// The 1 px ring inset in the user panel's edge.

@@ -78,6 +78,7 @@ mod person;
 mod places;
 mod quick;
 mod rail;
+mod rail_folders;
 mod remembered;
 mod row_menu;
 mod seen;
@@ -140,9 +141,10 @@ pub use person::{
 };
 pub use places::{Adding, ArrivalNote, LastOpen, Showing};
 pub use rail::{
-    CallBadge, ConversationTile, Mentions, MutedUntil, Pill, RailModel, RailRow, RailSaid, RailTile, RailTip, TileLook,
-    TileShape, TileState, TipFace, TipKind, VoiceTip,
+    CallBadge, ConversationTile, FolderTile, Mentions, MutedUntil, Pill, RailModel, RailRow, RailSaid, RailTile,
+    RailTip, TileLook, TileShape, TileState, TipFace, TipKind, VoiceTip,
 };
+pub use rail_folders::{RailDrag, RailPart, rail_drop};
 pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
 pub use seen::{FullView, PoppedOut};
 pub use settings_list::{
@@ -447,6 +449,8 @@ impl Window {
             Message::Tick => self.on_tick(at),
             Message::Menu(id, from) => self.open_menu(id, from),
             Message::RailScrolled(by) => self.on_rail_scrolled(by),
+            Message::RailFolder(id) => self.on_rail_folder(id),
+            Message::RailDrop(drag) => self.on_rail_dropped(drag),
             Message::PaneScrolled { scrolled, lead, view } => self.on_pane_scrolled(scrolled, lead, view),
             Message::CloseMenu => self.on_close_menu(),
             Message::Pick(id, pick) => self.pick(id, pick, at),

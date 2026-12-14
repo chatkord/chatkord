@@ -43,6 +43,8 @@ pub fn debug_section(remembered: &Remembered) -> Result<Section, Full> {
         language,
         auto_update,
         emoji,
+        // Which servers a person gathered is theirs; the report says none.
+        rail: _,
     } = remembered;
     let mut rows = Section::new("Choices");
     rows.push("microphone picked", &microphone.is_some())?;

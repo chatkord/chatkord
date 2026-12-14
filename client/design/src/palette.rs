@@ -160,6 +160,7 @@ const READABLE_STEP: f64 = 0.01;
 const fn shell_color(s: Scheme, part: ShellRole) -> Rgba {
     match part {
         ShellRole::RailItem => per(s, solid(0x29262F), solid(0xE5E6E9)),
+        ShellRole::FolderAccent => per(s, solid(0xB0ADFF), solid(0x413CDD)),
         ShellRole::PanelControl => per(s, solid(0x201E24), solid(0xF2F3F4)),
         ShellRole::PanelRing => per(s, thin(0xC9C5D3, 8), thin(0x5C6370, 11)),
         ShellRole::TipDangerFill => per(s, solid(0x392930), solid(0xF9EBEC)),

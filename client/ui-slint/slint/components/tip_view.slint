@@ -23,6 +23,8 @@ export struct RailTipView {
     muted: string,
     /// What is said while it is unavailable; empty otherwise.
     unavailable: string,
+    /// For a folder, the line naming its servers that do not answer; empty while each does.
+    unreached: string,
     /// The members are still being counted.
     loading: bool,
     /// How many are online; empty for a tile with nothing to count.

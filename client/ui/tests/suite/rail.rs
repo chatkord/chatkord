@@ -389,3 +389,84 @@ fn add_note_opens_the_profile_with_the_note_field_focused_and_view_profile_does_
         assert_eq!(focus_on(&drawn, AccessibleRole::TextInput, "Note"), focused, "{pick:?}");
     }
 }
+
+/// `window` with its first server dropped onto its second's middle, which makes a folder of the two, opened where
+/// `open`.
+fn foldered(mut window: Window, open: bool) -> Window {
+    let room = screens::frame::Room { width: 1280.0, height: 800.0 };
+    let servers: Vec<usize> = window
+        .rail(room)
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(at, row)| matches!(row, screens::RailRow::Server(..)).then_some(at))
+        .collect();
+    let drag = window.rail_drag(servers[1], servers[0], 0.9).expect("a drop onto the middle makes a folder");
+    window.update(WindowMessage::RailDrop(drag), crate::common::now());
+    if open {
+        let id = window.arranged().entries().iter().find_map(|entry| match entry {
+            choices::Entry::Folder(folder) => Some(folder.id),
+            choices::Entry::Server(_) => None,
+        });
+        window.update(WindowMessage::RailFolder(id.expect("the folder made")), crate::common::now());
+    }
+    window
+}
+
+/// The rail's top, down to under its servers.
+fn rail_top(drawn: &Drawn) -> ui::refs::Frame {
+    let region = ui::headless::shown_elements(drawn)
+        .into_iter()
+        .find(|found| headless::is_a(&found.element, "RailRegion"))
+        .expect("the rail");
+    let top = Found { size: slint::LogicalSize::new(region.size.width, 300.0), ..region };
+    crate::common::cropped(drawn, &top, 0.0)
+}
+
+#[test]
+fn a_folder_closed_pointed_chosen_open_and_with_a_server_that_does_not_answer_is_the_reference() {
+    row_of("rail-folder", |scheme| {
+        let at_home = || {
+            let mut window = foldered(crate::fixtures::launched(2), false);
+            window.update(WindowMessage::Home, crate::common::now());
+            window
+        };
+        let rest = drawn_in(at_home(), scheme);
+        let mut pointed = drawn_in(at_home(), scheme);
+        let collapsed = WORDS.phrase(Phrase::RailCollapsed);
+        let tile = every(&pointed, AccessibleRole::ListItem)
+            .into_iter()
+            .find(|found| found.element.accessible_label().is_some_and(|label| label.ends_with(&*collapsed)))
+            .expect("the folder's tile");
+        hover(&pointed, tile.centre);
+        settle(&mut pointed);
+        let mut cells = vec![rail_top(&rest), rail_top(&pointed)];
+        drop((rest, pointed));
+        for (window, open) in [
+            (crate::fixtures::launched(2), false),
+            (listed(voices()), true),
+            (crate::components::not_answering(), true),
+        ] {
+            cells.push(rail_top(&drawn_in(foldered(window, open), scheme)));
+        }
+        cells
+    });
+}
+
+#[test]
+fn a_folder_says_its_name_and_a_press_opens_it_under_its_head() {
+    let mut drawn = shown(foldered(crate::fixtures::launched(2), false));
+    let names = WORDS.said(&Sentence::FolderNames(vec!["Night Owls".to_owned(), "Book club".to_owned()]));
+    let folder = WORDS.said(&Sentence::FolderNamed(names));
+    let label = format!("{folder}, {}", WORDS.phrase(Phrase::RailCollapsed));
+    let tile = control(&drawn, AccessibleRole::ListItem, &label);
+    click(&drawn, tile.centre);
+    let sent = said(&drawn);
+    assert!(matches!(&sent[..], [WindowMessage::RailFolder(_)]), "a press opens or closes it: {sent:?}");
+    for message in sent {
+        go(&mut drawn, message);
+    }
+    let open = format!("{folder}, {}", WORDS.phrase(Phrase::RailExpanded));
+    assert!(control(&drawn, AccessibleRole::ListItem, &open).size.width > 0.0);
+    assert!(control(&drawn, AccessibleRole::ListItem, "Book club").at.y > tile.at.y, "its servers under its head");
+}

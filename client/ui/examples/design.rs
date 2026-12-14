@@ -134,6 +134,10 @@ enum Reach {
     Press(&'static str, usize),
     /// The pointer rested on it past a tooltip's delay.
     Point(&'static str, usize),
+    /// Pressed with the right button, so its menu hangs at the pointer.
+    Menu(&'static str, usize),
+    /// The right button pressed at a point where no control is, as on the pane's empty list.
+    MenuAt(f32, f32),
 }
 
 /// Whether the screens and the canvas's states name each other and the same fixtures: what is wrong, if anything.
@@ -460,6 +464,7 @@ const SCREENS: &[Screen] = &[
     },
     Screen { name: "rail.home", fixture: Fixture::OwlsLounge, then: home_opened, press: None },
     Screen { name: "rail.home.unread", fixture: Fixture::OwlsLounge, then: home_unread, press: None },
+    Screen { name: "header.search.dm", fixture: Fixture::OwlsLounge, then: home_searched, press: None },
     Screen {
         name: "rail.hover",
         fixture: Fixture::OwlsLounge,
@@ -495,6 +500,19 @@ const SCREENS: &[Screen] = &[
         },
         press: None,
     },
+    Screen {
+        name: "pane.menu.category",
+        fixture: Fixture::OwlsOwner,
+        then: |_| {},
+        press: Some(Reach::Menu("Hangouts", 0)),
+    },
+    Screen {
+        name: "pane.menu.list",
+        fixture: Fixture::OwlsOwner,
+        then: keeping_the_view,
+        press: Some(Reach::MenuAt(240.0, 560.0)),
+    },
+    Screen { name: "dialog.duplicate", fixture: Fixture::OwlsOwner, then: duplicate_general, press: None },
     Screen { name: "pane.voice.limits", fixture: Fixture::OwlsGeneral, then: voice_limits, press: None },
     Screen { name: "pane.newpills", fixture: Fixture::OwlsGeneral, then: many_projects, press: None },
     Screen { name: "panel.call", fixture: Fixture::OwlsLounge, then: muted, press: None },
@@ -971,6 +989,15 @@ fn pressed_named(drawn: &mut headless::Drawn, size: Size, label: &str, nth: usiz
     };
     let (position, button) = (control.centre(), PointerEventButton::Left);
     let window = drawn.shown.window();
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed { position, button });
+    window.dispatch_event(WindowEvent::PointerReleased { position, button });
+    settle(drawn);
+}
+
+/// The right button pressed and let go at `position`.
+fn right_pressed(drawn: &mut headless::Drawn, position: LogicalPosition) {
+    let (window, button) = (drawn.shown.window(), PointerEventButton::Right);
     window.dispatch_event(WindowEvent::PointerMoved { position });
     window.dispatch_event(WindowEvent::PointerPressed { position, button });
     window.dispatch_event(WindowEvent::PointerReleased { position, button });
@@ -2214,6 +2241,14 @@ fn staged(screen: &Screen, size: Size, scheme: Scheme) -> headless::Drawn {
     match screen.press {
         Some(Reach::Press(label, nth)) => pressed_named(&mut drawn, size, label, nth),
         Some(Reach::Point(label, nth)) => pointed_named(&mut drawn, size, label, nth),
+        Some(Reach::Menu(label, nth)) => {
+            let Some(control) = survey(&drawn, size).controls.into_iter().filter(|seen| seen.text == label).nth(nth)
+            else {
+                panic!("no control {nth} labelled {label:?} to press with the right button");
+            };
+            right_pressed(&mut drawn, control.centre());
+        }
+        Some(Reach::MenuAt(x, y)) => right_pressed(&mut drawn, LogicalPosition::new(x, y)),
         None => {}
     }
     drawn
@@ -2585,6 +2620,19 @@ fn list_menu(window: &mut Window, owls: PlaceId, key: screens::ListKey) {
     window.update(WindowMessage::ListMenu(owls, key), moment());
 }
 
+/// Night Owls offering to keep the list's view, so the list's menu holds its check.
+fn keeping_the_view(window: &mut Window) {
+    let owls = owls_of(window);
+    let clock = screens::harness::Clock(Instant::now());
+    screens::harness::offering(window, &clock, owls, &[proto::chatkord_v1::Feature::ChannelListView]);
+}
+
+/// Duplicate channel picked in #general's menu: the dialog holds its name.
+fn duplicate_general(window: &mut Window) {
+    let owls = owls_of(window);
+    list_pick(window, owls, channel_key("general"), screens::ListPick::Duplicate);
+}
+
 /// `pick` chosen in the menu of the row `key`.
 fn list_pick(window: &mut Window, owls: PlaceId, key: screens::ListKey, pick: screens::ListPick) {
     list_menu(window, owls, key.clone());
@@ -2923,6 +2971,28 @@ fn home_opened(window: &mut Window) {
     let slid = Moment { now: moment().now + design::RAIL_DM_GONE, ..moment() };
     window.update(WindowMessage::Tick, slid);
 }
+
+/// [`home_opened`] with a word asked from the conversation's own search field and nothing found: the results column
+/// stands beside the conversation.
+fn home_searched(window: &mut Window) {
+    home_opened(window);
+    let owls = owls_of(window);
+    let say = |window: &mut Window, message| {
+        window.update(WindowMessage::At(owls, PlaceMessage::HomeSearch(message)), moment());
+    };
+    say(window, screens::SearchMessage::Type(HOME_SEARCHED.into()));
+    say(window, screens::SearchMessage::Run);
+    let asked =
+        window.places().iter().find(|place| place.id() == owls).and_then(|place| place.search_of(screens::Pane::Home));
+    let Some(screens::SearchStage::Asking(query)) = asked.map(|search| search.stage.clone()) else {
+        panic!("the conversation's search asked: {asked:?}");
+    };
+    let page = Ok(screens::chat::Results { found: Vec::new(), older: false });
+    say(window, screens::SearchMessage::Answered { query: Box::new(query), before: None, page });
+}
+
+/// What [`home_searched`] asks: a word grace's conversation does not hold.
+const HOME_SEARCHED: &str = "dice";
 
 /// Home pressed on the rail with Bo's conversation open: grace's three messages are still unread and her row says so.
 fn home_unread(window: &mut Window) {

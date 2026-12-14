@@ -99,6 +99,8 @@ export enum SheetGlyph {
     bell,
     members,
     star,
+    caret-down,
+    caret-in,
 }
 
 /// One item of a list menu, as Rust says it.
@@ -437,7 +439,8 @@ component SheetPopup inherits Rectangle {
                 choice: { label: item.label, opens: item.opens, chosen: item.chosen, danger: item.danger, boxed: item.boxed, rule-before: item.rule-before };
                 icon: item.glyph == SheetGlyph.threads ? Icons.chats : item.glyph == SheetGlyph.pins ? Icons.push-pin-fill
                     : item.glyph == SheetGlyph.bell ? Icons.bell-fill : item.glyph == SheetGlyph.members ? Icons.users-fill
-                    : item.glyph == SheetGlyph.star ? Icons.star-fill : @image-url("");
+                    : item.glyph == SheetGlyph.star ? Icons.star-fill : item.glyph == SheetGlyph.caret-down ? Icons.caret-down-bold
+                    : item.glyph == SheetGlyph.caret-in ? Icons.caret-right-bold : @image-url("");
                 highlighted: menu.current == item.place;
                 place: item.place;
                 changed hovered => {

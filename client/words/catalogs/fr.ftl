@@ -1798,3 +1798,8 @@ link-copied = Lien copié dans le presse-papiers
 
 mark-as-read = Marquer comme lu
 view-profile = Voir le profil
+collapse-all-categories = Réduire toutes les catégories
+expand-all-categories = Développer toutes les catégories
+duplicate-channel = Dupliquer le salon
+duplicate-note = Le nouveau salon reprendra les permissions de #{ $name }.
+duplicate-voice-note = Le nouveau salon vocal reprendra les permissions et la limite d'utilisateurs de #{ $name }.

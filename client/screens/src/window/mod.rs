@@ -134,7 +134,8 @@ pub use home::{HomeEntry, HomePick, HomeRow, HomeView};
 pub use language::LanguageSaid;
 pub use links::{Clicked, RoleShown};
 pub use menu::{
-    Entry, ListButton, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem, SubMenuView,
+    Entry, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem,
+    SubMenuView,
 };
 pub use message::{Ask, Message, NotCopied};
 pub use more_menu::{MoreItem, MoreMenu, MoreMenuView};
@@ -623,6 +624,15 @@ impl Window {
             }
             Message::At(id, place::Message::Page(place::PageMessage::RoleDeleted(answer))) => {
                 self.role_deleted(id, &answer, at)
+            }
+            Message::At(id, place::Message::Server(place::ServerMessage::Overwrites { channel, listed })) => {
+                let mut todo = self.overwrites_read(id, &channel, &listed);
+                todo.extend(self.at(
+                    id,
+                    place::Message::Server(place::ServerMessage::Overwrites { channel, listed }),
+                    at,
+                ));
+                todo
             }
             Message::At(id, place::Message::Page(place::PageMessage::ChannelCreated(answer))) => {
                 self.channel_made(id, answer, at)

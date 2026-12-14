@@ -1795,3 +1795,8 @@ link-copied = Ο σύνδεσμος αντιγράφηκε στο πρόχειρ
 
 mark-as-read = Σήμανση ως αναγνωσμένο
 view-profile = Προβολή προφίλ
+collapse-all-categories = Σύμπτυξη όλων των κατηγοριών
+expand-all-categories = Ανάπτυξη όλων των κατηγοριών
+duplicate-channel = Αντιγραφή καναλιού
+duplicate-note = Το νέο κανάλι θα χρησιμοποιεί τα δικαιώματα του #{ $name }.
+duplicate-voice-note = Το νέο φωνητικό κανάλι θα χρησιμοποιεί τα δικαιώματα και το όριο χρηστών του #{ $name }.

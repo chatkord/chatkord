@@ -1795,3 +1795,8 @@ link-copied = Enlace copiado al portapapeles
 
 mark-as-read = Marcar como leído
 view-profile = Ver perfil
+collapse-all-categories = Contraer todas las categorías
+expand-all-categories = Expandir todas las categorías
+duplicate-channel = Duplicar canal
+duplicate-note = El nuevo canal reutilizará los permisos de #{ $name }.
+duplicate-voice-note = El nuevo canal de voz reutilizará los permisos y el límite de usuarios de #{ $name }.

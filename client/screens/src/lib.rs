@@ -21,6 +21,7 @@ pub(crate) mod draft;
 mod shortcut;
 /// The channel model the front end draws from: its messages, rows and their days.
 pub use chat;
+mod duplicate;
 pub mod frame;
 #[cfg(any(test, fuzzing))]
 pub mod fuzz;
@@ -113,6 +114,7 @@ pub use door::{
     Shown, Step, Unvouched, Work, route_warning,
 };
 pub use draft::{Draft, Merge};
+pub use duplicate::Duplicating;
 pub use invite::{
     Expiry, GivenRole, InviteDates, InviteMenu, InviteMessage, InviteProblem, InviteTerms, Inviting, ListedInvite,
     Made, MostUses, RoleOption, Stage as InviteStage,
@@ -200,9 +202,9 @@ pub use window::{
     ConversationTile, CropFor, CropView, CustomLine, CustomRow, CustomStatusView, DevicePage, Dialog, DialogMessage,
     DropTarget, Edge, EdgePills, Entry, FavouriteFailure, FavouriteItem, FavouriteSection, FavouritesView,
     FolderMenuView, FolderPick, FolderSettings, FolderSettingsView, FolderTile, FullView, HomeEntry, HomePick, HomeRow,
-    HomeView, LanguageSaid, LastOpen, ListButton, ListItem, ListMenu, ListMenuView, ListPick, Mentions, Menu, MenuFrom,
-    Message as WindowMessage, MobilePage, MoreItem, MoreMenu, MoreMenuView, MutedUntil, NewPill, NotCopied,
-    NoteSheetMessage, NoteSheetView, Origin, PanelLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
+    HomeView, LanguageSaid, LastOpen, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, Mentions,
+    Menu, MenuFrom, Message as WindowMessage, MobilePage, MoreItem, MoreMenu, MoreMenuView, MutedUntil, NewPill,
+    NotCopied, NoteSheetMessage, NoteSheetView, Origin, PanelLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
     PersonMenuPick, PersonOpen, Pick, Pill, PoppedOut, ProfileFocus, ProfileMessage as ProfileDialogMessage,
     ProfileView, Profiling, RailDrag, RailModel, RailPart, RailRow, RailSaid, RailTile, RailTip, ReportDialog,
     Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Showing, SkeletonCategory,

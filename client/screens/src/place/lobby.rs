@@ -593,6 +593,23 @@ impl Place {
         listed.links.iter().find(|channel| channel.id == *id)
     }
 
+    /// The channel `id` as a copy of it is made from: its kind, name, category, address, limit and whether it is
+    /// private; none for one not listed or in no category, which the server cannot make a copy of.
+    pub(crate) fn duplicable(&self, id: &ChannelId) -> Option<crate::duplicate::Source> {
+        let Some(Lobby::Ready(listed)) = self.lobby() else { return None };
+        let category = listed.placed.get(id)?.category.clone()?;
+        let (kind, name, url, limit) = match listed.find(id)? {
+            ListEntry::Text(channel) => (proto::rules::Kind::Text, channel.name.clone(), None, None),
+            ListEntry::Voice(channel) => (proto::rules::Kind::Voice, channel.name.clone(), None, channel.limit),
+            ListEntry::Link(channel) => {
+                (proto::rules::Kind::Link, channel.name.clone(), Some(channel.url.clone()), None)
+            }
+            ListEntry::Category(_) => return None,
+        };
+        let private = listed.private.contains(id);
+        Some(crate::duplicate::Source { id: id.clone(), kind, name, category, url, limit, private })
+    }
+
     /// The channels shown, signed in or while the connection is made again.
     pub fn lobby(&self) -> Option<&Lobby> {
         match &self.status {

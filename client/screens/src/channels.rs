@@ -710,7 +710,7 @@ fn deleted(answer: &Result<(), LinkError>) -> bool {
 
 /// What an ask refused was for, which reads its `INVALID_REQUEST`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Made {
+pub(crate) enum Made {
     /// A channel made: the cap on channels.
     Channel,
     /// A category made: the cap on categories.
@@ -719,7 +719,7 @@ enum Made {
     Renamed,
 }
 
-fn refusal(refused: &LinkError, made: Made) -> ChannelProblem {
+pub(crate) fn refusal(refused: &LinkError, made: Made) -> ChannelProblem {
     match (refused.kind(), made) {
         // The name was shaped as the server shapes it, so a refused make is the cap.
         (ErrorKind::Refused(ErrorCode::InvalidRequest), Made::Channel) => ChannelProblem::Full,

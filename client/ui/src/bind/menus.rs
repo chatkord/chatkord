@@ -12,7 +12,7 @@ use crate::{
 use proto::status::Choice;
 use screens::{
     CardForm, Clicked, ConversationFrom, ConversationPick, CustomRow, DiscussionMessage, FavouriteOn, FavouritePick,
-    FolderPick, HomePick, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane,
+    FolderPick, HomePick, ListGlyph, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane,
     PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick,
     SettingsRow, Slot, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
@@ -205,6 +205,8 @@ fn sheet(window: &Window) -> Sheet {
                 let shown = SheetItemView {
                     danger: entry.danger,
                     rule_before: entry.rule_before,
+                    boxed: entry.checked.is_some(),
+                    chosen: entry.checked == Some(true),
                     ..item(said(words.say(&entry.said)))
                 };
                 (shown, Does::Server(menu.place, entry.pick))
@@ -290,6 +292,11 @@ fn sheet(window: &Window) -> Sheet {
                 danger: listed.danger,
                 rule_before: listed.rule_before,
                 opens: listed.opens,
+                glyph: match listed.glyph {
+                    Some(ListGlyph::CaretDown) => SheetGlyph::CaretDown,
+                    Some(ListGlyph::CaretIn) => SheetGlyph::CaretIn,
+                    None => SheetGlyph::None,
+                },
                 place: i32::try_from(does.len()).unwrap_or(i32::MAX),
                 ..item(phrase(words, listed.said))
             });

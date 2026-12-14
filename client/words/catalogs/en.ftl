@@ -2307,3 +2307,11 @@ link-copied = Link copied to clipboard
 
 mark-as-read = Mark as read
 view-profile = View profile
+# A category's menu: folds, the whole list's, and a channel's copy.
+collapse-all-categories = Collapse all categories
+expand-all-categories = Expand all categories
+duplicate-channel = Duplicate channel
+# The line under the duplicate dialog's name field, for a text channel.
+duplicate-note = The new channel will reuse the permissions from #{ $name }.
+# The same, for a voice channel, which also keeps its user limit.
+duplicate-voice-note = The new voice channel will reuse the permissions and user limit from #{ $name }.

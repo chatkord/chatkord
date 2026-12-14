@@ -181,6 +181,8 @@ export struct ConfirmView {
     has-name: bool,
     /// The name typed.
     name: FieldView,
+    /// What the name field's value means, under the field; empty for none.
+    foot: string,
     /// Whether it holds a colour to pick, under the name.
     has-colour: bool,
     /// The colour's field.
@@ -288,6 +290,10 @@ export component Confirmation inherits DialogBody {
                 }
             }
         }
+    }
+    if view.foot != "": Label {
+        text: view.foot;
+        look: Type.row-note;
     }
     if view.has-colour: NamedField {
         name: view.colour.name;

@@ -33,6 +33,8 @@ pub enum Asking {
     MakeChannel(Making),
     /// A new name for a channel, a new category's name, or a new name for one.
     Name(Naming),
+    /// A channel to duplicate: the copy's name.
+    Duplicate(crate::duplicate::Duplicating),
     /// A favourite's nickname, or a Favourites category's name, being typed.
     Favourite(super::FavouriteNaming),
     /// The channels of a server being added to Favourites or taken from it.
@@ -476,6 +478,7 @@ impl Asking {
             Asking::DeleteRole(deleting) => Some(deleting),
             Asking::MakeChannel(making) => Some(making),
             Asking::Name(naming) => Some(naming),
+            Asking::Duplicate(duplicating) => Some(duplicating),
             Asking::Favourite(naming) => Some(naming),
             Asking::DeleteChannel(deleting) => Some(deleting),
             Asking::DeleteCategory(deleting) => Some(deleting),
@@ -926,6 +929,30 @@ impl Window {
         Vec::new()
     }
 
+    /// The dialog that duplicates `channel` of server `id`, from whoever manages the channels: a channel in no category
+    /// cannot be, the server making each channel in one; nothing for a channel no longer listed.
+    pub(super) fn duplicate_channel(&mut self, id: PlaceId, channel: &ChannelId) -> Vec<Ask> {
+        let Some(place) = self.place(id).filter(|place| place.manages_channels()) else { return Vec::new() };
+        let Some(source) = place.duplicable(channel) else { return Vec::new() };
+        let asking = Asking::Duplicate(crate::duplicate::Duplicating::new(source));
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
+        Vec::new()
+    }
+
+    /// The server's word on the overwrites of `channel`, which the copy being made of it waits for: the copy is asked,
+    /// or the dialog says why not.
+    pub(super) fn overwrites_read(
+        &mut self,
+        id: PlaceId,
+        channel: &ChannelId,
+        answer: &Result<Vec<proto::chatkord_v1::ChannelOverwrite>, LinkError>,
+    ) -> Vec<Ask> {
+        let Some(dialog) = self.desk.place_dialog_mut().filter(|dialog| dialog.place == id) else { return Vec::new() };
+        let Asking::Duplicate(duplicating) = &mut dialog.asking else { return Vec::new() };
+        let told = answer.as_ref().map(Vec::as_slice);
+        duplicating.read(channel, told).into_iter().map(|asked| Ask::At(id, asked)).collect()
+    }
+
     /// What is done in a confirmation: Cancel and a press outside close it unless its feature holds it, and the rest is
     /// its feature's, or the window's for a question of its own.
     pub(super) fn confirm(&mut self, said: DialogMessage, at: Moment) -> Vec<Ask> {
@@ -1010,6 +1037,7 @@ impl Window {
             | Asking::DeleteRole(_)
             | Asking::MakeChannel(_)
             | Asking::Name(_)
+            | Asking::Duplicate(_)
             | Asking::DeleteChannel(_)
             | Asking::DeleteCategory(_)
             | Asking::SetUp(_)
@@ -1160,12 +1188,20 @@ impl Window {
         let everyone = place.role_list().default_role().map(|role| role.id.clone());
         let (me, owner) = (place.me().cloned(), place.role_place().is_owner());
         let mut after = Vec::new();
+        let mut opens = None;
         let answered = |asking: &mut Asking| match asking {
             Asking::MakeChannel(making) if making.asking() => {
                 if let Some(made) = &made {
                     after = making.after_made(made, everyone.as_ref(), me.as_ref(), owner);
                 }
                 Some(making.answered(answer.as_ref().map(|_| ())))
+            }
+            Asking::Duplicate(duplicating) if duplicating.making() => {
+                if let Some(made) = &made {
+                    after = duplicating.after_made(made);
+                    opens = duplicating.opens().then(|| made.clone());
+                }
+                Some(duplicating.answered(answer.as_ref().map(|_| ())))
             }
             _ => None,
         };
@@ -1174,6 +1210,9 @@ impl Window {
         if let Ok(listed) = answer {
             let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(place::listed(&listed)))));
             todo.extend(self.at(id, listed, at));
+        }
+        if let Some(made) = opens {
+            todo.extend(self.open_discussion(id, &made));
         }
         todo
     }

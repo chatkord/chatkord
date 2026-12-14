@@ -91,6 +91,12 @@ pub enum ListPick {
     DeleteChannel,
     /// Create channel: one is made in this category.
     CreateChannel,
+    /// Duplicate channel: its name is asked, then one like it is made in the same category.
+    Duplicate,
+    /// Collapse category, or Expand category: this category folds, or opens.
+    Fold,
+    /// Collapse all categories, or Expand all categories once every one is folded.
+    FoldAll,
     /// Rename category: its name is asked.
     RenameCategory,
     /// Delete category: asked first; its channels and their messages go with it.
@@ -123,6 +129,15 @@ pub enum ListButton {
     Settings,
 }
 
+/// The mark at the end of an item of a channel's or a category's menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListGlyph {
+    /// A caret pointing down: what is shut by the item is open now.
+    CaretDown,
+    /// A caret pointing in: what the item opens is folded now.
+    CaretIn,
+}
+
 /// An item of a channel's or a category's menu, as it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListItem {
@@ -136,6 +151,8 @@ pub struct ListItem {
     pub rule_before: bool,
     /// It opens a submenu: drawn with a chevron at its end.
     pub opens: bool,
+    /// The mark drawn at its end, if it has one.
+    pub glyph: Option<ListGlyph>,
 }
 
 /// An item of a channel's submenu, as it is drawn.
@@ -192,6 +209,10 @@ pub enum Pick {
     Leave,
     /// Create category: its name is asked.
     CreateCategory,
+    /// Create channel, from the list's menu: its kind, name and category are asked.
+    CreateChannel,
+    /// Hide muted channels: the list leaves muted channels out, or lists them again.
+    HideMuted,
     /// Notification settings: the server's dialog opens.
     Notify,
 }
@@ -207,6 +228,8 @@ pub struct Entry {
     pub danger: bool,
     /// A rule sets it off from the items above.
     pub rule_before: bool,
+    /// A check before its words, ticked while it is on; none for an action.
+    pub checked: Option<bool>,
 }
 
 impl Window {
@@ -241,7 +264,8 @@ impl Window {
         let place = self.place(menu.place)?;
         let Some(Lobby::Ready(listed)) = place.lobby() else { return None };
         let manages = place.manages_channels();
-        let item = |pick, said, danger, rule_before, opens| ListItem { pick, said, danger, rule_before, opens };
+        let item =
+            |pick, said, danger, rule_before, opens| ListItem { pick, said, danger, rule_before, opens, glyph: None };
         let (title, items, sub) = match &menu.key {
             place::ListKey::Channel(id) => {
                 let title = match listed.find(id)? {
@@ -282,8 +306,15 @@ impl Window {
                     (false, false) => star.into_iter().chain(invite).chain([copy_link, mute, notify]).collect(),
                 };
                 if manages && !menu.bell {
+                    let duplicate = place
+                        .duplicable(id)
+                        .map(|_| item(ListPick::Duplicate, Phrase::DuplicateChannel, false, false, false));
+                    items.extend(
+                        [item(ListPick::EditChannel, Phrase::EditChannel, false, true, false)]
+                            .into_iter()
+                            .chain(duplicate),
+                    );
                     items.extend([
-                        item(ListPick::EditChannel, Phrase::EditChannel, false, true, false),
                         item(ListPick::RenameChannel, Phrase::RenameChannel, false, false, false),
                         item(ListPick::DeleteChannel, Phrase::DeleteChannel, true, true, false),
                     ]);
@@ -297,24 +328,49 @@ impl Window {
             place::ListKey::Category(id) => {
                 let category = listed.categories.iter().find(|category| category.id == *id)?;
                 let channels = listed.in_category(id);
+                let folded = place.folded().contains(id);
+                let (fold, fold_all) = (
+                    ListItem {
+                        glyph: Some(if folded { ListGlyph::CaretIn } else { ListGlyph::CaretDown }),
+                        ..item(
+                            ListPick::Fold,
+                            if folded { Phrase::ExpandCategory } else { Phrase::CollapseCategory },
+                            false,
+                            false,
+                            false,
+                        )
+                    },
+                    ListItem {
+                        glyph: Some(if place.all_folded() { ListGlyph::CaretIn } else { ListGlyph::CaretDown }),
+                        ..item(
+                            ListPick::FoldAll,
+                            if place.all_folded() {
+                                Phrase::ExpandAllCategories
+                            } else {
+                                Phrase::CollapseAllCategories
+                            },
+                            false,
+                            false,
+                            false,
+                        )
+                    },
+                );
                 let star = (place.may_star() && !channels.is_empty()).then(|| {
                     let starred =
                         channels.iter().all(|channel| place.starred(&place::Target::Channel(channel.clone())));
                     let said = if starred { Phrase::RemoveFromFavourites } else { Phrase::AddToFavourites };
-                    item(ListPick::Star, said, false, false, false)
+                    item(ListPick::Star, said, false, true, false)
                 });
                 let editing = manages.then(|| {
                     [
-                        item(ListPick::EditCategory, Phrase::EditCategory, false, star.is_some(), false),
+                        item(ListPick::EditCategory, Phrase::EditCategory, false, true, false),
                         item(ListPick::CreateChannel, Phrase::CreateChannel, false, false, false),
                         item(ListPick::RenameCategory, Phrase::RenameCategory, false, false, false),
                         item(ListPick::DeleteCategory, Phrase::DeleteCategory, true, true, false),
                     ]
                 });
-                let items: Vec<ListItem> = star.into_iter().chain(editing.into_iter().flatten()).collect();
-                if items.is_empty() {
-                    return None;
-                }
+                let items: Vec<ListItem> =
+                    [fold, fold_all].into_iter().chain(star).chain(editing.into_iter().flatten()).collect();
                 (category.name.clone(), items, None)
             }
         };
@@ -362,7 +418,7 @@ impl Window {
     pub(super) fn open_list_menu(&mut self, id: PlaceId, key: place::ListKey) -> Vec<Ask> {
         let offered = self.place(id).is_some_and(|place| match &key {
             place::ListKey::Channel(_) => matches!(place.lobby(), Some(Lobby::Ready(_))),
-            place::ListKey::Category(_) => place.manages_channels() || place.may_star(),
+            place::ListKey::Category(_) => matches!(place.lobby(), Some(Lobby::Ready(_))),
         });
         if offered {
             self.desk.menu = Some(Opened::List(ListMenu { place: id, key, sub: None, bell: false }));
@@ -431,6 +487,13 @@ impl Window {
                 self.channel(id, crate::channels::ChannelAction::Delete, &channel)
             }
             (place::ListKey::Category(category), ListPick::CreateChannel) => self.create_channel(id, Some(category)),
+            (place::ListKey::Category(category), ListPick::Fold) => {
+                self.at(id, place::Message::Lobby(place::LobbyMessage::Fold(category)), at)
+            }
+            (place::ListKey::Category(_), ListPick::FoldAll) => {
+                self.at(id, place::Message::Lobby(place::LobbyMessage::FoldAll), at)
+            }
+            (place::ListKey::Channel(channel), ListPick::Duplicate) => self.duplicate_channel(id, &channel),
             (place::ListKey::Category(category), ListPick::RenameCategory) => {
                 self.category(id, crate::channels::ChannelAction::Rename, &category)
             }
@@ -441,7 +504,12 @@ impl Window {
             (_, ListPick::Open(_))
             | (
                 place::ListKey::Channel(_),
-                ListPick::CreateChannel | ListPick::RenameCategory | ListPick::DeleteCategory | ListPick::EditCategory,
+                ListPick::CreateChannel
+                | ListPick::RenameCategory
+                | ListPick::DeleteCategory
+                | ListPick::EditCategory
+                | ListPick::Fold
+                | ListPick::FoldAll,
             )
             | (
                 place::ListKey::Category(_),
@@ -452,6 +520,7 @@ impl Window {
                 | ListPick::EditChannel
                 | ListPick::RenameChannel
                 | ListPick::DeleteChannel
+                | ListPick::Duplicate
                 | ListPick::Unmute
                 | ListPick::MuteFor(_)
                 | ListPick::Level(_),
@@ -508,6 +577,15 @@ impl Window {
             }
             Pick::Notify => {
                 todo.extend(self.at(id, place::Message::Notify(crate::NotifyMessage::OpenDialog), at));
+                return todo;
+            }
+            Pick::CreateChannel => {
+                todo.extend(self.create_channel(id, None));
+                return todo;
+            }
+            Pick::HideMuted => {
+                let hide = !self.place(id).is_some_and(Place::hides_muted);
+                todo.extend(self.at(id, place::Message::Lobby(place::LobbyMessage::HideMuted(hide)), at));
                 return todo;
             }
         };
@@ -587,13 +665,32 @@ pub(super) fn sub_items(place: &Place, channel: &ChannelId, open: ListSub) -> Ve
 /// answer. From the pane's list, what is made there, and nothing for who does not manage the channels.
 fn entries(place: &Place, from: MenuFrom) -> Vec<Entry> {
     let name = place.server().shown().to_string();
-    let entry = |pick, said: Sentence, danger, rule_before| Entry { pick, said, danger, rule_before };
+    let entry = |pick, said: Sentence, danger, rule_before| Entry { pick, said, danger, rule_before, checked: None };
     if from == MenuFrom::Pane {
-        return if place.manages_channels() && place.panel() != Panel::Lost {
-            vec![entry(Pick::CreateCategory, Sentence::Phrase(Phrase::CreateCategory), false, false)]
-        } else {
-            Vec::new()
-        };
+        if place.panel() == Panel::Lost {
+            return Vec::new();
+        }
+        let hide = place.keeps_view().then(|| Entry {
+            checked: Some(place.hides_muted()),
+            ..entry(Pick::HideMuted, Sentence::Phrase(Phrase::HideMutedChannels), false, false)
+        });
+        let manages = place.manages_channels();
+        let make = [(Pick::CreateChannel, Phrase::CreateChannel), (Pick::CreateCategory, Phrase::CreateCategory)]
+            .into_iter()
+            .filter(|_| manages);
+        let invite = (place.grants().holds(proto::rules::Grant::InviteMember) && invite_channel(place).is_some())
+            .then_some((Pick::Invite, Phrase::InvitePeople));
+        let mut items: Vec<Entry> = hide.into_iter().collect();
+        for group in [make.collect::<Vec<_>>(), invite.into_iter().collect()] {
+            let ruled = !items.is_empty();
+            items.extend(
+                group
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, (pick, said))| entry(pick, Sentence::Phrase(said), false, ruled && at == 0)),
+            );
+        }
+        return items;
     }
     let copy = entry(Pick::Copy, Sentence::Phrase(Phrase::CopyAddress), false, false);
     let grants = place.grants();
@@ -827,8 +924,9 @@ mod tests {
             window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
             let made: Vec<Pick> =
                 window.menu().map(|(_, entries)| entries.iter().map(|entry| entry.pick).collect()).unwrap_or_default();
-            let expected: &[Pick] = if creates { &[Pick::CreateCategory] } else { &[] };
-            assert_eq!(made, expected, "and no empty menu opens for who makes nothing");
+            let expected: &[Pick] =
+                if creates { &[Pick::CreateChannel, Pick::CreateCategory, Pick::Invite] } else { &[Pick::Invite] };
+            assert_eq!(made, expected, "what is made, then who may invite; the check waits for a server keeping it");
             if creates {
                 window.update(Message::Pick(owls_id, Pick::CreateCategory), clock.at());
                 assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::Name(_))), "its name is asked");
@@ -956,14 +1054,25 @@ mod tests {
     }
 
     #[test]
-    fn a_categorys_menu_edits_it_first_and_opens_its_window_on_overview() {
+    fn a_categorys_menu_folds_then_edits_it_and_opens_its_window_on_overview() {
         let clock = Clock(Instant::now());
         let grants: Grants = [Grant::ManageChannel].into_iter().collect();
         let (mut window, owls_id) = holding(&clock, grants);
         let chat = place::ListKey::Category(terms::CategoryId::parse("chat").unwrap());
         window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
-        let first = window.list_menu().and_then(|menu| menu.items.first().map(|item| item.pick));
-        assert_eq!(first, Some(ListPick::EditCategory));
+        let picks: Vec<ListPick> = window.list_menu().unwrap().items.iter().map(|item| item.pick).collect();
+        assert_eq!(
+            picks,
+            [
+                ListPick::Fold,
+                ListPick::FoldAll,
+                ListPick::EditCategory,
+                ListPick::CreateChannel,
+                ListPick::RenameCategory,
+                ListPick::DeleteCategory
+            ],
+            "folds first, then what edits it"
+        );
         window.update(Message::ListPick(owls_id, chat, ListPick::EditCategory), clock.at());
         assert_eq!(window.settings_target(), Some(SettingsTarget::Channel(crate::ChannelPage::Overview)));
         assert_eq!(
@@ -1022,5 +1131,101 @@ mod tests {
         window.update(Message::ListMenu(owls_id, general), clock.at());
         let open = window.list_menu().expect("the row's menu");
         assert!(open.items.len() > 2, "the row's own menu keeps them: {:?}", open.items);
+    }
+
+    #[test]
+    fn a_categorys_menu_folds_it_or_opens_it_and_every_category_at_once_with_a_caret_each() {
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = holding(&clock, Grants::default());
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        let chat_id = terms::CategoryId::parse("chat").unwrap();
+        let chat = place::ListKey::Category(chat_id.clone());
+        let said = |window: &Window| -> Vec<(String, Option<ListGlyph>)> {
+            window
+                .list_menu()
+                .expect("a category's menu opens for every member")
+                .items
+                .iter()
+                .map(|item| (item.said.in_english(), item.glyph))
+                .collect()
+        };
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        assert_eq!(
+            said(&window),
+            [
+                ("Collapse category".to_string(), Some(ListGlyph::CaretDown)),
+                ("Collapse all categories".to_string(), Some(ListGlyph::CaretDown)),
+            ]
+        );
+        let todo = window.update(Message::ListPick(owls_id, chat.clone(), ListPick::Fold), clock.at());
+        assert!(window.menu().is_none() && window.list_menu().is_none(), "the menu closes");
+        assert!(window.place(owls_id).unwrap().folded().contains(&chat_id), "{todo:?}");
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        assert_eq!(
+            said(&window),
+            [
+                ("Expand category".to_string(), Some(ListGlyph::CaretIn)),
+                ("Expand all categories".to_string(), Some(ListGlyph::CaretIn)),
+            ],
+            "the only category folded is every category folded"
+        );
+        window.update(Message::ListPick(owls_id, chat.clone(), ListPick::FoldAll), clock.at());
+        assert!(window.place(owls_id).unwrap().folded().is_empty(), "Expand all opens it");
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        window.update(Message::ListPick(owls_id, chat, ListPick::FoldAll), clock.at());
+        assert!(window.place(owls_id).unwrap().folded().contains(&chat_id), "Collapse all folds it");
+    }
+
+    #[test]
+    fn the_lists_menu_checks_hide_muted_channels_where_the_server_keeps_it_then_what_is_made_then_invite() {
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = holding(&clock, Grant::ALL.into_iter().collect::<Grants>());
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        assert_eq!(
+            picks(&window),
+            [Pick::CreateChannel, Pick::CreateCategory, Pick::Invite],
+            "a server that keeps no view has no check"
+        );
+        window.update(Message::CloseMenu, clock.at());
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        let shown: Vec<(Pick, bool, Option<bool>)> =
+            window.menu().unwrap().1.iter().map(|entry| (entry.pick, entry.rule_before, entry.checked)).collect();
+        assert_eq!(
+            shown,
+            [
+                (Pick::HideMuted, false, Some(false)),
+                (Pick::CreateChannel, true, None),
+                (Pick::CreateCategory, false, None),
+                (Pick::Invite, true, None),
+            ]
+        );
+        window.update(Message::Pick(owls_id, Pick::HideMuted), clock.at());
+        assert!(window.place(owls_id).unwrap().hides_muted(), "the check is on at once");
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        assert_eq!(window.menu().unwrap().1[0].checked, Some(true));
+        window.update(Message::Pick(owls_id, Pick::HideMuted), clock.at());
+        assert!(!window.place(owls_id).unwrap().hides_muted(), "and off again");
+    }
+
+    #[test]
+    fn a_member_with_nothing_to_make_or_invite_gets_only_the_check_and_create_channel_asks_for_one() {
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = holding(&clock, Grants::default());
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        assert!(window.menu().is_none(), "no empty menu opens");
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        assert_eq!(picks(&window), [Pick::HideMuted]);
+        let (mut manager, owls_id) = holding(&clock, [Grant::ManageChannel].into_iter().collect::<Grants>());
+        manager.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        manager.update(Message::Pick(owls_id, Pick::CreateChannel), clock.at());
+        assert!(
+            matches!(manager.dialog().map(Dialog::asking), Some(Asking::MakeChannel(_))),
+            "its kind and name are asked"
+        );
     }
 }

@@ -852,6 +852,10 @@ pub enum Sentence {
     /// The line under a text channel's name field while the server folds names: the name it will have, without the `#`
     /// it writes.
     NamedAs(String),
+    /// The line under the duplicate dialog's name field for a text channel: its name, without the `#` it writes.
+    DuplicateNote(String),
+    /// The same for a voice channel, which keeps its user limit too.
+    DuplicateVoiceNote(String),
     /// The delete confirmation's title for a text channel: its name.
     DeleteTextTitle(String),
     /// That confirmation's button: the text channel's name.
@@ -1444,6 +1448,8 @@ impl Words {
             Sentence::CreateChannelIn(category) => self.create_channel_in(category),
             Sentence::RenameTextTitle(name) => self.rename_text_title(name),
             Sentence::NamedAs(name) => self.named_as(name),
+            Sentence::DuplicateNote(name) => self.duplicate_note(name),
+            Sentence::DuplicateVoiceNote(name) => self.duplicate_voice_note(name),
             Sentence::DeleteTextTitle(name) => self.delete_text_title(name),
             Sentence::DeleteTextAction(name) => self.delete_text_action(name),
             Sentence::DeleteCategoryBody { name, channels } => {

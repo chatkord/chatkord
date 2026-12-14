@@ -346,6 +346,30 @@ pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
                 },
             )
         }
+        Asking::Duplicate(duplicating) => {
+            let problem = duplicating.problem();
+            (
+                Sentence::Phrase(duplicating.title()),
+                ConfirmView {
+                    has_name: true,
+                    name: FieldView {
+                        label: said.phrase(duplicating.label()).into(),
+                        text: duplicating.name().into(),
+                        placeholder: said.phrase(duplicating.placeholder()).into(),
+                        invalid: matches!(problem, Some(ChannelProblem::TooLong | ChannelProblem::Characters)),
+                    },
+                    foot: said.say(&duplicating.note()).into(),
+                    problem: problem.map(|problem| said.say(&problem.said(&name))).unwrap_or_default().into(),
+                    ..plain(
+                        cancel(),
+                        said.phrase(duplicating.action()),
+                        duplicating.ready(),
+                        duplicating.asking(),
+                        false,
+                    )
+                },
+            )
+        }
         Asking::Favourite(naming) => {
             let problem = naming.problem();
             (

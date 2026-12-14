@@ -8,6 +8,15 @@ use terms::ServerUrl;
 /// The most a folder's name may hold, in characters.
 pub const FOLDER_NAME_MOST: usize = 100;
 
+/// Why a change to a folder was not made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// No folder has that id.
+    NoSuchFolder,
+    /// The name is longer than [`FOLDER_NAME_MOST`] characters.
+    NameTooLong,
+}
+
 /// A folder, told apart from the others on this device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FolderId(u64);
@@ -150,7 +159,7 @@ impl Arrangement {
     }
 
     /// This order over the servers there are now: one this device no longer keeps is gone, a folder left with none
-    /// with it, and a server not listed yet goes last, at the top.
+    /// with it, and a server not listed yet goes first, at the top, in the order it is known in.
     pub fn over(&self, known: &[ServerUrl]) -> Arrangement {
         let mut entries: Vec<Entry> = self
             .entries
@@ -170,11 +179,9 @@ impl Arrangement {
                 Entry::Folder(folder) => folder.servers.contains(url),
             })
         };
-        for url in known {
-            if !listed(url, &entries) {
-                entries.push(Entry::Server(url.clone()));
-            }
-        }
+        let new: Vec<Entry> =
+            known.iter().filter(|url| !listed(url, &entries)).map(|url| Entry::Server(url.clone())).collect();
+        entries.splice(0..0, new);
         Arrangement { entries }
     }
 
@@ -211,6 +218,41 @@ impl Arrangement {
         };
         folder.open = !folder.open;
         Some(next)
+    }
+
+    /// This order with the folder `id` named `name`; a blank name is none, so the folder is called by its servers again.
+    /// A name past [`FOLDER_NAME_MOST`] characters is refused, never cut.
+    pub fn renamed(&self, id: FolderId, name: &str) -> Result<Arrangement, Refused> {
+        let name = name.trim();
+        if name.chars().count() > FOLDER_NAME_MOST {
+            return Err(Refused::NameTooLong);
+        }
+        let mut next = self.clone();
+        let folder = next.folder_mut(id).ok_or(Refused::NoSuchFolder)?;
+        folder.name = (!name.is_empty()).then(|| name.to_owned());
+        Ok(next)
+    }
+
+    /// This order with the folder `id` in `colour`, or in the theme's with none.
+    pub fn recoloured(&self, id: FolderId, colour: Option<Colour>) -> Result<Arrangement, Refused> {
+        let mut next = self.clone();
+        next.folder_mut(id).ok_or(Refused::NoSuchFolder)?.colour = colour;
+        Ok(next)
+    }
+
+    /// This order without the folder `id`, its servers left in its place.
+    pub fn removed(&self, id: FolderId) -> Result<Arrangement, Refused> {
+        let at = self
+            .entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Folder(folder) if folder.id == id))
+            .ok_or(Refused::NoSuchFolder)?;
+        let mut next = self.clone();
+        let Entry::Folder(folder) = next.entries.remove(at) else {
+            return Err(Refused::NoSuchFolder);
+        };
+        next.entries.splice(at..at, folder.servers.into_iter().map(Entry::Server));
+        Ok(next)
     }
 
     /// This order with `server` dropped at `edge` of `target`; none where it changes nothing, as on itself or just
@@ -455,10 +497,52 @@ mod tests {
             Entry::Server(url("also-gone")),
         ]);
         let known = [url("books"), url("owls"), url("chess")];
-        assert_eq!(shape(&order.over(&known)), ["[owls]", "books", "chess"]);
+        assert_eq!(shape(&order.over(&known)), ["chess", "[owls]", "books"]);
         let alone =
             Arrangement::new([Entry::Folder(Arrangement::folder(folder, None, None, false, vec![url("gone")]))]);
         assert_eq!(shape(&alone.over(&known)), ["books", "owls", "chess"]);
+    }
+
+    #[test]
+    fn a_newly_joined_server_is_listed_first_not_last() {
+        let order = at_top(&["owls", "books"]);
+        let known = [url("owls"), url("books"), url("chess")];
+        assert_eq!(shape(&order.over(&known)), ["chess", "owls", "books"]);
+        assert_eq!(shape(&Arrangement::default().over(&known)), ["owls", "books", "chess"]);
+    }
+
+    #[test]
+    fn a_folder_is_renamed_recoloured_and_removed_leaving_its_servers_in_its_place() {
+        let folder = FolderId::new(3);
+        let order = Arrangement::new([
+            Entry::Server(url("chess")),
+            Entry::Folder(Arrangement::folder(folder, None, None, true, vec![url("owls"), url("books")])),
+            Entry::Server(url("film")),
+        ]);
+        let named = order.renamed(folder, "  Birds  ").expect("renamed");
+        assert_eq!(named.folder_of(folder).and_then(|f| f.name.as_deref()), Some("Birds"));
+        let blank = named.renamed(folder, "   ").expect("renamed");
+        assert_eq!(blank.folder_of(folder).and_then(|f| f.name.clone()), None);
+        let red = Colour::parse("#ff0000").expect("a colour");
+        let tinted = order.recoloured(folder, Some(red)).expect("recoloured");
+        assert_eq!(tinted.folder_of(folder).and_then(|f| f.colour), Some(red));
+        assert_eq!(tinted.recoloured(folder, None).expect("cleared").folder_of(folder).and_then(|f| f.colour), None);
+        let gone = order.removed(folder).expect("removed");
+        assert_eq!(shape(&gone), ["chess", "owls", "books", "film"]);
+        assert!(gone.folder_of(folder).is_none());
+        let other = FolderId::new(9);
+        assert_eq!(order.renamed(other, "x"), Err(Refused::NoSuchFolder));
+        assert_eq!(order.recoloured(other, None), Err(Refused::NoSuchFolder));
+        assert_eq!(order.removed(other), Err(Refused::NoSuchFolder));
+    }
+
+    #[test]
+    fn a_name_past_the_most_is_refused_not_cut() {
+        let folder = FolderId::new(0);
+        let order =
+            Arrangement::new([Entry::Folder(Arrangement::folder(folder, None, None, false, vec![url("owls")]))]);
+        assert!(order.renamed(folder, &"a".repeat(FOLDER_NAME_MOST)).is_ok());
+        assert_eq!(order.renamed(folder, &"a".repeat(FOLDER_NAME_MOST + 1)), Err(Refused::NameTooLong));
     }
 
     #[test]

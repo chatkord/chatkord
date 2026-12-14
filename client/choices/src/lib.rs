@@ -52,7 +52,7 @@ pub use processing::{
     AutomaticGain, EchoCancellation, InputGain, METER_FLOOR, NoiseGate, Suppression, Threshold, VoiceProcessing,
     on_the_meter,
 };
-pub use rail::{Arrangement, Edge, Entry, FOLDER_NAME_MOST, Folder, FolderId, Target};
+pub use rail::{Arrangement, Edge, Entry, FOLDER_NAME_MOST, Folder, FolderId, Refused, Target};
 pub use remembered::Remembered;
 pub use searches::{RECENT_SEARCHES, SearchHistory};
 pub use share::{

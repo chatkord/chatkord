@@ -324,6 +324,24 @@ mod tests {
     }
 
     #[test]
+    fn a_server_joined_after_the_order_was_kept_is_listed_first_not_last() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let (owls, books) = (id(&window, 0), id(&window, 1));
+        let kept = window.place(owls).expect("a server").server().url.clone();
+        window.voice.rail = Arrangement::new([choices::Entry::Server(kept)]);
+        let (rows, _) = window.rail_rows();
+        let order: Vec<PlaceId> = rows
+            .iter()
+            .filter_map(|row| match row {
+                RailRow::Server(place, _) => Some(*place),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, [books, owls]);
+    }
+
+    #[test]
     fn a_drop_on_a_row_that_is_neither_a_server_nor_a_folder_changes_nothing() {
         let clock = Clock(Instant::now());
         let mut window = two_signed_in(&clock);

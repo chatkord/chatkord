@@ -404,8 +404,8 @@ impl<H: Host> Runner<H> {
                 });
             }
             PlaceAsk::KeepFolded { server, folded } => drop(self.keeping.send(Keeping::Folded { server, folded })),
-            PlaceAsk::KeepSearched { server, history } => {
-                drop(self.keeping.send(Keeping::Searched { server, history }))
+            PlaceAsk::KeepSearched { server, histories } => {
+                drop(self.keeping.send(Keeping::Searched { server, histories }))
             }
             PlaceAsk::SendMessage { timeline, thread_of, body, spans, files, reply, nonce, preview } => {
                 let link = open_link(&kept);

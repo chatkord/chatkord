@@ -343,6 +343,9 @@ impl Window {
     /// What the members column asks of the frame: shown beside everything a signed-in server's content area shows, the
     /// call and the empty panel included, never over a screen shown whole, nor a device page.
     fn members_ask(&self) -> Option<MembersAsk> {
+        if self.seat_shown() {
+            return self.seat_results_ask();
+        }
         // A device page stands over the open place, whose column is not drawn then and must not narrow the page.
         let place = self.open().filter(|place| place.signed_in() && self.device().is_none())?;
         let call = match place.panel() {
@@ -361,6 +364,33 @@ impl Window {
         };
         let results = place.search().is_some_and(|search| search.open);
         Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call, results })
+    }
+
+    /// What a conversation's search asks of the frame in Home's seat: the column for its results while they are open,
+    /// and nothing otherwise, as a seat holds no members.
+    fn seat_results_ask(&self) -> Option<MembersAsk> {
+        if self.device().is_some() {
+            return None;
+        }
+        let (place, pane) = self.finding()?;
+        if !place.signed_in() || !place.search_of(pane).is_some_and(|search| search.open) {
+            return None;
+        }
+        Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call: None, results: true })
+    }
+
+    /// The place whose search the window shows now, and the pane it searches: the open server's, or the conversation
+    /// that Home's or Favourites' seat shows.
+    pub fn finding(&self) -> Option<(&Place, crate::Pane)> {
+        let seat = match self.desk.showing {
+            Some(Showing::Home) => self.desk.home.open.as_ref().map(|(id, _)| *id),
+            Some(Showing::Favourites) => self.desk.favourites.open.as_ref().map(|(id, _)| *id),
+            Some(Showing::Server(_)) | None => None,
+        };
+        match seat {
+            Some(id) => self.place(id).map(|place| (place, crate::Pane::Home)),
+            None => self.open().map(|place| (place, crate::Pane::Content)),
+        }
     }
 
     /// The members column's toggle: open or closed, kept, beside the content where it docks and over it where it
@@ -825,6 +855,28 @@ mod tests {
         assert!(window.frame(WIDE).results);
         tell(&mut window, &clock, owls, search(crate::SearchMessage::Clear));
         assert_eq!((window.frame(WIDE).members, window.frame(WIDE).results), (docked, false), "clearing closes it");
+    }
+
+    #[test]
+    fn a_conversation_in_homes_seat_has_no_members_and_its_open_search_stands_in_the_column() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::chatting(&clock);
+        crate::harness::every_switch_on(&mut window, &clock, owls);
+        window.set_room(WIDE);
+        let told = crate::harness::conversation_wire("c-bo", Some("bo"), true);
+        crate::harness::conversation_told(&mut window, &clock, owls, told);
+        window.update(Message::Home, clock.at());
+        window.update(Message::HomeOpen(owls, terms::ConversationId::parse("c-bo").expect("an id")), clock.at());
+        assert_eq!(window.frame(WIDE).members, None, "a seat holds no members");
+        let search = place::Message::HomeSearch;
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Type("dice".into())));
+        assert_eq!(window.frame(WIDE).members, None, "typing alone asks no column");
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Run));
+        let frame = window.frame(WIDE);
+        assert_eq!(frame.members, Some(crate::frame::MembersColumn::Docked(design::SEARCH_RESULTS_WIDTH)));
+        assert!(frame.results);
+        tell(&mut window, &clock, owls, search(crate::SearchMessage::Close));
+        assert_eq!(window.frame(WIDE).members, None, "closed, the seat has none again");
     }
 
     #[test]

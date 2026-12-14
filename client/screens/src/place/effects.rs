@@ -341,7 +341,7 @@ pub enum Ask {
         /// The address the server is kept under.
         server: ServerUrl,
         /// Every search kept there now.
-        history: choices::SearchHistory,
+        histories: choices::SearchHistories,
     },
     /// Keep which categories are folded at the server, for the next run.
     KeepFolded {

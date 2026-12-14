@@ -54,7 +54,7 @@ pub use processing::{
 };
 pub use rail::{Arrangement, Edge, Entry, FOLDER_NAME_MOST, Folder, FolderId, Refused, Target};
 pub use remembered::Remembered;
-pub use searches::{RECENT_SEARCHES, SearchHistory};
+pub use searches::{MOST_CONVERSATIONS, RECENT_SEARCHES, SearchHistories, SearchHistory, SearchOf};
 pub use share::{
     Ceiling, Codec, EncoderOption, EncodesOn, FrameRate, Kbits, QualityPick, Resolution, ShareQuality, SoundSwitches,
 };

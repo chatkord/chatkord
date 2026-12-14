@@ -317,6 +317,8 @@ pub enum Message {
     Page(PageMessage),
     /// In the search of the whole server.
     Search(SearchMessage),
+    /// In the search of the conversation Home shows.
+    HomeSearch(SearchMessage),
 }
 
 /// The wrapper each family of messages has, so an answer names only its own.
@@ -394,7 +396,7 @@ pub struct Place {
     /// The categories folded in the side pane, as this device keeps them for this server.
     folded: std::collections::BTreeSet<CategoryId>,
     /// The searches run here, as this device keeps them for this server.
-    pub(crate) searched: choices::SearchHistory,
+    pub(crate) searched: choices::SearchHistories,
     /// The server's own emoji, as last read: kept across reconnects.
     pub(crate) emoji: EmojiList,
     /// The pictures this run asked the host for (emoji, thumbnails), and where each is.
@@ -419,6 +421,8 @@ pub struct Place {
     pub(crate) served: Served,
     /// The search of the whole server, which every page of it shows.
     pub(super) search: Search,
+    /// The search of the conversation Home shows, which goes with it.
+    pub(super) home_search: Search,
     /// Whether the first link of a draft gets a preview, as this device's choice last said.
     pub(crate) previews: choices::Previews,
     /// Whether this device alerts for the account, as the server last said on this connection; none until it does.
@@ -470,7 +474,7 @@ impl Place {
             roster_scroll: RosterScroll::default(),
             roles: RoleList::default(),
             folded: std::collections::BTreeSet::new(),
-            searched: choices::SearchHistory::default(),
+            searched: choices::SearchHistories::default(),
             emoji: EmojiList::default(),
             files: std::collections::HashMap::new(),
             kinds: std::collections::HashMap::new(),
@@ -483,6 +487,7 @@ impl Place {
             zone: chat::TimeZone::UTC,
             served: Served::nothing(),
             search: Search::default(),
+            home_search: Search::default(),
             previews: choices::Previews::default(),
             device: None,
             popups: choices::Popups::default(),
@@ -675,7 +680,8 @@ impl Place {
             Message::Roster(message) => self.on_roster(message),
             Message::Call(message) => self.on_call(message, &mut told, at),
             Message::Page(message) => self.on_page(message, &mut told, at),
-            Message::Search(message) => self.on_search(message, &mut told, at),
+            Message::Search(message) => self.on_search(Pane::Content, message, &mut told, at),
+            Message::HomeSearch(message) => self.on_search(Pane::Home, message, &mut told, at),
         };
         if let Status::Signed(signed) = &mut self.status
             && let Some(call) = signed.call.as_mut()

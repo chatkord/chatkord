@@ -211,14 +211,18 @@ pub(crate) fn ask(fields: &chat::Fields) -> Option<wire::Search> {
 }
 
 /// A page of the messages this account reads that `fields` ask for, after the match `before`.
-pub(crate) fn search(fields: chat::Fields, before: Option<chat::MessageId>) -> Option<Ask> {
+pub(crate) fn search(fields: chat::Fields, before: Option<chat::MessageId>, pane: Pane) -> Option<Ask> {
     let ask = wire::Search {
         before: before.as_ref().map(|message| wire::SearchBefore { message_id: message.as_str().to_owned() }),
         ..ask(&fields)?
     };
     Some(op(ask, move |page| {
         let page = page.map(|page| chat::Results::from(&page));
-        SearchMessage::Answered { query: Box::new(fields), before, page }
+        let answered = SearchMessage::Answered { query: Box::new(fields), before, page };
+        match pane {
+            Pane::Home => Message::HomeSearch(answered),
+            Pane::Content | Pane::CallChat | Pane::Thread => Message::Search(answered),
+        }
     }))
 }
 

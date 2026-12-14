@@ -101,7 +101,7 @@ impl Place {
             pins: channel.is_some(),
             star,
             members: pane == Pane::Content,
-            search: pane == Pane::Content && self.search().is_some(),
+            search: matches!(pane, Pane::Content | Pane::Home) && self.search_of(pane).is_some(),
         }
     }
 }

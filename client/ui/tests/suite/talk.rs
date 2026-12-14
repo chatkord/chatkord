@@ -272,8 +272,8 @@ fn a_conversation_at_home_has_no_way_back_and_no_pins_and_one_whose_member_is_go
     );
     part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-open");
     at_home(&mut drawn, owls, "c-cy");
-    let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput")).count();
-    assert_eq!(fields, 0, "no composer: {:#?}", labels(&drawn));
+    let fields = labels(&drawn).into_iter().filter(|said| said.starts_with("TextInput") && !said.contains("Search"));
+    assert_eq!(fields.count(), 0, "no composer, the header's search apart: {:#?}", labels(&drawn));
     assert!(shows(&drawn, TEXT, "Former member is no longer on this server."), "{:#?}", labels(&drawn));
     part_both(&mut drawn, &Part::component("PlaceContent"), "talk-dm-gone");
 }

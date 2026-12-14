@@ -9,15 +9,15 @@ use crate::{
 };
 use screens::chat::MessageId;
 use screens::chat::{Day, Entry, Key, Section};
-use screens::{FoundIn, Place, PlaceId, PlaceMessage, SearchMessage, SearchStage, Walk, Window, WindowMessage};
+use screens::{FoundIn, Pane, Place, PlaceId, PlaceMessage, SearchMessage, SearchStage, Walk, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Sentence, Text};
 
 /// What the search holds that Slint may not.
 pub(super) struct Kept {
-    /// The server the search is of.
-    place: Option<PlaceId>,
+    /// The server the search is of, and the pane it searches.
+    place: Option<(PlaceId, Pane)>,
     /// The message each card found opens.
     messages: Vec<MessageId>,
     /// The message each file found opens.
@@ -81,14 +81,19 @@ fn hint(key: Key) -> Option<Phrase> {
 }
 
 /// The suggestions of the field, and where the caret goes after one is taken.
-fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> (SuggestView, Option<i32>) {
+fn suggest_view(
+    window: &Window,
+    (place, pane): (&Place, Pane),
+    held: &Held,
+    kept: &mut Kept,
+) -> (SuggestView, Option<i32>) {
     let words = window.words();
-    let Some(search) = place.search() else { return (SuggestView::default(), None) };
+    let Some(search) = place.search_of(pane) else { return (SuggestView::default(), None) };
     let at = search.place.and_then(|chars| {
         let byte = search.typed.char_indices().nth(chars).map_or(search.typed.len(), |(byte, _)| byte);
         i32::try_from(byte).ok()
     });
-    let Some(shown) = place.suggestions(window.wall().unwrap_or_default()) else {
+    let Some(shown) = place.suggestions(pane, window.wall().unwrap_or_default()) else {
         super::rows(&kept.suggested, std::iter::empty());
         return (SuggestView::default(), at);
     };
@@ -169,9 +174,9 @@ fn suggest_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) ->
 }
 
 /// The search of `place`, as its field and its results column show it.
-fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> SearchView {
+fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept: &mut Kept) -> SearchView {
     let words = window.words();
-    let Some(search) = place.search() else {
+    let Some(search) = place.search_of(pane) else {
         kept.messages.clear();
         kept.files.clear();
         super::rows(&kept.cards, std::iter::empty());
@@ -193,7 +198,7 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
         for found in search.messages() {
             let message = &found.message;
             let Some(body) = message.body.as_ref() else { continue };
-            let Some(open) = place.discussion() else { continue };
+            let Some(open) = place.in_pane(pane) else { continue };
             let shown = place.author(open, &message.author);
             let author = shown_name(&shown, words);
             let avatar = person_avatar(
@@ -305,7 +310,7 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
         }
     };
     let count = |count: usize| said(words.count(u64::try_from(count).unwrap_or(u64::MAX)));
-    let (suggest, caret_at) = suggest_view(window, place, held, kept);
+    let (suggest, caret_at) = suggest_view(window, (place, pane), held, kept);
     SearchView {
         suggest,
         caret_placed: caret_at.is_some(),
@@ -334,22 +339,30 @@ fn search_view(window: &Window, place: &Place, held: &Held, kept: &mut Kept) -> 
 /// Sets the search of `window`.
 pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let mut kept = held.placed.search.borrow_mut();
-    let view = match window.open() {
+    let view = match window.finding() {
         None => {
             kept.place = None;
             SearchView::default()
         }
-        Some(place) => {
-            kept.place = Some(place.id());
-            search_view(window, place, held, &mut kept)
+        Some((place, pane)) => {
+            kept.place = Some((place.id(), pane));
+            search_view(window, (place, pane), held, &mut kept)
         }
     };
     let global = ui.global::<ServerSearch<'_>>();
     super::update(&global.get_view(), view, |now| global.set_view(now));
 }
 
-/// The server and what `index` of `list` opens.
-fn found_at(held: &Held, index: i32, files: bool) -> Option<(PlaceId, MessageId)> {
+/// `message` for the search in `pane`.
+fn searching(pane: Pane, message: SearchMessage) -> PlaceMessage {
+    match pane {
+        Pane::Home => PlaceMessage::HomeSearch(message),
+        Pane::Content | Pane::CallChat | Pane::Thread => PlaceMessage::Search(message),
+    }
+}
+
+/// The server, its pane, and what `index` of `list` opens.
+fn found_at(held: &Held, index: i32, files: bool) -> Option<((PlaceId, Pane), MessageId)> {
     let kept = held.placed.search.borrow();
     let at = usize::try_from(index).ok()?;
     let id = if files { kept.files.get(at)? } else { kept.messages.get(at)? };
@@ -360,7 +373,7 @@ fn found_at(held: &Held, index: i32, files: bool) -> Option<(PlaceId, MessageId)
 pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<ServerSearch<'_>>();
     let at = |kept: &Held, message: SearchMessage| {
-        kept.placed.search.borrow().place.map(|id| WindowMessage::At(id, PlaceMessage::Search(message)))
+        kept.placed.search.borrow().place.map(|(id, pane)| WindowMessage::At(id, searching(pane, message)))
     };
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_run(move || {
@@ -437,14 +450,14 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_jump(move |index| {
-        if let Some((id, message)) = found_at(&kept, index, false) {
-            sent(WindowMessage::At(id, PlaceMessage::Search(SearchMessage::OpenFound(message))));
+        if let Some(((id, pane), message)) = found_at(&kept, index, false) {
+            sent(WindowMessage::At(id, searching(pane, SearchMessage::OpenFound(message))));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_jump_file(move |index| {
-        if let Some((id, message)) = found_at(&kept, index, true) {
-            sent(WindowMessage::At(id, PlaceMessage::Search(SearchMessage::OpenFound(message))));
+        if let Some(((id, pane), message)) = found_at(&kept, index, true) {
+            sent(WindowMessage::At(id, searching(pane, SearchMessage::OpenFound(message))));
         }
     });
 }

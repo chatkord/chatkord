@@ -60,7 +60,8 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
     let content = content(window);
     let place = window.open().filter(|_| !matches!(content, ContentShows::Settings | ContentShows::Nothing));
     let thread = place.and_then(|place| place.thread()).map(|_| frame.thread_column());
-    let members = frame.members.filter(|_| place.is_some() && frame.members_shown(thread));
+    let seated = window.finding().is_some_and(|(_, pane)| pane == screens::Pane::Home);
+    let members = frame.members.filter(|_| (place.is_some() || seated) && frame.members_shown(thread));
     let call_chat = place.and_then(|place| place.call_chat()).and(frame.call_chat);
     let members_results = frame.results && members.is_some();
     let (members, members_width) = column(members, zoom);

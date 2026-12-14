@@ -329,6 +329,7 @@ impl Place {
         self.standing = door.standing();
         self.status = Status::Signed(Box::new(SignedIn::new(door.arrival(), None, door.token())));
         self.search = Search::default();
+        self.home_search = Search::default();
     }
 
     /// The place as the add dialog checks a server being added against it: an invite to one where this device holds no
@@ -465,6 +466,7 @@ impl Place {
                 signed.content = discussion.map_or(Content::Call, Content::seated);
                 self.status = Status::Signed(Box::new(signed));
                 self.search = Search::default();
+                self.home_search = Search::default();
             }
             Showing::Retrying => {
                 again.attempt += 1;

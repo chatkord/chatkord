@@ -32,7 +32,7 @@ impl Window {
 
     /// The window knowing the searches this device kept at each server, by the server's address, as the host read them
     /// at the start: each goes to its place, their one owner from then on.
-    pub fn searching(mut self, mut searches: BTreeMap<String, choices::SearchHistory>) -> Window {
+    pub fn searching(mut self, mut searches: BTreeMap<String, choices::SearchHistories>) -> Window {
         for place in &mut self.places {
             if let Some(kept) = searches.remove(place.server().url.as_str()) {
                 place.set_searched(kept);

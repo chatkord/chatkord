@@ -319,6 +319,7 @@ impl Place {
         if let Some(left) = signed.home.replace(open) {
             leave(&mut self.held, left);
         }
+        self.reset_home_search();
         first.into_iter().collect()
     }
 
@@ -328,6 +329,7 @@ impl Place {
         if let Some(left) = signed.home.take() {
             leave(&mut self.held, left);
         }
+        self.reset_home_search();
     }
 
     /// A message told in a conversation: its brief is the row's preview.

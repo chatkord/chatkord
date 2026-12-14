@@ -374,7 +374,8 @@ fn suggesting_after(text: &str, size: PhysicalSize, searches: &[&str]) -> (Drawn
     let (window, owls) = channel();
     let history = choices::SearchHistory::new(searches.iter().map(|search| (*search).to_owned()));
     let server = window.places()[0].server().url.as_str().to_owned();
-    let mut window = window.searching(std::collections::BTreeMap::from([(server, history)]));
+    let histories = choices::SearchHistories::new(history, []);
+    let mut window = window.searching(std::collections::BTreeMap::from([(server, histories)]));
     harness::people_listed(&mut window, &clock(), owls);
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, size);
     let label = along(&drawn).pop().expect("the search");
@@ -535,4 +536,35 @@ fn a_press_on_a_recent_search_puts_it_in_the_field_and_asks_it_and_clear_forgets
     assert!(drawn.window.places()[0].searched().is_empty(), "the device forgot them");
     assert!(crate::common::all(&drawn, AccessibleRole::Button, "Clear").is_empty(), "and the heading went");
     assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Search filters").len(), 1, "the keys stay");
+}
+
+/// Ada's server with Home showing her conversation with Bo, wide.
+fn conversing() -> (Drawn, PlaceId) {
+    let (mut window, owls) = channel();
+    let told = harness::conversation_wire("c-bo", Some("bo"), true);
+    harness::conversation_told(&mut window, &clock(), owls, told);
+    window.update(WindowMessage::Home, clock().at());
+    let bo = terms::ConversationId::parse("c-bo").expect("an id");
+    window.update(WindowMessage::HomeOpen(owls, bo), clock().at());
+    (crate::common::drawn_in(window, design::Scheme::Dark, WIDE), owls)
+}
+
+#[test]
+fn a_conversations_header_has_the_search_field_and_enter_opens_the_results_column_beside_it() {
+    let (mut drawn, owls) = conversing();
+    let label = along(&drawn).pop().expect("the search");
+    assert_eq!(crate::common::all(&drawn, FIELD, &label).len(), 1, "the field stands in the conversation's header");
+    let at = |message| WindowMessage::At(owls, PlaceMessage::HomeSearch(message));
+    crate::common::go(&mut drawn, at(screens::SearchMessage::Type("dice".into())));
+    crate::common::go(&mut drawn, at(screens::SearchMessage::Run));
+    let place = &drawn.window.places()[0];
+    let search = place.search_of(Pane::Home).cloned().expect("the conversation's search");
+    assert!(search.open, "Enter opens the column");
+    assert!(place.search().is_some_and(|server| server.typed.is_empty()), "the server's own field is untouched");
+    let screens::SearchStage::Asking(query) = search.stage else { panic!("asked: {:?}", search.stage) };
+    let page = chat::Results { found: Vec::new(), older: false };
+    let answered = screens::SearchMessage::Answered { query: Box::new(query), before: None, page: Ok(page) };
+    crate::common::go(&mut drawn, at(answered));
+    crate::common::settle(&mut drawn);
+    part_both(&mut drawn, &Part::component("SearchColumn"), "app-search-conversation");
 }

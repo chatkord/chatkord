@@ -634,6 +634,7 @@ impl Place {
         if let Some(left) = signed.home.replace(open) {
             leave(&mut self.held, left);
         }
+        self.reset_home_search();
         vec![first]
     }
 

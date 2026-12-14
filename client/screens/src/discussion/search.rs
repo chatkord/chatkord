@@ -1,12 +1,14 @@
 //! Searching the messages this account reads, from the field at the server's level that every page of the server shows:
-//! one search per place, always of the whole server. What is typed in the header's field, words and `key:value`
+//! one search per place, always of the whole server; and, in the conversation Home shows, a search of its own, always
+//! of that conversation. What is typed in the header's field, words and `key:value`
 //! filters ([`chat::Typed`]), is asked of the server once typing pauses; Enter asks it at once and opens a column
 //! in the members' place listing the matches newest first as messages and as files, and a press on one opens where it was
 //! written, at the message.
 
 use super::*;
 use crate::place::ops;
-use chat::{Fields, Found, Home, RowKey, Scroll, Typed};
+use chat::{Fields, Fill, Found, Home, RowKey, Scroll, Typed};
+use choices::SearchOf;
 use proto::rules::MAX_SEARCH_CHARS;
 
 /// How long typing must pause before what is typed is asked of the server.
@@ -108,7 +110,7 @@ pub enum SearchMessage {
     Take(usize),
     /// The field gained the focus: its suggestions, put away when the place changed or Escape closed them, show again.
     Focus,
-    /// "Clear" over the recent searches: this server's are forgotten.
+    /// "Clear" over the recent searches: those of the place searched are forgotten.
     ClearRecent,
     /// Escape while suggestions are shown: they are put away, the text staying.
     Quiet,
@@ -244,7 +246,49 @@ impl chat::Names for Place {
 impl Place {
     /// The search of the whole server, unless the server does not serve search: then there is none to show.
     pub fn search(&self) -> Option<&Search> {
-        self.served.on(proto::rules::Switch::Search).then_some(&self.search)
+        self.search_of(Pane::Content)
+    }
+
+    /// The search in `pane`: the server's in its content, the conversation's in Home's seat while it shows one; none
+    /// elsewhere, or where the server does not serve search.
+    pub fn search_of(&self, pane: Pane) -> Option<&Search> {
+        if !self.served.on(proto::rules::Switch::Search) {
+            return None;
+        }
+        match pane {
+            Pane::Content => Some(&self.search),
+            Pane::Home => self.search_site(pane).map(|_| &self.home_search),
+            Pane::CallChat | Pane::Thread => None,
+        }
+    }
+
+    /// What the search in `pane` asks of: the whole server, or the conversation Home shows; none where `pane` has no
+    /// search.
+    fn search_site(&self, pane: Pane) -> Option<SearchOf> {
+        match pane {
+            Pane::Content => Some(SearchOf::Server),
+            Pane::Home => match self.home_discussion().map(|open| &open.owner) {
+                Some(Owner::Conversation(id)) => Some(SearchOf::Conversation(id.clone())),
+                Some(Owner::Channel(_) | Owner::Thread { .. }) | None => None,
+            },
+            Pane::CallChat | Pane::Thread => None,
+        }
+    }
+
+    /// The search state of `pane`, held whether or not it is shown.
+    fn finding(&self, pane: Pane) -> &Search {
+        match pane {
+            Pane::Home => &self.home_search,
+            Pane::Content | Pane::CallChat | Pane::Thread => &self.search,
+        }
+    }
+
+    /// The search state of `pane`, to change.
+    fn lens(&mut self, pane: Pane) -> &mut Search {
+        match pane {
+            Pane::Home => &mut self.home_search,
+            Pane::Content | Pane::CallChat | Pane::Thread => &mut self.search,
+        }
     }
 
     /// Where `found` was written.
@@ -264,48 +308,60 @@ impl Place {
         }
     }
 
-    /// What `text` says, asked once typing pauses; the caret at its end until the host says where it is.
-    fn retype(&mut self, text: String, at: Moment) {
+    /// What `text` says, asked once typing pauses; the caret at its end until the host says where it is. In a
+    /// conversation the timeline is that conversation's, whatever the text names, and names no search alone.
+    fn retype(&mut self, pane: Pane, text: String, at: Moment) {
         if text.chars().count() > MAX_SEARCH_CHARS {
             return;
         }
-        let fields = Typed::parse(&text).fields(&*self, &self.zone, at.wall);
-        let ask = ops::ask(&fields).is_some().then_some(fields);
-        self.search = Search::typed(text, ask, at.now, Some(&self.search));
+        let mut fields = Typed::parse(&text).fields(&*self, &self.zone, at.wall);
+        let scope = match pane {
+            Pane::Home => self.in_pane(pane).and_then(|open| open.timeline_id().cloned()),
+            Pane::Content | Pane::CallChat | Pane::Thread => None,
+        };
+        if scope.is_some() {
+            fields.timelines.clear();
+        }
+        let asks = ops::ask(&fields).is_some();
+        fields.timelines.extend(scope);
+        let next = Search::typed(text, asks.then_some(fields), at.now, Some(self.finding(pane)));
+        *self.lens(pane) = next;
     }
 
     /// Enter with nothing taken: what is typed is asked at once and the results column opens.
-    fn run_search(&mut self) -> Vec<Ask> {
-        let search = &mut self.search;
+    fn run_search(&mut self, pane: Pane) -> Vec<Ask> {
+        let search = self.lens(pane);
         if search.typed.trim().is_empty() {
             return Vec::new();
         }
         search.quiet = true;
         search.open = true;
-        let mut todo = self.search_recorded();
-        let search = &mut self.search;
+        let mut todo = self.search_recorded(pane);
+        let search = self.lens(pane);
         let SearchStage::Waiting { query, .. } = &search.stage else { return todo };
         let query = query.clone();
         search.stage = SearchStage::Asking(query.clone());
-        todo.extend(ops::search(query, None));
+        todo.extend(ops::search(query, None, pane));
         todo
     }
 
-    /// What is typed remembered as the latest search run here, and kept when that changed the history.
-    fn search_recorded(&mut self) -> Vec<Ask> {
-        if !self.searched.ran(&self.search.typed) {
+    /// What is typed remembered as the latest search run where `pane` searches, and kept when that changed the history.
+    fn search_recorded(&mut self, pane: Pane) -> Vec<Ask> {
+        let Some(site) = self.search_site(pane) else { return Vec::new() };
+        let typed = self.finding(pane).typed.clone();
+        if !self.searched.ran(&site, &typed) {
             return Vec::new();
         }
-        vec![Ask::KeepSearched { server: self.server.url.clone(), history: self.searched.clone() }]
+        vec![Ask::KeepSearched { server: self.server.url.clone(), histories: self.searched.clone() }]
     }
 
     /// The searches run here, as this device keeps them for this server.
-    pub fn searched(&self) -> &choices::SearchHistory {
+    pub fn searched(&self) -> &choices::SearchHistories {
         &self.searched
     }
 
     /// The searches this device kept for this server, as the host read them at the start.
-    pub(crate) fn set_searched(&mut self, searched: choices::SearchHistory) {
+    pub(crate) fn set_searched(&mut self, searched: choices::SearchHistories) {
         self.searched = searched;
     }
 
@@ -313,143 +369,166 @@ impl Place {
     /// the focus or something is typed.
     pub(crate) fn quiet_search(&mut self) {
         self.search.quiet = true;
+        self.home_search.quiet = true;
+    }
+
+    /// The conversation Home shows has changed or gone: its search starts again.
+    pub(crate) fn reset_home_search(&mut self) {
+        self.home_search = Search::default();
     }
 
     /// The suggestions for the word under the caret, none while they are put away, where search is not served or for
     /// a word that is no filter's. `wall` is now, in seconds since the epoch.
-    pub fn suggestions(&self, wall: i64) -> Option<chat::Suggestions> {
-        let search = self.search()?;
+    pub fn suggestions(&self, pane: Pane, wall: i64) -> Option<chat::Suggestions> {
+        let search = self.search_of(pane)?;
+        let site = self.search_site(pane)?;
         if search.quiet {
             return None;
         }
         let mut members: Vec<_> = self.directory.people().map(|(id, named)| (id.clone(), named.name.clone())).collect();
         members.sort_by_cached_key(|(id, name)| (name.to_lowercase(), id.clone()));
-        let channels = match self.lobby() {
-            Some(Lobby::Ready(listed)) => {
+        let channels = match (self.lobby(), &site) {
+            (Some(Lobby::Ready(listed)), SearchOf::Server) => {
                 listed.text.iter().map(|channel| (channel.timeline.clone(), channel.name.clone())).collect()
             }
             _ => Vec::new(),
         };
-        // The wire has no field the server serves in part: search is on, or it is not asked.
-        let recent = self.searched.searches().to_vec();
-        let pool = chat::Pool { serves: &|_| true, members, channels, now: chat::local(wall, &self.zone)?, recent };
+        // The wire has no field the server serves in part: search is on, or it is not asked; a conversation's search
+        // has its timeline fixed, so no `in:`.
+        let recent = self.searched.of(&site).searches().to_vec();
+        let serves = |fill: Fill| site == SearchOf::Server || fill != Fill::TimelineId;
+        let pool = chat::Pool { serves: &serves, members, channels, now: chat::local(wall, &self.zone)?, recent };
         chat::Suggestions::at(&search.typed, search.caret, &pool)
     }
 
     /// Takes suggestion `index`: the word under the caret becomes the filter, the caret goes after it, and a value
     /// asks the search at once.
-    fn take_suggestion(&mut self, index: usize, at: Moment) -> Vec<Ask> {
-        let Some(shown) = self.suggestions(at.wall) else { return Vec::new() };
-        let Some(taken) = shown.take(&self.search.typed, index) else { return Vec::new() };
+    fn take_suggestion(&mut self, pane: Pane, index: usize, at: Moment) -> Vec<Ask> {
+        let Some(shown) = self.suggestions(pane, at.wall) else { return Vec::new() };
+        let Some(taken) = shown.take(&self.finding(pane).typed, index) else { return Vec::new() };
         if taken.text.chars().count() > MAX_SEARCH_CHARS {
             return Vec::new();
         }
-        self.retype(taken.text, at);
-        self.search.caret = taken.caret;
-        self.search.place = Some(taken.caret);
-        if taken.submit { self.run_search() } else { Vec::new() }
+        self.retype(pane, taken.text, at);
+        let search = self.lens(pane);
+        search.caret = taken.caret;
+        search.place = Some(taken.caret);
+        if taken.submit { self.run_search(pane) } else { Vec::new() }
     }
 
-    /// When the search, if it waits for typing to pause, may be asked.
+    /// When a search, if it waits for typing to pause, may be asked.
     pub(crate) fn search_due(&self) -> Option<Instant> {
-        self.search().and_then(Search::due)
+        [Pane::Content, Pane::Home].into_iter().filter_map(|pane| self.search_of(pane)?.due()).min()
     }
 
-    /// What the place owes the server for the search after a change: the first page, once typing has paused.
+    /// What the place owes the server for its searches after a change: the first page, once typing has paused.
     pub(super) fn search_asks(&mut self, now: Instant) -> Vec<Ask> {
-        if !self.served.on(proto::rules::Switch::Search) {
-            return Vec::new();
-        }
-        let SearchStage::Waiting { query, at } = &self.search.stage else { return Vec::new() };
+        [Pane::Content, Pane::Home].into_iter().flat_map(|pane| self.search_ask(pane, now)).collect()
+    }
+
+    /// The first page of the search in `pane`, once typing has paused.
+    fn search_ask(&mut self, pane: Pane, now: Instant) -> Option<Ask> {
+        self.search_of(pane)?;
+        let SearchStage::Waiting { query, at } = &self.finding(pane).stage else { return None };
         if now.saturating_duration_since(*at) < SEARCH_PAUSE {
-            return Vec::new();
+            return None;
         }
         let query = query.clone();
-        self.search.stage = SearchStage::Asking(query.clone());
-        ops::search(query, None).into_iter().collect()
+        self.lens(pane).stage = SearchStage::Asking(query.clone());
+        ops::search(query, None, pane)
     }
 
-    /// The results column put away, what is typed and found staying.
-    pub(crate) fn close_search(&mut self) {
-        self.search.open = false;
+    /// The results column of `pane`'s search put away, what is typed and found staying.
+    pub(crate) fn close_search(&mut self, pane: Pane) {
+        self.lens(pane).open = false;
     }
 
     /// What is done in the search, or reported for it. Nothing from a server that does not serve search, and nothing
     /// that opens or types before this account is signed in.
-    pub(crate) fn on_search(&mut self, message: SearchMessage, told: &mut Option<Told>, at: Moment) -> Vec<Ask> {
-        if !self.served.on(proto::rules::Switch::Search) {
+    pub(crate) fn on_search(
+        &mut self,
+        pane: Pane,
+        message: SearchMessage,
+        told: &mut Option<Told>,
+        at: Moment,
+    ) -> Vec<Ask> {
+        if self.search_of(pane).is_none() {
             return Vec::new();
         }
         if let SearchMessage::OpenFound(id) = message {
-            return self.open_found(&id, told);
+            return self.open_found(pane, &id, told);
         }
         let signed = matches!(self.status, Status::Signed(_));
         match message {
             SearchMessage::Type(text) => {
                 if signed {
-                    self.retype(text, at);
+                    self.retype(pane, text, at);
                 }
             }
             SearchMessage::Caret(caret) => {
-                let typed = &self.search.typed;
+                let search = self.lens(pane);
+                let typed = &search.typed;
                 let caret = typed.get(..caret).map_or_else(|| typed.chars().count(), |before| before.chars().count());
-                if caret != self.search.caret {
-                    self.search.caret = caret;
-                    self.search.reached = None;
+                if caret != search.caret {
+                    search.caret = caret;
+                    search.reached = None;
                 }
             }
-            SearchMessage::Quiet => self.search.quiet = true,
+            SearchMessage::Quiet => self.lens(pane).quiet = true,
             SearchMessage::Focus => {
-                self.search.quiet = false;
-                self.search.reached = None;
+                let search = self.lens(pane);
+                search.quiet = false;
+                search.reached = None;
             }
             SearchMessage::ClearRecent => {
-                self.search.reached = None;
-                if self.searched.clear() {
-                    let history = self.searched.clone();
-                    return vec![Ask::KeepSearched { server: self.server.url.clone(), history }];
+                self.lens(pane).reached = None;
+                let Some(site) = self.search_site(pane) else { return Vec::new() };
+                if self.searched.clear(&site) {
+                    let histories = self.searched.clone();
+                    return vec![Ask::KeepSearched { server: self.server.url.clone(), histories }];
                 }
             }
             SearchMessage::Walk(walk) => {
-                let Some(shown) = self.suggestions(at.wall) else { return Vec::new() };
+                let Some(shown) = self.suggestions(pane, at.wall) else { return Vec::new() };
                 let last = shown.entries.len() - 1;
-                let now = self.search.highlighted(&shown);
-                self.search.reached = Some(match (walk, now) {
+                let now = self.finding(pane).highlighted(&shown);
+                self.lens(pane).reached = Some(match (walk, now) {
                     (Walk::Next, Some(now)) if now < last => now + 1,
                     (Walk::Next, _) => 0,
                     (Walk::Previous, Some(now)) if now > 0 => now - 1,
                     (Walk::Previous, _) => last,
                 });
             }
-            SearchMessage::Take(index) if signed => return self.take_suggestion(index, at),
+            SearchMessage::Take(index) if signed => return self.take_suggestion(pane, index, at),
             SearchMessage::Run if signed => {
-                let reached = self.suggestions(at.wall).and_then(|shown| self.search.highlighted(&shown));
+                let reached = self.suggestions(pane, at.wall).and_then(|shown| self.finding(pane).highlighted(&shown));
                 return match reached {
-                    Some(index) => self.take_suggestion(index, at),
-                    None => self.run_search(),
+                    Some(index) => self.take_suggestion(pane, index, at),
+                    None => self.run_search(pane),
                 };
             }
             SearchMessage::Clear => {
-                self.search = Search::typed(String::new(), None, at.now, None);
+                *self.lens(pane) = Search::typed(String::new(), None, at.now, None);
             }
-            SearchMessage::Close => self.search.open = false,
+            SearchMessage::Close => self.lens(pane).open = false,
             SearchMessage::Retry => {
-                let SearchStage::Failed { query, .. } = &self.search.stage else { return Vec::new() };
+                let SearchStage::Failed { query, .. } = &self.finding(pane).stage else { return Vec::new() };
                 let query = query.clone();
-                self.search.stage = SearchStage::Asking(query.clone());
-                return ops::search(query, None).into_iter().collect();
+                self.lens(pane).stage = SearchStage::Asking(query.clone());
+                return ops::search(query, None, pane).into_iter().collect();
             }
             SearchMessage::More => {
-                let SearchStage::Found { query, found, reading: reading @ false } = &mut self.search.stage else {
+                let SearchStage::Found { query, found, reading: reading @ false } = &mut self.lens(pane).stage else {
                     return Vec::new();
                 };
                 let Some(before) = found.next().cloned() else { return Vec::new() };
                 *reading = true;
-                return ops::search(query.clone(), Some(before)).into_iter().collect();
+                return ops::search(query.clone(), Some(before), pane).into_iter().collect();
             }
             SearchMessage::Answered { query, before, page } => {
                 let query = *query;
-                self.search.stage = match (std::mem::take(&mut self.search.stage), before, page) {
+                let search = self.lens(pane);
+                search.stage = match (std::mem::take(&mut search.stage), before, page) {
                     (SearchStage::Asking(asked), None, Ok(page)) if asked == query => {
                         let mut found = crate::Paged::new();
                         extended(&mut found, page);
@@ -475,8 +554,8 @@ impl Place {
 
     /// A result pressed: the pages over the server close, and the timeline it was written in opens where the message
     /// stands, the results staying open beside it.
-    fn open_found(&mut self, id: &MessageId, told: &mut Option<Told>) -> Vec<Ask> {
-        let Some(found) = self.search.found().iter().find(|found| found.message.id == *id).cloned() else {
+    fn open_found(&mut self, pane: Pane, id: &MessageId, told: &mut Option<Told>) -> Vec<Ask> {
+        let Some(found) = self.finding(pane).found().iter().find(|found| found.message.id == *id).cloned() else {
             return Vec::new();
         };
         let thread = match found.home {
@@ -592,6 +671,101 @@ mod tests {
         let (mut window, owls) = chatting(&clock);
         every_switch_on(&mut window, &clock, owls);
         (window, clock, owls)
+    }
+
+    /// Home shows the conversation `id` of `owls`, with Bo told as `c-bo` and Cy as `c-cy`.
+    fn at_home_with(window: &mut Window, clock: &Clock, owls: PlaceId, id: &str) {
+        for (conversation, with) in [("c-bo", "bo"), ("c-cy", "cy")] {
+            let told = crate::harness::conversation_wire(conversation, Some(with), true);
+            crate::harness::conversation_told(window, clock, owls, told);
+        }
+        window.update(WindowMessage::Home, clock.at());
+        window.update(WindowMessage::HomeOpen(owls, terms::ConversationId::parse(id).expect("an id")), clock.at());
+    }
+
+    fn home_search(window: &Window) -> Search {
+        window.places()[0].search_of(Pane::Home).cloned().expect("the conversation's search")
+    }
+
+    fn tell_home(window: &mut Window, clock: &Clock, owls: PlaceId, message: SearchMessage) -> Vec<WindowAsk> {
+        tell(window, clock, owls, crate::place::Message::HomeSearch(message))
+    }
+
+    fn timelines(todo: &[WindowAsk]) -> Vec<Option<String>> {
+        todo.iter()
+            .filter_map(|done| match done {
+                WindowAsk::At(_, ask) => match ask.op() {
+                    Some(crate::harness::Body::Search(search)) => Some(search.timeline_id.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_conversations_search_asks_that_conversation_whatever_is_typed_and_names_no_search_alone() {
+        let (mut window, mut clock, owls) = serving();
+        assert!(window.places()[0].search_of(Pane::Home).is_none(), "no conversation, no search");
+        at_home_with(&mut window, &clock, owls, "c-bo");
+        assert_eq!(window.finding().map(|(place, pane)| (place.id(), pane)), Some((owls, Pane::Home)));
+        let place = &window.places()[0];
+        let toolbar = place.toolbar(place.home_discussion().expect("open"), Pane::Home, None);
+        assert!(toolbar.search && !toolbar.members, "{toolbar:?}");
+        tell_home(&mut window, &clock, owls, SearchMessage::Type("dice in:general".into()));
+        clock.pass(SEARCH_PAUSE);
+        let asked = window.update(WindowMessage::Tick, clock.at());
+        assert_eq!(timelines(&asked), [Some("t-c-bo".to_owned())], "the conversation's, not the channel named");
+        assert!(searching(&window).typed.is_empty(), "the server's own field is not the conversation's");
+        tell_home(&mut window, &clock, owls, SearchMessage::Type("in:general".into()));
+        assert_eq!(home_search(&window).stage, SearchStage::Blank, "a channel named is no search in a conversation");
+    }
+
+    #[test]
+    fn a_conversations_field_offers_no_channels_and_keeps_its_recent_searches_apart_from_the_servers_and_others() {
+        let (mut window, clock, owls) = serving();
+        type_in(&mut window, &clock, owls, "channels");
+        tell(&mut window, &clock, owls, asked(SearchMessage::Run));
+        at_home_with(&mut window, &clock, owls, "c-bo");
+        let offered = |window: &Window| window.places()[0].suggestions(Pane::Home, clock.at().wall);
+        tell_home(&mut window, &clock, owls, SearchMessage::Type("in:".into()));
+        assert_eq!(offered(&window), None, "no channel is chosen in a conversation");
+        tell_home(&mut window, &clock, owls, SearchMessage::Type(String::new()));
+        let keys = offered(&window).expect("the keys");
+        assert!(!keys.entries.contains(&chat::Entry::Filter(chat::Key::In)), "{keys:?}");
+        assert_eq!(keys.recent_from(), None, "the server's recent searches are not the conversation's");
+        tell_home(&mut window, &clock, owls, SearchMessage::Type("picnic".into()));
+        let kept = tell_home(&mut window, &clock, owls, SearchMessage::Run);
+        let histories: Vec<_> = kept
+            .iter()
+            .filter_map(|done| match done {
+                WindowAsk::At(_, Ask::KeepSearched { histories, .. }) => Some(histories.clone()),
+                _ => None,
+            })
+            .collect();
+        let [histories] = &histories[..] else { panic!("one keep: {kept:?}") };
+        let bo = choices::SearchOf::Conversation(terms::ConversationId::parse("c-bo").expect("an id"));
+        assert_eq!(histories.of(&bo).searches(), ["picnic"]);
+        assert_eq!(histories.server().searches(), ["channels"], "the server's own stays as it was");
+        tell_home(&mut window, &clock, owls, SearchMessage::Type(String::new()));
+        let again = offered(&window).expect("the keys");
+        assert_eq!(again.entries.last(), Some(&chat::Entry::Recent("picnic".into())));
+        // Another conversation starts a field of its own, with no history; Bo's comes back with Bo.
+        window.update(WindowMessage::HomeOpen(owls, terms::ConversationId::parse("c-cy").expect("an id")), clock.at());
+        assert_eq!(home_search(&window), Search::default(), "the field starts again");
+        assert_eq!(offered(&window).and_then(|held| held.recent_from()), None);
+        window.update(WindowMessage::HomeOpen(owls, terms::ConversationId::parse("c-bo").expect("an id")), clock.at());
+        tell_home(&mut window, &clock, owls, SearchMessage::Focus);
+        assert_eq!(
+            offered(&window).map(|held| held.entries.last().cloned()),
+            Some(Some(chat::Entry::Recent("picnic".into())))
+        );
+        // Clear forgets this conversation's alone.
+        let cleared = tell_home(&mut window, &clock, owls, SearchMessage::ClearRecent);
+        assert!(
+            matches!(&cleared[..], [WindowAsk::At(_, Ask::KeepSearched { histories, .. })] if histories.of(&bo).is_empty() && histories.server().searches() == ["channels"]),
+            "{cleared:?}"
+        );
     }
 
     #[test]
@@ -891,7 +1065,7 @@ mod tests {
         assert!(!searching(&window).more(), "a page is being read");
     }
     fn shown(window: &Window, clock: &Clock) -> Option<chat::Suggestions> {
-        window.places()[0].suggestions(clock.at().wall)
+        window.places()[0].suggestions(Pane::Content, clock.at().wall)
     }
 
     fn highlighted(window: &Window, clock: &Clock) -> Option<usize> {
@@ -964,7 +1138,7 @@ mod tests {
     fn kept_searches(todo: &[WindowAsk]) -> Vec<Vec<String>> {
         todo.iter()
             .filter_map(|done| match done {
-                WindowAsk::At(_, Ask::KeepSearched { history, .. }) => Some(history.searches().to_vec()),
+                WindowAsk::At(_, Ask::KeepSearched { histories, .. }) => Some(histories.server().searches().to_vec()),
                 _ => None,
             })
             .collect()
@@ -994,8 +1168,9 @@ mod tests {
     fn taking_a_recent_search_puts_it_in_the_field_and_asks_it_at_once() {
         let (window, clock, owls) = serving();
         let history = choices::SearchHistory::new(["dice has:file".to_owned()]);
+        let histories = choices::SearchHistories::new(history, []);
         let url = window.places()[0].server().url.as_str().to_owned();
-        let mut window = window.searching(std::collections::BTreeMap::from([(url, history)]));
+        let mut window = window.searching(std::collections::BTreeMap::from([(url, histories)]));
         type_in(&mut window, &clock, owls, "x ");
         let from = shown(&window, &clock).and_then(|held| held.recent_from()).expect("recent searches");
         tell(&mut window, &clock, owls, asked(SearchMessage::Take(from)));

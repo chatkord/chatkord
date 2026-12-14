@@ -55,7 +55,7 @@ jobs:
       - if: startsWith(matrix.manifest, 'client/')
         run: ./scripts/deps/webrtc.sh
       # The cargo-deny that mise.lock pins, the one the gate runs, never a second one an action brings.
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
         with:
           install_args: aqua:EmbarkStudios/cargo-deny
           cache: false

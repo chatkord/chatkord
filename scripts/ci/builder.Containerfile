@@ -20,8 +20,8 @@ ENV MISE_DATA_DIR=/opt/mise MISE_CACHE_DIR=/opt/mise/cache MISE_TRUSTED_CONFIG_P
 # mise at the release mise.toml's floor names, checked by its digest: a stage of its own, copied in late by each stage
 # that runs it, so a bump of mise leaves the slow layers before it alone.
 FROM base AS mise
-ARG MISE_VERSION=2026.12.6
-ARG MISE_SHA256=78c52668fc94bc7e4b82a902f9a192f80296edd7a04990c4ff4da47d174ccdef
+ARG MISE_VERSION=2026.12.8
+ARG MISE_SHA256=c2857f0ac537563ddd883127d8f7f8278d9cce7bf3705559eb4bf19ff7116b1d
 RUN curl -fsSL -o /usr/local/bin/mise \
         "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-x64" \
     && echo "$MISE_SHA256  /usr/local/bin/mise" | sha256sum -c - \

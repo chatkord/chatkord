@@ -123,6 +123,8 @@ export struct SheetItemView {
     place: int,
     /// The submenu open beside it; empty while none is.
     sub: [SheetSubView],
+    /// A quieter line under its words: how long a mute stays; empty for none.
+    hint: string,
 }
 
 /// A menu of actions as Rust says it: a server's, a channel's or category's, or a message's.
@@ -170,6 +172,8 @@ export struct HomeEntryView {
     /// It is a switch, and whether it is on.
     switch: bool,
     on: bool,
+    /// A rule is drawn before it.
+    rule-before: bool,
 }
 
 /// Home's menu as Rust says it.
@@ -436,7 +440,7 @@ component SheetPopup inherits Rectangle {
             height: entry.preferred-height;
             entry := MenuEntryRow {
                 width: parent.width;
-                choice: { label: item.label, opens: item.opens, chosen: item.chosen, danger: item.danger, boxed: item.boxed, rule-before: item.rule-before };
+                choice: { label: item.label, opens: item.opens, chosen: item.chosen, danger: item.danger, boxed: item.boxed, rule-before: item.rule-before, hint: item.hint };
                 icon: item.glyph == SheetGlyph.threads ? Icons.chats : item.glyph == SheetGlyph.pins ? Icons.push-pin-fill
                     : item.glyph == SheetGlyph.bell ? Icons.bell-fill : item.glyph == SheetGlyph.members ? Icons.users-fill
                     : item.glyph == SheetGlyph.star ? Icons.star-fill : item.glyph == SheetGlyph.caret-down ? Icons.caret-down-bold
@@ -1159,16 +1163,20 @@ component HomePopup inherits Rectangle {
                 Menus.home-picked(index);
             }
         }
-        for entry[index] in Menus.home.entries: MenuRow {
-            choice: { label: entry.label, boxed: entry.switch, chosen: entry.on };
-            enabled: !entry.disabled;
-            place: index;
-            highlighted: menu.current == index;
-            changed hovered => {
-                menu.hovered(index, self.hovered);
-            }
-            clicked => {
-                Menus.home-picked(index);
+        for entry[index] in Menus.home.entries: Rectangle {
+            height: row.preferred-height;
+            row := MenuEntryRow {
+                width: parent.width;
+                choice: { label: entry.label, boxed: entry.switch, chosen: entry.on, rule-before: entry.rule-before };
+                enabled: !entry.disabled;
+                place: index;
+                highlighted: menu.current == index;
+                changed hovered => {
+                    menu.hovered(index, self.hovered);
+                }
+                clicked => {
+                    Menus.home-picked(index);
+                }
             }
         }
     }

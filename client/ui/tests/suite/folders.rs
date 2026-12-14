@@ -52,7 +52,7 @@ fn dialog_part(title: &str) -> Part<'_> {
 }
 
 #[test]
-fn a_right_press_on_a_folder_asks_for_its_menu_which_offers_folder_settings_alone() {
+fn a_right_press_on_a_folder_asks_for_its_menu_which_offers_mark_read_off_while_none_is_unread_then_folder_settings() {
     let window = foldered(crate::fixtures::launched(2), false);
     let id = folder_id(&window);
     let mut drawn = shown(window);
@@ -62,9 +62,16 @@ fn a_right_press_on_a_folder_asks_for_its_menu_which_offers_folder_settings_alon
     assert!(matches!(&sent[..], [WindowMessage::FolderMenu(asked)] if *asked == id), "{sent:?}");
     go(&mut drawn, WindowMessage::FolderMenu(id));
     let menu = drawn.shown.component().global::<ui::Menus<'_>>().get_home();
-    let entries: Vec<String> = menu.entries.iter().map(|entry| entry.label.to_string()).collect();
-    assert_eq!(entries, vec![WORDS.phrase(Phrase::FolderSettings).into_owned()]);
-    drawn.shown.component().global::<ui::Menus<'_>>().invoke_home_picked(0);
+    let entries: Vec<(String, bool, bool)> =
+        menu.entries.iter().map(|entry| (entry.label.to_string(), entry.disabled, entry.rule_before)).collect();
+    assert_eq!(
+        entries,
+        vec![
+            (WORDS.phrase(Phrase::MarkFolderAsRead).into_owned(), true, false),
+            (WORDS.phrase(Phrase::FolderSettings).into_owned(), false, true),
+        ]
+    );
+    drawn.shown.component().global::<ui::Menus<'_>>().invoke_home_picked(1);
     let sent = said(&drawn);
     assert!(matches!(&sent[..], [WindowMessage::FolderPick(FolderPick::Settings)]), "{sent:?}");
 }

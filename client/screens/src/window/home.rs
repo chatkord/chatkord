@@ -40,6 +40,8 @@ pub enum HomePick {
     InlineList,
     /// Count the unread conversations on Home's tile while they are put away, or do not.
     CountWhenCollapsed,
+    /// Mark every server read, each asked on its own.
+    MarkServersRead,
 }
 
 /// An entry of Home's menu, as it is drawn.
@@ -238,6 +240,12 @@ impl Window {
                 disabled: false,
                 checked: Some(rail.count_collapsed),
             },
+            HomeEntry {
+                pick: HomePick::MarkServersRead,
+                said: Phrase::MarkAllServersRead,
+                disabled: servers_read::readable(&self.places).is_empty(),
+                checked: None,
+            },
         ])
     }
 
@@ -249,6 +257,7 @@ impl Window {
         self.desk.menu = None;
         match pick {
             HomePick::MarkAllRead => self.mark_all_conversations_read(),
+            HomePick::MarkServersRead => self.mark_servers_read(servers_read::readable(&self.places)),
             HomePick::InlineList => {
                 self.voice.look.home.inline = self.voice.look.home.inline.toggled();
                 self.tell_places();
@@ -452,6 +461,36 @@ mod tests {
             })
             .collect();
         assert_eq!(marked, [owls, books], "one at each server that holds an unread conversation");
+    }
+
+    #[test]
+    fn mark_all_servers_read_is_off_while_none_is_unread_then_asks_each_unread_server_on_its_own() {
+        use crate::harness::{Op, channel_id, channels_holding, is, offering};
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let (owls, books) = (id(&window, 0), id(&window, 1));
+        for at in [owls, books] {
+            offering(&mut window, &clock, at, &[Feature::ChannelListView]);
+        }
+        let entry = |window: &Window| {
+            let entries = window.home_menu().expect("Home's menu");
+            entries.into_iter().find(|entry| entry.pick == HomePick::MarkServersRead).expect("the entry")
+        };
+        window.update(Message::HomeMenu, clock.at());
+        assert!(entry(&window).disabled, "off while no server has anything unread");
+        window.update(Message::CloseMenu, clock.at());
+        let mut listed = channels_holding(Default::default());
+        listed.standings.get_mut(&channel_id("general")).expect("general").unread = 1;
+        tell(&mut window, &clock, books, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
+        window.update(Message::HomeMenu, clock.at());
+        assert!(!entry(&window).disabled);
+        let todo = window.update(Message::HomePick(HomePick::MarkServersRead), clock.at());
+        assert!(
+            matches!(&todo[..], [Ask::At(at, ask)] if *at == books && is(ask, Op::MarkServerRead)),
+            "only the server with something unread: {todo:?}"
+        );
+        assert!(window.home_menu().is_none(), "the menu closes");
     }
 
     #[test]

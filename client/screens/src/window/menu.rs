@@ -23,6 +23,19 @@ pub struct Menu {
     pub place: PlaceId,
     /// Where it was opened, which is where it is drawn.
     pub from: MenuFrom,
+    /// The submenu open beside it, if one is.
+    pub sub: Option<ServerSub>,
+    /// Something of the server was unread as it opened: Mark as read stays for the menu's life, whatever is read by it.
+    pub unread: bool,
+}
+
+/// A submenu of a server's menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServerSub {
+    /// How long to mute the server.
+    Mute,
+    /// The pages of its settings the account may open.
+    Settings,
 }
 
 /// The menu open over the window: opening one closes another.
@@ -155,28 +168,6 @@ pub struct ListItem {
     pub glyph: Option<ListGlyph>,
 }
 
-/// An item of a channel's submenu, as it is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SubItem {
-    /// What choosing it does.
-    pub pick: ListPick,
-    /// Its words.
-    pub said: Phrase,
-    /// What is written beside it: the server's level beside "Use server default".
-    pub note: Option<Phrase>,
-    /// The one taken, of a submenu of choices; none of a submenu of actions.
-    pub chosen: Option<bool>,
-}
-
-/// A channel's submenu as drawn: the item of the menu it hangs from, by its place, and its items.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SubMenuView {
-    /// The place in the menu's items of the item it hangs from.
-    pub from: usize,
-    /// Its items, in order.
-    pub items: Vec<SubItem>,
-}
-
 /// A channel's or a category's menu as drawn: what it is open on, its title and its items.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListMenuView {
@@ -187,7 +178,7 @@ pub struct ListMenuView {
     /// Its items, in order.
     pub items: Vec<ListItem>,
     /// The submenu open beside it, if one is.
-    pub sub: Option<SubMenuView>,
+    pub sub: Option<SubMenu<ListPick>>,
 }
 
 /// What an item of a server's menu does.
@@ -195,8 +186,16 @@ pub struct ListMenuView {
 pub enum Pick {
     /// Invite people: the invite dialog opens.
     Invite,
-    /// Server settings: its first page opens.
-    Settings,
+    /// Mark as read: every channel and thread of the server at once.
+    MarkRead,
+    /// Mute server ›, or Server settings ›: its submenu opens beside it, or closes.
+    Open(ServerSub),
+    /// One page of the server's settings: it opens.
+    Page(crate::settings::Page),
+    /// The server is muted for a while.
+    MuteFor(crate::MuteFor),
+    /// Unmute server: its mute is turned off.
+    Unmute,
     /// Sign in, on a server signed out here: it opens on its sign-in.
     SignIn,
     /// Copy the server's address to the clipboard.
@@ -230,6 +229,10 @@ pub struct Entry {
     pub rule_before: bool,
     /// A check before its words, ticked while it is on; none for an action.
     pub checked: Option<bool>,
+    /// It opens a submenu: drawn with a chevron at its end.
+    pub opens: bool,
+    /// A quieter line under its words: how long a mute stays.
+    pub hint: Option<Sentence>,
 }
 
 impl Window {
@@ -254,7 +257,34 @@ impl Window {
     /// The server's menu open, and its items.
     pub fn menu(&self) -> Option<(Menu, Vec<Entry>)> {
         let Some(Opened::Server(menu)) = self.desk.menu.as_ref() else { return None };
-        Some((*menu, entries(self.place(menu.place)?, menu.from)))
+        Some((*menu, self.entries_of(menu)?))
+    }
+
+    /// The submenu open beside the server's menu, if one is.
+    pub fn menu_sub(&self) -> Option<SubMenu<Pick>> {
+        let (menu, entries) = self.menu()?;
+        let open = menu.sub?;
+        let from = entries.iter().position(|entry| entry.pick == Pick::Open(open))?;
+        let items = server_sub_items(self.place(menu.place)?, open);
+        Some(SubMenu { from, items })
+    }
+
+    /// The items of the server's menu `menu`, by what its server can answer now.
+    fn entries_of(&self, menu: &Menu) -> Option<Vec<Entry>> {
+        let place = self.place(menu.place)?;
+        Some(entries(place, menu, self.mute_hint(place)))
+    }
+
+    /// While `place` is muted, until when, as its menu says it; none while it is not.
+    fn mute_hint(&self, place: &Place) -> Option<Sentence> {
+        let mute = super::rail::mute_of(place, self.times.wall?)?;
+        Some(match mute {
+            proto::notify::Mute::Until(at) => match chat::local(at, &self.times.zone) {
+                Some(at) => Sentence::MutedUntil { at, today: self.times.today },
+                None => Sentence::Phrase(Phrase::MutedTip),
+            },
+            proto::notify::Mute::Forever => Sentence::Phrase(Phrase::MutedTip),
+        })
     }
 
     /// The channel's or category's menu open, as drawn; none where its row is no longer listed. Every member mutes a
@@ -321,7 +351,7 @@ impl Window {
                 }
                 let sub = menu.sub.and_then(|open| {
                     let from = items.iter().position(|item| item.pick == ListPick::Open(open))?;
-                    Some(SubMenuView { from, items: sub_items(place, id, open) })
+                    Some(SubMenu { from, items: sub_items(place, id, open) })
                 });
                 (title, items, sub)
             }
@@ -443,8 +473,7 @@ impl Window {
         let offered = self.list_menu().is_some_and(|open| {
             open.menu.place == id
                 && open.menu.key == key
-                && (open.items.iter().any(|item| item.pick == pick)
-                    || open.sub.is_some_and(|sub| sub.items.iter().any(|item| item.pick == pick)))
+                && (open.items.iter().any(|item| item.pick == pick) || open.sub.is_some_and(|sub| sub.offers(&pick)))
         });
         if let (true, ListPick::Open(sub), Some(Opened::List(open))) = (offered, pick, self.desk.menu.as_mut()) {
             open.sub = (open.sub != Some(sub)).then_some(sub);
@@ -536,16 +565,35 @@ impl Window {
     /// An item of a server's menu: the server opens, then the item does its work. An item its menu no longer offers
     /// (the server's state changed under it) does nothing.
     pub(super) fn pick(&mut self, id: PlaceId, pick: Pick, at: Moment) -> Vec<Ask> {
+        let open = self.menu().filter(|(menu, _)| menu.place == id);
+        if let (Pick::Open(sub), Some((menu, entries)), Some(Opened::Server(held))) =
+            (pick, open.as_ref(), self.desk.menu.as_mut())
+            && entries.iter().any(|entry| entry.pick == pick)
+        {
+            held.sub = (menu.sub != Some(sub)).then_some(sub);
+            return Vec::new();
+        }
+        let sub_offered = self.menu_sub().is_some_and(|sub| sub.offers(&pick));
         self.desk.menu = None;
         let Some(place) = self.place(id) else { return Vec::new() };
-        let offered = |from| entries(place, from).iter().any(|entry| entry.pick == pick);
-        if !(offered(MenuFrom::Header) || offered(MenuFrom::Pane)) {
+        let offered = match &open {
+            Some((_, entries)) => sub_offered || entries.iter().any(|entry| entry.pick == pick),
+            None => {
+                let from = |from| Menu { place: id, from, sub: None, unread: place.has_unread() };
+                let own = [MenuFrom::Header, MenuFrom::Pane]
+                    .into_iter()
+                    .any(|at| entries(place, &from(at), None).iter().any(|entry| entry.pick == pick));
+                own || [ServerSub::Mute, ServerSub::Settings]
+                    .into_iter()
+                    .any(|open| server_sub_items(place, open).iter().any(|item| item.pick == pick))
+            }
+        };
+        if !offered {
             return Vec::new();
         }
         let owner = place.role_place().is_owner();
         let call = place.live_call().map(|channel| channel.name.clone());
         let host = place.server().host().to_string();
-        let first_page = place.pages().first().copied();
         let channel = invite_channel(place);
         let mut todo = if self.open_id() == Some(id) { Vec::new() } else { self.update(Message::Open(id), at) };
         let asking = match pick {
@@ -554,10 +602,27 @@ impl Window {
                 self.desk.copying = Some(Copying { place: Some(id), text: Secret::new(host), what: Copied::Address });
                 return todo;
             }
-            Pick::Settings => {
-                if let Some(page) = first_page {
-                    todo.extend(self.at(id, place::Message::Page(place::PageMessage::Settings(page)), at));
-                }
+            Pick::Page(page) => {
+                todo.extend(self.at(id, place::Message::Page(place::PageMessage::Settings(page)), at));
+                return todo;
+            }
+            Pick::Open(_) => return todo,
+            Pick::MarkRead => {
+                todo.extend(
+                    self.place(id)
+                        .map(Place::mark_server_read)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|ask| Ask::At(id, ask)),
+                );
+                return todo;
+            }
+            Pick::MuteFor(span) => {
+                todo.extend(self.at(id, place::Message::Notify(crate::NotifyMessage::MuteServer(span)), at));
+                return todo;
+            }
+            Pick::Unmute => {
+                todo.extend(self.at(id, place::Message::Notify(crate::NotifyMessage::UnmuteServer), at));
                 return todo;
             }
             Pick::Invite => {
@@ -596,8 +661,10 @@ impl Window {
 
     /// `id`'s menu opened from `from`, if the window holds it.
     pub(super) fn open_menu(&mut self, id: PlaceId, from: MenuFrom) -> Vec<Ask> {
-        if self.place(id).is_some_and(|place| !entries(place, from).is_empty()) {
-            self.desk.menu = Some(Opened::Server(Menu { place: id, from }));
+        let Some(place) = self.place(id) else { return Vec::new() };
+        let menu = Menu { place: id, from, sub: None, unread: place.has_unread() };
+        if self.entries_of(&menu).is_some_and(|entries| !entries.is_empty()) {
+            self.desk.menu = Some(Opened::Server(menu));
             self.desk.toast = None;
         }
         Vec::new()
@@ -634,25 +701,25 @@ impl Window {
 }
 
 /// A channel's submenu: the durations of a mute, or its levels with the server's beside "Use server default".
-pub(super) fn sub_items(place: &Place, channel: &ChannelId, open: ListSub) -> Vec<SubItem> {
+pub(super) fn sub_items(place: &Place, channel: &ChannelId, open: ListSub) -> Vec<SubItem<ListPick>> {
     match open {
         ListSub::Mute => crate::MuteFor::ALL
             .into_iter()
-            .map(|span| SubItem { pick: ListPick::MuteFor(span), said: span.phrase(), note: None, chosen: None })
+            .map(|span| SubItem::action(ListPick::MuteFor(span), span.phrase()))
             .collect(),
         ListSub::Notify => {
             let notifying = place.notifying().cloned().unwrap_or_default();
             let own = notifying.channel(channel).level;
             let default = SubItem {
                 pick: ListPick::Level(crate::ChannelLevel::ServerDefault),
-                said: Phrase::UseServerDefault,
+                said: Sentence::Phrase(Phrase::UseServerDefault),
                 note: Some(crate::level_phrase(notifying.server.level)),
                 chosen: Some(own.is_none()),
             };
             std::iter::once(default)
                 .chain(proto::notify::Level::ALL.into_iter().map(|level| SubItem {
                     pick: ListPick::Level(crate::ChannelLevel::Own(level)),
-                    said: crate::level_phrase(level),
+                    said: Sentence::Phrase(crate::level_phrase(level)),
                     note: None,
                     chosen: Some(own == Some(level)),
                 }))
@@ -661,63 +728,96 @@ pub(super) fn sub_items(place: &Place, channel: &ChannelId, open: ListSub) -> Ve
     }
 }
 
-/// The items of a server's menu opened from `from`, by what the server can answer now: sign out and leave need it to
-/// answer. From the pane's list, what is made there, and nothing for who does not manage the channels.
-fn entries(place: &Place, from: MenuFrom) -> Vec<Entry> {
-    let name = place.server().shown().to_string();
-    let entry = |pick, said: Sentence, danger, rule_before| Entry { pick, said, danger, rule_before, checked: None };
-    if from == MenuFrom::Pane {
-        if place.panel() == Panel::Lost {
-            return Vec::new();
+/// A server's submenu: the durations of a mute, or the pages of its settings the account may open, in the settings'
+/// own order.
+fn server_sub_items(place: &Place, open: ServerSub) -> Vec<SubItem<Pick>> {
+    match open {
+        ServerSub::Mute => {
+            crate::MuteFor::ALL.into_iter().map(|span| SubItem::action(Pick::MuteFor(span), span.phrase())).collect()
         }
-        let hide = place.keeps_view().then(|| Entry {
-            checked: Some(place.hides_muted()),
-            ..entry(Pick::HideMuted, Sentence::Phrase(Phrase::HideMutedChannels), false, false)
-        });
-        let manages = place.manages_channels();
-        let make = [(Pick::CreateChannel, Phrase::CreateChannel), (Pick::CreateCategory, Phrase::CreateCategory)]
-            .into_iter()
-            .filter(|_| manages);
-        let invite = (place.grants().holds(proto::rules::Grant::InviteMember) && invite_channel(place).is_some())
-            .then_some((Pick::Invite, Phrase::InvitePeople));
-        let mut items: Vec<Entry> = hide.into_iter().collect();
-        for group in [make.collect::<Vec<_>>(), invite.into_iter().collect()] {
-            let ruled = !items.is_empty();
+        ServerSub::Settings => {
+            place.pages().into_iter().map(|page| SubItem::action(Pick::Page(page), page.entry().name)).collect()
+        }
+    }
+}
+
+/// The items of a server's menu `menu`, by what the server can answer now: sign out and leave need it to answer.
+/// From the pane's list, what is made there, and nothing for who does not manage the channels. Groups, each set off
+/// by a rule: what is done to the server's channels and people, its notification settings, its mute and the list's
+/// check, then what is this device's.
+fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
+    let name = place.server().shown().to_string();
+    let entry = |pick, said: Sentence, danger, rule_before| Entry {
+        pick,
+        said,
+        danger,
+        rule_before,
+        checked: None,
+        opens: false,
+        hint: None,
+    };
+    let phrase = |pick, said| entry(pick, Sentence::Phrase(said), false, false);
+    let hide = place
+        .keeps_view()
+        .then(|| Entry { checked: Some(place.hides_muted()), ..phrase(Pick::HideMuted, Phrase::HideMutedChannels) });
+    let grants = place.grants();
+    let invite = (grants.holds(proto::rules::Grant::InviteMember) && invite_channel(place).is_some())
+        .then(|| phrase(Pick::Invite, Phrase::InvitePeople));
+    let make = place.manages_channels().then(|| {
+        [phrase(Pick::CreateChannel, Phrase::CreateChannel), phrase(Pick::CreateCategory, Phrase::CreateCategory)]
+    });
+    // Groups of items, set off from each other by one rule each.
+    let ruled = |groups: Vec<Vec<Entry>>| -> Vec<Entry> {
+        let mut items = Vec::new();
+        for group in groups.into_iter().filter(|group| !group.is_empty()) {
+            let rule = !items.is_empty();
             items.extend(
                 group
                     .into_iter()
                     .enumerate()
-                    .map(|(at, (pick, said))| entry(pick, Sentence::Phrase(said), false, ruled && at == 0)),
+                    .map(|(at, item)| Entry { rule_before: item.rule_before || (rule && at == 0), ..item }),
             );
         }
-        return items;
+        items
+    };
+    if menu.from == MenuFrom::Pane {
+        if place.panel() == Panel::Lost {
+            return Vec::new();
+        }
+        return ruled(vec![
+            hide.into_iter().collect(),
+            make.into_iter().flatten().collect(),
+            invite.into_iter().collect(),
+        ]);
     }
-    let copy = entry(Pick::Copy, Sentence::Phrase(Phrase::CopyAddress), false, false);
-    let grants = place.grants();
-    let invite = (grants.holds(proto::rules::Grant::InviteMember) && invite_channel(place).is_some())
-        .then(|| entry(Pick::Invite, Sentence::Phrase(Phrase::InvitePeople), false, false));
-    let settings = (!place.pages().is_empty())
-        .then(|| entry(Pick::Settings, Sentence::Phrase(Phrase::ServerSettings), false, false));
-    let notify = entry(Pick::Notify, Sentence::Phrase(Phrase::NotificationSettings), false, false);
+    let copy = phrase(Pick::Copy, Phrase::CopyAddress);
     match place.panel() {
         Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Call | Panel::Settings | Panel::Account => {
-            [invite, settings]
-                .into_iter()
-                .flatten()
-                .chain([
-                    notify,
+            let read = (menu.unread && place.marks_server_read()).then(|| phrase(Pick::MarkRead, Phrase::MarkAsRead));
+            let settings = (!place.pages().is_empty())
+                .then(|| Entry { opens: true, ..phrase(Pick::Open(ServerSub::Settings), Phrase::ServerSettings) });
+            let mute = if muted.is_some() {
+                Entry { hint: muted, ..phrase(Pick::Unmute, Phrase::UnmuteServerItem) }
+            } else {
+                Entry { opens: true, ..phrase(Pick::Open(ServerSub::Mute), Phrase::MuteServerItem) }
+            };
+            ruled(vec![
+                read.into_iter().chain(invite).chain(settings).chain(make.into_iter().flatten()).collect(),
+                vec![phrase(Pick::Notify, Phrase::NotificationSettings)],
+                std::iter::once(mute).chain(hide).collect(),
+                vec![
                     copy,
                     entry(Pick::SignOut, Sentence::SignOutOf(name.clone()), false, true),
                     entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, false),
                     entry(Pick::Leave, Sentence::Leave(name), true, true),
-                ])
-                .collect()
+                ],
+            ])
         }
         Panel::Connecting | Panel::Lost | Panel::NotAnswering { .. } | Panel::Deleted | Panel::KeyChanged => {
             vec![copy, entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, true)]
         }
         Panel::SignedOut | Panel::NewPassword => vec![
-            entry(Pick::SignIn, Sentence::Phrase(Phrase::SignInAction), false, false),
+            phrase(Pick::SignIn, Phrase::SignInAction),
             copy,
             entry(Pick::Remove, Sentence::Phrase(Phrase::RemoveHere), false, true),
         ],
@@ -763,14 +863,15 @@ mod tests {
             "a menu puts the toast away"
         );
         let (menu, entries) = window.menu().unwrap();
-        assert_eq!(menu, Menu { place: owls_id, from: MenuFrom::Header });
+        assert_eq!(menu, Menu { place: owls_id, from: MenuFrom::Header, sub: None, unread: false });
         let said: Vec<(String, bool, bool)> =
             entries.iter().map(|entry| (entry.said.in_english(), entry.danger, entry.rule_before)).collect();
         assert_eq!(
             said.iter().map(|(said, danger, rule)| (said.as_str(), *danger, *rule)).collect::<Vec<_>>(),
             [
                 ("Notification settings", false, false),
-                ("Copy server address", false, false),
+                ("Mute server", false, true),
+                ("Copy server address", false, true),
                 ("Sign out of Night Owls", false, true),
                 ("Remove from this device", false, false),
                 ("Leave Night Owls", true, true),
@@ -893,7 +994,10 @@ mod tests {
         let clock = Clock(Instant::now());
         let (mut member, owls_id) = holding(&clock, Grants::default());
         member.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
-        assert_eq!(picks(&member), [Pick::Notify, Pick::Copy, Pick::SignOut, Pick::Remove, Pick::Leave]);
+        assert_eq!(
+            picks(&member),
+            [Pick::Notify, Pick::Open(ServerSub::Mute), Pick::Copy, Pick::SignOut, Pick::Remove, Pick::Leave]
+        );
         for (grants, creates) in
             [([Grant::InviteMember].into_iter().collect(), false), (Grant::ALL.into_iter().collect::<Grants>(), true)]
         {
@@ -906,18 +1010,23 @@ mod tests {
                 .into_iter()
                 .map(|entry| (entry.said.in_english(), entry.rule_before))
                 .collect();
+            let made_here = [("Create channel".to_string(), false), ("Create category".into(), false)];
+            let expected: Vec<(String, bool)> =
+                [("Invite people".to_string(), false), ("Server settings".into(), false)]
+                    .into_iter()
+                    .chain(made_here.into_iter().filter(|_| creates))
+                    .chain([
+                        ("Notification settings".into(), true),
+                        ("Mute server".into(), true),
+                        ("Copy server address".into(), true),
+                        ("Sign out of Night Owls".into(), true),
+                        ("Remove from this device".into(), false),
+                        ("Leave Night Owls".into(), true),
+                    ])
+                    .collect();
             assert_eq!(
-                said,
-                [
-                    ("Invite people".to_string(), false),
-                    ("Server settings".into(), false),
-                    ("Notification settings".into(), false),
-                    ("Copy server address".into(), false),
-                    ("Sign out of Night Owls".into(), true),
-                    ("Remove from this device".into(), false),
-                    ("Leave Night Owls".into(), true),
-                ],
-                "nothing made here: that is the list's own menu, and the settings'"
+                said, expected,
+                "invite, settings and what is made, then notifications, the mute, then this device's"
             );
             // The list's menu, a right press where no row is: what is made there, for Manage channels alone.
             window.update(Message::CloseMenu, clock.at());
@@ -938,7 +1047,7 @@ mod tests {
     fn a_word_taken_closes_the_settings_and_the_menu_no_longer_offers_them() {
         let clock = Clock(Instant::now());
         let (mut window, owls_id) = inviter(&clock);
-        let todo = window.update(Message::Pick(owls_id, Pick::Settings), clock.at());
+        let todo = window.update(Message::Pick(owls_id, Pick::Page(Page::Invites)), clock.at());
         assert!(
             matches!(&todo[..], [Ask::At(_, ask1)] if crate::harness::is(ask1, crate::harness::Op::ListInvites)),
             "{todo:?}"
@@ -955,7 +1064,7 @@ mod tests {
         );
         assert_eq!(window.open().unwrap().panel(), Panel::Discussion);
         window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
-        assert!(!picks(&window).contains(&Pick::Settings) && !picks(&window).contains(&Pick::Invite));
+        assert!(!picks(&window).contains(&Pick::Open(ServerSub::Settings)) && !picks(&window).contains(&Pick::Invite));
         tell(&mut window, &clock, owls_id, place::Message::Page(place::PageMessage::CloseSettings));
     }
 
@@ -1227,5 +1336,119 @@ mod tests {
             matches!(manager.dialog().map(Dialog::asking), Some(Asking::MakeChannel(_))),
             "its kind and name are asked"
         );
+    }
+
+    fn shown(window: &Window) -> Vec<(Pick, bool, Option<bool>)> {
+        window.menu().unwrap().1.iter().map(|entry| (entry.pick, entry.rule_before, entry.checked)).collect()
+    }
+
+    #[test]
+    fn mark_as_read_leads_while_something_is_unread_stays_as_it_opened_and_asks_the_whole_server_once() {
+        use crate::harness::{Op, is};
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting_read(&clock, 0, 3);
+        window.update(Message::Menu(owls_id, MenuFrom::Rail), clock.at());
+        assert!(!picks(&window).contains(&Pick::MarkRead), "a server that cannot read it all has no such item");
+        window.update(Message::CloseMenu, clock.at());
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        window.update(Message::Menu(owls_id, MenuFrom::Rail), clock.at());
+        assert_eq!(picks(&window)[0], Pick::MarkRead, "first, with an unread channel");
+        let todo = window.update(Message::Pick(owls_id, Pick::MarkRead), clock.at());
+        assert!(matches!(&todo[..], [Ask::At(at, ask)] if *at == owls_id && is(ask, Op::MarkServerRead)), "{todo:?}");
+        assert!(window.menu().is_none(), "the menu closes");
+
+        let (mut read, owls_id) = crate::harness::chatting(&clock);
+        crate::harness::offering(&mut read, &clock, owls_id, &[Feature::ChannelListView]);
+        read.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        assert!(!picks(&read).contains(&Pick::MarkRead), "nothing unread, no item");
+        let todo = read.update(Message::Pick(owls_id, Pick::MarkRead), clock.at());
+        assert!(todo.is_empty(), "an item not offered does nothing: {todo:?}");
+    }
+
+    #[test]
+    fn a_whole_server_read_refused_says_one_line() {
+        use proto::chatkord_v1::{ErrorCode, Feature};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting_read(&clock, 0, 3);
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        let answer =
+            place::Message::Read(crate::ReadMessage::Marked(Err(crate::harness::refused(ErrorCode::Internal))));
+        tell(&mut window, &clock, owls_id, answer);
+        assert!(window.toast().is_some(), "the refusal is told in a line");
+    }
+
+    #[test]
+    fn a_servers_mute_opens_its_durations_mutes_for_one_and_unmute_says_how_long() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting(&clock);
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Notify(crate::NotifyMessage::Read(Ok(crate::Notifying::default()))),
+        );
+        window.update(Message::Menu(owls_id, MenuFrom::Rail), clock.at());
+        assert!(window.menu_sub().is_none());
+        window.update(Message::Pick(owls_id, Pick::Open(ServerSub::Mute)), clock.at());
+        let sub = window.menu_sub().expect("its durations");
+        let (from, entries) = (sub.from, window.menu().unwrap().1);
+        assert_eq!(entries[from].pick, Pick::Open(ServerSub::Mute));
+        let durations: Vec<Pick> = sub.items.iter().map(|item| item.pick).collect();
+        assert_eq!(durations, crate::MuteFor::ALL.map(Pick::MuteFor), "the durations a channel's mute has");
+        window.update(Message::Pick(owls_id, Pick::Open(ServerSub::Mute)), clock.at());
+        assert!(window.menu_sub().is_none(), "asked again, it closes");
+        window.update(Message::Pick(owls_id, Pick::Open(ServerSub::Mute)), clock.at());
+        let todo = window.update(Message::Pick(owls_id, Pick::MuteFor(crate::MuteFor::Hour)), clock.at());
+        assert!(
+            todo.iter().any(|ask| matches!(ask, Ask::At(at, ask) if *at == owls_id && ask.op().is_some())),
+            "{todo:?}"
+        );
+        assert!(window.menu().is_none());
+        assert!(window.place(owls_id).unwrap().server_muted(crate::harness::WALL));
+
+        window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        let entry = window.menu().unwrap().1.into_iter().find(|entry| entry.pick == Pick::Unmute).expect("Unmute");
+        assert_eq!(entry.said.in_english(), "Unmute server");
+        assert!(entry.hint.is_some_and(|hint| hint.in_english().starts_with("Muted until")), "how long it stays");
+        let todo = window.update(Message::Pick(owls_id, Pick::Unmute), clock.at());
+        assert!(todo.iter().any(|ask| matches!(ask, Ask::At(..))), "{todo:?}");
+        assert!(!window.place(owls_id).unwrap().server_muted(crate::harness::WALL));
+    }
+
+    #[test]
+    fn the_settings_are_a_submenu_of_the_pages_the_account_may_open_and_a_page_opens_it() {
+        let clock = Clock(Instant::now());
+        let grants: Grants = [Grant::ManageServer, Grant::ManageRoles, Grant::InviteMember].into_iter().collect();
+        let (mut window, owls_id) = holding(&clock, grants);
+        window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        window.update(Message::Pick(owls_id, Pick::Open(ServerSub::Settings)), clock.at());
+        let sub = window.menu_sub().expect("its pages");
+        let pages: Vec<Pick> = sub.items.iter().map(|item| item.pick).collect();
+        assert_eq!(
+            pages,
+            [Page::Overview, Page::Roles, Page::About, Page::Invites].map(Pick::Page),
+            "in the settings' own order, each by its grant"
+        );
+        assert!(window.menu().is_some(), "opening a submenu leaves the menu open");
+        window.update(Message::Pick(owls_id, Pick::Page(Page::Roles)), clock.at());
+        assert!(window.menu().is_none());
+        assert_eq!(window.open().unwrap().settings().map(crate::ServerSettings::page), Some(Page::Roles));
+    }
+
+    #[test]
+    fn the_servers_menu_checks_hide_muted_after_its_mute_where_the_server_keeps_the_view() {
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = holding(&clock, Grants::default());
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::ChannelListView]);
+        window.update(Message::Menu(owls_id, MenuFrom::Rail), clock.at());
+        let rows = shown(&window);
+        assert_eq!(rows[1], (Pick::Open(ServerSub::Mute), true, None));
+        assert_eq!(rows[2], (Pick::HideMuted, false, Some(false)), "the same check the list's menu has");
+        window.update(Message::Pick(owls_id, Pick::HideMuted), clock.at());
+        assert!(window.place(owls_id).unwrap().hides_muted());
+        window.update(Message::Menu(owls_id, MenuFrom::Pane), clock.at());
+        assert_eq!(window.menu().unwrap().1[0].checked, Some(true), "one owner: the list's menu shows it too");
     }
 }

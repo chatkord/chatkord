@@ -1251,7 +1251,7 @@ fn overview_page(picking: bool, typed: Option<&str>) -> Window {
     let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
     let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
     tell(&mut window, id, PlaceMessage::Server(greeted));
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     if let Some(typed) = typed {
         let name = screens::OverviewMessage::Name(typed.into());
         tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Overview(name)));
@@ -2430,6 +2430,34 @@ fn owner_menu() -> Window {
     window
 }
 
+/// The owner's menu at a server that keeps the list's view, with unread channels: Mark as read first, the list's check
+/// after the mute.
+fn owner_menu_unread() -> Window {
+    let mut window = owner_with_unread();
+    let id = first(&window);
+    harness::offering(&mut window, &Clock(Instant::now()), id, &[proto::chatkord_v1::Feature::ChannelListView]);
+    window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+    window
+}
+
+/// The owner's menu with the submenu `open` beside it.
+fn owner_menu_sub(open: screens::ServerSub) -> Window {
+    let mut window = owner_menu();
+    let id = first(&window);
+    window.update(WindowMessage::Pick(id, Pick::Open(open)), now());
+    window
+}
+
+/// The owner's menu at a server muted for an hour: Unmute server, and until when.
+fn owner_menu_muted() -> Window {
+    let (mut window, id) = owner();
+    let read = screens::NotifyMessage::Read(Ok(screens::Notifying::default()));
+    tell(&mut window, id, PlaceMessage::Notify(read));
+    tell(&mut window, id, PlaceMessage::Notify(screens::NotifyMessage::MuteServer(screens::MuteFor::Hour)));
+    window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+    window
+}
+
 /// The invite dialog on its link view: the link is made.
 fn inviting() -> Window {
     let (mut window, id) = owner();
@@ -2487,7 +2515,7 @@ const INVITE_ENDS: i64 = 1_793_491_200;
 /// The first invite lists a limit and an end, the second neither.
 fn invites_page() -> Window {
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
     let row = |id: &str, uses, most_uses, expires_at, note: Option<&str>| proto::chatkord_v1::InviteSummary {
         invite_id: id.into(),
@@ -2505,7 +2533,7 @@ fn invites_page() -> Window {
 /// The invites page with no invite on it.
 fn invites_page_empty() -> Window {
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invites(Ok(Vec::new()))));
     window
@@ -2514,7 +2542,7 @@ fn invites_page_empty() -> Window {
 /// The invites page whose list the server did not give.
 fn invites_page_failed() -> Window {
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(Page::Invites)));
     tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Invites(Err(terms::LinkError::Timeout))));
     window
@@ -2883,7 +2911,7 @@ fn reset_done() -> Window {
 fn transfer_asked_at(asked: &Clock) -> Window {
     let (mut window, id) = owner();
     harness::people_listed(&mut window, &Clock(Instant::now()), id);
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     for message in [TransferMessage::Pick(harness::member("grace")), TransferMessage::Ask] {
         let message = screens::PageMessage::Overview(OverviewMessage::Transfer(message));
         harness::tell(&mut window, asked, id, PlaceMessage::Page(message));
@@ -3781,6 +3809,11 @@ fn rail_and_panel() -> Part<'static> {
     Part::component("RailRegion").span(Part::component("UserPanelRegion"))
 }
 
+/// A menu and the submenu open beside it.
+fn menu_and_sub() -> Part<'static> {
+    Part::component("MenuCard").span(Part::component("Submenu")).layered()
+}
+
 /// A person's popover with an administrator's rows, from the card to its last row.
 fn person_popover() -> Part<'static> {
     Part::component("PersonCard").span(Part::control(ITEM, "Take out of voice")).layered()
@@ -3808,6 +3841,10 @@ fn states() -> Vec<State> {
         ("adding", Some(panel()), || adding(None)),
         ("adding-typed", Some(panel()), || adding(Some("chat.example.invalid"))),
         ("owner-menu", Some(Part::component("MenuCard").layered()), owner_menu),
+        ("owner-menu-unread", Some(Part::component("MenuCard").layered()), owner_menu_unread),
+        ("owner-menu-settings", Some(menu_and_sub()), || owner_menu_sub(screens::ServerSub::Settings)),
+        ("owner-menu-mute", Some(menu_and_sub()), || owner_menu_sub(screens::ServerSub::Mute)),
+        ("owner-menu-muted", Some(Part::component("MenuCard").layered()), owner_menu_muted),
         ("inviting", Some(panel()), inviting),
         ("inviting-settings", Some(panel()), inviting_settings),
         ("invites-page", Some(Part::component("SettingsContent")), invites_page),
@@ -3995,7 +4032,7 @@ fn overview_picture(stage: &Stage) -> Window {
     let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
     tell(&mut window, id, PlaceMessage::Server(greeted));
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::PictureReady(owl)));
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     if matches!(stage, Stage::Held) {
         return window;
     }
@@ -4336,7 +4373,7 @@ fn shows_text_at(drawn: &Drawn, size: PhysicalSize, said: &str) -> bool {
 fn about_shows_the_servers_release_and_protocol_in_the_card_the_clients_about_draws() {
     let size = tall();
     let (mut window, id) = owner();
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     let mut drawn = Drawn::new(window, Scheme::Dark, size);
     settle(&mut drawn);
     assert!(!says_at(&drawn, size, "Version"), "Overview holds no release");
@@ -4468,7 +4505,7 @@ fn server_settings() -> (Window, PlaceId) {
     let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
     harness::every_switch_on(&mut window, &Clock(Instant::now()), id);
-    window.update(WindowMessage::Pick(id, Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     (window, id)
 }
 

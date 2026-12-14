@@ -1557,7 +1557,7 @@ fn reading_general(window: &mut Window) {
 /// Night Owls's server settings as its owner opens them, over #general.
 fn settings_opened(window: &mut Window) {
     let owls = owls_of(window);
-    window.update(WindowMessage::Pick(owls, Pick::Settings), moment());
+    window.update(WindowMessage::Pick(owls, Pick::Page(screens::Page::Overview)), moment());
 }
 
 /// What the Hosts role holds, which is every word.

@@ -91,6 +91,11 @@ pub(crate) fn set_view(fold: &[CategoryId], unfold: &[CategoryId], hide_muted: O
     })
 }
 
+/// Marks every channel and followed thread of the server read.
+pub(crate) fn mark_server_read() -> Ask {
+    op(wire::MarkServerRead {}, |answer| ReadMessage::Marked(done(answer)))
+}
+
 /// This account's conversations.
 pub(crate) fn list_conversations() -> Ask {
     op(wire::ListConversations {}, TalkMessage::Conversations)

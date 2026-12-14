@@ -63,6 +63,7 @@ mod painted;
 mod profiles;
 mod roster;
 mod server;
+mod server_read;
 mod session;
 mod shown;
 mod talk;
@@ -95,6 +96,7 @@ pub use pages::*;
 pub use profiles::{Banner, MemberProfile, ProfileState, Profiles};
 pub use roster::*;
 pub use server::*;
+pub use server_read::ReadMessage;
 pub use session::*;
 pub use talk::*;
 pub use view::{ListView, ViewMessage};
@@ -311,6 +313,8 @@ pub enum Message {
     Favourites(FavouritesMessage),
     /// About how the account keeps the channel list here.
     View(ViewMessage),
+    /// About the whole server marked read.
+    Read(ReadMessage),
     /// About the members every member sees.
     People(PeopleMessage),
     /// From the members column.
@@ -345,6 +349,7 @@ family!(
     NotifyMessage => Notify,
     FavouritesMessage => Favourites,
     ViewMessage => View,
+    ReadMessage => Read,
     PeopleMessage => People,
     RosterMessage => Roster,
     PageMessage => Page,
@@ -682,6 +687,7 @@ impl Place {
             Message::Notify(message) => self.on_notify(message, at),
             Message::Favourites(message) => self.on_favourites(message),
             Message::View(message) => self.on_view(message, &mut told),
+            Message::Read(message) => self.on_read(message, &mut told),
             Message::People(message) => self.on_people(message),
             Message::Roster(message) => self.on_roster(message),
             Message::Call(message) => self.on_call(message, &mut told, at),

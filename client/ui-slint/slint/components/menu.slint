@@ -283,6 +283,8 @@ export component MenuEntryRow inherits VerticalLayout {
     in property <image> icon;
     /// As `ListRow`'s.
     in property <bool> highlighted;
+    /// As `ListRow`'s.
+    in property <bool> enabled: true;
     in property <int> place: -1;
     out property <bool> hovered: row.hovered;
     callback clicked();
@@ -300,6 +302,7 @@ export component MenuEntryRow inherits VerticalLayout {
         icon: root.icon;
         ticks-first: root.ticks-first;
         highlighted: root.highlighted;
+        enabled: root.enabled;
         place: root.place;
         clicked => {
             root.clicked();

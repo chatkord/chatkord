@@ -657,7 +657,7 @@ pub(super) fn looks(chosen: bool, menu: bool, unread: bool) -> (TileLook, TileLo
 }
 
 /// What `place`'s whole server is muted until, if it is.
-fn mute_of(place: &Place, wall: i64) -> Option<Mute> {
+pub(super) fn mute_of(place: &Place, wall: i64) -> Option<Mute> {
     place.notify.as_ref().and_then(|notify| notify.server.mute).filter(|mute| mute.holds_at(wall))
 }
 

@@ -1800,3 +1800,7 @@ expand-all-categories = Alle Kategorien ausklappen
 duplicate-channel = Kanal duplizieren
 duplicate-note = Der neue Kanal übernimmt die Berechtigungen von #{ $name }.
 duplicate-voice-note = Der neue Sprachkanal übernimmt die Berechtigungen und das Nutzerlimit von #{ $name }.
+mute-server-item = Server stummschalten
+unmute-server-item = Server-Stummschaltung aufheben
+mark-all-servers-read = Alle Server als gelesen markieren
+mark-folder-as-read = Ordner als gelesen markieren

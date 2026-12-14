@@ -1,7 +1,8 @@
 //! The menus over the Favourites place: a favourite's, a category's, the list's own and the header's popout, and what
 //! each item does. Every change is made on the server that keeps the entry; a category is every server's of its name.
 
-use super::menu::{ListPick, ListSub, Opened, SubItem};
+use super::menu::{ListPick, ListSub, Opened};
+use super::submenu::{SubItem, SubMenu};
 use super::*;
 use crate::place::{Edit, Target};
 
@@ -84,19 +85,6 @@ pub struct FavouriteMenuItem {
     pub checked: Option<bool>,
 }
 
-/// An item of a Favourites submenu, as it is drawn.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FavouriteSubItem {
-    /// What choosing it does.
-    pub pick: FavouritePick,
-    /// Its words: a phrase, or a category's own name.
-    pub said: Sentence,
-    /// What is written beside it.
-    pub note: Option<Phrase>,
-    /// The one taken, of a submenu of choices; none of a submenu of actions.
-    pub chosen: Option<bool>,
-}
-
 /// A Favourites menu as drawn: what it is open on, its title and its items.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FavouriteMenuView {
@@ -106,8 +94,8 @@ pub struct FavouriteMenuView {
     pub title: String,
     /// Its items, in order.
     pub items: Vec<FavouriteMenuItem>,
-    /// The place of the item the open submenu hangs from, and its items.
-    pub sub: Option<(usize, Vec<FavouriteSubItem>)>,
+    /// The submenu open beside it, if one is.
+    pub sub: Option<SubMenu<FavouritePick>>,
 }
 
 fn action(pick: FavouritePick, said: Phrase) -> FavouriteMenuItem {
@@ -248,7 +236,7 @@ impl Window {
                     let listed = match (open, target) {
                         (FavouriteSub::Move, _) => moves
                             .into_iter()
-                            .map(|destination| FavouriteSubItem {
+                            .map(|destination| SubItem {
                                 said: match &destination {
                                     Some(name) => Sentence::Said(name.clone()),
                                     None => Sentence::Phrase(Phrase::Uncategorized),
@@ -264,7 +252,7 @@ impl Window {
                         }
                         (FavouriteSub::Mute | FavouriteSub::Notify, Target::Conversation(_)) => return None,
                     };
-                    Some((from, listed))
+                    Some(SubMenu { from, items: listed })
                 });
                 (item.name.clone(), shown, sub)
             }
@@ -295,16 +283,8 @@ impl Window {
             .collect()
     }
 
-    fn sub_of(&self, place: &Place, channel: &ChannelId, open: ListSub) -> Vec<FavouriteSubItem> {
-        menu::sub_items(place, channel, open)
-            .into_iter()
-            .map(|SubItem { pick, said, note, chosen }| FavouriteSubItem {
-                pick: FavouritePick::Channel(pick),
-                said: Sentence::Phrase(said),
-                note,
-                chosen,
-            })
-            .collect()
+    fn sub_of(&self, place: &Place, channel: &ChannelId, open: ListSub) -> Vec<SubItem<FavouritePick>> {
+        menu::sub_items(place, channel, open).into_iter().map(|item| item.map(FavouritePick::Channel)).collect()
     }
 
     /// A channel favourite's menu groups after its own: the channel's mute and notifications, then what whoever
@@ -334,8 +314,8 @@ impl Window {
     /// that opens a submenu leaves the menu open.
     pub(super) fn on_favourites_pick(&mut self, pick: FavouritePick, at: Moment) -> Vec<Ask> {
         let Some(open) = self.favourites_menu() else { return Vec::new() };
-        let offered = open.items.iter().any(|item| item.pick == pick)
-            || open.sub.as_ref().is_some_and(|(_, items)| items.iter().any(|item| item.pick == pick));
+        let offered =
+            open.items.iter().any(|item| item.pick == pick) || open.sub.as_ref().is_some_and(|sub| sub.offers(&pick));
         if !offered {
             return Vec::new();
         }
@@ -495,8 +475,8 @@ mod tests {
         window.update(Message::FavouritesMenu(FavouriteOn::Row(owls, channel("lounge"))), clock.at());
         window.update(Message::FavouritesPick(FavouritePick::Open(FavouriteSub::Move)), clock.at());
         let sub = window.favourites_menu().and_then(|menu| menu.sub).expect("its submenu is open");
-        assert_eq!(sub.1.iter().map(|item| item.pick.clone()).collect::<Vec<_>>(), [FavouritePick::MoveTo(None)]);
-        assert_eq!(sub.1[0].said, Sentence::Phrase(Phrase::Uncategorized));
+        assert_eq!(sub.items.iter().map(|item| item.pick.clone()).collect::<Vec<_>>(), [FavouritePick::MoveTo(None)]);
+        assert_eq!(sub.items[0].said, Sentence::Phrase(Phrase::Uncategorized));
         window.update(Message::FavouritesPick(FavouritePick::MoveTo(None)), clock.at());
         settle(&mut window, &clock);
         assert!(window.favourites_menu().is_none(), "choosing closes it");

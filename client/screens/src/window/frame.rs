@@ -672,7 +672,7 @@ mod tests {
             assert!(!window.page_shown(), "the open server's picture only leaves");
             assert_eq!(window.open().unwrap().panel(), Panel::Discussion);
         }
-        window.update(Message::Pick(owls, Pick::Settings), clock.at());
+        window.update(Message::Pick(owls, Pick::Page(crate::settings::Page::Overview)), clock.at());
         tell(&mut window, &clock, books, page(place::PageMessage::OpenAccount(crate::AccountPage::Account)));
         window.update(Message::Rail(books), clock.at());
         assert_eq!(window.open().map(Place::id), Some(books));

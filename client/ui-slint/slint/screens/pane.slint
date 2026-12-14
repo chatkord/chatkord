@@ -775,6 +775,10 @@ component Header inherits Rectangle {
         clicked => {
             root.clicked();
         }
+        // A right press opens the same menu, hanging from the header.
+        menu(x, y) => {
+            root.clicked();
+        }
     }
     Rectangle {
         PaneHeader {

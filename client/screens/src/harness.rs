@@ -358,7 +358,7 @@ pub fn overview_open(clock: &Clock) -> (Window, PlaceId) {
         }),
     );
     window.update(Message::Open(owls), clock.at());
-    window.update(Message::Pick(owls, Pick::Settings), clock.at());
+    window.update(Message::Pick(owls, Pick::Page(crate::settings::Page::Overview)), clock.at());
     (window, owls)
 }
 

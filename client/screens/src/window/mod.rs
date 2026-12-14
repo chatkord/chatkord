@@ -85,10 +85,12 @@ mod rail_folders;
 mod remembered;
 mod row_menu;
 mod seen;
+mod servers_read;
 mod settings_list;
 mod settings_rows;
 mod settings_search;
 mod spy;
+mod submenu;
 mod topic_dialog;
 mod tray;
 mod unsaved;
@@ -123,10 +125,10 @@ pub use favourites::{FavouriteFailure, FavouriteItem, FavouriteSection, Favourit
 pub use favourites_dialog::{AddMessage, AddRow, AddView, AddingFavourites, FavouriteNamed, FavouriteNaming};
 pub use favourites_drag::FavouriteDrop;
 pub use favourites_menu::{
-    FavouriteMenu, FavouriteMenuItem, FavouriteMenuView, FavouriteOn, FavouritePick, FavouriteSub, FavouriteSubItem,
+    FavouriteMenu, FavouriteMenuItem, FavouriteMenuView, FavouriteOn, FavouritePick, FavouriteSub,
 };
 pub use favourites_skeleton::{SkeletonCategory, favourites_skeleton};
-pub use folder_menu::{FolderMenuView, FolderPick};
+pub use folder_menu::{FolderEntry, FolderMenuView, FolderPick};
 pub use folder_settings::{FolderSettings, FolderSettingsView};
 use frame::Folded;
 pub use frame::{MobilePage, Tab, Tabs};
@@ -134,8 +136,7 @@ pub use home::{HomeEntry, HomePick, HomeRow, HomeView};
 pub use language::LanguageSaid;
 pub use links::{Clicked, RoleShown};
 pub use menu::{
-    Entry, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem,
-    SubMenuView,
+    Entry, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, ServerSub,
 };
 pub use message::{Ask, Message, NotCopied};
 pub use more_menu::{MoreItem, MoreMenu, MoreMenuView};
@@ -161,6 +162,7 @@ pub use settings_list::{
 };
 pub use settings_search::{Found, FoundItem, PageFound, SearchMessage};
 pub use spy::{ScrollTo, SpyMessage};
+pub use submenu::{SubItem, SubMenu};
 pub use topic_dialog::{OpenTopic, TopicView};
 pub use unsaved::{Unsaved, UnsavedMessage};
 pub use user_panel::{PanelLine, UserPanelView};

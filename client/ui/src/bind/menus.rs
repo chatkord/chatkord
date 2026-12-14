@@ -128,6 +128,7 @@ fn item(label: SharedString) -> SheetItemView {
         place: 0,
         glyph: SheetGlyph::None,
         sub: ModelRc::default(),
+        hint: SharedString::default(),
     }
 }
 
@@ -189,6 +190,16 @@ fn tool_glyph(slot: Slot) -> SheetGlyph {
     }
 }
 
+/// An item of a submenu as the sheet draws it, at `place` among the sheet's items: one for every menu's submenu.
+fn sub_view<P>(words: &words::Words, under: &screens::SubItem<P>, place: usize) -> SheetSubView {
+    SheetSubView {
+        label: said(words.say(&under.said)),
+        note: under.note.map(|note| phrase(words, note)).unwrap_or_default(),
+        chosen: under.chosen.unwrap_or(false),
+        place: i32::try_from(place).unwrap_or(i32::MAX),
+    }
+}
+
 /// The sheet of actions open now.
 fn sheet(window: &Window) -> Sheet {
     let words = window.words();
@@ -199,25 +210,34 @@ fn sheet(window: &Window) -> Sheet {
             .find(|place| place.id() == menu.place)
             .map(|place| said(place.server().shown()))
             .unwrap_or_default();
-        let (items, does): (Vec<_>, Vec<_>) = entries
-            .iter()
-            .map(|entry| {
-                let shown = SheetItemView {
-                    danger: entry.danger,
-                    rule_before: entry.rule_before,
-                    boxed: entry.checked.is_some(),
-                    chosen: entry.checked == Some(true),
-                    ..item(said(words.say(&entry.said)))
-                };
-                (shown, Does::Server(menu.place, entry.pick))
-            })
-            .unzip();
+        let sub_menu = window.menu_sub();
+        let (mut items, mut sub, mut sub_from, mut does) = (Vec::new(), Vec::new(), None, Vec::new());
+        for (at, entry) in entries.iter().enumerate() {
+            items.push(SheetItemView {
+                danger: entry.danger,
+                rule_before: entry.rule_before,
+                opens: entry.opens,
+                boxed: entry.checked.is_some(),
+                chosen: entry.checked == Some(true),
+                hint: entry.hint.as_ref().map(|hint| said(words.say(hint))).unwrap_or_default(),
+                place: i32::try_from(does.len()).unwrap_or(i32::MAX),
+                ..item(said(words.say(&entry.said)))
+            });
+            does.push(Does::Server(menu.place, entry.pick));
+            if let Some(open) = sub_menu.as_ref().filter(|open| open.from == at) {
+                sub_from = Some(at);
+                for under in &open.items {
+                    sub.push(sub_view(words, under, does.len()));
+                    does.push(Does::Server(menu.place, under.pick));
+                }
+            }
+        }
         return Sheet {
             open: true,
             title,
-            items: numbered(items),
-            sub: Vec::new(),
-            sub_from: None,
+            items,
+            sub,
+            sub_from,
             does,
             closes: Closes::Window,
             mobile: false,
@@ -259,15 +279,10 @@ fn sheet(window: &Window) -> Sheet {
                 ..item(said(words.say(&listed.said)))
             });
             does.push(Does::Favourite(listed.pick.clone()));
-            if let Some((_, under)) = open.sub.as_ref().filter(|(from, _)| *from == at) {
+            if let Some(under) = open.sub.as_ref().filter(|under| under.from == at) {
                 sub_from = Some(at);
-                for listed in under {
-                    sub.push(SheetSubView {
-                        label: said(words.say(&listed.said)),
-                        note: listed.note.map(|note| phrase(words, note)).unwrap_or_default(),
-                        chosen: listed.chosen.unwrap_or(false),
-                        place: i32::try_from(does.len()).unwrap_or(i32::MAX),
-                    });
+                for listed in &under.items {
+                    sub.push(sub_view(words, listed, does.len()));
                     does.push(Does::Favourite(listed.pick.clone()));
                 }
             }
@@ -304,12 +319,7 @@ fn sheet(window: &Window) -> Sheet {
             if let Some(open_sub) = open.sub.as_ref().filter(|sub| sub.from == at) {
                 sub_from = Some(at);
                 for under in &open_sub.items {
-                    sub.push(SheetSubView {
-                        label: phrase(words, under.said),
-                        note: under.note.map(|note| phrase(words, note)).unwrap_or_default(),
-                        chosen: under.chosen.unwrap_or(false),
-                        place: i32::try_from(does.len()).unwrap_or(i32::MAX),
-                    });
+                    sub.push(sub_view(words, under, does.len()));
                     does.push(Does::List(place, key.clone(), under.pick));
                 }
             }
@@ -598,13 +608,20 @@ fn home_menu(window: &Window, kept: &mut Kept) -> HomeMenuView {
                 disabled: entry.disabled,
                 switch: entry.checked.is_some(),
                 on: entry.checked == Some(true),
+                rule_before: false,
             };
             (RailPick::Home(entry.pick), view)
         });
         (phrase(words, Phrase::TabHome), entries.collect())
     } else if let Some(open) = window.folder_menu() {
-        let entries = open.entries.iter().map(|&(pick, said)| {
-            (RailPick::Folder(pick), HomeEntryView { label: phrase(words, said), ..HomeEntryView::default() })
+        let entries = open.entries.iter().map(|entry| {
+            let view = HomeEntryView {
+                label: phrase(words, entry.said),
+                disabled: entry.disabled,
+                rule_before: entry.rule_before,
+                ..HomeEntryView::default()
+            };
+            (RailPick::Folder(entry.pick), view)
         });
         (said(&open.name), entries.collect())
     } else {

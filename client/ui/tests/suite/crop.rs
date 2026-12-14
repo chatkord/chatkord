@@ -86,7 +86,7 @@ fn each_picture_names_what_the_crop_saves() {
     let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
     let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
     tell(&mut window, id, PlaceMessage::Server(greeted));
-    window.update(WindowMessage::Pick(id, screens::Pick::Settings), now());
+    window.update(WindowMessage::Pick(id, screens::Pick::Page(screens::Page::Overview)), now());
     tell(&mut window, id, PlaceMessage::Page(PageMessage::Picture(Row::Choose)));
     let mut drawn = shown(window);
     row(&mut drawn, id, Row::Picked(Picked::File(vec![0; 16])));
@@ -145,7 +145,7 @@ fn cropping(of: Cropping) -> Drawn {
             let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
             let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
             tell(&mut window, id, PlaceMessage::Server(greeted));
-            window.update(WindowMessage::Pick(id, screens::Pick::Settings), now());
+            window.update(WindowMessage::Pick(id, screens::Pick::Page(screens::Page::Overview)), now());
             let asked = match of {
                 Cropping::ServerBanner => PageMessage::Overview(screens::OverviewMessage::Banner(Row::Choose)),
                 _ => PageMessage::Picture(Row::Choose),

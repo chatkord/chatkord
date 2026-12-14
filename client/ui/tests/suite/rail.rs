@@ -150,6 +150,20 @@ fn home_opens_on_a_press_and_asks_for_its_menu_on_a_right_press_and_the_menu_key
 }
 
 #[test]
+fn homes_menu_is_the_reference_with_mark_all_servers_read_last_and_off_while_none_is_unread() {
+    for scheme in Scheme::ALL {
+        let mut drawn = drawn_in(listed(voices()), scheme);
+        go(&mut drawn, WindowMessage::HomeMenu);
+        crate::common::pointer_gone(&mut drawn);
+        let menu = drawn.shown.component().global::<ui::Menus<'_>>().get_home();
+        let last = menu.entries.iter().last().expect("its entries");
+        assert_eq!((last.label.as_str(), last.disabled), (WORDS.phrase(Phrase::MarkAllServersRead).as_ref(), true));
+        let menu = headless::Part::component("MenuCard").layered();
+        drawn.matches_part(&menu, &format!("rail-home-menu-{scheme:?}").to_lowercase());
+    }
+}
+
+#[test]
 fn an_unread_conversation_stands_under_home_and_a_press_opens_it_at_home() {
     let (window, owls) = with_unread_conversation();
     let drawn = shown(window);

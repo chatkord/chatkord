@@ -134,6 +134,8 @@ pub enum NotifyMessage {
     CloseMuteMenu,
     /// The server muted for a while.
     MuteServer(MuteFor),
+    /// The server's menu: its mute turned off.
+    UnmuteServer,
     /// "Notify me about", chosen.
     ServerLevel(Level),
     /// "Suppress @everyone and @here" switched.
@@ -223,6 +225,7 @@ impl Place {
                 }
                 self.change_server(|server| server.mute = Some(span.from(at.wall)))
             }
+            NotifyMessage::UnmuteServer => self.change_server(|server| server.mute = None),
             NotifyMessage::ServerLevel(level) => self.change_server(|server| server.level = level),
             NotifyMessage::SuppressEveryone => {
                 self.change_server(|server| server.suppress_everyone = !server.suppress_everyone)

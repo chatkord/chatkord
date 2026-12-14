@@ -127,7 +127,7 @@ fn server_settings(page: screens::Page) -> screens::Window {
     let identity = terms::ServerIdentity { name: Some("Night Owls".into()), colour: None, picture: None };
     let greeted = screens::ServerMessage::Greeted { identity, limits: terms::FileLimits::default() };
     crate::fixtures::tell(&mut window, id, screens::PlaceMessage::Server(greeted));
-    drop(window.update(WindowMessage::Pick(id, screens::Pick::Settings), now()));
+    drop(window.update(WindowMessage::Pick(id, screens::Pick::Page(screens::Page::Overview)), now()));
     crate::fixtures::tell(&mut window, id, screens::PlaceMessage::Page(screens::PageMessage::Settings(page)));
     window
 }

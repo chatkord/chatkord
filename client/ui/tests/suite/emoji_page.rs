@@ -45,7 +45,7 @@ fn page(emoji: Vec<ServerEmoji>) -> Window {
     for added in emoji {
         harness::tell(&mut window, &clock, owls, PlaceMessage::Emoji(EmojiMessage::Added(added)));
     }
-    window.update(WindowMessage::Pick(owls, Pick::Settings), clock.at());
+    window.update(WindowMessage::Pick(owls, Pick::Page(screens::Page::Overview)), clock.at());
     harness::tell(&mut window, &clock, owls, PlaceMessage::Page(PageMessage::Settings(Page::Emoji)));
     window
 }

@@ -1159,7 +1159,7 @@ fn tall_in(window: Window, scheme: design::Scheme) -> Drawn {
 /// The invites page listing `listed`.
 fn invites_listing(listed: Vec<proto::chatkord_v1::InviteSummary>) -> Window {
     let (mut window, id) = owner();
-    let _ = window.update(WindowMessage::Pick(id, screens::Pick::Settings), now());
+    let _ = window.update(WindowMessage::Pick(id, screens::Pick::Page(screens::Page::Overview)), now());
     tell(&mut window, id, PlaceMessage::Page(PageMessage::Settings(screens::Page::Invites)));
     tell(&mut window, id, PlaceMessage::Page(PageMessage::Invites(Ok(listed))));
     window

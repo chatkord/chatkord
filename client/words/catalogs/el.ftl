@@ -1800,3 +1800,7 @@ expand-all-categories = Ανάπτυξη όλων των κατηγοριών
 duplicate-channel = Αντιγραφή καναλιού
 duplicate-note = Το νέο κανάλι θα χρησιμοποιεί τα δικαιώματα του #{ $name }.
 duplicate-voice-note = Το νέο φωνητικό κανάλι θα χρησιμοποιεί τα δικαιώματα και το όριο χρηστών του #{ $name }.
+mute-server-item = Σίγαση διακομιστή
+unmute-server-item = Άρση σίγασης διακομιστή
+mark-all-servers-read = Σήμανση όλων των διακομιστών ως αναγνωσμένων
+mark-folder-as-read = Σήμανση φακέλου ως αναγνωσμένου

@@ -54,7 +54,8 @@ async fn seen(session: &zbus::Connection, desktop: Desktop) -> zbus::Result<(boo
 /// Waits until the desktop reports (suspend, idle) as `want`, or says what it reported last.
 async fn becomes(session: &zbus::Connection, desktop: Desktop, want: (bool, bool)) -> Result<(), (bool, bool)> {
     let mut seen_last = (false, false);
-    for _ in 0..100 {
+    // Plasma 6.8 lists a new hold only about 5 s after it is taken (5.25 s measured), so 10 s.
+    for _ in 0..200 {
         seen_last = seen(session, desktop).await.unwrap_or_default();
         if seen_last == want {
             return Ok(());

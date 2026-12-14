@@ -84,6 +84,7 @@ pub(in crate::bind) fn colour_picker(
         name,
         help,
         swatch: crate::bind::said::rgb(picked),
+        ink: crate::bind::said::rgb(design::readable_on(picked)),
         written: said(picker.picked().to_string()),
         open: picker.is_open(),
         hue: single(hsv.hue / 360.0),

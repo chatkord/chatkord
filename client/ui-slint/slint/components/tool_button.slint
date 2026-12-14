@@ -7,7 +7,8 @@ import { Opens } from "opens.slint";
 import { Tip } from "tip.slint";
 
 /// A toolbar button of a header: `Size.hit-target` round, its glyph `Size.icon-l` in muted ink, primary
-/// under the pointer and while `selected`, the name as its tooltip, and half-dim while it cannot be pressed.
+/// under the pointer and while `selected`, the name as its tooltip (gone once pressed, until the pointer leaves), and
+/// half-dim while it cannot be pressed.
 export component ToolButton inherits Rectangle {
     /// Its name: what a screen reader says and its tooltip says.
     in property <string> text;
@@ -56,6 +57,7 @@ export component ToolButton inherits Rectangle {
     }
     Tip {
         hover: touch.has-hover;
+        pressed: touch.pressed;
         text: root.text;
     }
     touch := TouchArea {

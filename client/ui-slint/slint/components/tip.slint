@@ -21,9 +21,14 @@ export component Tip inherits Rectangle {
     /// The tip watches the pointer itself where the control's touch area is disabled; off where it would take the
     /// presses of an area beneath.
     in property <bool> probed: true;
+    /// The control is pressed: the tip goes, and stays away until the pointer leaves, so it never lies under what the
+    /// press opened.
+    in property <bool> pressed;
 
     property <int> mine;
-    property <bool> wanted: (hover || probe.has-hover) && (kind == TipKind.rail || text != "");
+    property <bool> inside: hover || probe.has-hover;
+    property <bool> dismissed;
+    property <bool> wanted: inside && !dismissed && (kind == TipKind.rail || text != "");
     property <bool> up: Tips.shown && Tips.serial == mine;
 
     function open() {
@@ -42,6 +47,16 @@ export component Tip inherits Rectangle {
         Tips.shown = true;
     }
 
+    changed pressed => {
+        if pressed {
+            dismissed = true;
+        }
+    }
+    changed inside => {
+        if !inside {
+            dismissed = false;
+        }
+    }
     changed wanted => {
         if wanted {
             if delay == TipDelay.now {

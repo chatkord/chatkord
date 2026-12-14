@@ -3259,7 +3259,8 @@ fn the_calls_header_ends_with_its_controls_while_the_shown_call_is_ones_own_and_
 fn a_folded_header_holds_the_same_buttons_with_the_search_as_its_magnifier() {
     let folded = PhysicalSize::new(360, 326);
     let (chat, show) = (word(Phrase::ShowCallChat), word(Phrase::ShowMembers));
-    let (channels, pins) = (word(Phrase::ShowChannelsButton), word(Phrase::PinnedMessages));
+    let (channels, threads, more) =
+        (word(Phrase::ShowChannelsButton), word(Phrase::Threads), word(Phrase::MoreOptions));
     let (window, id) = in_lounge_with_search();
     let mut drawn = sized(window, folded, false);
     let searching = |found: &[String], at: usize| found.get(at).is_some_and(|said| said.starts_with("Search"));
@@ -3283,11 +3284,11 @@ fn a_folded_header_holds_the_same_buttons_with_the_search_as_its_magnifier() {
     let general = harness::channel_id(harness::GENERAL);
     say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
     let found = named_along_the_top(&drawn, folded);
-    assert!(searching(&found, 3), "{found:?}");
+    assert!(searching(&found, 2), "{found:?}");
     assert_eq!(
-        found[..3],
-        [channels.as_str(), pins.as_str(), show.as_str()],
-        "a text channel: Channels, pins, members, then the search; no bell or threads in a header this narrow"
+        [&found[..2], &found[3..]].concat(),
+        [channels.as_str(), threads.as_str(), more.as_str()],
+        "a text channel: Channels, threads, the search, then More options for the pins, bell, members and star"
     );
     at_the_edges(&drawn, "a text channel");
     say(&mut drawn, id, PlaceMessage::Talk(screens::TalkMessage::Show(screens::Roll::Threads)));
@@ -3305,8 +3306,8 @@ fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
     let mut drawn = sized(window, folded, false);
     let general = harness::channel_id(harness::GENERAL);
     say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
-    let show = word(Phrase::ShowMembers);
-    let toggle = along_the_top(&drawn, folded).into_iter().find(|found| named(found) == show).expect("the toggle");
+    let more = word(Phrase::MoreOptions);
+    let toggle = along_the_top(&drawn, folded).into_iter().find(|found| named(found) == more).expect("More options");
     go(&mut drawn, WindowMessage::ToggleMembers);
     let room = drawn.shown.room();
     assert!(
@@ -3332,7 +3333,10 @@ fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
     };
     drop(said(&drawn));
     let pressed = sent_at(&drawn, toggle.centre);
-    assert!(matches!(&pressed[..], [WindowMessage::ToggleMembers]), "the toggle, live: {pressed:?}");
+    assert!(
+        matches!(&pressed[..], [WindowMessage::MoreMenu(_, screens::Pane::Content)]),
+        "More options, which holds the toggle here, live: {pressed:?}"
+    );
     let pressed = sent_at(&drawn, LogicalPosition::new(folded.width as f32 / 3.0, header / 2.0));
     assert!(pressed.is_empty(), "the header's name: nothing, the column stays: {pressed:?}");
     let pressed = sent_at(&drawn, LogicalPosition::new(2.0, 120.0));

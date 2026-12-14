@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use i_slint_backend_testing::AccessibleRole;
 use screens::harness::{self, Clock, every_switch_on, with_favourites};
-use screens::{DiscussionMessage, FavouriteTarget, PlaceId, PlaceMessage, Roll, TalkMessage, Window, WindowMessage};
+use screens::{DiscussionMessage, FavouriteTarget, Pane, PlaceId, PlaceMessage, Slot, Window, WindowMessage};
 use slint::platform::Key;
 use slint::{ComponentHandle as _, PhysicalSize};
 use ui::headless::{Drawn, Part};
@@ -28,6 +28,17 @@ fn channel() -> (Window, PlaceId) {
     every_switch_on(&mut window, &clock(), owls);
     with_favourites(&mut window, &clock(), owls);
     (window, owls)
+}
+
+/// What a toolbar button is named in a wide header where the channel is not starred and the members show.
+fn name_of(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Bell => "Notification settings",
+        Slot::Threads => "Threads",
+        Slot::Pins => "Pinned messages",
+        Slot::Star => "Add to favorites",
+        Slot::Members => "Hide members",
+    }
 }
 
 /// The names of the buttons along the header, left to right, in the content's header.
@@ -64,24 +75,11 @@ fn the_toolbar_stands_in_order_and_the_search_ends_it() {
 fn each_button_sends_what_it_stands_for() {
     let (window, owls) = channel();
     let drawn = shown(window);
-    let general = harness::channel_id(harness::GENERAL);
     let sent = |name: &str| pressed(&drawn, BUTTON, name);
-    assert!(
-        matches!(&sent("Notification settings")[..], [WindowMessage::BellMenu(at, channel)] if *at == owls && *channel == general)
-    );
-    assert!(matches!(
-        &sent("Threads")[..],
-        [WindowMessage::At(at, PlaceMessage::Talk(TalkMessage::Show(Roll::Threads)))] if *at == owls
-    ));
-    assert!(matches!(
-        &sent("Pinned messages")[..],
-        [WindowMessage::At(at, PlaceMessage::Discussion(DiscussionMessage::TogglePins))] if *at == owls
-    ));
-    assert!(matches!(
-        &sent("Add to favorites")[..],
-        [WindowMessage::Star(at, FavouriteTarget::Channel(channel))] if *at == owls && *channel == general
-    ));
-    assert!(matches!(&sent("Hide members")[..], [WindowMessage::ToggleMembers]));
+    let tool = |slot| matches!(&sent(name_of(slot))[..], [WindowMessage::Tool(at, Pane::Content, got)] if *at == owls && *got == slot);
+    for slot in [Slot::Bell, Slot::Threads, Slot::Pins, Slot::Star, Slot::Members] {
+        assert!(tool(slot), "{slot:?}");
+    }
     let search =
         format!("Search {}", drawn.window.open().map(|place| place.server().shown().to_string()).unwrap_or_default());
     let field = control(&drawn, FIELD, &search);
@@ -103,19 +101,87 @@ fn the_bell_opens_the_notify_menu_under_it() {
     assert!(mute.at.y >= bell.at.y + bell.size.height, "under the bell: {:?} {:?}", mute.at, bell.at);
 }
 
+const EVERY: [Slot; 5] = [Slot::Threads, Slot::Pins, Slot::Bell, Slot::Members, Slot::Star];
+
+/// Ada in #general at a server that offers it all, in a window `width` wide.
+fn drawn_at(width: u32) -> (Drawn, PlaceId) {
+    let (window, owls) = channel();
+    (crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(width, 600)), owls)
+}
+
 #[test]
-fn a_narrow_header_gives_up_the_bell_and_threads_and_the_search_is_a_button() {
-    let (window, _) = channel();
-    let drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(1000, 600));
-    let wide = along(&drawn);
-    assert!(wide.contains(&"Threads".to_owned()), "{wide:?}");
-    let (window, _) = channel();
-    let drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(699, 600));
-    let narrow = along(&drawn);
-    assert!(!narrow.contains(&"Threads".to_owned()), "{narrow:?}");
+fn a_narrow_header_gives_its_last_buttons_up_and_more_options_stands_for_them() {
+    let mut hid = std::collections::BTreeSet::new();
+    for width in (380..=1000).step_by(10) {
+        let (drawn, owls) = drawn_at(width);
+        let hidden = drawn.window.hidden_tools(owls, Pane::Content);
+        let found = along(&drawn);
+        for slot in EVERY {
+            let name = match slot {
+                Slot::Members => found.iter().find(|name| name.ends_with(" members")),
+                _ => found.iter().find(|name| name.as_str() == name_of(slot)),
+            };
+            assert_eq!(name.is_none(), hidden.contains(&slot), "{width}: {slot:?} in {found:?}");
+        }
+        assert_eq!(found.iter().any(|name| name == "More options"), !hidden.is_empty(), "{width}: {found:?}");
+        assert!(found.iter().any(|name| name.starts_with("Search")), "{width}: the search stays: {found:?}");
+        hid.insert(hidden.len());
+    }
     assert!(
-        narrow.iter().any(|name| name == "Pinned messages") && narrow.iter().any(|name| name.starts_with("Search"))
+        hid.contains(&0) && hid.contains(&1) && hid.iter().any(|count| *count >= 3),
+        "the widths cross the places: {hid:?}"
     );
+}
+
+#[test]
+fn more_options_opens_under_its_button_with_the_hidden_buttons_and_each_entry_sends_its_pick() {
+    let width = (380..=1000)
+        .step_by(10)
+        .find(|width| drawn_at(*width).0.window.hidden_tools(drawn_at(*width).1, Pane::Content).len() >= 3)
+        .expect("a width that hides three");
+    let (mut drawn, owls) = drawn_at(width);
+    let hidden = drawn.window.hidden_tools(owls, Pane::Content);
+    let more = control(&drawn, BUTTON, "More options");
+    for message in pressed(&drawn, BUTTON, "More options") {
+        assert!(matches!(message, WindowMessage::MoreMenu(at, Pane::Content) if at == owls), "{message:?}");
+        crate::common::go(&mut drawn, message);
+    }
+    let menu = drawn.window.more_menu().expect("the menu is open");
+    assert_eq!(menu.items.iter().map(|item| item.slot).collect::<Vec<_>>(), hidden);
+    let first = control(&drawn, AccessibleRole::ListItem, &words_of(menu.items[0].said));
+    assert!(first.at.y >= more.at.y + more.size.height, "under the button: {:?} {:?}", first.at, more.at);
+    assert!(first.at.x + first.size.width <= more.at.x + more.size.width + 1.0, "its end at the button's end");
+    for item in &menu.items {
+        let sent = pressed(&drawn, AccessibleRole::ListItem, &words_of(item.said));
+        assert!(
+            matches!(&sent[..], [WindowMessage::MorePick(at, Pane::Content, slot)] if *at == owls && *slot == item.slot),
+            "{item:?}: {sent:?}"
+        );
+    }
+    let kept = drawn.window.hidden_tools(owls, Pane::Content);
+    assert_eq!(kept, hidden, "choosing sent only; nothing moved");
+}
+
+/// What `phrase` says in the suite's words.
+fn words_of(phrase: words::Phrase) -> String {
+    crate::fixtures::WORDS.phrase(phrase).into_owned()
+}
+
+#[test]
+fn a_narrow_header_and_its_more_options_menu_are_the_reference_in_both_schemes() {
+    let width = (380..=1000)
+        .step_by(10)
+        .find(|width| drawn_at(*width).0.window.hidden_tools(drawn_at(*width).1, Pane::Content).len() == 2)
+        .expect("a width that hides two");
+    let (mut drawn, owls) = drawn_at(width);
+    let first = along(&drawn).remove(0);
+    part_both(
+        &mut drawn,
+        &Part::control(BUTTON, &first).span(Part::control(BUTTON, "More options")),
+        "header-toolbar-narrow",
+    );
+    crate::common::go(&mut drawn, WindowMessage::MoreMenu(owls, Pane::Content));
+    part_both(&mut drawn, &Part::component("MenuCard").layered(), "header-more-menu");
 }
 
 #[test]

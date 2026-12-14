@@ -409,6 +409,13 @@ const SCREENS: &[Screen] = &[
         press: Some(Reach::Press(SEARCH_FIELD, 0)),
     },
     Screen { name: "header.search.results", fixture: Fixture::OwlsGeneral, then: search_found, press: None },
+    Screen { name: "header.narrow", fixture: Fixture::OwlsGeneral, then: |_| {}, press: None },
+    Screen {
+        name: "header.more",
+        fixture: Fixture::OwlsGeneral,
+        then: |_| {},
+        press: Some(Reach::Press("More options", 0)),
+    },
     Screen { name: "dialog.topic", fixture: Fixture::OwlsGeneral, then: topic_opened, press: None },
     Screen {
         name: "chat.link.masked",

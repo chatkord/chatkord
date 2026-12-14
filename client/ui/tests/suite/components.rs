@@ -638,6 +638,27 @@ fn a_tooltip_names_its_control_at_once_and_goes_when_the_pointer_leaves() {
 }
 
 #[test]
+fn a_buttons_tooltip_goes_once_it_is_pressed_and_shows_again_only_after_the_pointer_left() {
+    let drawn = shown(listed(voices()));
+    let name = WORDS.phrase(Phrase::HideMembers);
+    let tip = |drawn: &Drawn| {
+        slint::platform::update_timers_and_animations();
+        drop(drawn.draw());
+        shows(drawn, AccessibleRole::Text, &name)
+    };
+    let button = control(&drawn, AccessibleRole::Button, &name);
+    hover(&drawn, button.centre);
+    assert!(tip(&drawn), "its name shows under the pointer");
+    click(&drawn, button.centre);
+    assert!(!tip(&drawn), "pressed, it goes: what the press opens lies over it");
+    hover(&drawn, LogicalPosition::new(button.centre.x + 1.0, button.centre.y));
+    assert!(!tip(&drawn), "and stays away while the pointer stays");
+    hover(&drawn, LogicalPosition::new(600.0, 500.0));
+    hover(&drawn, button.centre);
+    assert!(tip(&drawn), "the pointer left and came back: it shows again");
+}
+
+#[test]
 fn audio_controls_alone_say_no_one_else_is_there_and_with_others_say_only_their_sounds() {
     let empty = WORDS.phrase(Phrase::AudioControlsEmpty);
     let opened = |names: &[&str]| {

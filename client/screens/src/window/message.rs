@@ -160,6 +160,12 @@ pub enum Message {
     ListMenu(PlaceId, place::ListKey),
     /// A channel header's bell pressed: the menu of the channel's notifications opens under it.
     BellMenu(PlaceId, ChannelId),
+    /// A button of a header's toolbar pressed: the pane's, and which button.
+    Tool(PlaceId, place::Pane, place::Slot),
+    /// A header's More options pressed: the menu of the buttons it has no room for opens.
+    MoreMenu(PlaceId, place::Pane),
+    /// An entry of the More options menu.
+    MorePick(PlaceId, place::Pane, place::Slot),
     /// An item of a channel's or a category's menu.
     ListPick(PlaceId, place::ListKey, ListPick),
     /// A button at the end of a channel's or a category's row.

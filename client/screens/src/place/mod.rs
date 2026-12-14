@@ -77,8 +77,8 @@ pub use crate::discussion::{
     Composing, Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown,
     MARK_EVERY, MenuOf, NoPicker, Opened, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins,
     PlaceUnread, PreviewMade, PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search,
-    SearchMessage, SearchStage, Spot, TextChannel, TimelineLine, Title, Toolbar, ToolbarBell, ToolbarStar, Typers,
-    Unread, Unsent, Upload, Uploaded, Viewing, Walk,
+    SearchMessage, SearchStage, Slot, Spot, TextChannel, TimelineLine, Title, Toolbar, ToolbarBell, ToolbarStar,
+    Typers, Unread, Unsent, Upload, Uploaded, Viewing, Walk,
 };
 use crate::discussion::{Held, leave};
 pub use arrange::*;

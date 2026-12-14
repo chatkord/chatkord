@@ -14,15 +14,16 @@ use crate::picture::Painted;
 use crate::{
     AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, DiscussionSlot,
     DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MessageRowView, PendingKind,
-    PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow, ViewerView,
+    PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow, ToolKind,
+    ViewerView,
 };
 use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, SkinTone, TONES};
 use screens::chat::{Author, MessageId, Press, ReactionEmoji, Scroll};
 use screens::{
     AttachState, Choice, Clicked, CodeIn, Discussion, DiscussionMessage, LinkPreviewShown, Opened, Owner, Pane,
-    PersonFrom, PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, TalkMessage, TimelineLine,
-    Title, Typers, Upload, Window, WindowMessage,
+    PersonFrom, PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, Slot, TalkMessage,
+    TimelineLine, Title, Typers, Upload, Window, WindowMessage,
 };
 use slint::Model as _;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -69,10 +70,6 @@ struct Hold {
     back_closes_thread: bool,
     /// The thread's timeline and whether following it is what the button does next.
     follow: Option<(terms::TimelineId, bool)>,
-    /// The channel the bell's menu is of.
-    bell: Option<terms::ChannelId>,
-    /// What the star sets.
-    star: Option<screens::FavouriteTarget>,
     /// The file open in the viewer.
     viewing: Option<(FileId, AttachmentName)>,
 }
@@ -92,8 +89,6 @@ impl Hold {
             pinned: Vec::new(),
             back_closes_thread: false,
             follow: None,
-            bell: None,
-            star: None,
             viewing: None,
         }
     }
@@ -234,6 +229,8 @@ fn header(
         })
         .unwrap_or_default();
     let bar = place.toolbar(open, pane, window.wall());
+    let hidden = window.hidden_tools(place.id(), pane);
+    let stands = |slot: Slot| !hidden.contains(&slot);
     let mut header = HeaderView {
         kind: HeaderKind::Channel,
         title: SharedString::default(),
@@ -247,29 +244,29 @@ fn header(
         channels: channels.clone(),
         follow: SharedString::default(),
         following: false,
-        bell: bar.bell.as_ref().map_or_else(SharedString::default, |bell| {
+        bell: bar.bell.as_ref().filter(|_| stands(Slot::Bell)).map_or_else(SharedString::default, |bell| {
             text(if bell.muted { Phrase::NotificationSettingsMuted } else { Phrase::NotificationSettings })
         }),
         bell_muted: bar.bell.as_ref().is_some_and(|bell| bell.muted),
-        threads: if bar.threads { text(Phrase::Threads) } else { SharedString::default() },
-        pins: if bar.pins { text(Phrase::PinnedMessages) } else { SharedString::default() },
+        threads: if bar.threads && stands(Slot::Threads) { text(Phrase::Threads) } else { SharedString::default() },
+        pins: if bar.pins && stands(Slot::Pins) { text(Phrase::PinnedMessages) } else { SharedString::default() },
         pins_open: open.pins.is_some(),
-        star: bar.star.as_ref().map_or_else(SharedString::default, |star| {
+        star: bar.star.as_ref().filter(|_| stands(Slot::Star)).map_or_else(SharedString::default, |star| {
             text(if star.set { Phrase::RemoveFromFavourites } else { Phrase::AddToFavourites })
         }),
         star_set: bar.star.as_ref().is_some_and(|star| star.set),
         search: bar.search,
-        members: if bar.members {
+        members: if bar.members && stands(Slot::Members) {
             text(if around.members { Phrase::HideMembers } else { Phrase::ShowMembers })
         } else {
             SharedString::default()
         },
         members_open: around.members,
+        more: if hidden.is_empty() { SharedString::default() } else { text(Phrase::MoreOptions) },
+        more_open: window.more_menu().is_some_and(|menu| menu.menu.place == place.id() && menu.menu.pane == pane),
     };
     hold.back_closes_thread = false;
     hold.follow = None;
-    hold.bell = bar.bell.map(|bell| bell.channel);
-    hold.star = bar.star.map(|star| star.target);
     match (pane, place.title(open)) {
         (Pane::CallChat, title) => {
             header.kind = HeaderKind::CallChat;
@@ -1472,23 +1469,17 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let sent = send.clone();
     global.on_channels(move || sent(WindowMessage::ToggleChannels));
-    let sent = send.clone();
-    global.on_members(move || sent(WindowMessage::ToggleMembers));
     let (sent, kept) = (send.clone(), held.clone());
-    global.on_bell(move |slot| {
-        let Some((id, Some(channel))) = at(&kept, slot, |id, _, hold| Some((id, hold.bell.clone()))) else { return };
-        sent(WindowMessage::BellMenu(id, channel));
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_threads(move || {
-        if let Some(id) = at(&kept, DiscussionSlot::Content, |id, _, _| Some(id)) {
-            sent(WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::Show(Roll::Threads))));
-        }
-    });
-    let (sent, kept) = (send.clone(), held.clone());
-    global.on_star(move |slot| {
-        let Some((id, Some(target))) = at(&kept, slot, |id, _, hold| Some((id, hold.star.clone()))) else { return };
-        sent(WindowMessage::Star(id, target));
+    global.on_tool(move |slot, kind| {
+        let Some((id, pane)) = at(&kept, slot, |id, pane, _| Some((id, pane))) else { return };
+        sent(match kind {
+            ToolKind::More => WindowMessage::MoreMenu(id, pane),
+            ToolKind::Threads => WindowMessage::Tool(id, pane, Slot::Threads),
+            ToolKind::Pins => WindowMessage::Tool(id, pane, Slot::Pins),
+            ToolKind::Bell => WindowMessage::Tool(id, pane, Slot::Bell),
+            ToolKind::Members => WindowMessage::Tool(id, pane, Slot::Members),
+            ToolKind::Star => WindowMessage::Tool(id, pane, Slot::Star),
+        });
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_follow(move |slot| {

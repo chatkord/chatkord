@@ -279,6 +279,8 @@ export component MenuEntryRow inherits VerticalLayout {
     in property <MenuChoice> choice;
     /// As `MenuRow`'s.
     in property <bool> ticks-first;
+    /// As `MenuRow`'s.
+    in property <image> icon;
     /// As `ListRow`'s.
     in property <bool> highlighted;
     in property <int> place: -1;
@@ -295,6 +297,7 @@ export component MenuEntryRow inherits VerticalLayout {
     }
     row := MenuRow {
         choice: root.choice;
+        icon: root.icon;
         ticks-first: root.ticks-first;
         highlighted: root.highlighted;
         place: root.place;

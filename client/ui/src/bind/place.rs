@@ -253,11 +253,6 @@ fn at_favourites(window: &Window, ui: &AppWindow, held: &Held, favourites: &scre
     super::update(&global.get_view(), view, |now| global.set_view(now));
 }
 
-/// How wide the channel is drawn: beside a thread it keeps what the thread leaves, else the whole content.
-fn channel_width(frame: &screens::frame::Frame, thread: Option<screens::frame::ThreadColumn>) -> f32 {
-    thread.filter(|thread| !thread.covers).map_or(frame.content, |thread| thread.channel)
-}
-
 /// Sets the content of `window`.
 pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     let words = window.words();
@@ -283,9 +278,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         return;
     };
     let thread = place.thread().filter(|_| place.panel() == Panel::Discussion).map(|_| frame.thread_column());
-    let members = frame.members.is_some() && frame.members_shown(thread);
+    let members = frame.members_open(thread);
     let mut view = PlaceView {
-        side: screens::frame::message_side(screens::Pane::Content, channel_width(&frame, thread)) * zoom,
+        side: screens::frame::message_side(screens::Pane::Content, frame.channel_width(thread)) * zoom,
         ..PlaceView::default()
     };
     kept.place = Some(place.id());
@@ -349,7 +344,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
             folded,
             members,
             covers: thread.is_some_and(|thread| thread.covers),
-            channel_width: channel_width(&frame, thread),
+            channel_width: frame.channel_width(thread),
             call_chat_width: match frame.call_chat {
                 Some(screens::frame::MembersColumn::Docked(width) | screens::frame::MembersColumn::Over(width)) => {
                     width

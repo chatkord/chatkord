@@ -73,6 +73,7 @@ mod language;
 mod links;
 mod menu;
 mod message;
+mod more_menu;
 mod new_pill;
 mod pane_pills;
 mod passage;
@@ -136,6 +137,7 @@ pub use menu::{
     Entry, ListButton, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, SubItem, SubMenuView,
 };
 pub use message::{Ask, Message, NotCopied};
+pub use more_menu::{MoreItem, MoreMenu, MoreMenuView};
 pub use new_pill::{Edge, EdgePills, NewPill};
 pub use notices::Origin;
 pub use passage::{Passage, PassageMessage};
@@ -476,6 +478,9 @@ impl Window {
             Message::CreateCategory(id) => self.create_category(id),
             Message::ListMenu(id, key) => self.open_list_menu(id, key),
             Message::BellMenu(id, channel) => self.open_bell_menu(id, channel),
+            Message::Tool(id, pane, slot) => self.tool(id, pane, slot, at),
+            Message::MoreMenu(id, pane) => self.open_more_menu(id, pane),
+            Message::MorePick(id, pane, slot) => self.more_pick(id, pane, slot, at),
             Message::ListPick(id, key, pick) => self.list_pick(id, key, pick, at),
             Message::ListButton(id, key, button) => self.list_button(id, key, button, at),
             Message::RowMenu(id, row) => self.open_row_menu(id, row, at),
@@ -735,6 +740,7 @@ impl Window {
         self.settle_call_popover();
         self.settle_language_menu();
         self.settle_row_menu();
+        self.settle_more_menu();
         self.settle_conversation_menu();
         self.settle_rail();
         todo.extend(self.settle_home(at));

@@ -50,6 +50,8 @@ pub(crate) enum Opened {
     Favourite(super::favourites_menu::FavouriteMenu),
     /// A rail folder's.
     Folder(choices::FolderId),
+    /// A channel header's More options.
+    More(super::more_menu::MoreMenu),
 }
 
 /// A channel's or a category's menu, open.

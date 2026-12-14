@@ -55,6 +55,8 @@ export enum MenuSide {
     left,
     /// Beside it, its left edge at the host.
     right,
+    /// Under it, its right edge at the host.
+    end,
 }
 
 /// What the open menu was opened from, as Rust says it: the kind of place, and which of its kind.
@@ -73,6 +75,8 @@ export struct MenuAnchor {
     y: length,
     /// It opens toward the left, its right edge at `x`: beside a column at the window's right edge.
     leftward: bool,
+    /// It opens under what opened it with its right edge at `x`: from a button at a header's end.
+    ended: bool,
 }
 
 /// An item of the submenu that flies out beside its parent item, as Rust says it.
@@ -85,6 +89,16 @@ export struct SheetSubView {
     chosen: bool,
     /// Its place among all the items of the sheet, which `Menus.picked` and the arrow keys name it by.
     place: int,
+}
+
+/// The glyph at the end of a menu item.
+export enum SheetGlyph {
+    none,
+    threads,
+    pins,
+    bell,
+    members,
+    star,
 }
 
 /// One item of a list menu, as Rust says it.
@@ -101,6 +115,8 @@ export struct SheetItemView {
     boxed: bool,
     /// A rule is drawn before it.
     rule-before: bool,
+    /// The glyph at its end.
+    glyph: SheetGlyph,
     /// Its place among all the items of the sheet, those of an open submenu among them.
     place: int,
     /// The submenu open beside it; empty while none is.
@@ -113,6 +129,8 @@ export struct SheetView {
     open: bool,
     /// Its name, for a screen reader.
     title: string,
+    /// Whether the name also shows, quiet and small, over the items.
+    headed: bool,
     /// Its items.
     items: [SheetItemView],
     /// How many places the arrow keys walk: its items and the items of its open submenu.
@@ -330,20 +348,26 @@ export global Menus {
 
     /// Hangs the next menu from `x`, `y`.
     public function anchor-at(x: length, y: length) {
-        anchor = { x: x, y: y, leftward: false };
+        anchor = { x: x, y: y, leftward: false, ended: false };
         anchor-top = y;
     }
 
     /// Hangs the next menu, popover or picker under what was pressed: its left at `x`, its top at `top`, its foot at
     /// `bottom`.
     public function anchor-under(x: length, top: length, bottom: length) {
-        anchor = { x: x, y: bottom, leftward: false };
+        anchor = { x: x, y: bottom, leftward: false, ended: false };
+        anchor-top = top;
+    }
+
+    /// Hangs the next menu under what was pressed, its right edge at `right`: its top at `top`, its foot at `bottom`.
+    public function anchor-under-end(right: length, top: length, bottom: length) {
+        anchor = { x: right, y: bottom, leftward: false, ended: true };
         anchor-top = top;
     }
 
     /// Hangs the next menu to the left of `x`, its top at `y`.
     public function anchor-left-of(x: length, y: length) {
-        anchor = { x: x, y: y, leftward: true };
+        anchor = { x: x, y: y, leftward: true, ended: false };
         anchor-top = y;
     }
 
@@ -358,7 +382,7 @@ export global Menus {
     /// Where a menu `width` wide stands across from where it hangs, `host` from the window's left: on `side` of it, a
     /// gap out when beside it, wider on the left to clear the column it opens from, kept inside the window's edge.
     public pure function across(side: MenuSide, width: length, host: length) -> length {
-        Hang.within(host + (side == MenuSide.left ? -width - Size.space-xl : side == MenuSide.right ? Size.space-s : 0px), width, Hang.wide) - host
+        Hang.within(host + (side == MenuSide.left ? -width - Size.space-xl : side == MenuSide.right ? Size.space-s : side == MenuSide.end ? -width : 0px), width, Hang.wide) - host
     }
 
     /// Where a menu `height` tall stands down from where it hangs, `host` from the window's top: on `side` of it, a
@@ -399,7 +423,7 @@ component SheetPopup inherits Rectangle {
         x: Menus.across(root.side, self.width, root.absolute-position.x);
         y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.sheet.title;
-        headed: true;
+        headed: Menus.sheet.headed;
         count: Menus.sheet.places;
         flies: root.flown > 0;
         fly-rows: root.flown;
@@ -411,6 +435,9 @@ component SheetPopup inherits Rectangle {
             entry := MenuEntryRow {
                 width: parent.width;
                 choice: { label: item.label, opens: item.opens, chosen: item.chosen, danger: item.danger, boxed: item.boxed, rule-before: item.rule-before };
+                icon: item.glyph == SheetGlyph.threads ? Icons.chats : item.glyph == SheetGlyph.pins ? Icons.push-pin-fill
+                    : item.glyph == SheetGlyph.bell ? Icons.bell-fill : item.glyph == SheetGlyph.members ? Icons.users-fill
+                    : item.glyph == SheetGlyph.star ? Icons.star-fill : @image-url("");
                 highlighted: menu.current == item.place;
                 place: item.place;
                 changed hovered => {
@@ -1567,7 +1594,7 @@ export component MenuLayer inherits Rectangle {
         height: 0;
         Hung {
             here: Menus.spot.origin == MenuOrigin.pointer;
-            side: Menus.anchor.leftward ? MenuSide.left : MenuSide.below;
+            side: Menus.anchor.leftward ? MenuSide.left : Menus.anchor.ended ? MenuSide.end : MenuSide.below;
             with-app: true;
         }
     }

@@ -6,15 +6,15 @@ use super::person_card;
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said, shown_name};
 use crate::{
     AppAboutView, AppWindow, CustomRowKind, HomeEntryView, HomeMenuView, MenuOrigin, MenuSpot, Menus, NoteSheetView,
-    PersonMenuView, PersonView, RoleMemberView, RoleView, Send, SheetItemView, SheetSubView, SheetView, StatusMark,
-    StatusRowView,
+    PersonMenuView, PersonView, RoleMemberView, RoleView, Send, SheetGlyph, SheetItemView, SheetSubView, SheetView,
+    StatusMark, StatusRowView,
 };
 use proto::status::Choice;
 use screens::{
     CardForm, Clicked, ConversationFrom, ConversationPick, CustomRow, DiscussionMessage, FavouriteOn, FavouritePick,
     FolderPick, HomePick, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane,
     PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick,
-    SettingsRow, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
+    SettingsRow, Slot, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -34,6 +34,8 @@ enum Does {
     Conversation(PlaceId, ConversationId, ConversationPick),
     /// A Favourites menu's item.
     Favourite(FavouritePick),
+    /// An entry of a header's More options.
+    More(PlaceId, Pane, Slot),
     /// A message's item, in a pane.
     Message(PlaceId, Pane, DiscussionMessage),
     /// A message's item that is the place's, not the discussion's.
@@ -124,6 +126,7 @@ fn item(label: SharedString) -> SheetItemView {
         boxed: false,
         rule_before: false,
         place: 0,
+        glyph: SheetGlyph::None,
         sub: ModelRc::default(),
     }
 }
@@ -154,6 +157,8 @@ struct Sheet {
     closes: Closes,
     /// It is the mobile form, a sheet from the window's foot.
     mobile: bool,
+    /// Its name shows over its items.
+    headed: bool,
 }
 
 impl Sheet {
@@ -168,7 +173,19 @@ impl Sheet {
             does: Vec::new(),
             closes: Closes::Nothing,
             mobile: false,
+            headed: true,
         }
+    }
+}
+
+/// The glyph at the end of a More options entry: the button's own mark, filled.
+fn tool_glyph(slot: Slot) -> SheetGlyph {
+    match slot {
+        Slot::Threads => SheetGlyph::Threads,
+        Slot::Pins => SheetGlyph::Pins,
+        Slot::Bell => SheetGlyph::Bell,
+        Slot::Members => SheetGlyph::Members,
+        Slot::Star => SheetGlyph::Star,
     }
 }
 
@@ -202,6 +219,29 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
+            headed: true,
+        };
+    }
+    if let Some(open) = window.more_menu() {
+        let (place, pane) = (open.menu.place, open.menu.pane);
+        let (items, does): (Vec<_>, Vec<_>) = open
+            .items
+            .iter()
+            .map(|listed| {
+                let shown = SheetItemView { glyph: tool_glyph(listed.slot), ..item(phrase(words, listed.said)) };
+                (shown, Does::More(place, pane, listed.slot))
+            })
+            .unzip();
+        return Sheet {
+            open: true,
+            title: phrase(words, open.title),
+            items: numbered(items),
+            sub: Vec::new(),
+            sub_from: None,
+            does,
+            closes: Closes::Window,
+            mobile: false,
+            headed: false,
         };
     }
     if let Some(open) = window.favourites_menu() {
@@ -239,6 +279,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
+            headed: true,
         };
     }
     if let Some(open) = window.list_menu() {
@@ -275,6 +316,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
+            headed: true,
         };
     }
     if let Some(open) = window.conversation_menu() {
@@ -300,6 +342,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
+            headed: true,
         };
     }
     if let Some(open) = window.row_menu() {
@@ -321,6 +364,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
+            headed: true,
         };
     }
     let Some(place) = window.open() else { return Sheet::none() };
@@ -340,6 +384,7 @@ fn sheet(window: &Window) -> Sheet {
                 does: vec![Does::Message(place.id(), pane, edit)],
                 closes: Closes::Message(place.id(), pane),
                 mobile: window.mobile(),
+                headed: true,
             };
         }
         let id = &message.id;
@@ -393,6 +438,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Message(place.id(), pane),
             mobile: false,
+            headed: true,
         };
     }
     Sheet::none()
@@ -699,6 +745,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         title: shown.title,
         items: ModelRc::from(kept.sheet.clone()),
         places,
+        headed: shown.headed,
         mobile: shown.mobile,
     };
     let global = ui.global::<Menus<'_>>();
@@ -743,6 +790,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Does::Row(place, row, pick) => WindowMessage::RowPick(place, row, pick),
             Does::Conversation(place, conversation, pick) => WindowMessage::ConversationPick(place, conversation, pick),
             Does::Favourite(pick) => WindowMessage::FavouritesPick(pick),
+            Does::More(place, pane, slot) => WindowMessage::MorePick(place, pane, slot),
             Does::Message(place, pane, message) => WindowMessage::At(place, pane.carrying(message)),
             Does::Talk(place, message) => WindowMessage::At(place, PlaceMessage::Talk(message)),
         });

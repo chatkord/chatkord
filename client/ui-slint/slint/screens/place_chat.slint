@@ -36,6 +36,17 @@ import { ToolButton } from "../components/tool_button.slint";
 import { Later } from "../components/later.slint";
 import { MenuRow, PopupMenu, ShowsWhenBuiltOpen } from "../components/menu.slint";
 
+/// A button of a header's toolbar that Rust decides what to do for.
+export enum ToolKind {
+    threads,
+    bell,
+    star,
+    members,
+    pins,
+    /// More options.
+    more,
+}
+
 /// Which of a place's discussions a pane shows.
 export enum DiscussionSlot {
     /// The content area's.
@@ -106,6 +117,10 @@ export struct HeaderView {
     members: string,
     /// Whether the members column shows.
     members-open: bool,
+    /// The More options button's name, which stands where a button's room is given up; empty for none.
+    more: string,
+    /// Whether its menu is open.
+    more-open: bool,
 }
 
 /// What stands before a chooser row's name.
@@ -525,10 +540,8 @@ export global Chat {
     callback channels();
     callback follow(slot: DiscussionSlot);
     callback pins(slot: DiscussionSlot);
-    callback bell(slot: DiscussionSlot);
-    callback threads();
-    callback star(slot: DiscussionSlot);
-    callback members();
+    /// A button of the header of `slot`'s pane pressed.
+    callback tool(slot: DiscussionSlot, kind: ToolKind);
     /// Where the list is: how far above the end of the rows the view's bottom is, and how tall the view is.
     callback scrolled(slot: DiscussionSlot, from-end: length, viewport: length);
     /// A row, by its place among the rows built, was laid out this tall.
@@ -621,11 +634,10 @@ component Header inherits PaneHeader {
     back => {
         Chat.back(slot);
     }
-    // Each button stands where the toolbar has it; the bell and threads give their room to the title below
-    // `Size.toolbar-base` plus four buttons, the others stay.
-    property <bool> roomy: root.width >= Size.toolbar-base + 4 * Size.toolbar-slot;
-    property <int> slots: (header.bell != "" && roomy ? 1 : 0) + (header.threads != "" && roomy ? 1 : 0)
-        + (header.pins != "" ? 1 : 0) + (header.star != "" ? 1 : 0) + (header.members != "" ? 1 : 0);
+    // Each button stands where the toolbar has it; one the header has no room for is not named, and More options
+    // stands at the toolbar's end.
+    property <int> slots: (header.bell != "" ? 1 : 0) + (header.threads != "" ? 1 : 0) + (header.pins != "" ? 1 : 0)
+        + (header.star != "" ? 1 : 0) + (header.members != "" ? 1 : 0) + (header.more != "" ? 1 : 0);
     end: HeaderEnd.edge;
     tools-gap: HeaderEnd.gap;
     if header.follow != "": ToolButton {
@@ -636,21 +648,21 @@ component Header inherits PaneHeader {
             Chat.follow(slot);
         }
     }
-    if header.bell != "" && roomy: ToolButton {
+    if header.bell != "": ToolButton {
         text: header.bell;
         icon: header.bell-muted ? Icons.bell-slash : Icons.bell;
         selected: header.bell-muted;
         opens: Opens.shut;
         clicked => {
             Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
-            Chat.bell(slot);
+            Chat.tool(slot, ToolKind.bell);
         }
     }
-    if header.threads != "" && roomy: ToolButton {
+    if header.threads != "": ToolButton {
         text: header.threads;
         icon: Icons.chats;
         clicked => {
-            Chat.threads();
+            Chat.tool(slot, ToolKind.threads);
         }
     }
     if header.pins != "": ToolButton {
@@ -659,7 +671,7 @@ component Header inherits PaneHeader {
         selected: header.pins-open;
         opens: header.pins-open ? Opens.open : Opens.shut;
         clicked => {
-            Chat.pins(slot);
+            Chat.tool(slot, ToolKind.pins);
         }
     }
     if header.star != "": ToolButton {
@@ -667,7 +679,7 @@ component Header inherits PaneHeader {
         icon: header.star-set ? Icons.star-fill : Icons.star-bold;
         selected: header.star-set;
         clicked => {
-            Chat.star(slot);
+            Chat.tool(slot, ToolKind.star);
         }
     }
     if header.members != "": ToolButton {
@@ -675,12 +687,22 @@ component Header inherits PaneHeader {
         icon: Icons.users;
         selected: header.members-open;
         clicked => {
-            Chat.members();
+            Chat.tool(slot, ToolKind.members);
         }
     }
     if header.search: HeaderSearch {
         room: root.width;
         slots: root.slots;
+    }
+    if header.more != "": ToolButton {
+        text: header.more;
+        icon: Icons.dots-three-bold;
+        opens: header.more-open ? Opens.open : Opens.shut;
+        selected: header.more-open;
+        clicked => {
+            Menus.anchor-under-end(self.absolute-position.x + self.width, self.absolute-position.y, self.absolute-position.y + self.height);
+            Chat.tool(slot, ToolKind.more);
+        }
     }
     if header.close != "": ToolButton {
         text: header.close;

@@ -144,7 +144,7 @@ pub use place::{
 pub use place::{
     AttachState, Attaching, CHOICES_SHOWN, ChannelLevel, Choice, Choosing, Compose, EmojiList, EmojiMessage, EmojiPage,
     MARK_EVERY, MuteFor, NoPicker, NotifyDialog, NotifyMessage, Notifying, Pane, Pins, Quoted, RateMessage, Replying,
-    SaveAnswer, ServerEmoji, Toolbar, ToolbarBell, ToolbarStar, Typers, Upload, Uploaded, Viewing, level_phrase,
+    SaveAnswer, ServerEmoji, Slot, Toolbar, ToolbarBell, ToolbarStar, Typers, Upload, Uploaded, Viewing, level_phrase,
 };
 pub use place::{AuthorShown, Headcount, Opened, TimelineLine};
 pub use place::{Banner, MemberProfile, ProfileState, Profiles, Seen as PresenceSeen};
@@ -201,12 +201,13 @@ pub use window::{
     DropTarget, Edge, EdgePills, Entry, FavouriteFailure, FavouriteItem, FavouriteSection, FavouritesView,
     FolderMenuView, FolderPick, FolderSettings, FolderSettingsView, FolderTile, FullView, HomeEntry, HomePick, HomeRow,
     HomeView, LanguageSaid, LastOpen, ListButton, ListItem, ListMenu, ListMenuView, ListPick, Mentions, Menu, MenuFrom,
-    Message as WindowMessage, MobilePage, MutedUntil, NewPill, NotCopied, NoteSheetMessage, NoteSheetView, Origin,
-    PanelLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu, PersonMenuPick, PersonOpen, Pick, Pill, PoppedOut,
-    ProfileFocus, ProfileMessage as ProfileDialogMessage, ProfileView, Profiling, RailDrag, RailModel, RailPart,
-    RailRow, RailSaid, RailTile, RailTip, ReportDialog, Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView,
-    RowPick, SettingsRow, Showing, SkeletonCategory, Stated, Tab, Tabs, TileLook, TileShape, TileState, TipFace,
-    TipKind, UserPanelView, VoiceActivity, VoiceTip, Window, favourites_skeleton, rail_drop, whole_seconds,
+    Message as WindowMessage, MobilePage, MoreItem, MoreMenu, MoreMenuView, MutedUntil, NewPill, NotCopied,
+    NoteSheetMessage, NoteSheetView, Origin, PanelLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
+    PersonMenuPick, PersonOpen, Pick, Pill, PoppedOut, ProfileFocus, ProfileMessage as ProfileDialogMessage,
+    ProfileView, Profiling, RailDrag, RailModel, RailPart, RailRow, RailSaid, RailTile, RailTip, ReportDialog,
+    Revision, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Showing, SkeletonCategory,
+    Stated, Tab, Tabs, TileLook, TileShape, TileState, TipFace, TipKind, UserPanelView, VoiceActivity, VoiceTip,
+    Window, favourites_skeleton, rail_drop, whole_seconds,
 };
 pub use window::{
     Awake, Badge, BadgeShown, IDLE_AFTER, IdleRun, IdleWatch, POPUP_BODY_MAX, POPUP_ID_MAX, POPUP_TITLE_MAX, PopupId,

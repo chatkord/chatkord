@@ -55,7 +55,7 @@ use rows::*;
 pub use rows::{Opened, TimelineLine};
 pub use search::*;
 use send::*;
-pub use toolbar::{Toolbar, ToolbarBell, ToolbarStar};
+pub use toolbar::{Slot, Toolbar, ToolbarBell, ToolbarStar};
 use viewing::*;
 
 #[cfg(test)]

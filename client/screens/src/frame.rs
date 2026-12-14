@@ -736,6 +736,17 @@ impl Frame {
         ThreadColumn { width: whole, channel: 0.0, members: false, covers: true }
     }
 
+    /// How wide the channel's header and messages are drawn: beside a thread they keep what the thread leaves, else
+    /// the whole content.
+    pub fn channel_width(&self, thread: Option<ThreadColumn>) -> f32 {
+        thread.filter(|thread| !thread.covers).map_or(self.content, |thread| thread.channel)
+    }
+
+    /// Whether the members column shows beside the channel, a thread open `thread` or not.
+    pub fn members_open(&self, thread: Option<ThreadColumn>) -> bool {
+        self.members.is_some() && self.members_shown(thread)
+    }
+
     /// Whether the members column shows beside the content: where a thread is open `thread`, as it lays them out.
     pub fn members_shown(&self, thread: Option<ThreadColumn>) -> bool {
         thread.map_or(self.members.is_some(), |thread| thread.members)

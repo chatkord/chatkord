@@ -1,6 +1,7 @@
 // What opens over the whole window: the add dialog, and the confirmations and forms over it.
 
 import { Confirmation, ConfirmView } from "../components/confirmation.slint";
+import { ColourAct } from "../components/forms/colour_picker.slint";
 import { Dialog } from "../components/dialog.slint";
 import { Bio } from "person_card.slint";
 import { Type } from "@tokens/tokens.slint";
@@ -117,6 +118,10 @@ export global Dialogs {
     callback copy();
     /// The name field's text changed.
     callback named(text: string);
+    /// Something done in the confirmation's colour field.
+    callback coloured(act: ColourAct, x: float, y: float, text: string);
+    /// The confirmation's button at its foot's start.
+    callback remove();
     /// The profile's note field was edited, or lost the focus.
     callback note-typed(text: string);
     callback note-blurred();
@@ -208,6 +213,12 @@ export component DialogLayer inherits Rectangle {
             }
             reveal => {
                 Dialogs.reveal();
+            }
+            coloured(act, x, y, text) => {
+                Dialogs.coloured(act, x, y, text);
+            }
+            remove => {
+                Dialogs.remove();
             }
         }
     }

@@ -48,6 +48,8 @@ pub(crate) enum Opened {
     Home,
     /// Favourites': a favourite's, a category's, the list's own or the header's.
     Favourite(super::favourites_menu::FavouriteMenu),
+    /// A rail folder's.
+    Folder(choices::FolderId),
 }
 
 /// A channel's or a category's menu, open.
@@ -492,7 +494,7 @@ impl Window {
                 return todo;
             }
         };
-        self.desk.dialog = Some(Dialog { place: id, asking, call });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call }));
         todo.extend(self.wake());
         todo
     }
@@ -531,7 +533,7 @@ impl Window {
             return Vec::new();
         }
         let (inviting, ask) = Inviting::open(channel);
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::Invite(inviting), call });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::Invite(inviting), call }));
         vec![Ask::At(id, ask)]
     }
 }

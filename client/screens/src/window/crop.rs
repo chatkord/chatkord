@@ -115,7 +115,7 @@ impl Window {
     /// The crop dialog, while a picture row is cropping: the set-up dialog's, else the open server's account page's
     /// or Overview's.
     pub fn cropping(&self) -> Option<CropView> {
-        let from_dialog = self.desk.dialog.as_ref().and_then(|open| match &open.asking {
+        let from_dialog = self.desk.place_dialog().and_then(|open| match &open.asking {
             Asking::SetUp(first) => Some((open.place, first.picture())),
             _ => None,
         });

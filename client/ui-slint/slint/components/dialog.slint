@@ -23,11 +23,13 @@ component FooterButton inherits Button {
 }
 
 /// A dialog's, a step's or a form's buttons, a little clear of what is above them, each where its action is shown. In
-/// a row, Back at the start and Reset, the dismissal, the aside and the main action at the end; stacked, as a
-/// mobile footer, each as wide as the dialog in the reverse order, the main action on top.
+/// a row, Back or the removal at the start and Reset, the dismissal, the aside and the main action at the end;
+/// stacked, as a mobile footer, each as wide as the dialog in the reverse order, the main action on top.
 export component ActionRow inherits VerticalLayout {
     /// Back, at the start of the row.
     in property <ActionView> back-action;
+    /// Removing what the dialog is about, in danger, at the start of the row.
+    in property <ActionView> remove-action;
     /// Putting what was changed back.
     in property <ActionView> reset-action;
     /// Leaving without doing: Cancel, Keep or Skip.
@@ -43,6 +45,7 @@ export component ActionRow inherits VerticalLayout {
     /// Whether the buttons stand in a column: a dialog's in the mobile shape, not a page's form.
     in property <bool> stacked: DialogShape.narrow;
     callback back();
+    callback remove();
     callback reset();
     callback dismiss();
     callback aside();
@@ -54,6 +57,13 @@ export component ActionRow inherits VerticalLayout {
             action: root.back-action;
             clicked => {
                 root.back();
+            }
+        }
+        if root.remove-action.shown: FooterButton {
+            action: root.remove-action;
+            variant: ButtonVariant.danger;
+            clicked => {
+                root.remove();
             }
         }
         Rectangle {
@@ -118,6 +128,13 @@ export component ActionRow inherits VerticalLayout {
             action: root.back-action;
             clicked => {
                 root.back();
+            }
+        }
+        if root.remove-action.shown: FooterButton {
+            action: root.remove-action;
+            variant: ButtonVariant.danger;
+            clicked => {
+                root.remove();
             }
         }
     }

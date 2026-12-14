@@ -151,7 +151,7 @@ impl Window {
             Some(EditingAttachment { pane, file, opened: (alt.clone(), spoiler), alt })
         });
         if let Some(editing) = editing {
-            self.desk.dialog = Some(Dialog { place: id, asking: Asking::Attachment(editing), call: None });
+            self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::Attachment(editing), call: None }));
         }
         self.at(id, pane.carrying(DiscussionMessage::CloseFileMenu), at)
     }
@@ -179,7 +179,7 @@ impl Window {
             })
         });
         if let Some(editing) = editing {
-            self.desk.dialog = Some(Dialog { place: id, asking: Asking::Attachment(editing), call: None });
+            self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::Attachment(editing), call: None }));
         }
         self.at(id, pane.carrying(DiscussionMessage::CloseMenu), at)
     }
@@ -187,7 +187,7 @@ impl Window {
     /// The Edit alt text dialog of a picture sent is open, so Save is the window's.
     pub(super) fn describing_sent(&self) -> bool {
         matches!(
-            self.desk.dialog.as_ref().map(|dialog| &dialog.asking),
+            self.desk.place_dialog().map(|dialog| &dialog.asking),
             Some(Asking::Attachment(EditingAttachment { file: Describing::Sent { .. }, .. }))
         )
     }
@@ -195,7 +195,7 @@ impl Window {
     /// Save in Edit alt text: the message's edit is asked with the picture's alt text changed, the dialog waiting for
     /// the answer; where the message is no longer there, the dialog says so.
     pub(super) fn save_alt(&mut self) -> Vec<Ask> {
-        let Some(dialog) = self.desk.dialog.as_ref() else { return Vec::new() };
+        let Some(dialog) = self.desk.place_dialog() else { return Vec::new() };
         let Asking::Attachment(editing) = &dialog.asking else { return Vec::new() };
         let Describing::Sent { message, file, .. } = &editing.file else { return Vec::new() };
         if !editing.ready() {
@@ -203,7 +203,7 @@ impl Window {
         }
         let id = dialog.place;
         let asked = self.place(id).and_then(|place| place.alt_edit(editing.pane, message, *file, editing.described()));
-        let Some(Dialog { asking: Asking::Attachment(editing), .. }) = self.desk.dialog.as_mut() else {
+        let Some(Dialog { asking: Asking::Attachment(editing), .. }) = self.desk.place_dialog_mut() else {
             return Vec::new();
         };
         let Describing::Sent { save, .. } = &mut editing.file else { return Vec::new() };
@@ -227,7 +227,7 @@ impl Window {
         changed: Result<Box<chat::Message>, LinkError>,
         at: Moment,
     ) -> Vec<Ask> {
-        let asked = match self.desk.dialog.as_mut() {
+        let asked = match self.desk.place_dialog_mut() {
             Some(Dialog { place, asking: Asking::Attachment(editing), .. }) if *place == id && editing.saving() => {
                 Some(editing)
             }

@@ -38,14 +38,15 @@ impl Window {
             place.topic_of(channel).map(|_| channel.clone())
         });
         if let Some(channel) = channel {
-            self.desk.dialog = Some(Dialog { place: id, asking: Asking::Topic(OpenTopic { channel }), call: None });
+            self.desk.dialog =
+                Some(Open::Place(Dialog { place: id, asking: Asking::Topic(OpenTopic { channel }), call: None }));
         }
         Vec::new()
     }
 
     /// The topic dialog open, as drawn; none where none is.
     pub fn topic_dialog(&self) -> Option<TopicView<'_>> {
-        let dialog = self.desk.dialog.as_ref()?;
+        let dialog = self.desk.place_dialog()?;
         let Asking::Topic(open) = &dialog.asking else { return None };
         let place = self.place(dialog.place)?;
         let topic = place.topic_of(&open.channel)?;
@@ -56,7 +57,7 @@ impl Window {
     /// The topic dialog goes where its server is no longer shown, its channel is no longer the one open, or the channel
     /// has no topic left to show.
     pub(super) fn topic_checked(&mut self) {
-        let Some(Dialog { place: id, asking: Asking::Topic(open), .. }) = self.desk.dialog.as_ref() else { return };
+        let Some(Dialog { place: id, asking: Asking::Topic(open), .. }) = self.desk.place_dialog() else { return };
         let standing = self.desk.showing == Some(Showing::Server(*id))
             && self
                 .place(*id)

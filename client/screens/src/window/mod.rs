@@ -65,6 +65,8 @@ mod favourites_dialog;
 mod favourites_drag;
 mod favourites_menu;
 mod favourites_skeleton;
+mod folder_menu;
+mod folder_settings;
 mod frame;
 mod home;
 mod language;
@@ -109,6 +111,7 @@ pub use conversation_menu::{
 pub use crop::{CropFor, CropView};
 pub use debug_report::ReportDialog;
 pub use device_page::DevicePage;
+use dialog::Open;
 pub use dialog::{
     Asking, ClearOption, CustomStatusView, DeletingEmoji, DeletingMessage, Dialog, DialogMessage, OpeningLink,
     ProfileFocus, ProfileMessage, ProfileView, Profiling, profile_width,
@@ -122,6 +125,8 @@ pub use favourites_menu::{
     FavouriteMenu, FavouriteMenuItem, FavouriteMenuView, FavouriteOn, FavouritePick, FavouriteSub, FavouriteSubItem,
 };
 pub use favourites_skeleton::{SkeletonCategory, favourites_skeleton};
+pub use folder_menu::{FolderMenuView, FolderPick};
+pub use folder_settings::{FolderSettings, FolderSettingsView};
 use frame::Folded;
 pub use frame::{MobilePage, Tab, Tabs};
 pub use home::{HomeEntry, HomePick, HomeRow, HomeView};
@@ -450,6 +455,8 @@ impl Window {
             Message::Menu(id, from) => self.open_menu(id, from),
             Message::RailScrolled(by) => self.on_rail_scrolled(by),
             Message::RailFolder(id) => self.on_rail_folder(id),
+            Message::FolderMenu(id) => self.on_folder_menu(id),
+            Message::FolderPick(pick) => self.on_folder_pick(pick),
             Message::RailDrop(drag) => self.on_rail_dropped(drag),
             Message::PaneScrolled { scrolled, lead, view } => self.on_pane_scrolled(scrolled, lead, view),
             Message::CloseMenu => self.on_close_menu(),

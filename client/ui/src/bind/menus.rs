@@ -12,9 +12,9 @@ use crate::{
 use proto::status::Choice;
 use screens::{
     CardForm, Clicked, ConversationFrom, ConversationPick, CustomRow, DiscussionMessage, FavouriteOn, FavouritePick,
-    HomePick, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane, PersonCardPick,
-    PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick, SettingsRow, StatusFor,
-    StatusMessage, TalkMessage, Window, WindowMessage,
+    FolderPick, HomePick, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane,
+    PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick,
+    SettingsRow, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -84,8 +84,8 @@ pub(super) struct Kept {
     status: Rc<VecModel<StatusRowView>>,
     /// The durations the popover lists.
     duration_rows: Rc<VecModel<SharedString>>,
-    /// What each entry of Home's menu does, and the entries it lists.
-    home: Vec<HomePick>,
+    /// What each entry of Home's menu, or of a folder's in its place, does, and the entries it lists.
+    home: Vec<RailPick>,
     home_rows: Rc<VecModel<HomeEntryView>>,
 }
 
@@ -528,25 +528,40 @@ fn person_menu(window: &Window, kept: &mut Kept) -> PersonMenuView {
     }
 }
 
-/// Home's menu while it is open.
+/// What an entry of the rail tile's menu Home's popup draws does: Home's, or a folder's.
+#[derive(Clone, Copy)]
+enum RailPick {
+    Home(HomePick),
+    Folder(FolderPick),
+}
+
+/// Home's menu while it is open, or a folder's, which the same popup draws beside its tile.
 fn home_menu(window: &Window, kept: &mut Kept) -> HomeMenuView {
     let words = window.words();
-    let Some(entries) = window.home_menu() else {
+    let (title, entries): (SharedString, Vec<(RailPick, HomeEntryView)>) = if let Some(entries) = window.home_menu() {
+        let entries = entries.iter().map(|entry| {
+            let view = HomeEntryView {
+                label: phrase(words, entry.said),
+                disabled: entry.disabled,
+                switch: entry.checked.is_some(),
+                on: entry.checked == Some(true),
+            };
+            (RailPick::Home(entry.pick), view)
+        });
+        (phrase(words, Phrase::TabHome), entries.collect())
+    } else if let Some(open) = window.folder_menu() {
+        let entries = open.entries.iter().map(|&(pick, said)| {
+            (RailPick::Folder(pick), HomeEntryView { label: phrase(words, said), ..HomeEntryView::default() })
+        });
+        (said(&open.name), entries.collect())
+    } else {
         kept.home.clear();
         super::rows(&kept.home_rows, std::iter::empty());
         return HomeMenuView::default();
     };
-    kept.home = entries.iter().map(|entry| entry.pick).collect();
-    super::rows(
-        &kept.home_rows,
-        entries.iter().map(|entry| HomeEntryView {
-            label: phrase(words, entry.said),
-            disabled: entry.disabled,
-            switch: entry.checked.is_some(),
-            on: entry.checked == Some(true),
-        }),
-    );
-    HomeMenuView { open: true, title: phrase(words, Phrase::TabHome), entries: ModelRc::from(kept.home_rows.clone()) }
+    kept.home = entries.iter().map(|(pick, _)| *pick).collect();
+    super::rows(&kept.home_rows, entries.into_iter().map(|(_, view)| view));
+    HomeMenuView { open: true, title, entries: ModelRc::from(kept.home_rows.clone()) }
 }
 
 /// The card of the role open now.
@@ -616,6 +631,10 @@ fn spot(window: &Window, held: &Held) -> MenuSpot {
     }
     if window.home_menu().is_some() {
         return at(MenuOrigin::Home);
+    }
+    if let Some(open) = window.folder_menu() {
+        let tile = held.placed.rail.borrow().folder_tile(open.folder);
+        return MenuSpot { index: tile.unwrap_or_default(), ..at(MenuOrigin::Folder) };
     }
     if let Some(open) = window.favourites_menu() {
         return at(if open.menu.on == FavouriteOn::Header { MenuOrigin::Header } else { MenuOrigin::Pointer });
@@ -819,8 +838,10 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_home_picked(move |index| {
         let pick = usize::try_from(index).ok().and_then(|at| kept.placed.menus.borrow().home.get(at).copied());
-        if let Some(pick) = pick {
-            sent(WindowMessage::HomePick(pick));
+        match pick {
+            Some(RailPick::Home(pick)) => sent(WindowMessage::HomePick(pick)),
+            Some(RailPick::Folder(pick)) => sent(WindowMessage::FolderPick(pick)),
+            None => {}
         }
     });
     let sent = send.clone();

@@ -105,6 +105,23 @@ impl Window {
         }
     }
 
+    /// What a folder is called: its own name, else its first three servers' names.
+    pub(super) fn folder_name(&self, folder: &Folder) -> String {
+        folder.name.clone().unwrap_or_else(|| self.folder_generated_name(folder))
+    }
+
+    /// The name a folder of no name of its own is called by: its first three servers' names.
+    pub(super) fn folder_generated_name(&self, folder: &Folder) -> String {
+        let first: Vec<String> = folder
+            .servers()
+            .iter()
+            .filter_map(|url| self.place_of(url))
+            .take(3)
+            .map(|place| place.server().shown().to_owned())
+            .collect();
+        self.speech.words.said(&Sentence::FolderNames(first))
+    }
+
     /// A folder's tile: the servers' mentions summed, an unread or chosen one among them its pill, the most their voice
     /// rooms hold its badge, and the ones that do not answer named on its tooltip and counting for nothing.
     fn folder_tile(&self, folder: &Folder, members: &[(&Place, RailTile)]) -> FolderTile {
@@ -117,8 +134,7 @@ impl Window {
             CallBadge::Video => 1,
             CallBadge::Share => 2,
         });
-        let first: Vec<String> = members.iter().take(3).map(|(place, _)| place.server().shown().to_owned()).collect();
-        let named = folder.name.clone().unwrap_or_else(|| self.speech.words.said(&Sentence::FolderNames(first)));
+        let named = self.folder_name(folder);
         let unreached: Vec<String> = members
             .iter()
             .filter(|(_, tile)| tile.state == TileState::Unavailable)
@@ -217,14 +233,14 @@ impl Window {
         }
     }
 
-    fn keep_arrangement(&mut self, order: Arrangement) -> Vec<Ask> {
+    pub(super) fn keep_arrangement(&mut self, order: Arrangement) -> Vec<Ask> {
         self.voice.rail = order.clone();
         vec![Ask::Keep(Keep::Rail(order))]
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::harness::{Clock, books, id, owls, tell, two_signed_in};
     use std::time::Instant;
@@ -241,7 +257,7 @@ mod tests {
             .expect("the server's row")
     }
 
-    fn folder_of(window: &Window) -> FolderTile {
+    pub(in crate::window) fn folder_of(window: &Window) -> FolderTile {
         let rail = window.rail(ROOM);
         rail.rows
             .into_iter()
@@ -253,7 +269,7 @@ mod tests {
     }
 
     /// A window whose two servers sit in one closed folder, the drop that made it applied.
-    fn gathered(clock: &Clock) -> (Window, PlaceId, PlaceId) {
+    pub(in crate::window) fn gathered(clock: &Clock) -> (Window, PlaceId, PlaceId) {
         let mut window = two_signed_in(clock);
         let (owls, books) = (id(&window, 0), id(&window, 1));
         let drag = RailDrag { from: server_row(&window, books), onto: server_row(&window, owls), edge: Edge::Onto };

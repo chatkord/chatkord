@@ -1027,7 +1027,9 @@ impl Confirming for DeletingRole {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }

@@ -138,7 +138,7 @@ export struct RailRowView {
     muted: bool,
     /// A conversation that is read and slides out.
     leaving: bool,
-    /// A conversation that slides in as it is made.
+    /// A row made after the rail first showed: a conversation slides in, a server inside an opened folder unfolds.
     arrives: bool,
     /// A server's place among the servers, which its menu hangs from; read on a server's row alone.
     place-index: int,
@@ -375,6 +375,12 @@ component RailTile inherits Rectangle {
     }
     if item.kind == RailKind.home: MenuHost {
         origin: MenuOrigin.home;
+        x: root.width;
+        y: 0;
+    }
+    if item.kind == RailKind.folder: MenuHost {
+        origin: MenuOrigin.folder;
+        index: root.at;
         x: root.width;
         y: 0;
     }
@@ -759,8 +765,16 @@ component RailRowItem inherits Rectangle {
             root.entered = true;
         }
     }
+    // An opened folder's servers unfold under its head: each grows from nothing, clipped until it stands whole.
+    property <bool> unfolds: item.kind == RailKind.inside;
+    property <length> whole: tile + item.gap * 1px * Zoom.factor;
     width: Size.rail-width;
-    height: tile + item.gap * 1px * Zoom.factor;
+    height: unfolds && !entered ? 0 : whole;
+    clip: unfolds && self.height < whole;
+    animate height {
+        duration: Motion.reduced || !unfolds ? 0ms : Time.rail-folder-open;
+        easing: Easings.rail-folder-open-curve;
+    }
 
     // An open folder's ground, drawn a slice a row: from its head's top, past the room between its rows, to just under
     // its last server.

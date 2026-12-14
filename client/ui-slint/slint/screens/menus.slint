@@ -33,6 +33,8 @@ export enum MenuOrigin {
     home,
     /// A conversation's tile in the rail, to its right.
     conversation,
+    /// A folder's tile in the rail, to its right.
+    folder,
     /// A row of the members column, to its left.
     members,
     /// A seat under a voice channel in the side pane, to its right.
@@ -349,7 +351,7 @@ export global Menus {
     public pure function side-of(origin: MenuOrigin) -> MenuSide {
         origin == MenuOrigin.members ? MenuSide.left
             : origin == MenuOrigin.account-bar ? MenuSide.above
-            : origin == MenuOrigin.rail || origin == MenuOrigin.home || origin == MenuOrigin.conversation || origin == MenuOrigin.seat ? MenuSide.right
+            : origin == MenuOrigin.rail || origin == MenuOrigin.home || origin == MenuOrigin.conversation || origin == MenuOrigin.folder || origin == MenuOrigin.seat ? MenuSide.right
             : MenuSide.below
     }
 

@@ -66,7 +66,7 @@ impl Window {
             }
             Some(Copying { place: Some(place), what: Copied::Invite, .. }) => {
                 if let Some(Dialog { asking: Asking::Invite(inviting), .. }) =
-                    self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
+                    self.desk.place_dialog_mut().filter(|dialog| dialog.place == place)
                 {
                     inviting.copy_done(done, now);
                 }
@@ -74,7 +74,7 @@ impl Window {
             }
             Some(Copying { place: Some(place), what: Copied::Temporary, .. }) => {
                 if let Some(Dialog { asking: Asking::Reset(resetting), .. }) =
-                    self.desk.dialog.as_mut().filter(|dialog| dialog.place == place)
+                    self.desk.place_dialog_mut().filter(|dialog| dialog.place == place)
                 {
                     resetting.copied = done;
                 }

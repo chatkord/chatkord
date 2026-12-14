@@ -99,6 +99,10 @@ pub enum Message {
     RailScrolled(f32),
     /// A folder's tile pressed on the rail: its servers are listed under it, or put away.
     RailFolder(choices::FolderId),
+    /// A folder's menu asked for from its tile: a right press, a long press or the menu key.
+    FolderMenu(choices::FolderId),
+    /// An entry of a folder's menu.
+    FolderPick(super::FolderPick),
     /// A tile of the rail dropped on another: the rail's order changes where the drop allows.
     RailDrop(super::RailDrag),
     /// The channel list scrolled, or its room changed: how far it is scrolled, how much room its first row has above

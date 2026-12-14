@@ -30,6 +30,7 @@ mod emoji_page;
 mod favourites;
 mod fixtures;
 mod focus;
+mod folders;
 mod forms;
 mod header;
 mod layers;

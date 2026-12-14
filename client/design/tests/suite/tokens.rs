@@ -666,14 +666,16 @@ fn the_rails_motion_is_the_designs() {
             design::USER_ROLL,
             design::STATUS_SUB_OPEN,
             design::STATUS_MENU_CLOSE,
+            design::RAIL_FOLDER_OPEN,
         ],
-        [ms(70), ms(200), ms(260), ms(200), ms(320), ms(180), ms(160), ms(70), ms(220), ms(200), ms(120)]
+        [ms(70), ms(200), ms(260), ms(200), ms(320), ms(180), ms(160), ms(70), ms(220), ms(200), ms(120), ms(200)]
     );
     assert_eq!(design::RAIL_SHAPE_CURVE.points(), [0.0, 0.0, 0.58, 1.0]);
     assert_eq!(design::RAIL_PILL_CURVE.points(), [0.25, 0.1, 0.25, 1.0]);
     assert_eq!(design::RAIL_DM_IN_CURVE.points(), [0.165, 0.84, 0.44, 1.0]);
     assert_eq!(design::RAIL_DM_OUT_CURVE.points(), [0.645, 0.045, 0.355, 1.0]);
-    assert_eq!(design::CURVES.len(), 5);
+    assert_eq!(design::RAIL_FOLDER_OPEN_CURVE.points(), [0.25, 0.1, 0.25, 1.0]);
+    assert_eq!(design::CURVES.len(), 6);
 }
 
 #[test]

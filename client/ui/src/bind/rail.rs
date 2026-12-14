@@ -81,6 +81,12 @@ impl Kept {
         i32::try_from(at).ok()
     }
 
+    /// The place in the rail of folder `folder`'s tile, where its menu hangs.
+    pub(super) fn folder_tile(&self, folder: choices::FolderId) -> Option<i32> {
+        let at = self.keys.iter().position(|key| *key == Key::Folder(folder))?;
+        i32::try_from(at).ok()
+    }
+
     /// An empty rail.
     pub(super) fn new() -> Kept {
         Kept {
@@ -389,6 +395,10 @@ fn rows(window: &Window, model: &RailModel, held: &Held, kept: &mut Kept) -> Vec
                 view.kind = RailKind::Inside;
                 view.last = *last;
                 view.folder = folder_look(*colour, &palette);
+                // A server listed as its folder opens unfolds; one there to begin with stands at once.
+                let shown =
+                    kept.keys.iter().position(|kept_key| *kept_key == key).and_then(|at| kept.items.row_data(at));
+                view.arrives = shown.map_or(kept.populated, |shown| shown.arrives);
                 (key, view)
             }
             RailRow::Folder(folder) => {
@@ -464,7 +474,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Some(Key::Home) => WindowMessage::HomeMenu,
             Some(Key::Server(place)) => WindowMessage::Menu(place, MenuFrom::Rail),
             Some(Key::Conversation(place, id)) => WindowMessage::ConversationMenu(place, id, ConversationFrom::Rail),
-            Some(Key::Favourites | Key::Folder(_) | Key::Divider | Key::Add) | None => return,
+            Some(Key::Folder(id)) => WindowMessage::FolderMenu(id),
+            Some(Key::Favourites | Key::Divider | Key::Add) | None => return,
         };
         sent(message);
     });

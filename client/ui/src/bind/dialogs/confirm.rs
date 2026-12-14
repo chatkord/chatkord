@@ -2,7 +2,7 @@
 //! what it asks, what it adds, the fields it holds and its two buttons, every word the model's.
 
 use crate::{ActionView, ConfirmMark, ConfirmView, FieldView, QuoteLook, RunStyle, RunView, SecretView};
-use screens::{Asking, BanAsk, ChannelProblem, Page, Proof, Refused, RoleProblem, Window};
+use screens::{Asking, BanAsk, ChannelProblem, FolderSettingsView, Page, Proof, Refused, RoleProblem, Window};
 use slint::{ModelRc, SharedString, VecModel};
 use words::{Phrase, Run, Sentence, Style, Text, Words};
 
@@ -99,8 +99,43 @@ fn plain(keep: Option<String>, label: String, enabled: bool, loading: bool, dang
     }
 }
 
+/// A folder's settings: its name, its colour, Delete folder at the foot's start, Cancel and Save.
+fn folder(open: &FolderSettingsView<'_>, words: &Words) -> (SharedString, ConfirmView) {
+    let phrase = |phrase| SharedString::from(words.phrase(phrase).as_ref());
+    let colour = crate::bind::settings::shared_colour_picker(
+        phrase(Phrase::FolderColour),
+        SharedString::default(),
+        open.colour,
+        words,
+    );
+    let name = FieldView {
+        label: phrase(Phrase::FolderName),
+        text: open.name.into(),
+        placeholder: open.placeholder.as_str().into(),
+        ..FieldView::default()
+    };
+    let view = ConfirmView {
+        has_name: true,
+        name,
+        has_colour: true,
+        colour,
+        remove: phrase(Phrase::DeleteFolder),
+        ..plain(
+            Some(words.phrase(Phrase::Cancel).into_owned()),
+            words.phrase(Phrase::Save).into_owned(),
+            true,
+            false,
+            false,
+        )
+    };
+    (phrase(Phrase::FolderSettings), view)
+}
+
 /// The title and view of the confirmation open over `window`, none while there is none or the one open is a form.
 pub(super) fn view(window: &Window) -> Option<(SharedString, ConfirmView)> {
+    if let Some(open) = window.folder_settings() {
+        return Some(folder(&open, window.words()));
+    }
     let dialog = window.dialog()?;
     let place = window.places().iter().find(|place| place.id() == dialog.place())?;
     let words = window.words();

@@ -182,6 +182,12 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_also_delete(move || sent(WindowMessage::Dialog(DialogMessage::AlsoDelete)));
     let sent = send.clone();
     global.on_reveal(move || sent(WindowMessage::Dialog(DialogMessage::Reveal)));
+    let sent = send.clone();
+    global.on_remove(move || sent(WindowMessage::Dialog(DialogMessage::Remove)));
+    let sent = send.clone();
+    global.on_coloured(move |act, x, y, text| {
+        sent(WindowMessage::Dialog(DialogMessage::Colour(super::settings::shared_pick(act, x, y, &text))));
+    });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_typed(move |text| {
         let now = super::secret::typed(&kept.dialogs.borrow().password, &text);

@@ -251,7 +251,9 @@ impl Confirming for Naming {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }
@@ -589,7 +591,9 @@ impl Confirming for Making {
             | DialogMessage::CopyTemporary
             | DialogMessage::SetUp(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }
@@ -698,7 +702,9 @@ impl Confirming for Deleting {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }
@@ -799,7 +805,9 @@ impl Confirming for DeletingCategory {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }

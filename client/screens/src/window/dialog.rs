@@ -375,6 +375,33 @@ pub struct CustomStatusView<'a> {
     pub options: Vec<ClearOption>,
 }
 
+/// The dialog open over the window: one server's, or the window's own, which no server owns.
+#[derive(Debug)]
+pub(super) enum Open {
+    /// About one server.
+    Place(Dialog),
+    /// A rail folder's settings: a folder gathers servers that are separate installs, so it is none of theirs.
+    Folder(super::FolderSettings),
+}
+
+impl super::places::Desk {
+    /// The dialog open about one server, if that is what is open.
+    pub(super) fn place_dialog(&self) -> Option<&Dialog> {
+        match self.dialog.as_ref()? {
+            Open::Place(dialog) => Some(dialog),
+            Open::Folder(_) => None,
+        }
+    }
+
+    /// The dialog open about one server, to change, if that is what is open.
+    pub(super) fn place_dialog_mut(&mut self) -> Option<&mut Dialog> {
+        match self.dialog.as_mut()? {
+            Open::Place(dialog) => Some(dialog),
+            Open::Folder(_) => None,
+        }
+    }
+}
+
 /// A confirmation open over the window, about one server.
 #[derive(Debug)]
 pub struct Dialog {
@@ -430,6 +457,10 @@ pub enum DialogMessage {
     Profile(ProfileMessage),
     /// Something done in the Edit attachment dialog.
     Attachment(super::AttachmentEdit),
+    /// Something done in its colour field.
+    Colour(crate::colour::Message),
+    /// The danger button at its foot's start, which removes what it is about.
+    Remove,
 }
 
 impl Asking {
@@ -506,7 +537,7 @@ pub(crate) trait Confirming {
 impl Window {
     /// Whether the dialog open is the one setting up server `id`, which a picture picked belongs to.
     pub(super) fn asking_set_up(&self, id: PlaceId) -> bool {
-        self.desk.dialog.as_ref().is_some_and(|open| open.place == id && matches!(open.asking, Asking::SetUp(_)))
+        self.desk.place_dialog().is_some_and(|open| open.place == id && matches!(open.asking, Asking::SetUp(_)))
     }
 
     /// A picture picked for the server being set up, said to its dialog.
@@ -523,7 +554,7 @@ impl Window {
         });
         if let Some((member, name)) = picked {
             let asking = Asking::Transfer(Transferring::new(member, name, self.times.now));
-            self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+            self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         }
         Vec::new()
     }
@@ -539,7 +570,7 @@ impl Window {
         self.desk.menu = None;
         self.desk.role_open = None;
         let asking = Asking::Profile(Profiling::new(user_id, kept, focus));
-        self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         ask.into_iter().collect()
     }
 
@@ -551,14 +582,14 @@ impl Window {
         let draft = CustomDraft::new(current, at.wall);
         let id = place.id();
         self.desk.menu = None;
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::CustomStatus(draft), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::CustomStatus(draft), call: None }));
         Vec::new()
     }
 
     /// What is done in the custom status dialog; saving asks the server and closes it. One for a dialog no longer open
     /// does nothing.
     pub(super) fn on_custom_status(&mut self, message: CustomMessage, at: Moment) -> Vec<Ask> {
-        let Some(Dialog { place: id, asking: Asking::CustomStatus(draft), .. }) = self.desk.dialog.as_mut() else {
+        let Some(Dialog { place: id, asking: Asking::CustomStatus(draft), .. }) = self.desk.place_dialog_mut() else {
             return Vec::new();
         };
         let id = *id;
@@ -582,7 +613,7 @@ impl Window {
 
     /// The custom status dialog open, as drawn; none where none is.
     pub fn custom_status_dialog(&self) -> Option<CustomStatusView<'_>> {
-        let dialog = self.desk.dialog.as_ref()?;
+        let dialog = self.desk.place_dialog()?;
         let Asking::CustomStatus(draft) = &dialog.asking else { return None };
         let place = self.place(dialog.place)?;
         let open = person::PersonOpen {
@@ -627,7 +658,7 @@ impl Window {
 
     /// The member's profile dialog open, as drawn; none where none is, or its member is no longer known.
     pub fn profile_dialog(&self) -> Option<ProfileView> {
-        let dialog = self.desk.dialog.as_ref()?;
+        let dialog = self.desk.place_dialog()?;
         let Asking::Profile(profiling) = &dialog.asking else { return None };
         let open = person::PersonOpen {
             place: dialog.place,
@@ -650,7 +681,7 @@ impl Window {
 
     /// The server's answer to keeping a note: the profile dialog open on that member says why not, or notes it kept.
     pub(super) fn profile_note_set(&mut self, id: PlaceId, told: place::PeopleMessage, at: Moment) -> Vec<Ask> {
-        if let (place::PeopleMessage::NoteSet { user_id, answer }, Some(dialog)) = (&told, self.desk.dialog.as_mut())
+        if let (place::PeopleMessage::NoteSet { user_id, answer }, Some(dialog)) = (&told, self.desk.place_dialog_mut())
             && dialog.place == id
             && let Asking::Profile(profiling) = &mut dialog.asking
             && profiling.user_id == *user_id
@@ -675,7 +706,7 @@ impl Window {
     /// This account's note on a member changed, from another device or this one: an open profile on them follows it
     /// unless it is being edited.
     pub(super) fn profile_note_told(&mut self, id: PlaceId, told: place::PeopleMessage, at: Moment) -> Vec<Ask> {
-        if let (place::PeopleMessage::Note { user_id, note }, Some(dialog)) = (&told, self.desk.dialog.as_mut())
+        if let (place::PeopleMessage::Note { user_id, note }, Some(dialog)) = (&told, self.desk.place_dialog_mut())
             && dialog.place == id
             && let Asking::Profile(profiling) = &mut dialog.asking
             && profiling.user_id == *user_id
@@ -695,7 +726,7 @@ impl Window {
 
     /// A time passed: an invite's "Copied" that ran out goes, and a transfer's countdown that ended is seen to end.
     pub(super) fn tick_dialog(&mut self, now: Instant) {
-        match self.desk.dialog.as_mut().map(|dialog| &mut dialog.asking) {
+        match self.desk.place_dialog_mut().map(|dialog| &mut dialog.asking) {
             Some(Asking::Invite(inviting)) => inviting.tick(now),
             Some(Asking::Transfer(transferring)) => transferring.tick(now),
             Some(_) | None => {}
@@ -705,7 +736,7 @@ impl Window {
     /// When the open confirmation next changes by itself: the invite's "Copied" going, or the transfer's count
     /// falling to its next whole second.
     pub(super) fn dialog_due(&self) -> Option<Instant> {
-        match self.desk.dialog.as_ref().map(|dialog| &dialog.asking) {
+        match self.desk.place_dialog().map(|dialog| &dialog.asking) {
             Some(Asking::Invite(inviting)) => inviting.due(),
             Some(Asking::Transfer(transferring)) => {
                 let left = transferring.seconds_left(self.times.now);
@@ -715,9 +746,9 @@ impl Window {
         }
     }
 
-    /// The confirmation open over the window, if one is.
+    /// The confirmation open over the window about one server, if one is.
     pub fn dialog(&self) -> Option<&Dialog> {
-        self.desk.dialog.as_ref()
+        self.desk.place_dialog()
     }
 
     /// A role ticked in a member's Roles menu, given or taken at once with the menu left open; an entry of their More
@@ -749,7 +780,7 @@ impl Window {
         if let Some(place) = self.places.iter_mut().find(|place| place.id() == id) {
             place.close_member_menu();
         }
-        self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         Vec::new()
     }
 
@@ -776,7 +807,7 @@ impl Window {
             return Vec::new();
         };
         let deleting = DeletingRole::new(role.id.clone(), role.name.clone());
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::DeleteRole(deleting), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::DeleteRole(deleting), call: None }));
         Vec::new()
     }
 
@@ -797,7 +828,7 @@ impl Window {
             ChannelAction::Rename => Asking::Name(Naming::new(Named::Channel { id: channel, kind, name })),
             ChannelAction::Delete => Asking::DeleteChannel(Deleting::new(channel, name)),
         };
-        self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         Vec::new()
     }
 
@@ -816,15 +847,18 @@ impl Window {
             ChannelAction::Rename => Asking::Name(Naming::new(Named::Category { id: category, name })),
             ChannelAction::Delete => Asking::DeleteCategory(DeletingCategory::new(category, name, channels, keeps)),
         };
-        self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         Vec::new()
     }
 
     /// A name asked for a new category, from whoever manages the channels.
     pub(super) fn create_category(&mut self, id: PlaceId) -> Vec<Ask> {
         if self.place(id).is_some_and(Place::manages_channels) {
-            self.desk.dialog =
-                Some(Dialog { place: id, asking: Asking::Name(Naming::new(Named::NewCategory)), call: None });
+            self.desk.dialog = Some(Open::Place(Dialog {
+                place: id,
+                asking: Asking::Name(Naming::new(Named::NewCategory)),
+                call: None,
+            }));
         }
         Vec::new()
     }
@@ -844,7 +878,7 @@ impl Window {
         };
         let Some(held) = place.emoji().get(emoji) else { return Vec::new() };
         let deleting = DeletingEmoji { emoji: held.id.clone(), name: held.name.clone() };
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::DeleteEmoji(deleting), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::DeleteEmoji(deleting), call: None }));
         Vec::new()
     }
 
@@ -868,7 +902,8 @@ impl Window {
             })
         });
         if let Some(deleting) = deleting {
-            self.desk.dialog = Some(Dialog { place: id, asking: Asking::DeleteMessage(deleting), call: None });
+            self.desk.dialog =
+                Some(Open::Place(Dialog { place: id, asking: Asking::DeleteMessage(deleting), call: None }));
         }
         self.at(id, pane.carrying(place::DiscussionMessage::CloseMenu), at)
     }
@@ -886,14 +921,17 @@ impl Window {
         let Some(category) = category.map(|one| one.id.clone()) else { return Vec::new() };
         let access = place.grants().holds(Grant::ManageRoles);
         let making = Making::new(Kind::Text, category, access);
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::MakeChannel(making), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::MakeChannel(making), call: None }));
         Vec::new()
     }
 
     /// What is done in a confirmation: Cancel and a press outside close it unless its feature holds it, and the rest is
     /// its feature's, or the window's for a question of its own.
     pub(super) fn confirm(&mut self, said: DialogMessage, at: Moment) -> Vec<Ask> {
-        let Some(dialog) = self.desk.dialog.as_mut() else { return Vec::new() };
+        if let Some(Open::Folder(_)) = self.desk.dialog {
+            return self.on_folder_settings(said);
+        }
+        let Some(dialog) = self.desk.place_dialog_mut() else { return Vec::new() };
         let id = dialog.place;
         if let (Asking::Profile(profiling), DialogMessage::Profile(ProfileMessage::Foot)) = (&dialog.asking, &said) {
             let user_id = profiling.user_id.clone();
@@ -922,7 +960,9 @@ impl Window {
                 | DialogMessage::SetUp(_)
                 | DialogMessage::Making(_)
                 | DialogMessage::Profile(_)
-                | DialogMessage::Attachment(_),
+                | DialogMessage::Attachment(_)
+                | DialogMessage::Colour(_)
+                | DialogMessage::Remove,
             ) => Next::Stays,
         };
         self.next(id, next, at)
@@ -930,7 +970,7 @@ impl Window {
 
     /// A question of the window's own, confirmed.
     fn confirmed(&mut self, id: PlaceId, at: Moment) -> Vec<Ask> {
-        let Some(dialog) = self.desk.dialog.as_ref() else { return Vec::new() };
+        let Some(dialog) = self.desk.place_dialog() else { return Vec::new() };
         match dialog.asking {
             // "Choose a new owner": the members, where Make owner is.
             Asking::OwnerLeaves => {
@@ -1004,7 +1044,7 @@ impl Window {
                 Vec::new()
             }
             Next::Becomes(asking) => {
-                if let Some(dialog) = self.desk.dialog.as_mut() {
+                if let Some(dialog) = self.desk.place_dialog_mut() {
                     dialog.asking = asking;
                 }
                 Vec::new()
@@ -1014,7 +1054,8 @@ impl Window {
                 self.favourites_done(done, at)
             }
             Next::Done(said) => match self.desk.dialog.take() {
-                Some(closed) => self.done(closed.place, said),
+                Some(Open::Place(closed)) => self.done(closed.place, said),
+                Some(Open::Folder(_)) => Vec::new(),
                 None => Vec::new(),
             },
         }
@@ -1028,7 +1069,7 @@ impl Window {
         answered: impl FnOnce(&mut Asking) -> Option<Next>,
         at: Moment,
     ) -> Option<Vec<Ask>> {
-        let dialog = self.desk.dialog.as_mut().filter(|dialog| dialog.place == id)?;
+        let dialog = self.desk.place_dialog_mut().filter(|dialog| dialog.place == id)?;
         let next = answered(&mut dialog.asking)?;
         Some(self.next(id, next, at))
     }
@@ -1037,7 +1078,9 @@ impl Window {
     pub(super) fn left(&mut self, id: PlaceId, answer: Result<(), LinkError>, at: Moment) -> Vec<Ask> {
         match answer {
             Ok(()) => {
-                self.desk.dialog = self.desk.dialog.take().filter(|dialog| dialog.place != id);
+                if self.desk.place_dialog().is_some_and(|dialog| dialog.place == id) {
+                    self.desk.dialog = None;
+                }
                 let mut todo = self.remove(id, at);
                 // The server ended the account and its sessions itself.
                 for done in &mut todo {
@@ -1250,8 +1293,7 @@ impl Window {
         let mut gone = None;
         let asking = self
             .desk
-            .dialog
-            .as_ref()
+            .place_dialog()
             .is_some_and(|dialog| dialog.place == id && matches!(dialog.asking, Asking::DeleteRole(_)));
         let answered = |asking: &mut Asking| match asking {
             Asking::DeleteRole(deleting) if deleting.asking() => {

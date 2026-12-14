@@ -150,7 +150,7 @@ impl Window {
     /// once the desktop session is ending every close quits at once.
     pub(super) fn close_asked(&mut self) -> Vec<Ask> {
         if self.desktop.session == Session::Ending
-            || self.desk.dialog.as_ref().is_some_and(|dialog| matches!(dialog.asking, Asking::Quit))
+            || self.desk.place_dialog().is_some_and(|dialog| matches!(dialog.asking, Asking::Quit))
         {
             return vec![Ask::Quit];
         }
@@ -160,7 +160,7 @@ impl Window {
         let Some(place) = self.places.iter().find(|place| place.calling()) else { return vec![Ask::Quit] };
         let call = place.live_call().map(|channel| channel.name.clone());
         self.desk.menu = None;
-        self.desk.dialog = Some(Dialog { place: place.id(), asking: Asking::Quit, call });
+        self.desk.dialog = Some(Open::Place(Dialog { place: place.id(), asking: Asking::Quit, call }));
         Vec::new()
     }
 }

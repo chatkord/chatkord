@@ -482,7 +482,9 @@ impl Confirming for Resetting {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }
@@ -612,7 +614,9 @@ impl Confirming for Kicking {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }

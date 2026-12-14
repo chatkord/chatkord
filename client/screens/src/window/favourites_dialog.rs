@@ -152,7 +152,9 @@ impl Confirming for FavouriteNaming {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => Next::Stays,
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => Next::Stays,
         }
     }
 }
@@ -237,7 +239,7 @@ impl Window {
             .map(|item| item.name.clone());
         let Some(shown) = shown else { return Vec::new() };
         let naming = FavouriteNaming::new(FavouriteNamed::Nickname { place: id, target, shown });
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::Favourite(naming), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::Favourite(naming), call: None }));
         Vec::new()
     }
 
@@ -248,8 +250,11 @@ impl Window {
             Some(name) => FavouriteNamed::Category { name },
             None => FavouriteNamed::NewCategory,
         };
-        self.desk.dialog =
-            Some(Dialog { place: first, asking: Asking::Favourite(FavouriteNaming::new(target)), call: None });
+        self.desk.dialog = Some(Open::Place(Dialog {
+            place: first,
+            asking: Asking::Favourite(FavouriteNaming::new(target)),
+            call: None,
+        }));
         Vec::new()
     }
 
@@ -276,7 +281,8 @@ impl Window {
     pub(super) fn ask_add_favourites(&mut self, category: Option<String>) -> Vec<Ask> {
         let Some(first) = self.keeping_favourites().first().map(|place| place.id()) else { return Vec::new() };
         let adding = AddingFavourites { category, query: String::new(), server: Some(first), choosing: false };
-        self.desk.dialog = Some(Dialog { place: first, asking: Asking::AddFavourites(adding), call: None });
+        self.desk.dialog =
+            Some(Open::Place(Dialog { place: first, asking: Asking::AddFavourites(adding), call: None }));
         Vec::new()
     }
 
@@ -289,7 +295,7 @@ impl Window {
 
     /// Something done in the Add favorite channels dialog.
     pub(super) fn on_add_favourites(&mut self, said: AddMessage, at: Moment) -> Vec<Ask> {
-        let Some(Dialog { asking: Asking::AddFavourites(adding), .. }) = self.desk.dialog.as_mut() else {
+        let Some(Dialog { asking: Asking::AddFavourites(adding), .. }) = self.desk.place_dialog_mut() else {
             return Vec::new();
         };
         let (server, category) = (adding.server, adding.category.clone());
@@ -325,7 +331,7 @@ impl Window {
 
     /// The Add favorite channels dialog, as drawn; none while another or none is open.
     pub fn add_favourites_dialog(&self) -> Option<AddView> {
-        let Some(Dialog { asking: Asking::AddFavourites(adding), .. }) = self.desk.dialog.as_ref() else {
+        let Some(Dialog { asking: Asking::AddFavourites(adding), .. }) = self.desk.place_dialog() else {
             return None;
         };
         let keeping = self.keeping_favourites();

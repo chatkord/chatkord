@@ -392,7 +392,7 @@ fn add_note_opens_the_profile_with_the_note_field_focused_and_view_profile_does_
 
 /// `window` with its first server dropped onto its second's middle, which makes a folder of the two, opened where
 /// `open`.
-fn foldered(mut window: Window, open: bool) -> Window {
+pub(crate) fn foldered(mut window: Window, open: bool) -> Window {
     let room = screens::frame::Room { width: 1280.0, height: 800.0 };
     let servers: Vec<usize> = window
         .rail(room)

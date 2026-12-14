@@ -2149,6 +2149,11 @@ folder-unreached = { $names }: temporarily unavailable
 folder-collapse = Collapse { $name }
 folder-names-two = { $first } and { $second }
 folder-names-three = { $first }, { $second }, and { $third }
+# A folder's menu and its settings dialog.
+folder-settings = Folder settings
+folder-name = Folder name
+folder-colour = Folder color
+delete-folder = Delete folder
 # A tile's tooltip while its server is muted until a time.
 muted-until = Muted until { $when }
 rail-down = Something went wrong. We're working on it.

@@ -95,7 +95,8 @@ impl Window {
             todo.extend(self.adding_door(door::Message::Submit, at));
             return todo;
         }
-        self.desk.dialog = Some(Dialog { place: id, asking: Asking::Link(OpeningLink::new(link)), call: None });
+        self.desk.dialog =
+            Some(Open::Place(Dialog { place: id, asking: Asking::Link(OpeningLink::new(link)), call: None }));
         Vec::new()
     }
 }

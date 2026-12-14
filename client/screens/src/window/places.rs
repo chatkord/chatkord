@@ -111,7 +111,7 @@ pub(super) struct Desk {
     /// The menu open over the window.
     pub(super) menu: Option<menu::Opened>,
     /// The confirmation open over the window.
-    pub(super) dialog: Option<Dialog>,
+    pub(super) dialog: Option<Open>,
     /// Text for the front end to put on the clipboard.
     pub(super) copying: Option<Copying>,
     /// The text selected in a topic or a bio.
@@ -243,8 +243,7 @@ impl Window {
     pub fn note<'a>(&self, place: &'a Place) -> Option<ArrivalNote<'a>> {
         let asking = self
             .desk
-            .dialog
-            .as_ref()
+            .place_dialog()
             .is_some_and(|open| open.place == place.id() && matches!(open.asking, Asking::SetUp(_)));
         let arrival = place.note().filter(|_| !asking).filter(|arrival| {
             matches!(arrival, door::Arrival::Owner) || place.served().on(proto::rules::Switch::Welcome)
@@ -438,7 +437,7 @@ impl Window {
             && let Some(place) = self.place(id)
         {
             let asking = Asking::SetUp(SetUp::new(place.server()));
-            self.desk.dialog = Some(Dialog { place: id, asking, call: None });
+            self.desk.dialog = Some(Open::Place(Dialog { place: id, asking, call: None }));
         }
         if matches!(adding.door.arrival(), Some(door::Arrival::Joined { .. }))
             && let Some(door::Invite::Works { channel: Some(channel), .. }) = adding.door.invite()
@@ -529,9 +528,11 @@ impl Window {
             menu::Opened::Favourite(menu) => {
                 !matches!(&menu.on, super::favourites_menu::FavouriteOn::Row(held, _) if *held == id)
             }
-            menu::Opened::Language | menu::Opened::Home => true,
+            menu::Opened::Language | menu::Opened::Home | menu::Opened::Folder(_) => true,
         });
-        self.desk.dialog = self.desk.dialog.take().filter(|dialog| dialog.place != id);
+        if self.desk.place_dialog().is_some_and(|dialog| dialog.place == id) {
+            self.desk.dialog = None;
+        }
         self.desk.copying = self.desk.copying.take().filter(|copying| copying.place != Some(id));
         self.desk.rail_dms.retain(|(held, _)| *held != id);
         self.desk.leaving.retain(|(held, ..)| *held != id);

@@ -14,6 +14,8 @@ import { SecretField, SecretView } from "secret_field.slint";
 import { FieldView, TextField } from "text_field.slint";
 import { CopyField } from "forms/copy_field.slint";
 import { NamedField } from "forms/named_field.slint";
+import { ColourAct, ColourPickerView } from "forms/colour_picker.slint";
+import { ColourField } from "colour_field.slint";
 
 /// What a confirmation explains: plain muted words, or where `warn` the words on a danger-edged box with a warning mark
 /// before them.
@@ -179,6 +181,12 @@ export struct ConfirmView {
     has-name: bool,
     /// The name typed.
     name: FieldView,
+    /// Whether it holds a colour to pick, under the name.
+    has-colour: bool,
+    /// The colour's field.
+    colour: ColourPickerView,
+    /// The words of the button at the foot's start that removes what it is about, in danger; empty for none.
+    remove: string,
     /// Copy's words beside the quoted line; empty for none.
     copy: string,
     /// Cancel's words; empty where it offers none.
@@ -210,6 +218,10 @@ export component Confirmation inherits DialogBody {
     callback erased(whole: bool);
     /// The password field's eye.
     callback reveal();
+    /// Something done in the colour's field, with its point or text.
+    callback coloured(act: ColourAct, x: float, y: float, text: string);
+    /// The button at the foot's start.
+    callback remove();
 
     // A marked dialog spaces its parts and what ends it wider than a dialog's lines.
     if view.mark != ConfirmMark.none: VerticalLayout {
@@ -277,6 +289,15 @@ export component Confirmation inherits DialogBody {
             }
         }
     }
+    if view.has-colour: NamedField {
+        name: view.colour.name;
+        ColourField {
+            view: view.colour;
+            acted(act, x, y, text) => {
+                root.coloured(act, x, y, text);
+            }
+        }
+    }
     if view.has-password: NamedField {
         name: view.password.label;
         SecretField {
@@ -311,8 +332,12 @@ export component Confirmation inherits DialogBody {
     ActionRow {
         main-variant: view.danger ? ButtonVariant.danger : ButtonVariant.primary;
         main-icon-after: view.leaves ? Icons.arrow-right : @image-url("");
+        remove-action: { shown: view.remove != "", label: view.remove, enabled: true, loading: false };
         dismiss-action: { shown: view.keep != "", label: view.keep, enabled: true, loading: false };
         main-action: { shown: true, label: view.main.label, enabled: view.main.enabled, loading: view.main.loading };
+        remove => {
+            root.remove();
+        }
         dismiss => {
             root.cancel();
         }

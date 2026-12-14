@@ -122,7 +122,9 @@ impl Proof {
             | DialogMessage::SetUp(_)
             | DialogMessage::Making(_)
             | DialogMessage::Profile(_)
-            | DialogMessage::Attachment(_) => {}
+            | DialogMessage::Attachment(_)
+            | DialogMessage::Colour(_)
+            | DialogMessage::Remove => {}
         }
         None
     }

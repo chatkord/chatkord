@@ -2593,6 +2593,8 @@ crate::sized! {
     pub const RAIL_SHAPE: std::time::Duration = std::time::Duration::from_millis(70);
     /// How long a folder's tile takes to change its ground and its corners.
     pub const RAIL_FOLDER: std::time::Duration = std::time::Duration::from_millis(120);
+    /// How long an opened folder's servers take to unfold under its head; none with reduced motion.
+    pub const RAIL_FOLDER_OPEN: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long the rail's pill takes to grow or shrink.
     pub const RAIL_PILL: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long an unread conversation's row takes to slide in under Home.
@@ -2642,6 +2644,8 @@ crate::sized! {
     pub const RAIL_SHAPE_CURVE: Curve = Curve::bezier(0.0, 0.0, 0.58, 1.0);
     /// The curve of [`RAIL_PILL`].
     pub const RAIL_PILL_CURVE: Curve = Curve::bezier(0.25, 0.1, 0.25, 1.0);
+    /// The curve of [`RAIL_FOLDER_OPEN`].
+    pub const RAIL_FOLDER_OPEN_CURVE: Curve = Curve::bezier(0.25, 0.1, 0.25, 1.0);
     /// The curve of [`RAIL_DM_IN`].
     pub const RAIL_DM_IN_CURVE: Curve = Curve::bezier(0.165, 0.84, 0.44, 1.0);
     /// The curve of [`RAIL_DM_OUT`].

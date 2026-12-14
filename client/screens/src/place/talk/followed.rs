@@ -118,7 +118,7 @@ impl Place {
                         let channel = match channels.find(&thread.channel)? {
                             ListEntry::Text(channel) => channel.name.as_str(),
                             ListEntry::Voice(channel) => channel.name.as_str(),
-                            ListEntry::Category(_) => return None,
+                            ListEntry::Category(_) | ListEntry::Link(_) => return None,
                         };
                         Some(ThreadRow {
                             thread,

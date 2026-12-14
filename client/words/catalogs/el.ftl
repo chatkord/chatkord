@@ -1134,6 +1134,10 @@ channel-kind = Είδος
 kind-of-channel = Είδος καναλιού
 kind-text = Κείμενο
 kind-voice = Φωνή
+kind-link = Σύνδεσμος
+url-label = URL
+url-example = https://example.invalid
+invalid-url = Μη έγκυρη μορφή URL.
 category-label = Κατηγορία
 text-channel-example = νέο-κανάλι
 private-channel = Ιδιωτικό κανάλι
@@ -1785,6 +1789,9 @@ quick-clear-input = Εκκαθάριση πεδίου αναζήτησης
 
 copy-channel-link = Αντιγραφή συνδέσμου καναλιού
 channel-link-copied = Αντιγράφηκε ο σύνδεσμος του καναλιού
+open-link = Άνοιγμα συνδέσμου
+copy-link = Αντιγραφή συνδέσμου
+link-copied = Ο σύνδεσμος αντιγράφηκε στο πρόχειρο
 
 mark-as-read = Σήμανση ως αναγνωσμένο
 view-profile = Προβολή προφίλ

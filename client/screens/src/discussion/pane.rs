@@ -130,6 +130,7 @@ impl Place {
         match listed.find(id)? {
             ListEntry::Text(channel) => Some(channel.name.as_str()),
             ListEntry::Voice(channel) => Some(channel.name.as_str()),
+            ListEntry::Link(channel) => Some(channel.name.as_str()),
             ListEntry::Category(_) => None,
         }
     }
@@ -139,7 +140,7 @@ impl Place {
         let Some(Lobby::Ready(listed)) = self.lobby() else { return None };
         match listed.find(id)? {
             ListEntry::Text(channel) => channel.topic.as_deref().filter(|topic| !topic.is_empty()),
-            ListEntry::Voice(_) | ListEntry::Category(_) => None,
+            ListEntry::Voice(_) | ListEntry::Link(_) | ListEntry::Category(_) => None,
         }
     }
 

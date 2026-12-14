@@ -79,6 +79,12 @@ impl Place {
         self.served.offers(proto::chatkord_v1::Feature::UncategorisedChannels)
     }
 
+    /// Whether this server offers link channels: a channel that opens a web address. Only then does the create dialog
+    /// offer one.
+    pub fn offers_link_channels(&self) -> bool {
+        self.served.offers(proto::chatkord_v1::Feature::LinkChannels)
+    }
+
     /// Whether this server has conversations: the side pane's "Direct messages" row shows only then.
     pub fn offers_conversations(&self) -> bool {
         self.served.on(proto::rules::Switch::Conversations)

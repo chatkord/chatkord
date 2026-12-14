@@ -1,5 +1,6 @@
 // Server settings › Invites, and a channel's Invites tab: the invites that still work, each a card with its Revoke.
 
+import { ChannelGlyph } from "../components/channel_glyph.slint";
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
@@ -25,9 +26,9 @@ export struct InviteRowView {
     role: string,
     role-coloured: bool,
     role-colour: color,
-    /// The channel it lands in, whether that is a voice channel, and what kind it says; empty for none.
+    /// The channel it lands in, the kind of channel that is, and what kind of invite it says; empty for none.
     channel: string,
-    channel-voice: bool,
+    channel-glyph: ChannelGlyph,
     kind: string,
     /// How many have used it, and when it stops working or was made.
     uses: string,
@@ -159,7 +160,8 @@ component Landing inherits HorizontalLayout {
     Rectangle {
         width: Size.icon-m;
         Icon {
-            source: invite.channel-voice ? Icons.speaker-high : Icons.hash-bold;
+            source: invite.channel-glyph == ChannelGlyph.voice ? Icons.speaker-high
+                : invite.channel-glyph == ChannelGlyph.link ? Icons.link-bold : Icons.hash-bold;
             size: Size.icon-s;
             tint: Colors.content-tertiary;
             x: (parent.width - self.width) / 2;

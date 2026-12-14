@@ -707,7 +707,7 @@ mod tests {
             revision: 0,
             topic: None,
         });
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed)))));
         type_in(&mut window, &clock, owls, "dice");
         after(&mut window, &mut clock, SEARCH_PAUSE);
         let here = found_in(&general_timeline(), 1);

@@ -22,10 +22,9 @@ pub enum ServerMessage {
         /// What it takes in files.
         limits: terms::FileLimits,
     },
-    /// The switches the server's greeting said are on: told with the greeting, before the sign-in.
+    /// The switches the server's greeting said are on and the features it offered: told with the greeting, before
+    /// the sign-in.
     Serves(Served),
-    /// What the server's greeting offered that a minor added.
-    Offered(Vec<proto::chatkord_v1::Feature>),
     /// The release the server named in its greeting; none when it named none.
     Built(Option<terms::ServerBuild>),
     /// The protocol version the server spoke in its greeting.
@@ -173,10 +172,6 @@ impl Place {
             }
             ServerMessage::Built(build) => {
                 self.build = build;
-                Vec::new()
-            }
-            ServerMessage::Offered(features) => {
-                self.features = features;
                 Vec::new()
             }
             ServerMessage::Spoke(version) => {

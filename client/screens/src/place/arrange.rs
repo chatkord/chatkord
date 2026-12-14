@@ -116,6 +116,8 @@ pub enum PaneRow<'a> {
     Category(&'a Category, Fold),
     /// A text channel, and who sees it.
     Text(&'a TextChannel, Sight),
+    /// A link channel, and who sees it: it opens its address and is never open, unread or muted.
+    Link(&'a LinkChannel, Sight),
     /// A voice channel, who sees it, and whether its people are listed under it: not while its category is folded,
     /// which shows them as [`PaneRow::Faces`].
     Voice(&'a Channel, Sight, Fold),
@@ -130,6 +132,7 @@ impl PaneRow<'_> {
             PaneRow::Category(category, _) => Some(ListKey::Category(category.id.clone())),
             PaneRow::Text(channel, _) => Some(ListKey::Channel(channel.id.clone())),
             PaneRow::Voice(channel, ..) => Some(ListKey::Channel(channel.id.clone())),
+            PaneRow::Link(channel, _) => Some(ListKey::Channel(channel.id.clone())),
             PaneRow::Faces(_) => None,
         }
     }
@@ -142,6 +145,7 @@ impl ListEntry<'_> {
             ListEntry::Category(category) => ListKey::Category(category.id.clone()),
             ListEntry::Text(channel) => ListKey::Channel(channel.id.clone()),
             ListEntry::Voice(channel) => ListKey::Channel(channel.id.clone()),
+            ListEntry::Link(channel) => ListKey::Channel(channel.id.clone()),
         }
     }
 }
@@ -162,6 +166,7 @@ impl ChannelList {
             .filter_map(|entry| match entry {
                 ListEntry::Text(channel) => Some(channel.id.clone()),
                 ListEntry::Voice(channel) => Some(channel.id.clone()),
+                ListEntry::Link(channel) => Some(channel.id.clone()),
                 ListEntry::Category(_) => None,
             })
             .filter(|id| self.category_of(id).as_ref() == Some(category))
@@ -324,7 +329,10 @@ impl Place {
             match *entry {
                 ListEntry::Category(category) => {
                     fold = if self.folded.contains(&category.id) { Fold::Folded } else { Fold::Open };
-                    let empty = !matches!(entries.get(at + 1), Some(ListEntry::Text(_) | ListEntry::Voice(_)));
+                    let empty = !matches!(
+                        entries.get(at + 1),
+                        Some(ListEntry::Text(_) | ListEntry::Voice(_) | ListEntry::Link(_))
+                    );
                     if !empty || manages {
                         rows.push(PaneRow::Category(category, fold));
                     }
@@ -333,7 +341,7 @@ impl Place {
                             .iter()
                             .map_while(|entry| match entry {
                                 ListEntry::Category(_) => None,
-                                ListEntry::Text(_) => Some(None),
+                                ListEntry::Text(_) | ListEntry::Link(_) => Some(None),
                                 ListEntry::Voice(channel) => Some(Some(*channel)),
                             })
                             .flatten()
@@ -354,7 +362,10 @@ impl Place {
                         rows.extend(self.faces(&[channel], ListKey::Channel(channel.id.clone())).map(PaneRow::Faces));
                     }
                 }
-                ListEntry::Text(_) | ListEntry::Voice(_) => {}
+                ListEntry::Link(channel) if fold == Fold::Open => {
+                    rows.push(PaneRow::Link(channel, listed.sight(&channel.id)));
+                }
+                ListEntry::Text(_) | ListEntry::Voice(_) | ListEntry::Link(_) => {}
             }
         }
         rows
@@ -427,6 +438,7 @@ impl Place {
                 // The plus that makes a channel in it stands taller than the heading's own row.
                 PaneRow::Category(..) => plain(LIST_HEADING_ABOVE + SMALL_TARGET.max(plus)),
                 PaneRow::Text(channel, _) => PaneStand { height: row, asks: Some(self.asks(&channel.id, false, now)) },
+                PaneRow::Link(..) => plain(row),
                 PaneRow::Faces(Faces { of: ListKey::Category(_), .. }) => plain(FOLDED_ROW_PAD_Y * 2.0 + FOLDED_FACE),
                 PaneRow::Faces(Faces { of: ListKey::Channel(_), .. }) => {
                     plain(FOLDED_CHANNEL_MARGIN_TOP + FOLDED_ROW_PAD_Y * 2.0 + FOLDED_FACE)
@@ -672,6 +684,7 @@ mod tests {
                 ListEntry::Category(category) => category.name.to_uppercase(),
                 ListEntry::Text(channel) => channel.name.clone(),
                 ListEntry::Voice(channel) => channel.name.clone(),
+                ListEntry::Link(channel) => channel.name.clone(),
             })
             .collect();
         assert_eq!(
@@ -689,13 +702,14 @@ mod tests {
                 ListEntry::Category(category) => category.name.to_uppercase(),
                 ListEntry::Text(channel) => channel.name.clone(),
                 ListEntry::Voice(channel) => channel.name.clone(),
+                ListEntry::Link(channel) => channel.name.clone(),
             })
             .collect()
     }
 
     fn manager(clock: &Clock) -> (Window, PlaceId) {
         let (mut window, owls) = holding(clock, Grants::from_words(&["MANAGE_CHANNEL"]));
-        let listed = Message::Lobby(LobbyMessage::Channels(Ok(listed(&summary(7)))));
+        let listed = Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&summary(7))))));
         tell(&mut window, clock, owls, listed);
         (window, owls)
     }
@@ -736,7 +750,8 @@ mod tests {
             "{todo:?}"
         );
         assert_eq!(order(&window), LISTED, "put back while the list is read again");
-        let todo = tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&summary(9))))));
+        let todo =
+            tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&summary(9)))))));
         assert!(
             matches!(&todo[..], [crate::Ask::At(_, ask)] if matches!(ask.op(), Some(crate::harness::Body::ChannelMove(moved)) if moved.version == 9)),
             "tried once more over the list read again: {todo:?}"
@@ -785,6 +800,7 @@ mod tests {
                     PaneRow::Category(category, Fold::Open) => format!("{} ▾", category.name),
                     PaneRow::Text(channel, _) => channel.name.clone(),
                     PaneRow::Voice(channel, ..) => channel.name.clone(),
+                    PaneRow::Link(channel, _) => format!("{} ↗", channel.name),
                     PaneRow::Faces(_) => "faces".to_string(),
                 })
                 .collect()
@@ -797,7 +813,7 @@ mod tests {
         let todo = tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Fold(category_id("projects"))));
         assert!(matches!(&todo[..], [crate::Ask::At(_, Ask::KeepFolded { folded, .. })] if folded.is_empty()));
         let (mut member, owls) = holding(&clock, Grants::default());
-        tell(&mut member, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&summary(7))))));
+        tell(&mut member, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&summary(7)))))));
         assert!(!rows(&member).contains(&"Archive ▾".to_string()), "an empty category is the managers'");
     }
 
@@ -819,7 +835,7 @@ mod tests {
                 .filter_map(|row| match row {
                     PaneRow::Text(channel, _) => Some(channel.name.clone()),
                     PaneRow::Voice(channel, ..) => Some(channel.name.clone()),
-                    PaneRow::Category(..) | PaneRow::Faces(_) => None,
+                    PaneRow::Category(..) | PaneRow::Faces(_) | PaneRow::Link(..) => None,
                 })
                 .collect()
         };
@@ -877,7 +893,7 @@ mod tests {
         assert_eq!(window.open().unwrap().voice_count(&lounge(&window)), None, "no limit, no count");
         let mut limited = summary(8);
         limited.channels[2].member_limit = Some(5);
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&limited)))));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&limited))))));
         occupied(&mut window, &clock, owls, &["grace", "bo"]);
         assert_eq!(
             window.open().unwrap().voice_count(&lounge(&window)),
@@ -888,7 +904,7 @@ mod tests {
         assert_eq!(window.open().unwrap().voice_count(&lounge(&window)), Some(VoiceCount { users: 5, limit: 5 }));
         let mut beyond = summary(9);
         beyond.channels[2].member_limit = Some(proto::rules::MAX_VOICE_LIMIT + 1);
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&beyond)))));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&beyond))))));
         assert_eq!(window.open().unwrap().voice_count(&lounge(&window)), None, "a limit the wire cannot hold is none");
     }
 
@@ -923,7 +939,7 @@ mod tests {
             "the unread text channel, then the voice channel with a mention"
         );
         let (mut member, owls) = holding(&clock, Grants::default());
-        tell(&mut member, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&summary(7))))));
+        tell(&mut member, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&summary(7)))))));
         let place = member.open().unwrap();
         let (rows, stands) = (place.pane_rows(member.wall()), place.pane_stands(member.wall()));
         let lead = stands.len() - rows.len();
@@ -961,6 +977,7 @@ mod tests {
                 PaneRow::Text(channel, _) => channel.name.clone(),
                 PaneRow::Faces(_) => String::from("faces"),
                 PaneRow::Voice(channel, ..) => channel.name.clone(),
+                PaneRow::Link(channel, _) => channel.name.clone(),
             })
             .collect();
         let lead = heights.len() - named.len();
@@ -1037,7 +1054,7 @@ mod tests {
                     faces.people.iter().map(|person| person.name.clone()).collect(),
                     faces.more,
                 )),
-                PaneRow::Category(..) | PaneRow::Text(..) | PaneRow::Voice(..) => None,
+                PaneRow::Category(..) | PaneRow::Text(..) | PaneRow::Voice(..) | PaneRow::Link(..) => None,
             })
             .collect()
     }
@@ -1061,7 +1078,7 @@ mod tests {
     fn a_folded_category_shows_everyone_in_its_voice_channels_once_each_in_the_seats_order_right_under_its_heading() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = manager(&clock);
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&with_booth())))));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&with_booth()))))));
         people_in(&mut window, &clock, owls, "lounge", &["grace", "bo"]);
         people_in(&mut window, &clock, owls, "booth", &["bo", "mira"]);
         fold(&mut window, &clock, owls, "hangouts");
@@ -1096,7 +1113,7 @@ mod tests {
     fn in_a_call_there_the_channel_stays_with_its_own_faces_and_the_categorys_own_row_is_not_drawn() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = manager(&clock);
-        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&with_booth())))));
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed(&with_booth()))))));
         people_in(&mut window, &clock, owls, "lounge", &["grace", "bo"]);
         people_in(&mut window, &clock, owls, "booth", &["mira"]);
         fold(&mut window, &clock, owls, "hangouts");

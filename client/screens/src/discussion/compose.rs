@@ -324,7 +324,7 @@ impl Place {
                     .filter_map(|entry| match entry {
                         ListEntry::Text(channel) => Some((&channel.id, &channel.name, false)),
                         ListEntry::Voice(channel) => Some((&channel.id, &channel.name, true)),
-                        ListEntry::Category(_) => None,
+                        ListEntry::Category(_) | ListEntry::Link(_) => None,
                     })
                     .collect();
                 // A channel whose category the list does not hold sorts first, and the list leaves it out of its order.
@@ -759,7 +759,7 @@ mod tests {
         let (mut window, owls) = chatting(&clock);
         let mut listed = crate::harness::channels();
         listed.placed.clear();
-        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
         tell(&mut window, &clock, owls, discussion(DiscussionMessage::Draft("see #".into())));
         let choosing = window.places()[0].choosing(&general_compose()).expect("a chooser");
         let offered: Vec<_> = choosing

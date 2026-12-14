@@ -58,7 +58,7 @@ fn owner() -> (Window, PlaceId) {
     let id = first(&window);
     let grants = Grant::ALL.into_iter().collect();
     tell(&mut window, id, PlaceMessage::Session(screens::SessionMessage::Standing { place: Place::OWNER, grants }));
-    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels()))));
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(channels())))));
     window.update(WindowMessage::Open(id), now());
     (window, id)
 }

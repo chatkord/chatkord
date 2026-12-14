@@ -28,6 +28,7 @@ pub mod fuzz;
 pub mod harness;
 pub mod hosting;
 mod invite;
+mod link_channels;
 mod loaded;
 mod look;
 mod members;
@@ -134,11 +135,11 @@ pub use place::{
     Access, Answer as PlaceAnswer, Ask as PlaceAsk, Asked as PlaceAsked, Asks, Call, CallMessage, CallReturn, CardTool,
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, CodeIn, Composing, Control, Directory,
     Discussion, DiscussionMessage, Early, EditStage, Editing, EndCard, Faces, Fold, Form, FullScreen, History,
-    ListEntry, ListKey, ListMove, Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named,
-    Occupant, Offers, Out, OutSound, Over, PageMessage, PaneRow, PaneStand, Panel, PeopleMessage, PeoplePage,
-    PinnedScreen, PinnedShare, Place, PlaceId, Placement, RailState, Received, Reconnecting, Roster, RosterGroup,
-    RosterLine, RosterMessage, RosterRow, Row, Sending, ServerMessage, SessionMessage, Sight, SignedIn, Spot, Status,
-    Strip, TextChannel, Unsent, VoiceCount, WayBack, Whom, listed, person_of, read_message, wire_colour,
+    LinkChannel, ListEntry, ListKey, ListMove, Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation,
+    Moment, Named, Occupant, Offers, Out, OutSound, Over, PageMessage, PaneRow, PaneStand, Panel, PeopleMessage,
+    PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId, Placement, RailState, Received, Reconnecting, Roster,
+    RosterGroup, RosterLine, RosterMessage, RosterRow, Row, Sending, ServerMessage, SessionMessage, Sight, SignedIn,
+    Spot, Status, Strip, TextChannel, Unsent, VoiceCount, WayBack, Whom, listed, person_of, read_message, wire_colour,
 };
 pub use place::{
     AttachState, Attaching, CHOICES_SHOWN, ChannelLevel, Choice, Choosing, Compose, EmojiList, EmojiMessage, EmojiPage,

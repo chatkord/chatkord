@@ -234,7 +234,7 @@ fn report_with(previous: Option<report::Previous>) -> (Window, String) {
         let mut channels = harness::channels_holding(grants.iter().copied().collect());
         channels.text[0].name = TEXT_CHANNEL.into();
         channels.voice[0].name = VOICE_CHANNEL.into();
-        said(&mut window, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels))));
+        said(&mut window, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(channels)))));
         said(&mut window, harness::discussion(screens::DiscussionMessage::Open(harness::channel_id(harness::GENERAL))));
         let page = chat::Page {
             messages: vec![harness::said(1, 5, MEMBER_ID, MESSAGE)],

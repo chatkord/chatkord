@@ -260,7 +260,7 @@ mod tests {
             crate::harness::channel_id(RANDOM),
             place::ChannelStanding { grants: writer, ..place::ChannelStanding::default() },
         );
-        tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
         tell(&mut window, clock, owls, discussion(place::DiscussionMessage::Draft("see you at nine".into())));
         let todo = tell(&mut window, clock, owls, discussion(place::DiscussionMessage::Send));
         let [crate::Ask::At(_, place::Ask::SendMessage { nonce, .. })] = &todo[..] else { panic!("{todo:?}") };

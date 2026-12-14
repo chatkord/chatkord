@@ -665,7 +665,7 @@ mod tests {
         let standing = |window: &mut Window, grants: Grants| {
             let rolled = place::SessionMessage::Standing { place: proto::rules::Place::BOTTOM, grants };
             tell(window, &clock, place, place::Message::Session(rolled));
-            let listed = place::LobbyMessage::Channels(Ok(crate::harness::channels_holding(grants)));
+            let listed = place::LobbyMessage::Channels(Ok(Box::new(crate::harness::channels_holding(grants))));
             tell(window, &clock, place, place::Message::Lobby(listed));
         };
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Starting));

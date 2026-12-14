@@ -149,8 +149,6 @@ impl<H: Host> Runner<H> {
                         mailbox.tell(tell(PlaceMessage::Server(banner))).await;
                         let built = screens::ServerMessage::Built(link.server_build().cloned());
                         mailbox.tell(tell(PlaceMessage::Server(built))).await;
-                        let offered = screens::ServerMessage::Offered(link.features().to_vec());
-                        mailbox.tell(tell(PlaceMessage::Server(offered))).await;
                         let spoke = screens::ServerMessage::Spoke(link.server_protocol());
                         mailbox.tell(tell(PlaceMessage::Server(spoke))).await;
                         let served = screens::Served::read(&link.switched_off()).offering(link.features());

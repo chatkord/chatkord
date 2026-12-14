@@ -10,7 +10,7 @@ use crate::place::ops;
 use crate::place::{self, Access, Whom};
 use crate::window::{Confirming, DialogMessage, Next};
 use proto::chatkord_v1::ErrorCode;
-use proto::rules::{Grant, Kind, MAX_NAME_CHARS, Overwrite, TextRefused, text_shape};
+use proto::rules::{ChannelUrl, Grant, Kind, MAX_NAME_CHARS, Overwrite, TextRefused, text_shape};
 use terms::{CategoryId, ChannelId, ErrorKind, LinkError, MemberId, RoleId};
 use words::{Phrase, Sentence};
 
@@ -30,6 +30,8 @@ pub enum ChannelProblem {
     TooLong,
     /// The name holds a line break or another control character.
     Characters,
+    /// The address typed is not one a link channel may open.
+    Address,
     /// The server holds as many channels as it may.
     Full,
     /// The server holds as many categories as it may.
@@ -50,6 +52,7 @@ impl ChannelProblem {
         match self {
             ChannelProblem::TooLong => Sentence::TextTooLong,
             ChannelProblem::Characters => Sentence::Phrase(Phrase::NameCharacters),
+            ChannelProblem::Address => Sentence::Phrase(Phrase::InvalidUrl),
             ChannelProblem::Full => Sentence::TooManyChannels,
             ChannelProblem::CategoriesFull => Sentence::TooManyCategories,
             ChannelProblem::Gone => Sentence::Phrase(Phrase::ChannelGone),
@@ -110,7 +113,7 @@ impl Naming {
     pub fn title(&self) -> Sentence {
         match &self.target {
             Named::Channel { kind: Kind::Text, name, .. } => Sentence::RenameTextTitle(name.clone()),
-            Named::Channel { kind: Kind::Voice, name, .. } | Named::Category { name, .. } => {
+            Named::Channel { kind: Kind::Voice | Kind::Link, name, .. } | Named::Category { name, .. } => {
                 Sentence::RenameTitle(name.clone())
             }
             Named::NewCategory => Sentence::Phrase(Phrase::CreateCategoryTitle),
@@ -228,6 +231,18 @@ pub(crate) fn shape_problem(name: &str) -> Option<ChannelProblem> {
     }
 }
 
+/// The most characters the address field takes.
+pub(crate) const URL_FIELD_CHARS: usize = 1024;
+
+/// The address typed, trimmed, when it is one a link channel may open and the field holds it.
+pub(crate) fn address(typed: &str) -> Option<ChannelUrl> {
+    let typed = typed.trim();
+    if typed.chars().count() > URL_FIELD_CHARS {
+        return None;
+    }
+    ChannelUrl::parse(typed).ok()
+}
+
 /// A name, typed and asked.
 impl Confirming for Naming {
     fn holds_outside(&self) -> bool {
@@ -269,8 +284,10 @@ struct Lets {
 /// What a person does in the create dialog, apart from its name.
 #[derive(Clone, Debug)]
 pub enum MakingMessage {
-    /// Text or Voice.
+    /// Text, Voice or Link.
     Kind(Kind),
+    /// The URL typed, a link channel's address.
+    Url(String),
     /// The Category field pressed: its menu opens, or closes while it is open.
     CategoryMenu,
     /// A press outside the Category field's open menu, or Escape: it closes.
@@ -305,6 +322,10 @@ pub(crate) enum Opened {
 pub struct Making {
     kind: Kind,
     name: String,
+    /// A link channel's address, as typed.
+    url: String,
+    /// Whether the server offers link channels.
+    links: bool,
     category: CategoryId,
     private: Lets,
     read_only: Lets,
@@ -317,11 +338,14 @@ pub struct Making {
 }
 
 impl Making {
-    /// A channel of `kind` to make in `category`; `access` says whether this account may set who sees it.
-    pub(crate) fn new(kind: Kind, category: CategoryId, access: bool) -> Making {
+    /// A channel of `kind` to make in `category`; `access` says whether this account may set who sees it, and `links`
+    /// whether the server offers link channels.
+    pub(crate) fn new(kind: Kind, category: CategoryId, access: bool, links: bool) -> Making {
         Making {
             kind,
             name: String::new(),
+            url: String::new(),
+            links,
             category,
             private: Lets::default(),
             read_only: Lets::default(),
@@ -333,9 +357,20 @@ impl Making {
         }
     }
 
-    /// Text or Voice.
+    /// The kind being made.
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// The kinds the dialog offers, in its order: Link only where the server offers link channels.
+    pub fn kinds(&self) -> Vec<Kind> {
+        let links = self.links.then_some(Kind::Link);
+        [Kind::Text, Kind::Voice].into_iter().chain(links).collect()
+    }
+
+    /// The address as it is typed, untrimmed; empty for any kind but Link.
+    pub fn url(&self) -> &str {
+        &self.url
     }
 
     /// The name as it is typed, untrimmed.
@@ -347,8 +382,14 @@ impl Making {
     pub fn placeholder(&self) -> Phrase {
         match self.kind {
             Kind::Text => Phrase::TextChannelExample,
-            Kind::Voice => Phrase::ChannelExample,
+            Kind::Voice | Kind::Link => Phrase::ChannelExample,
         }
+    }
+
+    /// Whether the dialog offers who sees the channel and who writes in it: not for a link channel, which holds
+    /// nothing to write.
+    fn holds_access(&self) -> bool {
+        self.access && self.kind != Kind::Link
     }
 
     /// The category it goes in.
@@ -358,7 +399,7 @@ impl Making {
 
     /// Whether the dialog offers who sees the channel: this account holds `MANAGE_ROLES`.
     pub fn offers_access(&self) -> bool {
-        self.access
+        self.holds_access()
     }
 
     /// Whether the Category field's menu is open.
@@ -381,9 +422,18 @@ impl Making {
         shape_problem(&self.name).or_else(|| self.asked.refused())
     }
 
-    /// Whether Create channel does something now: a name in its bounds, and no answer awaited.
+    /// What is wrong with the address, said under its field: none while it is empty, which Create channel waits for.
+    pub fn url_problem(&self) -> Option<ChannelProblem> {
+        (self.kind == Kind::Link && !self.url.trim().is_empty() && address(&self.url).is_none())
+            .then_some(ChannelProblem::Address)
+    }
+
+    /// Whether Create channel does something now: a name in its bounds, for a link channel an address it may open,
+    /// and no answer awaited.
     pub fn ready(&self) -> bool {
-        !self.asking() && text_shape(&self.name, MAX_NAME_CHARS).is_ok()
+        !self.asking()
+            && text_shape(&self.name, MAX_NAME_CHARS).is_ok()
+            && (self.kind != Kind::Link || address(&self.url).is_some())
     }
 
     fn lets(&self, access: Access) -> &Lets {
@@ -406,7 +456,7 @@ impl Making {
         [Some(Access::Private), read_only]
             .into_iter()
             .flatten()
-            .filter(|access| self.access && self.lets(*access).on == Switch::On)
+            .filter(|access| self.holds_access() && self.lets(*access).on == Switch::On)
             .collect()
     }
 
@@ -414,7 +464,7 @@ impl Making {
     /// their order, then the members by name; none for Read-only on a voice channel, or where the dialog offers no
     /// access.
     pub(crate) fn access_view(&self, access: Access, context: &Context<'_>) -> Option<AccessView> {
-        if !self.access || (access == Access::ReadOnly && self.kind != Kind::Text) {
+        if !self.holds_access() || (access == Access::ReadOnly && self.kind != Kind::Text) {
             return None;
         }
         let lets = self.lets(access);
@@ -446,7 +496,9 @@ impl Making {
             return;
         }
         match message {
+            MakingMessage::Kind(Kind::Link) if !self.links => return,
             MakingMessage::Kind(kind) => self.kind = kind,
+            MakingMessage::Url(url) => self.url = url,
             MakingMessage::CategoryMenu => {
                 self.menu = if self.menu == Some(Opened::Category) { None } else { Some(Opened::Category) };
             }
@@ -496,10 +548,11 @@ impl Making {
             return None;
         }
         let name = text_shape(&self.name, MAX_NAME_CHARS).ok()?.to_string();
+        let url = (self.kind == Kind::Link).then(|| address(&self.url)).flatten();
         let access = self.on().first().copied();
         let role = access.and_then(|access| self.first_role(access));
         self.asked.ask();
-        Some(ops::create_channel(self.kind.wire(), name, &self.category, access, role.as_ref()))
+        Some(ops::create_channel(self.kind.wire(), name, &self.category, access, role.as_ref(), url.as_ref()))
     }
 
     /// The first role an access lists, which the server lets in with the channel.
@@ -917,7 +970,7 @@ mod tests {
     #[test]
     fn the_category_menu_toggles_closes_on_a_pick_and_gives_way_to_an_add_menu() {
         let projects = projects();
-        let mut making = Making::new(Kind::Text, chat(), true);
+        let mut making = Making::new(Kind::Text, chat(), true, false);
         making.update(MakingMessage::CategoryMenu);
         assert!(making.category_menu_open());
         making.update(MakingMessage::CategoryMenu);
@@ -933,7 +986,7 @@ mod tests {
 
     #[test]
     fn a_private_text_channel_is_made_with_its_first_role_and_the_rest_are_let_in_after_it() {
-        let mut making = Making::new(Kind::Text, projects(), true);
+        let mut making = Making::new(Kind::Text, projects(), true, false);
         making.name = "staff".into();
         let (mods, hosts, grace) =
             (Whom::Role(role_id("mods")), Whom::Role(role_id("hosts")), Whom::Member(member("grace")));
@@ -952,6 +1005,7 @@ mod tests {
                 &projects(),
                 Some(Access::Private),
                 Some(&role_id("mods")),
+                None,
             ))),
             "the first access, with the first role it lists"
         );
@@ -981,21 +1035,21 @@ mod tests {
             expected(false),
             "an account owning the server sees and writes everywhere: not listed"
         );
-        let mut first_only = Making::new(Kind::Text, projects(), true);
+        let mut first_only = Making::new(Kind::Text, projects(), true, false);
         first_only.update(MakingMessage::Switch(Access::Private));
         first_only.update(MakingMessage::Allow(Access::Private, mods.clone()));
         assert!(
             first_only.after_made(&made, Some(&everyone), Some(&member(ADA)), false).is_empty(),
             "what the channel's start says needs no second ask"
         );
-        let mut voice = Making::new(Kind::Voice, chat(), true);
+        let mut voice = Making::new(Kind::Voice, chat(), true, false);
         voice.name = "Lounge".into();
         voice.update(MakingMessage::Switch(Access::ReadOnly));
         assert!(
             matches!(voice.ask(), Some(ask) if crate::harness::is(&ask, crate::harness::Op::ChannelCreate) && matches!(ask.op(), Some(crate::harness::Body::ChannelCreate(made)) if made.access.is_none() && made.role_id.is_none())),
             "read-only is a text channel's alone"
         );
-        let mut plain = Making::new(Kind::Text, chat(), false);
+        let mut plain = Making::new(Kind::Text, chat(), false, false);
         plain.name = "general".into();
         plain.update(MakingMessage::Switch(Access::Private));
         assert!(
@@ -1250,7 +1304,7 @@ mod tests {
         assert_eq!(*making(&window).category(), chat(), "the first category is chosen");
         window.update(WindowMessage::Dialog(DialogMessage::Cancel), clock.at());
         let bare = place::listed(&ChannelsSummary { version: 1, ..Default::default() });
-        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(bare))));
+        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(bare)))));
         window.update(WindowMessage::CreateChannel(owls_id), clock.at());
         assert!(window.dialog().is_none(), "no category, no channel");
         window.update(WindowMessage::CreateChannelIn(owls_id, chat()), clock.at());

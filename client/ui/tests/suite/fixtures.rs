@@ -55,7 +55,7 @@ pub(crate) fn listed(channels: Vec<Channel>) -> Window {
     let mut window = launched(2);
     let id = first(&window);
     let listed = harness::in_chat(screens::ChannelList { voice: channels, ..screens::ChannelList::default() });
-    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
     window
 }
 

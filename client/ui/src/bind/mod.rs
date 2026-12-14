@@ -7,6 +7,7 @@ mod call;
 mod call_cards;
 mod call_chat;
 mod call_panels;
+mod channel_glyph;
 mod clipboard;
 mod dialogs;
 mod door;

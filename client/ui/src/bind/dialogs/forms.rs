@@ -31,6 +31,7 @@ pub(super) struct Models {
     roles: Rc<VecModel<MenuChoice>>,
     role_ids: RefCell<Vec<Option<RoleId>>>,
     kinds: Rc<VecModel<MenuChoice>>,
+    kind_ids: RefCell<Vec<Kind>>,
     categories: Rc<VecModel<MenuChoice>>,
     category_ids: RefCell<Vec<CategoryId>>,
     lists: Lists,
@@ -45,6 +46,7 @@ impl Models {
             roles: Rc::new(VecModel::default()),
             role_ids: RefCell::new(Vec::new()),
             kinds: Rc::new(VecModel::default()),
+            kind_ids: RefCell::new(Vec::new()),
             categories: Rc::new(VecModel::default()),
             category_ids: RefCell::new(Vec::new()),
             lists: Lists::new(),
@@ -53,7 +55,14 @@ impl Models {
     }
 }
 
-const KINDS: [(Phrase, Kind); 2] = [(Phrase::KindText, Kind::Text), (Phrase::KindVoice, Kind::Voice)];
+/// A kind's name in the create dialog's track.
+const fn kind_name(kind: Kind) -> Phrase {
+    match kind {
+        Kind::Text => Phrase::KindText,
+        Kind::Voice => Phrase::KindVoice,
+        Kind::Link => Phrase::KindLink,
+    }
+}
 
 /// What the server's refusal or the note's fault says under the field it belongs to; the custom numbers say theirs
 /// under themselves.
@@ -98,19 +107,12 @@ fn uses_said(most: MostUses, words: &Words) -> SharedString {
     }
 }
 
-/// The text channel or voice channel `id` names in `place`, and whether it is a voice one.
-fn channel_named(place: &Place, id: &terms::ChannelId) -> Option<(String, bool)> {
-    let Some(Lobby::Ready(listed)) = place.lobby() else { return None };
-    let text = listed.text.iter().find(|channel| channel.id == *id).map(|channel| (channel.name.clone(), false));
-    text.or_else(|| listed.voice.iter().find(|channel| channel.id == *id).map(|channel| (channel.name.clone(), true)))
-}
-
 /// The invite dialog of `place`, open on `inviting`.
 pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models: &Models) -> InviteFormView {
     let words = window.words();
     let server = place.server().shown().to_string();
     if !matches!(inviting.stage(), InviteStage::Settings) {
-        let (channel, voice) = channel_named(place, inviting.channel()).unwrap_or_default();
+        let (channel, glyph) = crate::bind::channel_glyph::channel_named(place, inviting.channel()).unwrap_or_default();
         let (link, copied) = match inviting.made() {
             Some(made) => (said(made.link().expose()), inviting.copied(window.now())),
             None => (phrase(words, Phrase::InviteLinkLabel), false),
@@ -119,7 +121,7 @@ pub(super) fn invite(window: &Window, place: &Place, inviting: &Inviting, models
             shows: InviteShows::Link,
             to_label: phrase(words, Phrase::RecipientsTakenTo),
             channel: said(channel),
-            channel_voice: voice,
+            channel_glyph: glyph,
             send_line: phrase(words, Phrase::SendInviteLink),
             link_label: phrase(words, Phrase::InviteLinkLabel),
             link,
@@ -238,14 +240,16 @@ pub(super) fn make_channel(
 ) -> MakeChannelFormView {
     let words = window.words();
     let server = place.server().shown().to_string();
+    let kinds = making.kinds();
     crate::bind::rows(
         &models.kinds,
-        KINDS.map(|(name, kind)| MenuChoice {
-            label: phrase(words, name),
-            chosen: kind == making.kind(),
+        kinds.iter().map(|kind| MenuChoice {
+            label: phrase(words, kind_name(*kind)),
+            chosen: *kind == making.kind(),
             ..MenuChoice::default()
         }),
     );
+    *models.kind_ids.borrow_mut() = kinds;
     let problem = making.problem();
     let categories = match place.lobby() {
         Some(Lobby::Ready(listed)) => listed.categories.as_slice(),
@@ -274,6 +278,15 @@ pub(super) fn make_channel(
                 Some(folded) => NoteView { tone: NoteTone::Help, said: said(words.say(&folded)) },
                 None => NoteView { tone: NoteTone::None, said: SharedString::default() },
             },
+        },
+        has_url: making.kind() == Kind::Link,
+        url_label: phrase(words, Phrase::UrlLabel),
+        url: said(making.url()),
+        url_placeholder: phrase(words, Phrase::UrlExample),
+        url_invalid: making.url_problem().is_some(),
+        url_note: match making.url_problem() {
+            Some(problem) => NoteView { tone: NoteTone::Refusal, said: said(words.say(&problem.said(&server))) },
+            None => NoteView { tone: NoteTone::None, said: SharedString::default() },
         },
         category_label: phrase(words, Phrase::CategoryLabel),
         category_shown: categories
@@ -481,15 +494,18 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             },
         );
     });
-    let sent = send.clone();
+    let (sent, kept) = (send.clone(), held.clone());
     make.on_kind_picked(move |index| {
-        let kind = usize::try_from(index).ok().and_then(|at| KINDS.get(at)).map(|(_, kind)| *kind);
+        let kind =
+            usize::try_from(index).ok().and_then(|at| kept.dialogs.borrow().forms.kind_ids.borrow().get(at).copied());
         if let Some(kind) = kind {
             ask(&sent, DialogMessage::Making(MakingMessage::Kind(kind)));
         }
     });
     let sent = send.clone();
     make.on_name_edited(move |text| ask(&sent, DialogMessage::Named(text.to_string())));
+    let sent = send.clone();
+    make.on_url_edited(move |text| ask(&sent, DialogMessage::Making(MakingMessage::Url(text.to_string()))));
     let (sent, kept) = (send.clone(), held.clone());
     make.on_category_chose(move |index| {
         let id = usize::try_from(index)

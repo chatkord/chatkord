@@ -410,7 +410,8 @@ export component Sidebar inherits Rectangle {
                     alignment: center;
                     Icon {
                         source: Settings.view.title-mark == TitleMark.text ? Icons.hash-bold
-                            : Settings.view.title-mark == TitleMark.voice ? Icons.speaker-high-fill : Icons.folder;
+                            : Settings.view.title-mark == TitleMark.voice ? Icons.speaker-high-fill
+                            : Settings.view.title-mark == TitleMark.link ? Icons.link-bold : Icons.folder;
                         size: Size.icon-m;
                         tint: Colors.content-muted;
                     }

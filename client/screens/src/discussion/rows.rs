@@ -679,7 +679,7 @@ lines"
             revision: 0,
             topic: None,
         });
-        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
         tell(
             &mut window,
             &clock,

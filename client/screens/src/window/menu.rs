@@ -97,6 +97,10 @@ pub enum ListPick {
     Open(ListSub),
     /// Copy channel link: its link goes on the clipboard.
     CopyLink,
+    /// Open link, on a link channel: its address opens.
+    OpenAddress,
+    /// Copy link, on a link channel: its address goes on the clipboard.
+    CopyAddress,
     /// Add to favorites or Remove from favorites: the channel is starred, or its star taken.
     Star,
     /// Unmute channel: its mute is turned off.
@@ -241,8 +245,10 @@ impl Window {
                 let title = match listed.find(id)? {
                     place::ListEntry::Text(channel) => format!("#{}", channel.name),
                     place::ListEntry::Voice(channel) => channel.name.clone(),
+                    place::ListEntry::Link(channel) => channel.name.clone(),
                     place::ListEntry::Category(_) => return None,
                 };
+                let link = matches!(listed.find(id), Some(place::ListEntry::Link(_)));
                 let muted = self.times.wall.is_some_and(|now| place.channel_muted(id, now));
                 let bell = menu.bell;
                 let mute = if muted {
@@ -263,10 +269,15 @@ impl Window {
                 let copy_link =
                     item(ListPick::CopyLink, Phrase::CopyChannelLink, false, invite.is_none() && star.is_some(), false);
                 let notify = item(ListPick::Open(ListSub::Notify), Phrase::NotificationSettings, false, false, true);
-                let mut items: Vec<ListItem> = if bell {
-                    vec![mute, notify]
-                } else {
-                    star.into_iter().chain(invite).chain([copy_link, mute, notify]).collect()
+                let address = [
+                    item(ListPick::OpenAddress, Phrase::OpenLink, false, star.is_some() || invite.is_some(), false),
+                    item(ListPick::CopyAddress, Phrase::CopyLink, false, false, false),
+                ];
+                // A link channel holds no messages, so it has no mute; its notification settings stay.
+                let mut items: Vec<ListItem> = match (bell, link) {
+                    (true, _) => vec![mute, notify],
+                    (false, true) => star.into_iter().chain(invite).chain(address).chain([copy_link, notify]).collect(),
+                    (false, false) => star.into_iter().chain(invite).chain([copy_link, mute, notify]).collect(),
                 };
                 if manages && !menu.bell {
                     items.extend([
@@ -403,6 +414,8 @@ impl Window {
             }
             (place::ListKey::Channel(channel), ListPick::Invite) => self.invite_to(id, channel),
             (place::ListKey::Channel(channel), ListPick::CopyLink) => self.copy_link_of_channel(id, channel),
+            (place::ListKey::Channel(channel), ListPick::OpenAddress) => self.open_link_channel(id, &channel, at),
+            (place::ListKey::Channel(channel), ListPick::CopyAddress) => self.copy_link_address(id, &channel),
             (place::ListKey::Channel(channel), ListPick::Star) => self.on_star(id, place::Target::Channel(channel), at),
             (place::ListKey::Category(category), ListPick::Star) => self.on_star_category(id, &category, at),
             (key @ place::ListKey::Channel(_), ListPick::EditChannel)
@@ -432,6 +445,8 @@ impl Window {
                 place::ListKey::Category(_),
                 ListPick::Invite
                 | ListPick::CopyLink
+                | ListPick::OpenAddress
+                | ListPick::CopyAddress
                 | ListPick::EditChannel
                 | ListPick::RenameChannel
                 | ListPick::DeleteChannel

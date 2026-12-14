@@ -32,6 +32,7 @@ mod e2e_face_to_voice;
 mod e2e_join_voices;
 #[cfg(any(target_os = "linux", windows))]
 mod e2e_leave;
+mod e2e_link_channel;
 mod e2e_renegotiation;
 mod e2e_room;
 #[cfg_attr(

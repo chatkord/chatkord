@@ -409,8 +409,6 @@ pub struct Place {
     pub(crate) favourites: Loaded<Starred>,
     /// The sets of the place sent and not answered.
     pub(crate) setting: favourites::Setting,
-    /// What the server's greeting offered that a minor added.
-    pub(crate) features: Vec<proto::chatkord_v1::Feature>,
     /// Who is writing in each timeline, as last told, each with when.
     pub(crate) typing: std::collections::HashMap<TimelineId, Vec<(MemberId, Instant)>>,
     /// What the window shows of this server, and whether it has the focus.
@@ -480,7 +478,6 @@ impl Place {
             notify: None,
             favourites: Loaded::Loading,
             setting: favourites::Setting::default(),
-            features: Vec::new(),
             typing: std::collections::HashMap::new(),
             seen: crate::discussion::Seen::Not,
             zone: chat::TimeZone::UTC,

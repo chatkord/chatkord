@@ -38,6 +38,8 @@ pub(crate) enum Copied {
     ChannelLink,
     /// A channel's link, from its menu's "Copy channel link": a toast says it went.
     ChannelLinkItem,
+    /// A link channel's address, from its menu's "Copy link": a toast says it went.
+    LinkAddress,
 }
 
 impl Window {
@@ -60,6 +62,9 @@ impl Window {
             }
             Some(Copying { place: Some(place), what: Copied::Username | Copied::ChannelLink, .. }) if done => {
                 self.done(place, Sentence::Phrase(Phrase::CopiedToClipboard))
+            }
+            Some(Copying { place: Some(place), what: Copied::LinkAddress, .. }) if done => {
+                self.done(place, Sentence::Phrase(Phrase::LinkCopied))
             }
             Some(Copying { place: Some(place), what: Copied::ChannelLinkItem, .. }) if done => {
                 self.done(place, Sentence::Phrase(Phrase::ChannelLinkCopied))
@@ -108,7 +113,8 @@ impl Window {
                         | Copied::UserId
                         | Copied::Username
                         | Copied::ChannelLink
-                        | Copied::ChannelLinkItem,
+                        | Copied::ChannelLinkItem
+                        | Copied::LinkAddress,
                     ..
                 },
             )
@@ -136,6 +142,17 @@ impl Window {
     /// The link to `channel` of the server `id` goes on the clipboard, from its menu's "Copy channel link".
     pub(super) fn copy_link_of_channel(&mut self, id: PlaceId, channel: ChannelId) -> Vec<Ask> {
         self.copy_link(id, Leads::Channel(channel), Copied::ChannelLinkItem)
+    }
+
+    /// A link channel's address goes on the clipboard, from its menu's "Copy link".
+    pub(super) fn copy_link_address(&mut self, id: PlaceId, channel: &ChannelId) -> Vec<Ask> {
+        let address =
+            self.place(id).and_then(|place| place.link_channel(channel)).map(|link| link.url.as_str().to_owned());
+        if let Some(address) = address {
+            self.desk.copying =
+                Some(Copying { place: Some(id), text: Secret::new(address), what: Copied::LinkAddress });
+        }
+        Vec::new()
     }
 
     /// The link to `leads` at the server `id` is asked of the front end; nothing where an id cannot be written in a link.

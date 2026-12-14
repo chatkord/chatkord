@@ -1,6 +1,7 @@
 //! A channel's or category's Overview tab: its name, a text channel's topic and a voice channel's participant limit,
 //! edited as one draft and saved as one `EditChannel`.
 
+use crate::channels::address;
 use crate::draft::{Draft, Editing, Merge};
 use crate::place::{self, ChannelList, ListEntry, ListKey, ops};
 use proto::chatkord_v1::{EditChannel, LimitChange, TextChange, edit_channel};
@@ -18,6 +19,8 @@ pub enum OverviewKind {
     Text,
     /// A voice channel: a name and a participant limit.
     Voice,
+    /// A link channel: a name and the address it opens.
+    Link,
     /// A category: a name.
     Category,
 }
@@ -31,6 +34,8 @@ pub struct ChannelValues {
     pub topic: String,
     /// A voice channel's limit; none for no limit, and for every other kind.
     pub limit: Option<VoiceLimit>,
+    /// A link channel's address; empty for every other kind.
+    pub url: String,
 }
 
 impl Merge for ChannelValues {
@@ -42,6 +47,7 @@ impl Merge for ChannelValues {
             name: keep(&was.name, &edited.name, &now.name),
             topic: keep(&was.topic, &edited.topic, &now.topic),
             limit: if edited.limit != was.limit { edited.limit } else { now.limit },
+            url: keep(&was.url, &edited.url, &now.url),
         }
     }
 }
@@ -59,6 +65,8 @@ pub enum OverviewProblem {
     TopicTooLong,
     /// The topic holds a control character other than a line break.
     TopicCharacters,
+    /// The address is not one a link channel may open.
+    UrlInvalid,
 }
 
 impl OverviewProblem {
@@ -70,6 +78,7 @@ impl OverviewProblem {
             OverviewProblem::NameCharacters => Sentence::Phrase(Phrase::NameCharacters),
             OverviewProblem::TopicTooLong => Sentence::Phrase(Phrase::TopicTooLong),
             OverviewProblem::TopicCharacters => Sentence::Phrase(Phrase::PlainTextOnly),
+            OverviewProblem::UrlInvalid => Sentence::Phrase(Phrase::InvalidUrl),
         }
     }
 
@@ -80,7 +89,8 @@ impl OverviewProblem {
             OverviewProblem::NameRequired
             | OverviewProblem::NameTooLong
             | OverviewProblem::NameCharacters
-            | OverviewProblem::TopicCharacters => None,
+            | OverviewProblem::TopicCharacters
+            | OverviewProblem::UrlInvalid => None,
         }
     }
 }
@@ -92,6 +102,8 @@ pub enum Message {
     Name(String),
     /// The topic typed.
     Topic(String),
+    /// A link channel's address typed.
+    Url(String),
     /// The slider moved: 0 for no limit, else the number of participants, at most [`MAX_VOICE_LIMIT`].
     Limit(u32),
 }
@@ -115,11 +127,26 @@ pub(crate) fn listed(key: &ListKey, list: &ChannelList) -> Option<(OverviewKind,
                     name: channel.name.clone(),
                     topic: channel.topic.clone().unwrap_or_default(),
                     limit: None,
+                    url: String::new(),
                 },
             )),
             ListEntry::Voice(channel) => Some((
                 OverviewKind::Voice,
-                ChannelValues { name: channel.name.clone(), topic: String::new(), limit: channel.limit },
+                ChannelValues {
+                    name: channel.name.clone(),
+                    topic: String::new(),
+                    limit: channel.limit,
+                    url: String::new(),
+                },
+            )),
+            ListEntry::Link(channel) => Some((
+                OverviewKind::Link,
+                ChannelValues {
+                    name: channel.name.clone(),
+                    topic: String::new(),
+                    limit: None,
+                    url: channel.url.as_str().to_owned(),
+                },
             )),
             ListEntry::Category(_) => None,
         },
@@ -127,7 +154,7 @@ pub(crate) fn listed(key: &ListKey, list: &ChannelList) -> Option<(OverviewKind,
             let category = list.categories.iter().find(|category| category.id == *id)?;
             Some((
                 OverviewKind::Category,
-                ChannelValues { name: category.name.clone(), topic: String::new(), limit: None },
+                ChannelValues { name: category.name.clone(), topic: String::new(), limit: None, url: String::new() },
             ))
         }
     }
@@ -150,6 +177,7 @@ impl ChannelOverview {
         match self.kind {
             OverviewKind::Text => Some(Kind::Text),
             OverviewKind::Voice => Some(Kind::Voice),
+            OverviewKind::Link => Some(Kind::Link),
             OverviewKind::Category => None,
         }
     }
@@ -167,6 +195,11 @@ impl ChannelOverview {
     /// The topic as it is typed.
     pub fn topic(&self) -> &str {
         &self.draft.edited().topic
+    }
+
+    /// A link channel's address as it is typed.
+    pub fn url(&self) -> &str {
+        &self.draft.edited().url
     }
 
     /// The limit as the slider shows it: 0 for no limit.
@@ -204,7 +237,8 @@ impl ChannelOverview {
             Message::Limit(limit) if kind == OverviewKind::Voice => {
                 edit.limit = VoiceLimit::of(limit.min(MAX_VOICE_LIMIT));
             }
-            Message::Topic(_) | Message::Limit(_) => return,
+            Message::Url(url) if kind == OverviewKind::Link => edit.url = url,
+            Message::Topic(_) | Message::Limit(_) | Message::Url(_) => return,
         }
         self.problem = None;
     }
@@ -223,7 +257,9 @@ impl ChannelOverview {
             Err(TextRefused::TooLong) => Some(OverviewProblem::TopicTooLong),
             Err(TextRefused::ControlCharacter) => Some(OverviewProblem::TopicCharacters),
         };
-        name.or(topic.filter(|_| self.kind == OverviewKind::Text))
+        let url =
+            (self.kind == OverviewKind::Link && address(&edited.url).is_none()).then_some(OverviewProblem::UrlInvalid);
+        name.or(topic.filter(|_| self.kind == OverviewKind::Text)).or(url)
     }
 }
 
@@ -261,12 +297,16 @@ impl Editing for ChannelOverview {
             .then(|| TextChange { text: kept(&edited.topic).map(str::to_owned) });
         let limit = (self.kind == OverviewKind::Voice && edited.limit != saved.limit)
             .then(|| LimitChange { limit: edited.limit.map(VoiceLimit::get) });
+        let url = (self.kind == OverviewKind::Link)
+            .then(|| address(&edited.url).filter(|url| url.as_str() != saved.url))
+            .flatten()
+            .map(|url| url.as_str().to_owned());
         let which = match &self.key {
             ListKey::Channel(id) => edit_channel::Which::ChannelId(id.as_str().to_owned()),
             ListKey::Category(id) => edit_channel::Which::CategoryId(id.as_str().to_owned()),
         };
-        let edit = EditChannel { name: name.map(str::to_owned), topic, limit, which: Some(which) };
-        let nothing = edit.name.is_none() && edit.topic.is_none() && edit.limit.is_none();
+        let edit = EditChannel { name: name.map(str::to_owned), topic, limit, url, which: Some(which) };
+        let nothing = edit.name.is_none() && edit.topic.is_none() && edit.limit.is_none() && edit.url.is_none();
         self.draft.ask()?;
         if nothing {
             self.draft.answered(true);
@@ -407,10 +447,14 @@ mod tests {
 
     #[test]
     fn a_change_from_elsewhere_reaches_a_field_not_edited_here() {
-        let was = ChannelValues { name: "a".into(), topic: "x".into(), limit: None };
+        let was = ChannelValues { name: "a".into(), topic: "x".into(), limit: None, url: String::new() };
         let edited = ChannelValues { name: "mine".into(), ..was.clone() };
-        let now = ChannelValues { name: "theirs".into(), topic: "y".into(), limit: VoiceLimit::of(5) };
+        let now =
+            ChannelValues { name: "theirs".into(), topic: "y".into(), limit: VoiceLimit::of(5), url: String::new() };
         let merged = ChannelValues::merge(&was, &edited, &now);
-        assert_eq!(merged, ChannelValues { name: "mine".into(), topic: "y".into(), limit: VoiceLimit::of(5) });
+        assert_eq!(
+            merged,
+            ChannelValues { name: "mine".into(), topic: "y".into(), limit: VoiceLimit::of(5), url: String::new() }
+        );
     }
 }

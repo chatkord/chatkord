@@ -117,7 +117,7 @@ impl Window {
         Some(self.merged_favourites())
     }
 
-    pub(super) fn merged_favourites(&self) -> FavouritesView<'_> {
+    pub(crate) fn merged_favourites(&self) -> FavouritesView<'_> {
         let former = self.speech.words.said(&Sentence::Phrase(Phrase::FormerMember));
         let mut view = FavouritesView {
             loose: Vec::new(),
@@ -211,7 +211,19 @@ impl Window {
     }
 
     /// A row of the list pressed: its channel or conversation opens beside the list.
-    pub(super) fn on_favourites_open(&mut self, place: PlaceId, target: Target) -> Vec<Ask> {
+    pub(super) fn on_favourites_press(&mut self, place: PlaceId, target: Target, at: Moment) -> Vec<Ask> {
+        // A link channel opens its address and selects nothing: the place beside the list stays as it was.
+        if let Target::Channel(channel) = &target
+            && self.place(place).and_then(|held| held.link_channel(channel)).is_some()
+        {
+            self.desk.menu = None;
+            return self.open_link_channel(place, channel, at);
+        }
+        self.on_favourites_open(place, target)
+    }
+
+    /// A favourite opens beside the list.
+    fn on_favourites_open(&mut self, place: PlaceId, target: Target) -> Vec<Ask> {
         self.desk.menu = None;
         self.desk.toast = None;
         self.hardware.device = None;
@@ -345,12 +357,7 @@ pub(in crate::window) mod tests {
         let mut window = two_signed_in(clock);
         let (owls, books) = (id(&window, 0), id(&window, 1));
         for at in [owls, books] {
-            tell(
-                &mut window,
-                clock,
-                at,
-                place::Message::Server(place::ServerMessage::Offered(vec![wire::Feature::Favourites])),
-            );
+            crate::harness::offering(&mut window, clock, at, &[wire::Feature::Favourites]);
         }
         (window, owls, books)
     }
@@ -443,12 +450,7 @@ pub(in crate::window) mod tests {
         };
         assert_eq!(kinds(&window), 0);
         let owls = id(&window, 0);
-        tell(
-            &mut window,
-            &clock,
-            owls,
-            place::Message::Server(place::ServerMessage::Offered(vec![wire::Feature::Favourites])),
-        );
+        crate::harness::offering(&mut window, &clock, owls, &[wire::Feature::Favourites]);
         assert_eq!(kinds(&window), 1);
         window.update(Message::Favourites, clock.at());
         let crate::RailRow::Favourites(tile) =
@@ -590,7 +592,7 @@ pub(in crate::window) mod tests {
         let held = listed.standings.entry(channel_id("general")).or_default();
         held.unread = 3;
         held.mentions = 2;
-        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
         window.update(Message::Favourites, clock.at());
         let view = window.favourites().expect("shown");
         let general = view.loose.iter().find(|row| row.name == "general").expect("listed");

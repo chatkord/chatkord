@@ -17,7 +17,7 @@ where
 
 /// The server's channels, as the list shows them.
 pub(crate) fn list_channels() -> Ask {
-    op(wire::ChannelsList {}, |listed| LobbyMessage::Channels(listed.map(|summary| crate::listed(&summary))))
+    op(wire::ChannelsList {}, |listed| LobbyMessage::Channels(listed.map(|summary| Box::new(crate::listed(&summary)))))
 }
 
 /// The roles, in their order.
@@ -430,13 +430,14 @@ pub(crate) fn delete_role(role: &RoleId) -> Ask {
 }
 
 /// Makes a channel of `kind`, last in `category`, seen or written in as `access` says from its start and allowed to
-/// `role` too.
+/// `role` too; a link channel opens `url`.
 pub(crate) fn create_channel(
     kind: ChannelKind,
     name: String,
     category: &CategoryId,
     access: Option<Access>,
     role: Option<&RoleId>,
+    url: Option<&proto::rules::ChannelUrl>,
 ) -> Ask {
     let ask = wire::ChannelCreate {
         kind: kind.into(),
@@ -444,6 +445,7 @@ pub(crate) fn create_channel(
         category_id: category.as_str().to_owned(),
         access: access.map(|access| access.wire().into()),
         role_id: role.map(|role| role.as_str().to_owned()),
+        url: url.map(|url| url.as_str().to_owned()),
     };
     op(ask, PageMessage::ChannelCreated)
 }

@@ -132,7 +132,7 @@ fn closing_returns_the_focus_to_the_control_itself_though_the_screen_changed_und
     let mut channels = voices();
     channels.insert(0, channel("z", "Atrium"));
     let more = screens::harness::in_chat(screens::ChannelList { voice: channels, ..screens::ChannelList::default() });
-    tell(&mut drawn.window, id, PlaceMessage::Lobby(LobbyMessage::Channels(Ok(more))));
+    tell(&mut drawn.window, id, PlaceMessage::Lobby(LobbyMessage::Channels(Ok(Box::new(more)))));
     show_again(&mut drawn);
     let _ = drawn.window.update(WindowMessage::Dialog(DialogMessage::Cancel), now());
     show_again(&mut drawn);

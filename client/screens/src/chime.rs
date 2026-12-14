@@ -159,7 +159,12 @@ mod tests {
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
         tell(&mut window, &clock, place, flow(accepted_as(ADA)));
-        tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         let call = |message| place::Message::Call(message);
         tell(
             &mut window,

@@ -48,6 +48,7 @@ fn icon(kind: FavouriteKind) -> FavouriteIcon {
     match kind {
         FavouriteKind::Text => FavouriteIcon::Text,
         FavouriteKind::Voice => FavouriteIcon::Voice,
+        FavouriteKind::Link => FavouriteIcon::Link,
         FavouriteKind::Conversation => FavouriteIcon::Conversation,
     }
 }

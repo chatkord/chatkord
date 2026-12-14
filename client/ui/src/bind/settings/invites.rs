@@ -4,7 +4,7 @@ use super::shared::{send_page, slate};
 use super::{phrase, said};
 use crate::bind::Held;
 use crate::bind::place_held::{Colouring, palette, person_avatar, rgb};
-use crate::{AppWindow, InviteRowView, InvitesSheet, InvitesSheetView, Loads, OfferView, Send};
+use crate::{AppWindow, ChannelGlyph, InviteRowView, InvitesSheet, InvitesSheetView, Loads, OfferView, Send};
 use screens::{InviteDates, ListedInvite, Loaded, Lobby, Mark, PageMessage, Place, Slate, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -34,21 +34,17 @@ impl Models {
     }
 }
 
-/// An invite's channel: its name, whether it is a voice channel, and its category's name or that it has none; none
-/// where it is not listed.
-fn placed(place: &Place, channel: &ChannelId, words: &words::Words) -> Option<(String, bool, SharedString)> {
+/// An invite's channel: its name, its kind's glyph, and its category's name or that it has none; none where it is
+/// not listed.
+fn placed(place: &Place, channel: &ChannelId, words: &words::Words) -> Option<(String, ChannelGlyph, SharedString)> {
     let Some(Lobby::Ready(list)) = place.lobby() else { return None };
-    let (name, voice) = match list.find(channel)? {
-        screens::ListEntry::Text(text) => (text.name.clone(), false),
-        screens::ListEntry::Voice(voice) => (voice.name.clone(), true),
-        screens::ListEntry::Category(_) => return None,
-    };
+    let (name, glyph) = crate::bind::channel_glyph::channel_named(place, channel)?;
     let category = list
         .placed
         .get(channel)
         .and_then(|placed| list.categories.iter().find(|category| Some(&category.id) == placed.category.as_ref()))
         .map_or_else(|| phrase(words, Phrase::NoCategory), |category| said(&category.name));
-    Some((name, voice, category))
+    Some((name, glyph, category))
 }
 
 fn row(
@@ -82,7 +78,7 @@ fn row(
         (roles.granted_name(Some(id), words), colour)
     });
     let landing = invite.channel.as_ref().and_then(|id| placed(place, id, words));
-    let (channel, voice, kind) = landing.unwrap_or_default();
+    let (channel, glyph, kind) = landing.unwrap_or_default();
     InviteRowView {
         has_inviter: face.is_some(),
         inviter: face.unwrap_or_default(),
@@ -95,7 +91,7 @@ fn row(
             .map(|colour| rgb(screens::colour::rgb(colour)))
             .unwrap_or_default(),
         channel: said(channel),
-        channel_voice: voice,
+        channel_glyph: glyph,
         kind,
         uses: said(words.say(&invite.used())),
         date: said(words.say(&invite.date(dates, wall))),

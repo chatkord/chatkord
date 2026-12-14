@@ -30,6 +30,8 @@ pub enum TitleKind {
     Text,
     /// A voice channel.
     Voice,
+    /// A link channel.
+    Link,
     /// A category.
     Category,
 }
@@ -403,6 +405,7 @@ impl Window {
             (place::ListKey::Category(_), _) | (_, None) => TitleKind::Category,
             (place::ListKey::Channel(_), Some(Kind::Text)) => TitleKind::Text,
             (place::ListKey::Channel(_), Some(Kind::Voice)) => TitleKind::Voice,
+            (place::ListKey::Channel(_), Some(Kind::Link)) => TitleKind::Link,
         };
         let items = place
             .channel_pages()
@@ -420,7 +423,7 @@ impl Window {
             .collect();
         let foot = match kind {
             TitleKind::Category => SettingsFoot::DeleteCategory,
-            TitleKind::Text | TitleKind::Voice => SettingsFoot::DeleteChannel,
+            TitleKind::Text | TitleKind::Voice | TitleKind::Link => SettingsFoot::DeleteChannel,
         };
         Some(SettingsList {
             title: SettingsTitle::Channel { kind, name: open.name().to_string() },

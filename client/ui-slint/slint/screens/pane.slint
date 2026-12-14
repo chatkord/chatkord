@@ -57,6 +57,10 @@ export enum PaneGlyph {
     volume,
     /// A private voice channel.
     volume-lock,
+    /// A link channel.
+    link,
+    /// A private link channel.
+    link-lock,
     /// The threads.
     threads,
 }
@@ -277,6 +281,8 @@ component ChannelRow inherits ListRow {
             : item.glyph == PaneGlyph.hash-lock ? Icons.hash-lock
             : item.glyph == PaneGlyph.volume ? Icons.speaker-high-fill
             : item.glyph == PaneGlyph.volume-lock ? Icons.speaker-lock
+            : item.glyph == PaneGlyph.link ? Icons.link-bold
+            : item.glyph == PaneGlyph.link-lock ? Icons.link-lock
             : Icons.chats;
         size: Size.icon-s;
         tint: root.look.text;

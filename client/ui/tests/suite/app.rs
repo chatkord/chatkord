@@ -2037,7 +2037,7 @@ fn owner_with_unread() -> Window {
         voice: voices(),
         ..screens::ChannelList::default()
     });
-    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(list))));
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(list)))));
     let grants = proto::rules::Grant::ALL.into_iter().collect();
     for (channel, unread, mentions) in [("general", 2, 0), ("news", 3, 3), ("b", 3, 3)] {
         let standing = screens::ChannelStanding { grants, read: 0, unread, mentions };
@@ -2083,7 +2083,7 @@ fn owner_with_many() -> Window {
         voice: voices(),
         ..screens::ChannelList::default()
     });
-    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(list))));
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(list)))));
     let grants = proto::rules::Grant::ALL.into_iter().collect();
     for (channel, unread, mentions) in [("ch-03", 4, 0), ("ch-27", 2, 0), ("ch-28", 3, 2)] {
         let standing = screens::ChannelStanding { grants, read: 0, unread, mentions };
@@ -2356,7 +2356,7 @@ fn a_servers_banner_stands_atop_its_list_and_rises_with_it() {
 
 /// A server with no category: its channel list is empty.
 fn no_category() -> PlaceMessage {
-    PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(screens::ChannelList::default())))
+    PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(screens::ChannelList::default()))))
 }
 
 #[test]

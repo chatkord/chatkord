@@ -216,8 +216,14 @@ impl Window {
                     groups.push(vec![action(FavouritePick::Channel(ListPick::Invite), Phrase::InvitePeople)]);
                 }
                 let mut own = vec![action(FavouritePick::ChangeNickname, Phrase::ChangeNickname)];
-                if matches!(target, Target::Channel(_)) {
-                    own.push(action(FavouritePick::OpenInServer, Phrase::OpenInServer));
+                match target {
+                    // A link channel is never opened in its server: its address opens, or is copied.
+                    Target::Channel(channel) if place.link_channel(channel).is_some() => own.extend([
+                        action(FavouritePick::Channel(ListPick::OpenAddress), Phrase::OpenLink),
+                        action(FavouritePick::Channel(ListPick::CopyAddress), Phrase::CopyLink),
+                    ]),
+                    Target::Channel(_) => own.push(action(FavouritePick::OpenInServer, Phrase::OpenInServer)),
+                    Target::Conversation(_) => {}
                 }
                 if !moves.is_empty() {
                     own.push(action(FavouritePick::Open(FavouriteSub::Move), Phrase::MoveTo).opening());
@@ -310,8 +316,10 @@ impl Window {
         } else {
             action(FavouritePick::Open(FavouriteSub::Mute), Phrase::MuteChannel).opening()
         };
-        let mut groups =
-            vec![vec![mute, action(FavouritePick::Open(FavouriteSub::Notify), Phrase::NotificationSettings).opening()]];
+        // A link channel holds no messages, so it has no mute; its notification settings stay, as on its own menu.
+        let mute = place.link_channel(channel).is_none().then_some(mute);
+        let notify = action(FavouritePick::Open(FavouriteSub::Notify), Phrase::NotificationSettings).opening();
+        let mut groups = vec![mute.into_iter().chain([notify]).collect()];
         if place.manages_channels() {
             groups.push(vec![
                 action(FavouritePick::Channel(ListPick::EditChannel), Phrase::EditChannel),
@@ -441,6 +449,41 @@ mod tests {
                 .iter()
                 .find(|item| item.pick == FavouritePick::Open(FavouriteSub::Move))
                 .is_some_and(|i| i.opens)
+        );
+    }
+
+    #[test]
+    fn a_link_channels_favourite_opens_and_copies_its_address_in_place_of_open_in_server_and_has_no_mute() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls, books) = offering(&clock);
+        let listed = crate::harness::with_link(crate::harness::channels());
+        crate::harness::tell(
+            &mut window,
+            &clock,
+            owls,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))),
+        );
+        read(&mut window, &clock, owls, place_of(&[crate::harness::DOCS], &[]));
+        read(&mut window, &clock, books, place_of(&[], &[]));
+        window.update(Message::Favourites, clock.at());
+        window.update(Message::FavouritesMenu(FavouriteOn::Row(owls, channel(crate::harness::DOCS))), clock.at());
+        assert_eq!(
+            picks(&window),
+            [
+                FavouritePick::ChangeNickname,
+                FavouritePick::Channel(ListPick::OpenAddress),
+                FavouritePick::Channel(ListPick::CopyAddress),
+                FavouritePick::Open(FavouriteSub::Notify),
+                FavouritePick::Remove,
+            ]
+        );
+        window.update(Message::FavouritesPick(FavouritePick::Channel(ListPick::CopyAddress)), clock.at());
+        assert_eq!(window.copying(), Some(crate::harness::DOCS_URL));
+        window.update(Message::FavouritesMenu(FavouriteOn::Row(owls, channel(crate::harness::DOCS))), clock.at());
+        window.update(Message::FavouritesPick(FavouritePick::Channel(ListPick::OpenAddress)), clock.at());
+        assert!(
+            matches!(window.dialog().map(Dialog::asking), Some(Asking::Link(opening)) if opening.address() == crate::harness::DOCS_URL),
+            "its address opens as a press on it does"
         );
     }
 

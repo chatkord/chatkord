@@ -34,6 +34,8 @@ export enum FavouriteIcon {
     text,
     /// A voice channel.
     voice,
+    /// A link channel.
+    link,
     /// A conversation.
     conversation,
 }
@@ -193,7 +195,8 @@ component FavouriteRow inherits ListRow {
                 border-radius: self.width / 2;
                 background: Colors.surface-base;
                 Icon {
-                    source: item.icon == FavouriteIcon.voice ? Icons.speaker-high-fill : Icons.hash-bold;
+                    source: item.icon == FavouriteIcon.voice ? Icons.speaker-high-fill
+                        : item.icon == FavouriteIcon.link ? Icons.link-bold : Icons.hash-bold;
                     size: Size.icon-field;
                     tint: Colors.content-muted;
                     x: (parent.width - self.width) / 2;

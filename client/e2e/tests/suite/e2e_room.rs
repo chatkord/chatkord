@@ -133,6 +133,7 @@ mod server {
                 category_id: category,
                 access: None,
                 role_id: None,
+                url: None,
             };
             let made = cy.ask(create);
             within("Cy makes a channel", made).await.expect("made");

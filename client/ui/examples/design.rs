@@ -636,7 +636,7 @@ fn now_holding(window: &mut Window, owls: PlaceId, place: proto::rules::Place, g
     let mut listed = channels_of(&night_owls());
     if place == proto::rules::Place::OWNER {
         listed = with_staff(listed);
-        at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed.clone()))));
+        at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed.clone())))));
     }
     let ids = listed.text.into_iter().map(|channel| channel.id).chain(listed.voice.into_iter().map(|c| c.id));
     for channel_id in ids {
@@ -674,7 +674,7 @@ fn with_more(books: fn(&mut Window), more: Vec<Server>) -> Window {
         };
         at(&mut window, id, flow(token()));
         at(&mut window, id, flow(Report::Accepted { token: None, named: None, standing: ada_standing() }));
-        at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(channels_of(&server)))));
+        at(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(channels_of(&server))))));
     }
     window
 }
@@ -705,7 +705,7 @@ fn remembering(more: Vec<Server>, books: fn(&mut Window), listed: screens::Chann
     at(&mut window, owls, flow(token()));
     let standing = ada_standing();
     at(&mut window, owls, flow(Report::Accepted { token: None, named: None, standing }));
-    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    at(&mut window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
     serves(&mut window, owls);
     greeted_build(&mut window, owls, "0.9.0");
     emoji_listed(&mut window, owls, server_emoji_list());
@@ -1222,7 +1222,7 @@ fn books_signed_in(window: &mut Window) {
     let mut listed = channels_of(&book_club());
     let reading = listed.standings.entry(screens::harness::channel_id("reading-list")).or_default();
     (reading.unread, reading.mentions) = (3, 3);
-    at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    at(window, id, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
     serves(window, id);
     conversation(window, id, "mira", 0);
     let owls = owls_of(window);
@@ -1603,7 +1603,7 @@ fn server_invites(window: &mut Window) {
     at(
         window,
         owls,
-        PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(with_reading(channels_of(&night_owls()))))),
+        PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(with_reading(channels_of(&night_owls())))))),
     );
     let rows = invite_rows();
     at(window, owls, PlaceMessage::Page(screens::PageMessage::Invites(Ok(rows))));
@@ -1682,7 +1682,7 @@ fn channel_window(window: &mut Window, id: &str, tab: Tab) {
     channel_window_people(window, owls);
     let listed = channels_of(&night_owls());
     let listed = if tab == Tab::Invites { with_reading(listed) } else { listed };
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
     let key = if id == "hangouts" { category_key(id) } else { channel_key(id) };
     at(window, owls, PlaceMessage::Page(screens::PageMessage::OpenChannelSettings(key.clone())));
     let page = match tab {
@@ -2783,7 +2783,7 @@ fn more_servers(window: &mut Window) {
     let mut listed = channels_of(&book_club());
     let general = listed.standings.entry(screens::harness::channel_id("general")).or_default();
     (general.unread, general.mentions) = (1, 1);
-    at(window, last, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    at(window, last, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
 }
 
 /// Night Owls's list told again with Lounge holding eight at most and Quiet corner five: each counts its people
@@ -2827,7 +2827,7 @@ fn listed_again(window: &mut Window, owls: PlaceId, mut listed: screens::Channel
     for channel_id in ids {
         listed.standings.entry(channel_id).or_default().grants = grants;
     }
-    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+    at(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
 }
 
 /// Home pressed on the rail with grace's conversation open: her three unread messages under the New line, which is

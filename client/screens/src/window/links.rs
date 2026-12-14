@@ -87,6 +87,18 @@ impl Window {
         }
     }
 
+    /// A link channel pressed, or "Open link" on it: its address opens as a link in a message does (an invite of the
+    /// app's own in Add a server's preview, any other asked about first). Nothing is selected; a channel not listed
+    /// as a link channel does nothing.
+    pub(super) fn open_link_channel(&mut self, id: PlaceId, channel: &ChannelId, at: Moment) -> Vec<Ask> {
+        let address =
+            self.place(id).and_then(|place| place.link_channel(channel)).map(|link| link.url.as_str().to_owned());
+        match address {
+            Some(address) => self.link(id, &address, at),
+            None => Vec::new(),
+        }
+    }
+
     /// A link: an invite to Add a server's preview, any other asked about, then to the browser.
     fn link(&mut self, id: PlaceId, link: &str, at: Moment) -> Vec<Ask> {
         if terms::InviteLink::parse(link).is_ok() {

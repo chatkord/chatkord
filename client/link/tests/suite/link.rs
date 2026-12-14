@@ -1174,6 +1174,7 @@ async fn a_channel_is_made_renamed_and_deleted_with_what_was_asked() {
         category_id: "4".into(),
         access: Some(ChannelAccess::Private.into()),
         role_id: Some("6".into()),
+        url: None,
     };
     let made = link.ask(create).await.expect("made");
     assert_eq!(made.channels.iter().map(|c| c.channel_id.as_str()).collect::<Vec<_>>(), ["9"]);

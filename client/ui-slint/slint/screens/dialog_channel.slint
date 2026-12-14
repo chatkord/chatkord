@@ -29,7 +29,7 @@ export enum AddFor {
 
 /// The make-a-channel dialog, as Rust says it.
 export struct MakeChannelFormView {
-    /// The kind's name and the two kinds.
+    /// The kind's name and the kinds the server offers.
     kind-label: string,
     /// What a screen reader names the kinds.
     kind-name: string,
@@ -40,6 +40,14 @@ export struct MakeChannelFormView {
     name-placeholder: string,
     name-invalid: bool,
     name-note: NoteView,
+    /// A link channel's address: whether it shows, its field's name, what is typed, the placeholder, whether it is
+    /// refused and the line under it.
+    has-url: bool,
+    url-label: string,
+    url: string,
+    url-placeholder: string,
+    url-invalid: bool,
+    url-note: NoteView,
     /// The category's field and its menu.
     category-label: string,
     category-shown: string,
@@ -77,6 +85,7 @@ export global MakeChannelForm {
     callback did(did: MakeChannelDid);
     callback kind-picked(index: int);
     callback name-edited(text: string);
+    callback url-edited(text: string);
     callback category-chose(index: int);
     callback add-toggled(target: AddFor);
     callback add-dismissed();
@@ -118,6 +127,22 @@ export component MakeChannelDialog inherits Dialog {
             takes-focus: true;
             edited(text) => {
                 MakeChannelForm.name-edited(text);
+            }
+            accepted => {
+                MakeChannelForm.did(MakeChannelDid.confirm);
+            }
+        }
+    }
+    if MakeChannelForm.view.has-url: NamedField {
+        name: MakeChannelForm.view.url-label;
+        note: MakeChannelForm.view.url-note;
+        TextField {
+            text: MakeChannelForm.view.url;
+            label: MakeChannelForm.view.url-label;
+            placeholder: MakeChannelForm.view.url-placeholder;
+            invalid: MakeChannelForm.view.url-invalid;
+            edited(text) => {
+                MakeChannelForm.url-edited(text);
             }
             accepted => {
                 MakeChannelForm.did(MakeChannelDid.confirm);

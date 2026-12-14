@@ -1,6 +1,7 @@
 // The Add favorite channels dialog: a search, the server whose channels are listed, whether muted ones are left out,
 // and under their categories each channel with the button that adds it to Favourites or takes it away.
 
+import { ChannelGlyph } from "../components/channel_glyph.slint";
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
@@ -21,8 +22,8 @@ export struct AddFavouriteRowView {
     heading: bool,
     /// The heading's words, or the channel's name.
     text: string,
-    /// The channel is a voice channel.
-    voice: bool,
+    /// The kind of channel it is, for its glyph.
+    glyph: ChannelGlyph,
     /// The channel is in Favourites: its button takes it away.
     starred: bool,
 }
@@ -74,7 +75,8 @@ component ChannelLine inherits HorizontalLayout {
     padding: Size.space-s;
     spacing: Size.space-s;
     Icon {
-        source: item.voice ? Icons.speaker-high-fill : Icons.hash-bold;
+        source: item.glyph == ChannelGlyph.voice ? Icons.speaker-high-fill
+            : item.glyph == ChannelGlyph.link ? Icons.link-bold : Icons.hash-bold;
         size: Size.icon-bar;
         tint: Colors.content-muted;
         y: (parent.height - self.height) / 2;

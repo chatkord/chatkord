@@ -1,5 +1,6 @@
 Phosphor Icons, release 2.1.1 of @phosphor-icons/core (https://phosphoricons.com), bundled unmodified, except
-hash-lock.svg and speaker-lock.svg, which are composed from its hash-bold, speaker-high-fill and lock-simple-fill.
+hash-lock.svg, speaker-lock.svg and link-lock.svg, which are composed from its hash-bold, speaker-high-fill,
+link-bold and lock-simple-fill.
 
 MIT License
 

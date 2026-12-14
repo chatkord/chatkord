@@ -37,6 +37,9 @@ pub(super) async fn channels(
                 let people = rooms.get(id).copied().unwrap_or(0);
                 format!("{id}\t{}\t{}\t{people} in voice", Kind::Voice.word(), channel.name)
             }
+            ListEntry::Link(channel) => {
+                format!("{}\t{}\t{}\t{}", channel.id.as_str(), Kind::Link.word(), channel.name, channel.url.as_str())
+            }
         });
     }
     Ok(())
@@ -320,6 +323,7 @@ pub(super) async fn channel_create(
         category_id: made.category,
         access: kept.map(Into::into),
         role_id: role,
+        url: None,
     };
     link.ask(create).await.map_err(|e| crate::said(&e))?;
     terminal.say("Channel created.");

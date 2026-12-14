@@ -1478,6 +1478,10 @@ channel-kind = Kind
 kind-of-channel = Kind of channel
 kind-text = Text
 kind-voice = Voice
+kind-link = Link
+url-label = URL
+url-example = https://example.invalid
+invalid-url = Invalid URL format.
 category-label = Category
 text-channel-example = new-channel
 private-channel = Private channel
@@ -2297,6 +2301,9 @@ quick-clear-input = Clear search input
 
 copy-channel-link = Copy channel link
 channel-link-copied = Channel link copied
+open-link = Open link
+copy-link = Copy link
+link-copied = Link copied to clipboard
 
 mark-as-read = Mark as read
 view-profile = View profile

@@ -33,6 +33,8 @@ enum Does {
     OpenText(ChannelId),
     /// A voice channel is joined.
     Join(ChannelId),
+    /// A link channel's address opens.
+    OpenLink(ChannelId),
     /// The list of threads opens.
     Show(Roll),
 }
@@ -352,6 +354,15 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 row.typing = typing(place, &channel.timeline, open, window);
                 buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
                 push(row, if joinable { Does::OpenText(channel.id.clone()) } else { Does::Nothing }, Vec::new());
+            }
+            PaneRow::Link(channel, sight) => {
+                let mut row = plain(PaneKind::Text);
+                row.name = said(&channel.name);
+                row.glyph = if sight == Sight::Private { PaneGlyph::LinkLock } else { PaneGlyph::Link };
+                row.has_menu = true;
+                row.inset = inset;
+                buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
+                push(row, Does::OpenLink(channel.id.clone()), Vec::new());
             }
             PaneRow::Voice(channel, sight, fold) => {
                 let seats = place.seats(channel);
@@ -673,6 +684,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Does::MakeCategory => sent(WindowMessage::CreateCategory(id)),
             Does::OpenText(channel) => sent(at(PlaceMessage::Discussion(DiscussionMessage::Open(channel)))),
             Does::Join(channel) => sent(at(PlaceMessage::Lobby(LobbyMessage::Join(channel)))),
+            Does::OpenLink(channel) => sent(WindowMessage::OpenLinkChannel(id, channel)),
             Does::Show(roll) => sent(at(PlaceMessage::Talk(TalkMessage::Show(roll)))),
             Does::Faces(_) => {}
         }
@@ -718,7 +730,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let Some((id, does)) = row_at(&kept, index) else { return };
         match does {
             Does::Category(category) => sent(WindowMessage::ListMenu(id, ListKey::Category(category))),
-            Does::OpenText(channel) | Does::Join(channel) => {
+            Does::OpenText(channel) | Does::Join(channel) | Does::OpenLink(channel) => {
                 sent(WindowMessage::ListMenu(id, ListKey::Channel(channel)))
             }
             Does::Nothing | Does::MakeCategory | Does::Show(_) | Does::Faces(_) => {}
@@ -732,7 +744,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_invite(move |index| {
-        if let Some((id, Does::OpenText(channel) | Does::Join(channel))) = row_at(&kept, index) {
+        if let Some((id, Does::OpenText(channel) | Does::Join(channel) | Does::OpenLink(channel))) =
+            row_at(&kept, index)
+        {
             sent(WindowMessage::ListButton(id, ListKey::Channel(channel), ListButton::Invite));
         }
     });
@@ -740,7 +754,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_edit(move |index| {
         let key = match row_at(&kept, index) {
             Some((id, Does::Category(category))) => (id, ListKey::Category(category)),
-            Some((id, Does::OpenText(channel) | Does::Join(channel))) => (id, ListKey::Channel(channel)),
+            Some((id, Does::OpenText(channel) | Does::Join(channel) | Does::OpenLink(channel))) => {
+                (id, ListKey::Channel(channel))
+            }
             Some((_, Does::Nothing | Does::MakeCategory | Does::Show(_) | Does::Faces(_))) | None => return,
         };
         sent(WindowMessage::ListButton(key.0, key.1, ListButton::Settings));

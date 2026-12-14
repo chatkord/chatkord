@@ -245,6 +245,7 @@ fn named(listed: &ChannelList, key: &ListKey) -> Option<Option<proto::rules::Kin
         ListKey::Channel(id) => match listed.find(id)? {
             ListEntry::Text(_) => Some(Some(proto::rules::Kind::Text)),
             ListEntry::Voice(_) => Some(Some(proto::rules::Kind::Voice)),
+            ListEntry::Link(_) => Some(Some(proto::rules::Kind::Link)),
             ListEntry::Category(_) => None,
         },
     }

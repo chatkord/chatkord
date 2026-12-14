@@ -1,4 +1,5 @@
-// A channel's settings window › Overview: its name, a text channel's topic, a voice channel's participant limit.
+// A channel's settings window › Overview: its name, a text channel's topic, a voice channel's participant limit, a link
+// channel's address.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { NoteView } from "../components/field_note.slint";
@@ -15,6 +16,7 @@ import { Settings, SettingsShown } from "settings_state.slint";
 export enum ChannelOverviewKind {
     text,
     voice,
+    link,
     category,
 }
 
@@ -34,6 +36,12 @@ export struct ChannelOverviewSheetView {
     topic-placeholder: string,
     topic-note: NoteView,
     topic-invalid: bool,
+    /// A link channel's address field.
+    url-label: string,
+    url: string,
+    url-placeholder: string,
+    url-note: NoteView,
+    url-invalid: bool,
     /// The participant limit's slider.
     limit-label: string,
     limit: FiguredView,
@@ -45,6 +53,7 @@ export global ChannelOverviewSheet {
     in property <ChannelOverviewSheetView> view;
     callback name-edited(text: string);
     callback topic-edited(text: string);
+    callback url-edited(text: string);
     /// The limit's slider moved to a value, 0 for none.
     callback limit-set(value: int);
 }
@@ -75,6 +84,19 @@ export component ChannelOverviewPage inherits PageStack {
                 invalid: ChannelOverviewSheet.view.topic-invalid;
                 edited(text) => {
                     ChannelOverviewSheet.topic-edited(text);
+                }
+            }
+        }
+        if ChannelOverviewSheet.view.kind == ChannelOverviewKind.link: FieldRow {
+            name: ChannelOverviewSheet.view.url-label;
+            note: ChannelOverviewSheet.view.url-note;
+            TextField {
+                text: ChannelOverviewSheet.view.url;
+                label: ChannelOverviewSheet.view.url-label;
+                placeholder: ChannelOverviewSheet.view.url-placeholder;
+                invalid: ChannelOverviewSheet.view.url-invalid;
+                edited(text) => {
+                    ChannelOverviewSheet.url-edited(text);
                 }
             }
         }

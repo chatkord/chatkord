@@ -11,7 +11,7 @@ use proto::rules::Grant;
 use screens::harness::{self, Clock};
 use screens::{
     AddMessage, DialogMessage, Favourite, FavouriteDrop, FavouriteOn, FavouritePick, FavouriteSub, FavouriteTarget,
-    FavouritesMessage, Folder, Kept, PlaceId, PlaceMessage, ServerMessage, Starred, Window, WindowMessage,
+    FavouritesMessage, Folder, Kept, PlaceId, PlaceMessage, Starred, Window, WindowMessage,
 };
 use slint::LogicalPosition;
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -41,8 +41,9 @@ fn offering() -> (Window, PlaceId) {
 }
 
 fn offering_kept(kept: Kept) -> (Window, PlaceId) {
-    let (mut window, owls) = harness::chatting(&Clock(Instant::now()));
-    tell(&mut window, owls, PlaceMessage::Server(ServerMessage::Offered(vec![wire::Feature::Favourites])));
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::offering(&mut window, &clock, owls, &[wire::Feature::Favourites]);
     tell(&mut window, owls, PlaceMessage::Favourites(FavouritesMessage::Read(Ok(Starred { kept, version: 1 }))));
     window.update(WindowMessage::Favourites, crate::common::now());
     (window, owls)
@@ -320,7 +321,7 @@ fn state_of(state: &str, scheme: Scheme) -> Drawn {
         let mut listed = listed;
         let held = listed.standings.get_mut(&harness::channel_id("general")).expect("a standing");
         (held.unread, held.mentions) = (unread, mentions);
-        tell(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(listed))));
+        tell(window, owls, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
     };
     match state {
         "unread" => standing(&mut window, 3, 0),

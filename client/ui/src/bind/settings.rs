@@ -422,6 +422,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, room: Room, held: &Held) {
             match kind {
                 TitleKind::Text => TitleMark::Text,
                 TitleKind::Voice => TitleMark::Voice,
+                TitleKind::Link => TitleMark::Link,
                 TitleKind::Category => TitleMark::Category,
             },
         ),

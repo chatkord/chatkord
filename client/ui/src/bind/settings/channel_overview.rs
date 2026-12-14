@@ -1,4 +1,5 @@
-//! A channel's settings window › Overview: the name, a text channel's topic and a voice channel's participant limit.
+//! A channel's settings window › Overview: the name, a text channel's topic, a voice channel's participant limit and a
+//! link channel's address.
 
 use super::shared::send_page;
 use super::{phrase, said};
@@ -55,6 +56,7 @@ pub(super) fn view(
     let name_problem =
         by(&[OverviewProblem::NameRequired, OverviewProblem::NameTooLong, OverviewProblem::NameCharacters]);
     let topic_problem = by(&[OverviewProblem::TopicTooLong, OverviewProblem::TopicCharacters]);
+    let url_problem = by(&[OverviewProblem::UrlInvalid]);
     crate::bind::rows(
         &models.marks,
         LIMIT_MARKS.iter().map(|mark| {
@@ -67,6 +69,7 @@ pub(super) fn view(
         kind: match kind {
             OverviewKind::Text => ChannelOverviewKind::Text,
             OverviewKind::Voice => ChannelOverviewKind::Voice,
+            OverviewKind::Link => ChannelOverviewKind::Link,
             OverviewKind::Category => ChannelOverviewKind::Category,
         },
         name_label: phrase(
@@ -96,6 +99,11 @@ pub(super) fn view(
         topic_placeholder: phrase(words, Phrase::TopicPlaceholder),
         topic_invalid: topic_problem.is_some(),
         topic_note: topic_problem.map(|found| note(found, words)).unwrap_or_default(),
+        url_label: phrase(words, Phrase::UrlLabel),
+        url: said(overview.url()),
+        url_placeholder: phrase(words, Phrase::UrlExample),
+        url_invalid: url_problem.is_some(),
+        url_note: url_problem.map(|found| note(found, words)).unwrap_or_default(),
         limit_label: phrase(words, Phrase::ParticipantLimit),
         limit: FiguredView {
             value: f32::from(u8::try_from(limit).unwrap_or(u8::MAX)),
@@ -114,6 +122,10 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_name_edited(move |text| {
         send_page(&kept, &sent, PageMessage::ChannelOverview(ChannelOverviewMessage::Name(text.to_string())));
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_url_edited(move |text| {
+        send_page(&kept, &sent, PageMessage::ChannelOverview(ChannelOverviewMessage::Url(text.to_string())));
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_topic_edited(move |text| {

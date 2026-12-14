@@ -21,6 +21,10 @@ pub const ADMIN_PLACE: RolePlace = RolePlace::at(u32::MAX / 2);
 
 /// The text channel every fixture's server lists.
 pub const GENERAL: &str = "general";
+/// The link channel [`with_link`] adds, and the address it opens.
+pub const DOCS: &str = "docs";
+/// The address of [`DOCS`].
+pub const DOCS_URL: &str = "https://example.invalid/docs";
 
 /// A server at `host`, named `name`, with no colour or picture.
 pub fn server(host: &str, name: &str) -> Server {
@@ -204,6 +208,16 @@ pub fn in_chat(mut listed: place::ChannelList) -> place::ChannelList {
     listed
 }
 
+/// `listed` with the link channel [`DOCS`] after its other channels, in the category Chat.
+pub fn with_link(mut listed: place::ChannelList) -> place::ChannelList {
+    let chat = terms::CategoryId::parse("chat").unwrap();
+    let id = channel_id(DOCS);
+    let url = proto::rules::ChannelUrl::parse(DOCS_URL).unwrap();
+    listed.links.push(place::LinkChannel { id: id.clone(), name: "docs".into(), url });
+    listed.placed.insert(id, place::Placement { category: Some(chat), position: 9 });
+    listed
+}
+
 /// The server's channels: #general, and the voice channel Lounge with no one in it, both in the category Chat.
 pub fn channels() -> place::ChannelList {
     in_chat(bare_channels())
@@ -211,6 +225,7 @@ pub fn channels() -> place::ChannelList {
 
 fn bare_channels() -> place::ChannelList {
     place::ChannelList {
+        links: Vec::new(),
         text: vec![place::TextChannel {
             id: crate::harness::channel_id(GENERAL),
             name: "general".into(),
@@ -295,7 +310,7 @@ pub fn two_signed_in(clock: &Clock) -> Window {
         let place = id(&window, at);
         tell(&mut window, clock, place, flow(token()));
         tell(&mut window, clock, place, flow(accepted(Grants::default())));
-        tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))));
     }
     window
 }
@@ -313,7 +328,7 @@ pub fn placed_holding(clock: &Clock, place: RolePlace, grants: Grants) -> (Windo
     let standing = Standing { place, grants, ..standing_as(ADA) };
     tell(&mut window, clock, owls_id, flow(Report::Accepted { token: None, named: None, standing }));
     let listed = channels_holding(grants);
-    tell(&mut window, clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+    tell(&mut window, clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
     (window, owls_id)
 }
 
@@ -378,7 +393,7 @@ pub fn ada_in_call(clock: &Clock) -> (Window, PlaceId) {
     let place = id(&window, 0);
     tell(&mut window, clock, place, flow(token()));
     tell(&mut window, clock, place, flow(accepted_as(ADA)));
-    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))));
     in_call(&mut window, clock, place);
     (window, place)
 }
@@ -391,7 +406,7 @@ fn signed_in_holding(clock: &Clock, at: RolePlace, grants: Grants) -> (Window, P
     let standing = Standing { place: at, grants, ..standing_as(ADA) };
     tell(&mut window, clock, place, flow(Report::Accepted { token: None, named: None, standing }));
     let listed = channels_holding(grants);
-    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+    tell(&mut window, clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
     (window, place)
 }
 
@@ -567,13 +582,27 @@ pub fn chatting_read(clock: &Clock, read: u64, unread: u32) -> (Window, PlaceId)
         general.read = read;
         general.unread = unread;
     }
-    let todo = tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+    let todo =
+        tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
     assert!(
         matches!(&todo[..], [Ask::At(_, ask)] if sends(ask, proto::chatkord_v1::History { timeline_id: general_timeline().as_str().into(), anchor: None, limit: 0 })),
         "{todo:?}"
     );
     let page = chat::Page { messages: vec![said(1, 5, ADA, "hello")], older: false, newer: false, revision: 5 };
     tell(&mut window, clock, owls, first_page(page));
+    (window, owls)
+}
+
+/// A member signed in as the channels `listed` arrive, none open: what the place opens on arrival.
+pub fn arriving(clock: &Clock, listed: place::ChannelList) -> (Window, PlaceId) {
+    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let owls = id(&window, 0);
+    tell(&mut window, clock, owls, flow(token()));
+    tell(&mut window, clock, owls, flow(Report::Accepted { token: None, named: None, standing: standing_as(ADA) }));
+    let grants: Grants = [Grant::ChannelRead, Grant::SendMessage].into_iter().collect();
+    let standing = place::SessionMessage::Standing { place: proto::rules::Place::BOTTOM, grants };
+    tell(&mut window, clock, owls, place::Message::Session(standing));
+    tell(&mut window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
     (window, owls)
 }
 
@@ -587,7 +616,12 @@ pub fn standing(window: &mut Window, clock: &Clock, owls: PlaceId, words: &[Gran
         owls,
         place::Message::Session(place::SessionMessage::Standing { place: proto::rules::Place::BOTTOM, grants }),
     );
-    tell(window, clock, owls, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels_holding(grants)))))
+    tell(
+        window,
+        clock,
+        owls,
+        place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels_holding(grants))))),
+    )
 }
 
 /// Something for the open text channel.
@@ -638,10 +672,15 @@ pub fn every_switch_on(window: &mut Window, clock: &Clock, id: PlaceId) {
 
 /// The server offering the account's Favourites, and the place read empty.
 pub fn with_favourites(window: &mut Window, clock: &Clock, id: PlaceId) {
-    let features = vec![proto::chatkord_v1::Feature::Favourites];
-    tell(window, clock, id, place::Message::Server(place::ServerMessage::Offered(features)));
+    offering(window, clock, id, &[proto::chatkord_v1::Feature::Favourites]);
     let held = place::Starred { kept: place::Kept::default(), version: 1 };
     tell(window, clock, id, place::Message::Favourites(place::FavouritesMessage::Read(Ok(held))));
+}
+
+/// The server at `id` greeting as it did, offering `features` and nothing else a minor added.
+pub fn offering(window: &mut Window, clock: &Clock, id: PlaceId, features: &[proto::chatkord_v1::Feature]) {
+    let served = window.place(id).map_or_else(place::Served::nothing, |held| held.served().clone()).offering(features);
+    tell(window, clock, id, place::Message::Server(place::ServerMessage::Serves(served)));
 }
 
 /// The server greeting with the switches `off` set off and the rest on.

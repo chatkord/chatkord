@@ -1137,6 +1137,10 @@ channel-kind = Type
 kind-of-channel = Type de salon
 kind-text = Texte
 kind-voice = Vocal
+kind-link = Lien
+url-label = URL
+url-example = https://example.invalid
+invalid-url = Format d’URL invalide.
 category-label = Catégorie
 text-channel-example = nouveau-salon
 private-channel = Salon privé
@@ -1788,6 +1792,9 @@ quick-clear-input = Effacer la recherche
 
 copy-channel-link = Copier le lien du salon
 channel-link-copied = Lien du salon copié
+open-link = Ouvrir le lien
+copy-link = Copier le lien
+link-copied = Lien copié dans le presse-papiers
 
 mark-as-read = Marquer comme lu
 view-profile = Voir le profil

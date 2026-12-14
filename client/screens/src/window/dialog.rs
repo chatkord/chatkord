@@ -821,6 +821,7 @@ impl Window {
         let (kind, name) = match listed {
             Some(place::ListEntry::Text(listed)) => (Kind::Text, listed.name.clone()),
             Some(place::ListEntry::Voice(listed)) => (Kind::Voice, listed.name.clone()),
+            Some(place::ListEntry::Link(listed)) => (Kind::Link, listed.name.clone()),
             Some(place::ListEntry::Category(_)) | None => return Vec::new(),
         };
         let channel = channel.clone();
@@ -920,7 +921,7 @@ impl Window {
         };
         let Some(category) = category.map(|one| one.id.clone()) else { return Vec::new() };
         let access = place.grants().holds(Grant::ManageRoles);
-        let making = Making::new(Kind::Text, category, access);
+        let making = Making::new(Kind::Text, category, access, place.offers_link_channels());
         self.desk.dialog = Some(Open::Place(Dialog { place: id, asking: Asking::MakeChannel(making), call: None }));
         Vec::new()
     }
@@ -1147,7 +1148,13 @@ impl Window {
                 place::ListEntry::Voice(channel) if known.is_none_or(|known| known.find(&channel.id).is_none()) => {
                     Some(channel.id.clone())
                 }
-                place::ListEntry::Text(_) | place::ListEntry::Voice(_) | place::ListEntry::Category(_) => None,
+                place::ListEntry::Link(channel) if known.is_none_or(|known| known.find(&channel.id).is_none()) => {
+                    Some(channel.id.clone())
+                }
+                place::ListEntry::Text(_)
+                | place::ListEntry::Voice(_)
+                | place::ListEntry::Link(_)
+                | place::ListEntry::Category(_) => None,
             })
         });
         let everyone = place.role_list().default_role().map(|role| role.id.clone());
@@ -1165,7 +1172,7 @@ impl Window {
         let mut todo = self.answered(id, answered, at).unwrap_or_default();
         todo.extend(after.into_iter().map(|asked| Ask::At(id, asked)));
         if let Ok(listed) = answer {
-            let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(place::listed(&listed))));
+            let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(place::listed(&listed)))));
             todo.extend(self.at(id, listed, at));
         }
         todo
@@ -1185,7 +1192,7 @@ impl Window {
         };
         let mut todo = self.answered(id, answered, at).unwrap_or_default();
         if let Ok(Some(listed)) = answer {
-            let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(place::listed(&listed))));
+            let listed = place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(place::listed(&listed)))));
             todo.extend(self.at(id, listed, at));
         }
         todo

@@ -978,8 +978,13 @@ mod tests {
         assert_eq!(window.toast().map(|toast| toast.said().in_english()).as_deref(), None, "the rail shows it gone");
         assert_eq!(window.open().unwrap().id(), books_id);
         assert!(
-            tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))))
-                .is_empty(),
+            tell(
+                &mut window,
+                &clock,
+                owls_id,
+                place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels()))))
+            )
+            .is_empty(),
             "gone"
         );
         window.update(Message::Pick(books_id, Pick::Remove), clock.at());

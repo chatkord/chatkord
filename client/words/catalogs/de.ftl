@@ -1134,6 +1134,10 @@ channel-kind = Art
 kind-of-channel = Art des Kanals
 kind-text = Text
 kind-voice = Sprache
+kind-link = Link
+url-label = URL
+url-example = https://example.invalid
+invalid-url = Ungültiges URL-Format.
 category-label = Kategorie
 text-channel-example = neuer-kanal
 private-channel = Privater Kanal
@@ -1785,6 +1789,9 @@ quick-clear-input = Sucheingabe löschen
 
 copy-channel-link = Kanallink kopieren
 channel-link-copied = Kanallink kopiert
+open-link = Link öffnen
+copy-link = Link kopieren
+link-copied = Link in die Zwischenablage kopiert
 
 mark-as-read = Als gelesen markieren
 view-profile = Profil ansehen

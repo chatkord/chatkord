@@ -24,6 +24,18 @@ impl Channel {
     }
 }
 
+/// A link channel as the list shows it: a name and the web address it opens. It holds no messages, so it has no
+/// timeline, no unread and no voice room, and is never the open channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LinkChannel {
+    /// The channel's id at the server.
+    pub id: ChannelId,
+    /// Its name as the server last said it.
+    pub name: String,
+    /// The address it opens, as the server last said it.
+    pub url: proto::rules::ChannelUrl,
+}
+
 /// Someone in a voice room, as the server's occupancy names them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Occupant {
@@ -55,6 +67,8 @@ pub struct ChannelList {
     pub text: Vec<TextChannel>,
     /// The voice channels, with who is in each.
     pub voice: Vec<Channel>,
+    /// The link channels; none from a server that does not offer `LinkChannels`.
+    pub links: Vec<LinkChannel>,
     /// The categories, in their order.
     pub categories: Vec<Category>,
     /// Where each channel stands, by the channel's id; one whose category the list does not hold is not shown.
@@ -129,7 +143,21 @@ impl ChannelList {
                     None => self.voice.push(channel),
                 }
             }
-            ChannelChange::Changed { id, name, topic, limit } => {
+            ChannelChange::AddedLink { channel, placed, sight } => {
+                self.see(&channel.id, sight);
+                self.placed.insert(channel.id.clone(), placed);
+                match self.links.iter_mut().find(|listed| listed.id == channel.id) {
+                    Some(listed) => *listed = channel,
+                    None => self.links.push(channel),
+                }
+            }
+            ChannelChange::Changed { id, name, topic, limit, url } => {
+                for link in self.links.iter_mut().filter(|channel| channel.id == id) {
+                    link.name.clone_from(&name);
+                    if let Some(url) = &url {
+                        link.url = url.clone();
+                    }
+                }
                 for text in self.text.iter_mut().filter(|channel| channel.id == id) {
                     text.name.clone_from(&name);
                     text.topic.clone_from(&topic);
@@ -146,7 +174,7 @@ impl ChannelList {
                 }
             }
             ChannelChange::Moved { id, placed } => {
-                if self.text.iter().any(|channel| channel.id == id) || self.voice.iter().any(|c| c.id == id) {
+                if self.find(&id).is_some() {
                     self.placed.insert(id, placed);
                 }
             }
@@ -178,6 +206,7 @@ impl ChannelList {
     fn forget(&mut self, id: &ChannelId) {
         self.text.retain(|channel| channel.id != *id);
         self.voice.retain(|channel| channel.id != *id);
+        self.links.retain(|channel| channel.id != *id);
         self.standings.remove(id);
         self.placed.remove(id);
         self.private.remove(id);
@@ -196,20 +225,22 @@ impl ChannelList {
         if self.private.contains(id) { Sight::Private } else { Sight::Everyone }
     }
 
-    /// The channel listed with `id`, of either kind.
+    /// The channel listed with `id`, of any kind.
     pub fn find(&self, id: &ChannelId) -> Option<ListEntry<'_>> {
         let text = self.text.iter().find(|channel| channel.id == *id).map(ListEntry::Text);
-        text.or_else(|| self.voice.iter().find(|channel| channel.id == *id).map(ListEntry::Voice))
+        let voice = || self.voice.iter().find(|channel| channel.id == *id).map(ListEntry::Voice);
+        text.or_else(voice).or_else(|| self.links.iter().find(|channel| channel.id == *id).map(ListEntry::Link))
     }
 
     /// Puts the categories and each kind's channels in the list's order. The sorts are stable, so a tie, which a server
     /// keeping the protocol never lists, keeps the order it came in.
-    pub(super) fn arrange(&mut self) {
+    pub(crate) fn arrange(&mut self) {
         self.categories.sort_by_key(|category| category.position);
         let groups = groups(&self.categories);
         let key = |id: &ChannelId| sort_key(&groups, &self.placed, id);
         self.text.sort_by_key(|channel| key(&channel.id));
         self.voice.sort_by_key(|channel| key(&channel.id));
+        self.links.sort_by_key(|channel| key(&channel.id));
     }
 
     /// The channels of the category `id` in their order.
@@ -221,7 +252,8 @@ impl ChannelList {
                 ListEntry::Category(category) => inside = category.id == *id,
                 ListEntry::Text(channel) if inside => found.push(channel.id.clone()),
                 ListEntry::Voice(channel) if inside => found.push(channel.id.clone()),
-                ListEntry::Text(_) | ListEntry::Voice(_) => {}
+                ListEntry::Link(channel) if inside => found.push(channel.id.clone()),
+                ListEntry::Text(_) | ListEntry::Voice(_) | ListEntry::Link(_) => {}
             }
         }
         found
@@ -237,11 +269,13 @@ impl ChannelList {
             .text
             .iter()
             .map(|channel| (key(&channel.id), ListEntry::Text(channel)))
+            .chain(self.links.iter().map(|channel| (key(&channel.id), ListEntry::Link(channel))))
             .chain(self.voice.iter().map(|channel| (key(&channel.id), ListEntry::Voice(channel))))
             .collect();
         channels.sort_by_key(|(sorts, _)| *sorts);
         let mut channels = channels.into_iter().skip_while(|((group, _), _)| group.is_none()).peekable();
-        let mut entries = Vec::with_capacity(self.categories.len() + self.text.len() + self.voice.len());
+        let mut entries =
+            Vec::with_capacity(self.categories.len() + self.text.len() + self.links.len() + self.voice.len());
         while let Some((_, entry)) = channels.next_if(|((group, _), _)| *group == Some(TOP)) {
             entries.push(entry);
         }
@@ -287,6 +321,8 @@ pub enum ListEntry<'a> {
     Text(&'a TextChannel),
     /// A voice channel.
     Voice(&'a Channel),
+    /// A link channel.
+    Link(&'a LinkChannel),
 }
 
 /// The changes of the list told since the list held was read, kept so a list read while they were told is not left
@@ -385,6 +421,15 @@ pub enum ChannelChange {
         /// Who sees it.
         sight: Sight,
     },
+    /// A link channel was made, last in its category, or came into sight.
+    AddedLink {
+        /// The channel.
+        channel: LinkChannel,
+        /// Where it stands.
+        placed: Placement,
+        /// Who sees it.
+        sight: Sight,
+    },
     /// A channel became private, or stopped being.
     Access {
         /// The channel, by its id.
@@ -392,7 +437,7 @@ pub enum ChannelChange {
         /// Who sees it now.
         sight: Sight,
     },
-    /// A channel's name, topic or voice limit changed.
+    /// A channel's name, topic, voice limit or address changed.
     Changed {
         /// The channel, by its id.
         id: ChannelId,
@@ -402,6 +447,8 @@ pub enum ChannelChange {
         topic: Option<String>,
         /// The most a voice room holds now; none for no limit.
         limit: Option<proto::rules::VoiceLimit>,
+        /// The address a link channel opens now; none for a change that tells none.
+        url: Option<proto::rules::ChannelUrl>,
     },
     /// A channel was deleted, by its id.
     Removed(ChannelId),
@@ -439,7 +486,7 @@ pub type Lobby = Loaded<ChannelList>;
 #[derive(Clone, Debug)]
 pub enum LobbyMessage {
     /// The channels of the server, or why there is no list.
-    Channels(Result<ChannelList, LinkError>),
+    Channels(Result<Box<ChannelList>, LinkError>),
     /// Who is in a voice room now.
     Occupancy {
         /// The channel whose room it is, by its id.
@@ -536,6 +583,12 @@ impl Place {
         }
     }
 
+    /// The link channel listed with `id`, while the list is read.
+    pub fn link_channel(&self, id: &ChannelId) -> Option<&LinkChannel> {
+        let Some(Lobby::Ready(listed)) = self.lobby() else { return None };
+        listed.links.iter().find(|channel| channel.id == *id)
+    }
+
     /// The channels shown, signed in or while the connection is made again.
     pub fn lobby(&self) -> Option<&Lobby> {
         match &self.status {
@@ -600,7 +653,7 @@ impl Place {
                             todo.push(ops::list_channels());
                         }
                         follow(signed, &listed);
-                        Lobby::Ready(listed)
+                        Lobby::Ready(*listed)
                     }
                     Err(failed) => Lobby::Failed(failed),
                 };
@@ -933,7 +986,12 @@ mod tests {
         let toast = window.toast().expect("the way back is told in a toast");
         assert_eq!(toast.action(), Some(&crate::Action::Rejoin("Lounge".into())));
         assert_eq!(toast.kind(), design::Status::Success);
-        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         let todo = tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Rejoin));
         assert!(matches!(&todo[..], [crate::Ask::At(_, place::Ask::Join { .. })]), "{todo:?}");
         assert_eq!(window.places()[0].back(), None);
@@ -978,7 +1036,12 @@ mod tests {
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
         tell(&mut window, &clock, place, flow(accepted_as(ADA)));
-        tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         let person = |user_id: &str, name: &str, muted: bool| place::Occupant {
             user_id: member(user_id),
             colour: None,
@@ -1034,7 +1097,12 @@ mod tests {
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
         tell(&mut window, &clock, place, flow(accepted_as(ADA)));
-        tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         let grace = place::Occupant {
             user_id: member("grace"),
             colour: None,
@@ -1243,8 +1311,12 @@ mod tests {
         let renamed =
             ChannelChanged { channel_id: GENERAL.into(), name: "town-square".into(), version: 1, ..Default::default() };
         tell(&mut window, &clock, owls_id, heard(event::Kind::ChannelChanged(renamed)));
-        let todo =
-            tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        let todo = tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         assert!(todo.is_empty(), "{todo:?}");
         assert_eq!(names(&window).0, ["town-square"], "the rename outlives the older list");
         assert_eq!(held(&window).version, 1);
@@ -1269,7 +1341,12 @@ mod tests {
             owls_id,
             heard(event::Kind::ChannelAdded(ChannelAdded { channel: Some(movie), version: 1 })),
         );
-        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         assert_eq!(names(&window).1, ["Lounge", "Movie night"]);
         // A list read after it holds it already: it is not made twice.
         let mut later = channels();
@@ -1281,7 +1358,7 @@ mod tests {
             timeline: TimelineId::parse("t-movie").unwrap(),
             limit: None,
         });
-        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(later))));
+        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(later)))));
         assert_eq!(names(&window).1, ["Lounge", "Movie night"]);
     }
 
@@ -1344,7 +1421,7 @@ mod tests {
             categories: vec![category("games", "Games", 2), category("talk", "Talk", 1)],
         };
         let listed = place::listed(&summary);
-        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
         assert_eq!(names(&window).0, ["general", "plans", "clips", "chess"], "Talk first, then Games");
 
         let moved =
@@ -1379,6 +1456,7 @@ mod tests {
                 ListEntry::Category(category) => category.name.as_str(),
                 ListEntry::Text(channel) => channel.name.as_str(),
                 ListEntry::Voice(channel) => channel.name.as_str(),
+                ListEntry::Link(channel) => channel.name.as_str(),
             })
             .collect();
         assert_eq!(

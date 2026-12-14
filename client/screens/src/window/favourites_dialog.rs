@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::channels::{ChannelProblem, shape_problem};
-use crate::place::{Edit, Target};
+use crate::place::{Edit, FavouriteKind, Target};
 use proto::rules::{MAX_NAME_CHARS, text_shape};
 
 /// What a name is typed for in the Favourites place.
@@ -198,8 +198,8 @@ pub enum AddRow {
         id: ChannelId,
         /// Its name.
         name: String,
-        /// It is a voice channel.
-        voice: bool,
+        /// What kind of channel it is.
+        kind: FavouriteKind,
         /// It is in Favourites now.
         starred: bool,
     },
@@ -348,13 +348,14 @@ impl Window {
         if let Some((place, listed)) = listed {
             let mut heading: Option<String> = None;
             for entry in listed.in_order() {
-                let (id, name, voice) = match entry {
+                let (id, name, kind) = match entry {
                     place::ListEntry::Category(category) => {
                         heading = Some(category.name.clone());
                         continue;
                     }
-                    place::ListEntry::Text(channel) => (&channel.id, &channel.name, false),
-                    place::ListEntry::Voice(channel) => (&channel.id, &channel.name, true),
+                    place::ListEntry::Text(channel) => (&channel.id, &channel.name, FavouriteKind::Text),
+                    place::ListEntry::Voice(channel) => (&channel.id, &channel.name, FavouriteKind::Voice),
+                    place::ListEntry::Link(channel) => (&channel.id, &channel.name, FavouriteKind::Link),
                 };
                 let muted = self.times.wall.is_some_and(|now| place.channel_muted(id, now));
                 if (hide_muted && muted) || !name.to_lowercase().contains(&query) {
@@ -366,7 +367,7 @@ impl Window {
                 rows.push(AddRow::Channel {
                     id: id.clone(),
                     name: name.clone(),
-                    voice,
+                    kind,
                     starred: place.starred(&Target::Channel(id.clone())),
                 });
             }
@@ -463,8 +464,8 @@ mod tests {
         let lounge = crate::harness::channel_id("lounge");
         assert!(matches!(&view.rows[..], [
             AddRow::Heading(chat),
-            AddRow::Channel { id: first, starred: true, voice: false, .. },
-            AddRow::Channel { id: second, starred: false, voice: true, .. },
+            AddRow::Channel { id: first, starred: true, kind: FavouriteKind::Text, .. },
+            AddRow::Channel { id: second, starred: false, kind: FavouriteKind::Voice, .. },
         ] if chat == "Chat" && *first == general && *second == lounge));
         window.update(Message::AddFavourites(AddMessage::Query("LOU".into())), clock.at());
         assert_eq!(window.add_favourites_dialog().map(|view| view.rows.len()), Some(2), "the heading and Lounge");

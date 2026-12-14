@@ -53,6 +53,10 @@ pub fn listed(summary: &ChannelsSummary) -> ChannelList {
                 listed.placed.insert(voice.id.clone(), placed);
                 listed.voice.push(voice);
             }
+            Made::Link(link) => {
+                listed.placed.insert(link.id.clone(), placed);
+                listed.links.push(link);
+            }
         }
     }
     listed.arrange();
@@ -88,6 +92,7 @@ fn standing(told: &proto::chatkord_v1::ChannelStanding) -> ChannelStanding {
 enum Made {
     Text(TextChannel),
     Voice(Channel),
+    Link(LinkChannel),
 }
 
 impl Made {
@@ -95,6 +100,7 @@ impl Made {
         match self {
             Made::Text(channel) => &channel.id,
             Made::Voice(channel) => &channel.id,
+            Made::Link(channel) => &channel.id,
         }
     }
 }
@@ -105,17 +111,23 @@ const fn sight(private: bool) -> Sight {
 }
 
 /// A channel of the list as its kind's entry and where it stands; none for a kind this client does not know, or a
-/// channel naming no timeline or no id, a server not keeping the protocol.
+/// channel naming no timeline (a link channel holds none) or no id, or a link channel with no address of the shape
+/// the protocol allows, a server not keeping the protocol.
 fn added(channel: &ChannelSummary) -> Option<(Made, Placement)> {
     let (id, name) = (ChannelId::parse(&channel.channel_id)?, channel.name.clone());
     let placed = placement(channel.category_id.as_deref(), channel.position)?;
-    let timeline = TimelineId::parse(&channel.timeline_id)?;
     match Kind::from_wire(channel.kind)? {
+        Kind::Link => {
+            let url = proto::rules::ChannelUrl::parse(channel.url.as_deref()?).ok()?;
+            Some((Made::Link(LinkChannel { id, name, url }), placed))
+        }
         Kind::Text => {
+            let timeline = TimelineId::parse(&channel.timeline_id)?;
             let topic = channel.topic.clone();
             Some((Made::Text(TextChannel { id, name, timeline, revision: channel.revision, topic }), placed))
         }
         Kind::Voice => {
+            let timeline = TimelineId::parse(&channel.timeline_id)?;
             let limit = channel.member_limit.and_then(proto::rules::VoiceLimit::of);
             Some((Made::Voice(Channel { id, name, people: Vec::new(), timeline, limit }), placed))
         }
@@ -128,6 +140,7 @@ fn made(told: &ChannelSummary) -> Option<ChannelChange> {
     Some(match added(told)? {
         (Made::Text(channel), placed) => ChannelChange::AddedText { channel, placed, sight: seen },
         (Made::Voice(channel), placed) => ChannelChange::AddedVoice { channel, placed, sight: seen },
+        (Made::Link(channel), placed) => ChannelChange::AddedLink { channel, placed, sight: seen },
     })
 }
 
@@ -167,6 +180,7 @@ impl Message {
                     name: told.name.clone(),
                     topic: told.topic.clone(),
                     limit: told.limit.and_then(proto::rules::VoiceLimit::of),
+                    url: told.url.as_deref().and_then(|url| proto::rules::ChannelUrl::parse(url).ok()),
                 },
                 told.version,
             )),

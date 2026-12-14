@@ -1,5 +1,6 @@
 // Inviting people to a server: the link made on opening, and the settings of a new one.
 
+import { ChannelGlyph } from "../components/channel_glyph.slint";
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { ButtonVariant } from "@tokens/looks.slint";
 import { Button } from "../components/button.slint";
@@ -29,7 +30,7 @@ export struct InviteFormView {
     /// the settings.
     to-label: string,
     channel: string,
-    channel-voice: bool,
+    channel-glyph: ChannelGlyph,
     send-line: string,
     link-label: string,
     link: string,
@@ -126,7 +127,7 @@ export component InviteDialog inherits Dialog {
     }
     lead: InviteForm.view.shows == InviteShows.link ? InviteForm.view.to-label : "";
     lead-name: InviteForm.view.channel;
-    lead-voice: InviteForm.view.channel-voice;
+    lead-glyph: InviteForm.view.channel-glyph;
     if InviteForm.view.shows == InviteShows.link: VerticalLayout {
         padding-top: Size.space-l;
         spacing: Size.space-s;

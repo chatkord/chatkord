@@ -289,6 +289,8 @@ impl Window {
                 }
                 ListEntry::Text(held) => (&held.id, held.name.as_str(), false),
                 ListEntry::Voice(held) => (&held.id, held.name.as_str(), true),
+                // A link channel holds nothing to switch to.
+                ListEntry::Link(_) => continue,
             };
             let standing = listed.standings.get(id).copied().unwrap_or_default();
             let muted = wall.is_some_and(|now| place.channel_muted(id, now));
@@ -846,7 +848,7 @@ mod tests {
             &mut window,
             clock,
             owls,
-            place::Message::Lobby(place::LobbyMessage::Channels(Ok(listed))),
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))),
         );
         (window, owls)
     }
@@ -882,7 +884,7 @@ mod tests {
         if let Some(held) = standing.standings.get_mut(&crate::harness::channel_id("random")) {
             held.unread = 2;
         }
-        let told = place::Message::Lobby(place::LobbyMessage::Channels(Ok(standing)));
+        let told = place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(standing))));
         crate::harness::tell(&mut window, &clock, owls, told);
         window.update(Message::Quick(QuickMessage::Open), clock.at());
         let view = window.quick().expect("open");

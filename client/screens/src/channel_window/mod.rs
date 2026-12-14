@@ -389,7 +389,7 @@ mod tests {
         let categories = vec![CategorySummary { category_id: "chat".into(), name: "Chat".into(), position: 0 }];
         let left = ChannelsSummary { channels: vec![other], version: 1, categories, ..Default::default() };
         let listed = place::listed(&left);
-        tell(&mut window, &clock, owls, place::Message::Lobby(LobbyMessage::Channels(Ok(listed))));
+        tell(&mut window, &clock, owls, place::Message::Lobby(LobbyMessage::Channels(Ok(Box::new(listed)))));
         assert!(window.open().unwrap().channel_window().is_none(), "its channel left the list");
     }
 

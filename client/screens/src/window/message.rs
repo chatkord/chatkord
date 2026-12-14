@@ -146,6 +146,8 @@ pub enum Message {
     InviteTo(PlaceId, ChannelId),
     /// An entry of a member's menu, or Unban on their row, by the id others see them by.
     Member(PlaceId, MemberAction, MemberId),
+    /// A link channel's row pressed, or "Open link" on it: its address opens, and nothing is selected.
+    OpenLinkChannel(PlaceId, ChannelId),
     /// The pane's "+" on the channels list.
     CreateChannel(PlaceId),
     /// A category's "+" in the side pane: a channel is made in it.

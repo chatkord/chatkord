@@ -415,7 +415,7 @@ impl Window {
             Message::HomeMenu => self.on_home_menu(),
             Message::HomePick(pick) => self.on_home_pick(pick),
             Message::Favourites => self.on_favourites(),
-            Message::FavouritesOpen(id, target) => self.on_favourites_open(id, target),
+            Message::FavouritesOpen(id, target) => self.on_favourites_press(id, target, at),
             Message::FavouritesDo(id, edit) => self.on_favourite_edit(id, edit, at),
             Message::FavouritesMenu(on) => self.on_favourites_menu(on),
             Message::FavouritesPick(pick) => self.on_favourites_pick(pick, at),
@@ -469,6 +469,7 @@ impl Window {
             Message::OpenLink(link) => self.open_link(link),
             Message::LinkNotOpened => self.link_not_opened(),
             Message::Member(id, action, user_id) => self.member(id, action, &user_id),
+            Message::OpenLinkChannel(id, channel) => self.open_link_channel(id, &channel, at),
             Message::CreateChannel(id) => self.create_channel(id, None),
             Message::CreateChannelIn(id, category) => self.create_channel(id, Some(category)),
             Message::CreateCategory(id) => self.create_category(id),
@@ -855,7 +856,12 @@ mod tests {
         assert_eq!(window.places()[0].rail(), RailState::NotAnswering);
         tell(&mut window, &clock, books_id, flow(token()));
         tell(&mut window, &clock, books_id, flow(accepted(Grants::default())));
-        tell(&mut window, &clock, books_id, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            books_id,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         assert_eq!(window.places()[1].panel(), Panel::Discussion, "the other server is not held up");
         // The next try is unanswered too: a two-second wait, its number changing once a second.
         clock.pass(Duration::from_secs(1));

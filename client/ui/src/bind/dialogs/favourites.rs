@@ -2,7 +2,7 @@
 //! Favourites or takes it away.
 
 use crate::bind::said::{phrase, said};
-use crate::{AddFavouriteRowView, AddFavouritesForm, AddFavouritesFormView, AppWindow, MenuChoice, Send};
+use crate::{AddFavouriteRowView, AddFavouritesForm, AddFavouritesFormView, AppWindow, ChannelGlyph, MenuChoice, Send};
 use screens::{AddMessage, AddRow, PlaceId, Window, WindowMessage};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -61,11 +61,14 @@ pub(super) fn view(window: &Window, kept: &Kept) -> AddFavouritesFormView {
         &kept.rows,
         shown.rows.iter().map(|row| match row {
             AddRow::Heading(name) => {
-                AddFavouriteRowView { heading: true, text: said(name), voice: false, starred: false }
+                AddFavouriteRowView { heading: true, text: said(name), glyph: ChannelGlyph::Text, starred: false }
             }
-            AddRow::Channel { name, voice, starred, .. } => {
-                AddFavouriteRowView { heading: false, text: said(name), voice: *voice, starred: *starred }
-            }
+            AddRow::Channel { name, kind, starred, .. } => AddFavouriteRowView {
+                heading: false,
+                text: said(name),
+                glyph: crate::bind::channel_glyph::of_favourite(*kind),
+                starred: *starred,
+            },
         }),
     );
     let server_shown = match shown.chosen.and_then(|at| shown.servers.get(at)) {

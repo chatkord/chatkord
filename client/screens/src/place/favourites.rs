@@ -434,6 +434,8 @@ pub enum FavouriteKind {
     Text,
     /// A voice channel.
     Voice,
+    /// A link channel: it opens its address and holds nothing to be unread.
+    Link,
     /// A conversation.
     Conversation,
 }
@@ -463,7 +465,7 @@ pub struct FavouriteList {
 impl Place {
     /// Whether this server offers the Favourites place, as its greeting said.
     pub fn offers_favourites(&self) -> bool {
-        self.features.contains(&wire::Feature::Favourites)
+        self.served.offers(wire::Feature::Favourites)
     }
 
     /// What this server says of the account's place: read, or why not.
@@ -514,6 +516,7 @@ impl Place {
                     match listed.find(id)? {
                         ListEntry::Text(channel) => (Some(channel.name.clone()), FavouriteKind::Text, standing),
                         ListEntry::Voice(channel) => (Some(channel.name.clone()), FavouriteKind::Voice, standing),
+                        ListEntry::Link(channel) => (Some(channel.name.clone()), FavouriteKind::Link, None),
                         ListEntry::Category(_) => return None,
                     }
                 }
@@ -799,7 +802,7 @@ mod tests {
     fn offering() -> (crate::Window, PlaceId, Clock) {
         let clock = Clock(Instant::now());
         let (mut window, id) = harness::chatting(&clock);
-        tell(&mut window, &clock, id, Message::Server(ServerMessage::Offered(vec![wire::Feature::Favourites])));
+        crate::harness::offering(&mut window, &clock, id, &[wire::Feature::Favourites]);
         (window, id, clock)
     }
 

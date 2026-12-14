@@ -377,7 +377,12 @@ mod tests {
         let place = id(&window, 0);
         tell(&mut window, &clock, place, flow(token()));
         tell(&mut window, &clock, place, flow(accepted_as(ADA)));
-        tell(&mut window, &clock, place, place::Message::Lobby(place::LobbyMessage::Channels(Ok(channels()))));
+        tell(
+            &mut window,
+            &clock,
+            place,
+            place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(channels())))),
+        );
         in_call(&mut window, &clock, place);
         let shares = RoomEvent::Started { user_id: member(ADA), track: Track::ScreenVideo };
         tell(&mut window, &clock, place, place::Message::Call(place::CallMessage::Room(shares)));

@@ -1,0 +1,53 @@
+// The layer over the window a tooltip is drawn in: nothing is drawn but the tooltip up, and it takes no input and no
+// focus. The control's `Tip` says what and where; the core says where it lies.
+
+import { KeyHintBubble } from "../components/key_hint.slint";
+import { AddressBubble, TooltipBubble } from "../components/tooltip.slint";
+import { TipKind, Tips } from "../components/tip_view.slint";
+import { RailTipBubble } from "rail.slint";
+
+export component TipLayer inherits Rectangle {
+    background: transparent;
+    property <int> seen;
+    // A tooltip whose control was removed under the pointer is no longer counted, and is taken down.
+    Timer {
+        running: Tips.shown;
+        interval: 250ms;
+        triggered => {
+            if Tips.beat == root.seen {
+                Tips.shown = false;
+            }
+            root.seen = Tips.beat;
+        }
+    }
+    if Tips.shown && Tips.kind == TipKind.rail: RailTipBubble {
+        tip: Tips.rail;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        x: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).x;
+        y: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).y;
+    }
+    if Tips.shown && Tips.kind == TipKind.text && Tips.caps.length == 0: TooltipBubble {
+        text: Tips.text;
+        danger: Tips.danger;
+        x: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).x;
+        y: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).y;
+    }
+    if Tips.shown && Tips.kind == TipKind.address: AddressBubble {
+        text: Tips.text;
+        x: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).x;
+        y: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).y;
+    }
+    if Tips.shown && Tips.kind == TipKind.alt: TooltipBubble {
+        text: Tips.text;
+        wide: true;
+        x: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).x;
+        y: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).y;
+    }
+    if Tips.shown && Tips.kind == TipKind.text && Tips.caps.length > 0: KeyHintBubble {
+        text: Tips.text;
+        caps: Tips.caps;
+        x: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).x;
+        y: Tips.place(Tips.anchor-x, Tips.anchor-y, Tips.anchor-width, Tips.anchor-height, self.width, self.height, root.width, root.height, Tips.side).y;
+    }
+}

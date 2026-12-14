@@ -1,0 +1,41 @@
+// The unsaved changes bar's two buttons: Reset, then Save.
+
+import { Size } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Button, ButtonHeight } from "button.slint";
+
+/// Reset, secondary, then Save, primary; both wait while a save is out.
+export component UnsavedActions inherits HorizontalLayout {
+    /// The two buttons' words, which Rust chose for the page shown alone or beside the list.
+    in property <string> reset-text;
+    in property <string> save-text;
+    /// A save is out: both buttons wait for its answer.
+    in property <bool> saving;
+    /// Reset or Save pressed.
+    callback reset();
+    callback save();
+    spacing: Size.space-m;
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: root.reset-text;
+            size: ButtonHeight.compact;
+            enabled: !root.saving;
+            clicked => {
+                root.reset();
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            text: root.save-text;
+            size: ButtonHeight.compact;
+            variant: ButtonVariant.primary;
+            enabled: !root.saving;
+            clicked => {
+                root.save();
+            }
+        }
+    }
+}

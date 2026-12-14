@@ -1,0 +1,43 @@
+// Which row a menu highlights as it opens: the keyboard opens it on a row, a press on none.
+
+/// Which row a menu highlights as it opens.
+export enum MenuStart {
+    /// None: it was opened by a press.
+    none,
+    /// Its first: opened by Enter, Space, Down or the menu key.
+    first,
+    /// Its last: opened by Up.
+    last,
+}
+
+/// How the next menu opens: by the key the window last saw, until the pointer moves; the menu takes it as it opens. A
+/// global is the window's own.
+export global Opening {
+    /// How the next menu starts.
+    in-out property <MenuStart> start;
+    /// A key the window's or a dialog's top focus scope saw before anything else.
+    public function saw(event: KeyEvent) {
+        start = event.text == Key.Return || event.text == " " || event.text == Key.DownArrow || event.text == Key.Menu
+            || (event.text == Key.F10 && event.modifiers.shift)
+            ? MenuStart.first
+            : event.text == Key.UpArrow ? MenuStart.last : MenuStart.none;
+    }
+    /// The row a menu of `count` rows highlights as it opens, -1 for none; the next menu starts afresh.
+    public function take(count: int) -> int {
+        let row = count == 0 ? -1 : start == MenuStart.first ? 0 : start == MenuStart.last ? count - 1 : -1;
+        start = MenuStart.none;
+        row
+    }
+}
+
+/// What the window, or a dialog over it, holds: a key it sees first says how a menu it opens starts, and any move of
+/// the pointer over it says a press opens the next.
+export component OpeningWatch inherits TouchArea {
+    // A parent TouchArea reads the pointer on every move, before the controls over it take the move.
+    changed mouse-x => {
+        Opening.start = MenuStart.none;
+    }
+    changed mouse-y => {
+        Opening.start = MenuStart.none;
+    }
+}

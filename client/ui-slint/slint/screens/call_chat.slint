@@ -1,0 +1,24 @@
+// A call's chat column beside the call.
+
+import { Colors } from "@tokens/tokens.slint";
+
+/// What the call's chat column shows of itself, as Rust says it; the messages are the discussion's own.
+export struct CallChatView {
+    /// The column's name for a screen reader: the call's channel's chat.
+    label: string,
+}
+
+/// The call's chat column's view.
+export global CallChat {
+    /// What it shows now.
+    in property <CallChatView> view;
+}
+
+/// The call's chat column: a region of the window, laid out where the frame puts it. The call's channel's messages are
+/// the discussion's own component, which it holds as its children.
+export component CallChatColumn inherits Rectangle {
+    background: Colors.surface-base;
+    accessible-role: complementary;
+    accessible-label: CallChat.view.label;
+    @children
+}

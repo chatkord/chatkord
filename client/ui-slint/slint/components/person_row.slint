@@ -1,0 +1,103 @@
+// A person on a list: their picture, their name, and what ends the row.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { Tip } from "tip.slint";
+import { ListRow } from "list_row.slint";
+import { Face, FaceView } from "place/person_face.slint";
+
+/// A row of a list that is a person: their picture, their name over an optional line, then what `@children` adds at
+/// the end. It is a `ListRow`: its `density`, `kind` and `label` are the row's own.
+export component PersonRow inherits ListRow {
+    /// Their picture and status dot.
+    in property <FaceView> person;
+    /// How big the picture is.
+    in property <AvatarSize> picture: AvatarSize.m;
+    /// The colour of what the row stands on, which the picture's dot is cut from.
+    in property <color> ground: Colors.surface-raised;
+    /// Whether a ring in the speaking colour shows round the picture.
+    in property <bool> ringed;
+    /// Their name.
+    in property <string> name;
+    /// The type their name is set in.
+    in property <TypeLook> name-look: Type.body;
+    /// The colour of their name.
+    in property <color> name-tone: Colors.content-primary;
+    /// A line under their name, such as their status; empty for none.
+    in property <string> note;
+    /// Whether a crown follows their name: they own the server.
+    in property <bool> crowned;
+    /// What the crown says while the pointer rests on it.
+    in property <string> crown-tip;
+    /// How far the row's content is set in past the row's own room, which a person listed under a channel is.
+    in property <length> indent: 0;
+
+    if indent > 0: Rectangle {
+        width: indent - 2 * Size.space-s;
+    }
+    Rectangle {
+        width: shown.width;
+        height: shown.height;
+        shown := Face {
+            view: root.person;
+            size: root.picture;
+            ground: root.ground;
+        }
+        // Drawn outside the picture, so the ring takes no room in the row.
+        Rectangle {
+            x: -Size.ring-width;
+            y: -Size.ring-width;
+            width: parent.width + 2 * Size.ring-width;
+            height: parent.height + 2 * Size.ring-width;
+            border-radius: self.width / 2;
+            border-width: root.ringed ? Size.ring-width : 0;
+            border-color: Colors.speaking;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        HorizontalLayout {
+            spacing: Size.owner-crown-gap;
+            Label {
+                text: name;
+                look: name-look;
+                color: name-tone;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: root.crowned ? 0 : 1;
+                accessible-role: none;
+            }
+            if root.crowned: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                min-width: Size.owner-crown;
+                // Lowered by a tenth of its size, which centring halves.
+                padding-top: Size.owner-crown-drop * 2;
+                Icon {
+                    source: Icons.crown-fill;
+                    size: Size.owner-crown;
+                    tint: Colors.owner-crown;
+                    Tip {
+                        text: root.crown-tip;
+                    }
+                }
+            }
+            if root.crowned: Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        if note != "": Label {
+            text: note;
+            look: Type.caption;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    @children
+}

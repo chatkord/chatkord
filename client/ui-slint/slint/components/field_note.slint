@@ -1,0 +1,67 @@
+// The line under a field.
+
+import { Colors, Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+
+/// What a line under a field is.
+export enum NoteTone {
+    /// Nothing is said.
+    none,
+    /// A hint, or where the field stands: muted, with no icon.
+    help,
+    /// What was asked was refused: the danger colour, with no icon.
+    refusal,
+    /// A rule kept: the success colour after a bold check.
+    met,
+    /// A rule not kept yet: tertiary after a bold cross.
+    unmet,
+    /// What must be done now: stressed in the warning colour after a triangle.
+    warning,
+}
+
+/// A line under a field, as Rust says it.
+export struct NoteView {
+    /// What kind of line it is; none shows nothing.
+    tone: NoteTone,
+    /// What it says.
+    said: string,
+}
+
+/// The line under a field: a refusal, a rule kept or not, a warning or help, or nothing.
+export component FieldNote inherits VerticalLayout {
+    /// What it says.
+    in property <NoteView> note;
+    property <bool> rule: note.tone == NoteTone.met || note.tone == NoteTone.unmet;
+    property <color> tint: note.tone == NoteTone.refusal ? Colors.status-danger-text
+        : note.tone == NoteTone.warning ? Colors.status-warning-text
+        : note.tone == NoteTone.met ? Colors.status-success-text
+        : note.tone == NoteTone.unmet ? Colors.content-tertiary : Colors.content-muted;
+    property <bool> stressed: note.tone == NoteTone.warning;
+    property <TypeLook> look: rule ? Type.rule : stressed ? Type.caption-strong : Type.row-note;
+    property <length> mark: rule ? Size.icon-s : Size.icon-field;
+    if note.tone != NoteTone.none: HorizontalLayout {
+        accessible-role: AccessibleRole.text;
+        accessible-label: note.said;
+        spacing: rule ? Size.space-s : Size.space-xs + Size.space-xxs;
+        alignment: start;
+        if note.tone == NoteTone.warning || rule: VerticalLayout {
+            padding-top: rule ? Size.space-xxs : (root.look.line-height - root.mark) / 2;
+            alignment: start;
+            Icon {
+                source: note.tone == NoteTone.met ? Icons.check-bold : note.tone == NoteTone.unmet ? Icons.x-bold : Icons.warning-fill;
+                size: root.mark;
+                tint: tint;
+            }
+        }
+        Label {
+            text: note.said;
+            look: root.look;
+            color: tint;
+            vertical-alignment: top;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+    }
+}

@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chatkord <noreply@example.invalid>
+Date: Thu, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] no-engine-codecs: build none of the engine's own video codecs
+
+The host encodes every picture and sends it pre-encoded, and decodes every picture the
+encoded-frame tap hands it, so the engine's VP8, VP9, OpenH264, libaom, its FFmpeg's H.264
+and its dav1d only took space in the binary.
+Measured: the stripped release window was 108,340,568 B with them and 99,910,040 B without
+(-8.43 MB; .text 81.2 to 74.2 MB); rebuilt with the host's dav1d linked in place of the
+engine's, 100,225,048 B (-8.12 MB).
+
+The encoder factory's software template lists no format and makes no encoder. The decoder
+factory makes none of the engine's decoders: H.264 and AV1 are always the stand-ins and
+always offered, VP8 and VP9 never, so the switch that made them stand-ins is gone.
+
+diff --git a/libwebrtc/src/native/encoded_frame_tap.rs b/libwebrtc/src/native/encoded_frame_tap.rs
+index d278ace..3e82307 100644
+--- a/libwebrtc/src/native/encoded_frame_tap.rs
++++ b/libwebrtc/src/native/encoded_frame_tap.rs
+@@ -4,8 +4,8 @@
+ //!
+ //! The pinned crate decodes a received frame itself and offers no way to read its bytes or to decode
+ //! it elsewhere. A tap lets the host see each frame the engine would decode, in decode order and never past
+-//! a lost reference, so the engine's feedback, jitter buffer and timing are the host's picture's. [`decode_in_host`] turns the engine's own
+-//! H.264 and AV1 decoders into stand-ins, so the host's decoder is the only real one.
++//! a lost reference, so the engine's feedback, jitter buffer and timing are the host's picture's. The engine's own
++//! H.264 and AV1 decoders are stand-ins, so the host's decoder is the only real one.
+ 
+ use cxx::SharedPtr;
+ use webrtc_sys::encoded_frame_tap::{self as sys, ffi as sys_tap};
+@@ -41,9 +41,3 @@ impl EncodedFrameTap {
+         self.sys_handle.request_key_frame();
+     }
+ }
+-
+-/// Makes the engine's H.264 and AV1 decoders stand-ins that produce a placeholder picture, for every receiver
+-/// created from now on. Without a tap on the receiver nothing would decode its frames.
+-pub fn decode_in_host(on: bool) {
+-    sys_tap::set_host_decodes(on);
+-}
+diff --git a/webrtc-sys/include/livekit/encoded_frame_tap.h b/webrtc-sys/include/livekit/encoded_frame_tap.h
+index 5664e6b..6f07210 100644
+--- a/webrtc-sys/include/livekit/encoded_frame_tap.h
++++ b/webrtc-sys/include/livekit/encoded_frame_tap.h
+@@ -4,8 +4,8 @@
+  * Added by Chatkord (patches/webrtc): the pinned crate has no way to read a received frame's bytes
+  * or to decode them elsewhere. The engine's encoded sink hands over each frame it would decode, in
+  * decode order and never past a lost reference, so its feedback, jitter buffer, timing and key-frame
+- * asks are the host's picture's; with `set_host_decodes` the engine's own H.264 and AV1 decoders are
+- * stand-ins that produce a placeholder picture, so the host's decoder is the only real one.
++ * asks are the host's picture's; the engine's H.264 and AV1 decoders are stand-ins that produce a
++ * placeholder picture, so the host's decoder is the only real one.
+  */
+ 
+ #pragma once
+@@ -43,8 +43,4 @@ std::shared_ptr<EncodedFrameTap> new_encoded_frame_tap(
+     std::shared_ptr<RtpReceiver> receiver,
+     rust::Box<EncodedFrameObserver> observer);
+ 
+-/// Whether the engine's H.264 and AV1 decoders are stand-ins because the host decodes. Read by the decoder factory.
+-bool host_decodes();
+-void set_host_decodes(bool on);
+-
+ }  // namespace livekit_ffi
+diff --git a/webrtc-sys/include/livekit/video_decoder_factory.h b/webrtc-sys/include/livekit/video_decoder_factory.h
+index 3a3faf3..4b1b0ed 100644
+--- a/webrtc-sys/include/livekit/video_decoder_factory.h
++++ b/webrtc-sys/include/livekit/video_decoder_factory.h
+@@ -35,6 +35,5 @@ class VideoDecoderFactory : public webrtc::VideoDecoderFactory {
+ 
+  private:
+   std::vector<std::unique_ptr<webrtc::VideoDecoderFactory>> factories_;
+-  const bool internal_h264_decoder_works_;
+ };
+ }  // namespace livekit_ffi
+diff --git a/webrtc-sys/src/encoded_frame_tap.cpp b/webrtc-sys/src/encoded_frame_tap.cpp
+index 4583762..cd5f481 100644
+--- a/webrtc-sys/src/encoded_frame_tap.cpp
++++ b/webrtc-sys/src/encoded_frame_tap.cpp
+@@ -4,7 +4,6 @@
+ 
+ #include "livekit/encoded_frame_tap.h"
+ 
+-#include <atomic>
+ #include <optional>
+ #include <utility>
+ 
+@@ -15,13 +14,6 @@
+ 
+ namespace livekit_ffi {
+ 
+-namespace {
+-std::atomic<bool> g_host_decodes{false};
+-}  // namespace
+-
+-bool host_decodes() { return g_host_decodes.load(); }
+-void set_host_decodes(bool on) { g_host_decodes.store(on); }
+-
+ /// Shows the host each frame the receive stream's frame buffer releases, in decode order, whole and with every
+ /// frame it references before it. The callback runs on the engine's decode queue under `mutex_`, so it must copy and
+ /// return; `detach` clears it under the same lock, so the host never sees a frame after the tap is gone.
+diff --git a/webrtc-sys/src/encoded_frame_tap.rs b/webrtc-sys/src/encoded_frame_tap.rs
+index bc715b9..c682505 100644
+--- a/webrtc-sys/src/encoded_frame_tap.rs
++++ b/webrtc-sys/src/encoded_frame_tap.rs
+@@ -22,9 +22,6 @@ pub mod ffi {
+             receiver: SharedPtr<RtpReceiver>,
+             observer: Box<EncodedFrameObserver>,
+         ) -> SharedPtr<EncodedFrameTap>;
+-
+-        /// The engine's H.264 and AV1 decoders become stand-ins producing a placeholder picture.
+-        fn set_host_decodes(on: bool);
+     }
+ 
+     extern "Rust" {
+diff --git a/webrtc-sys/src/video_decoder_factory.cpp b/webrtc-sys/src/video_decoder_factory.cpp
+index 189527f..764f212 100644
+--- a/webrtc-sys/src/video_decoder_factory.cpp
++++ b/webrtc-sys/src/video_decoder_factory.cpp
+@@ -18,7 +18,6 @@
+ 
+ #include "api/video/i420_buffer.h"
+ #include "api/video/video_frame.h"
+-#include "livekit/encoded_frame_tap.h"
+ #include "modules/video_coding/include/video_error_codes.h"
+ 
+ #include <modules/video_coding/codecs/av1/av1_svc_config.h>
+@@ -28,14 +27,8 @@
+ #include "livekit/objc_video_factory.h"
+ #include "media/base/media_constants.h"
+ #include "modules/video_coding/codecs/h264/include/h264.h"
+-#include "modules/video_coding/codecs/vp8/include/vp8.h"
+-#include "modules/video_coding/codecs/vp9/include/vp9.h"
+ #include "rtc_base/logging.h"
+ 
+-#if defined(RTC_DAV1D_IN_INTERNAL_DECODER_FACTORY)
+-#include "modules/video_coding/codecs/av1/dav1d_decoder.h"  // nogncheck
+-#endif
+-
+ #ifdef WEBRTC_ANDROID
+ #include "livekit/android.h"
+ #endif
+@@ -47,10 +40,10 @@
+ namespace livekit_ffi {
+ 
+ namespace {
+-// Chatkord (patches/webrtc): stands in for the engine's H.264 and AV1 decoders when the host decodes the
+-// frames the encoded-frame tap hands it, which are the ones the frame buffer gives this decoder. It accepts
+-// every frame and answers with a small black picture, so the stream's timing and statistics carry on; a
+-// frame lost for good is the frame buffer's to ask a key frame for, a host decoder that failed the host's.
++// Chatkord (patches/webrtc): stands in for the engine's H.264 and AV1 decoders, which it does not build: the
++// host decodes the frames the encoded-frame tap hands it, which are the ones the frame buffer gives this
++// decoder. It accepts every frame and answers with a small black picture, so the stream's timing and statistics
++// carry on; a frame lost for good is the frame buffer's to ask a key frame for, a host decoder that failed the host's.
+ class StandInDecoder : public webrtc::VideoDecoder {
+  public:
+   bool Configure(const Settings&) override { return true; }
+@@ -83,36 +76,7 @@ class StandInDecoder : public webrtc::VideoDecoder {
+ };
+ }  // namespace
+ 
+-namespace {
+-// H264Decoder::IsSupported() only reflects the WEBRTC_USE_H264 build flag;
+-// desktop prebuilts link an FFmpeg without the H.264 codec, which only
+-// surfaces when Configure() fails at runtime ("FFmpeg H.264 decoder not
+-// found"). Probe once so the SDP does not advertise decode support the
+-// internal decoder cannot deliver.
+-bool IsInternalH264DecoderAvailable() {
+-  if (!webrtc::H264Decoder::IsSupported()) {
+-    RTC_LOG(LS_WARNING) << "Internal H264 decoder not compiled in "
+-                           "(WEBRTC_USE_H264 off)";
+-    return false;
+-  }
+-  auto decoder = webrtc::H264Decoder::Create();
+-  if (!decoder) {
+-    RTC_LOG(LS_WARNING) << "H264Decoder::Create() returned null";
+-    return false;
+-  }
+-  webrtc::VideoDecoder::Settings settings;
+-  settings.set_codec_type(webrtc::kVideoCodecH264);
+-  if (!decoder->Configure(settings)) {
+-    RTC_LOG(LS_WARNING) << "Internal H264 decoder failed to configure; "
+-                           "FFmpeg likely lacks the H.264 codec";
+-    return false;
+-  }
+-  return true;
+-}
+-}  // namespace
+-
+-VideoDecoderFactory::VideoDecoderFactory()
+-    : internal_h264_decoder_works_(IsInternalH264DecoderAvailable()) {
++VideoDecoderFactory::VideoDecoderFactory() {
+ #ifdef __APPLE__
+   factories_.push_back(livekit_ffi::CreateObjCVideoDecoderFactory());
+ #endif
+@@ -126,11 +90,6 @@ VideoDecoderFactory::VideoDecoderFactory()
+     factories_.push_back(std::make_unique<webrtc::NvidiaVideoDecoderFactory>());
+   }
+ #endif
+-
+-  if (!internal_h264_decoder_works_) {
+-    RTC_LOG(LS_WARNING) << "Internal H264 decoder is unavailable, "
+-                           "not advertising its formats";
+-  }
+ }
+ 
+ std::vector<webrtc::SdpVideoFormat> VideoDecoderFactory::GetSupportedFormats()
+@@ -143,20 +102,13 @@ std::vector<webrtc::SdpVideoFormat> VideoDecoderFactory::GetSupportedFormats()
+                    supported_formats.end());
+   }
+ 
+-  formats.push_back(webrtc::SdpVideoFormat(webrtc::kVp8CodecName));
+-  for (const webrtc::SdpVideoFormat& format :
+-       webrtc::SupportedVP9DecoderCodecs())
+-    formats.push_back(format);
+-  if (internal_h264_decoder_works_ || host_decodes()) {
+-    for (const webrtc::SdpVideoFormat& h264_format :
+-         webrtc::SupportedH264DecoderCodecs()) {
+-      formats.push_back(h264_format);
+-    }
+-    // Either decoder takes High, the router's H.264.
+-    formats.push_back(webrtc::CreateH264Format(webrtc::H264Profile::kProfileHigh,
+-                                               webrtc::H264Level::kLevel5_2, "1"));
++  // Chatkord (patches/webrtc): what the host decodes, H.264 (High too, the router's) and AV1, never VP8 or VP9.
++  for (const webrtc::SdpVideoFormat& h264_format :
++       webrtc::SupportedH264DecoderCodecs()) {
++    formats.push_back(h264_format);
+   }
+-
++  formats.push_back(webrtc::CreateH264Format(webrtc::H264Profile::kProfileHigh,
++                                             webrtc::H264Level::kLevel5_2, "1"));
+   formats.push_back(webrtc::SdpVideoFormat(
+       webrtc::SdpVideoFormat::AV1Profile0(),
+       webrtc::LibaomAv1EncoderSupportedScalabilityModes()));
+@@ -181,9 +133,8 @@ VideoDecoderFactory::CodecSupport VideoDecoderFactory::QueryCodecSupport(
+ 
+ std::unique_ptr<webrtc::VideoDecoder> VideoDecoderFactory::Create(
+     const webrtc::Environment& env, const webrtc::SdpVideoFormat& format) {
+-  if (host_decodes() &&
+-      (absl::EqualsIgnoreCase(format.name, webrtc::kH264CodecName) ||
+-       absl::EqualsIgnoreCase(format.name, webrtc::kAv1CodecName)))
++  if (absl::EqualsIgnoreCase(format.name, webrtc::kH264CodecName) ||
++      absl::EqualsIgnoreCase(format.name, webrtc::kAv1CodecName))
+     return std::make_unique<StandInDecoder>();
+ 
+   for (const auto& factory : factories_) {
+@@ -214,22 +165,6 @@ std::unique_ptr<webrtc::VideoDecoder> VideoDecoderFactory::Create(
+     }
+   }
+ 
+-  if (absl::EqualsIgnoreCase(format.name, webrtc::kVp8CodecName))
+-    return webrtc::CreateVp8Decoder(env);
+-  if (absl::EqualsIgnoreCase(format.name, webrtc::kVp9CodecName))
+-    return webrtc::VP9Decoder::Create();
+-  if (absl::EqualsIgnoreCase(format.name, webrtc::kH264CodecName) &&
+-      internal_h264_decoder_works_)
+-    return webrtc::H264Decoder::Create();
+-
+-
+-#if defined(RTC_DAV1D_IN_INTERNAL_DECODER_FACTORY)
+-  if (absl::EqualsIgnoreCase(format.name, webrtc::kAv1CodecName)) {
+-    return webrtc::CreateDav1dDecoder();
+-  }
+-#endif
+-
+-
+   RTC_LOG(LS_ERROR) << "No VideoDecoder found for " << format.name;
+   return nullptr;
+ }
+diff --git a/webrtc-sys/src/video_encoder_factory.cpp b/webrtc-sys/src/video_encoder_factory.cpp
+index 1b571a7..7033433 100644
+--- a/webrtc-sys/src/video_encoder_factory.cpp
++++ b/webrtc-sys/src/video_encoder_factory.cpp
+@@ -41,14 +41,6 @@
+ #include "rtc_base/synchronization/mutex.h"
+ #include "rust/cxx.h"
+ 
+-#if defined(RTC_USE_LIBAOM_AV1_ENCODER)
+-#include "api/video_codecs/video_encoder_factory_template_libaom_av1_adapter.h"
+-#endif
+-#if defined(WEBRTC_USE_H264)
+-#include "api/video_codecs/video_encoder_factory_template_open_h264_adapter.h"
+-#endif
+-#include "api/video_codecs/video_encoder_factory_template_libvpx_vp8_adapter.h"
+-#include "api/video_codecs/video_encoder_factory_template_libvpx_vp9_adapter.h"
+ 
+ #ifdef WEBRTC_ANDROID
+ #include "livekit/android.h"
+@@ -292,15 +284,20 @@ void AddVaapiFactory(
+ 
+ }  // namespace
+ 
+-using Factory = webrtc::VideoEncoderFactoryTemplate<
+-    webrtc::LibvpxVp8EncoderTemplateAdapter,
+-#if defined(WEBRTC_USE_H264)
+-    webrtc::OpenH264EncoderTemplateAdapter,
+-#endif
+-#if defined(RTC_USE_LIBAOM_AV1_ENCODER)
+-    webrtc::LibaomAv1EncoderTemplateAdapter,
+-#endif
+-    webrtc::LibvpxVp9EncoderTemplateAdapter>;
++// Chatkord (patches/webrtc): the host encodes every picture and sends it pre-encoded, so the engine builds none
++// of its own software encoders: this adapter lists no format and makes no encoder.
++struct NoSoftwareEncoder {
++  static std::vector<webrtc::SdpVideoFormat> SupportedFormats() { return {}; }
++  static std::unique_ptr<webrtc::VideoEncoder> CreateEncoder(
++      const webrtc::Environment&,
++      const webrtc::SdpVideoFormat&) {
++    return nullptr;
++  }
++  static bool IsScalabilityModeSupported(webrtc::ScalabilityMode) {
++    return false;
++  }
++};
++using Factory = webrtc::VideoEncoderFactoryTemplate<NoSoftwareEncoder>;
+ 
+ rust::Vec<VideoEncoderBackend> video_encoder_backend_list() {
+   rust::Vec<VideoEncoderBackend> backends;

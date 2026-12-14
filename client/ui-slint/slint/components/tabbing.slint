@@ -1,0 +1,25 @@
+// Whether Tab walks a window: what shows the bars that otherwise show only under the pointer.
+
+/// From a Tab or Shift+Tab in this window until the pointer next moves in it. A global is the window's own, so each
+/// window has its own walk.
+export global Tabbing {
+    /// Tab walks the window now.
+    in-out property <bool> on;
+    /// A key the window's top focus scope saw before anything else: Tab or Shift+Tab starts the walk.
+    public function saw(event: KeyEvent) {
+        if event.text == Key.Tab || event.text == Key.Backtab {
+            on = true;
+        }
+    }
+}
+
+/// A window's content: any move of the pointer over it ends Tab's walk.
+export component TabWatch inherits TouchArea {
+    // A parent TouchArea reads the pointer on every move, before the controls over it take the move.
+    changed mouse-x => {
+        Tabbing.on = false;
+    }
+    changed mouse-y => {
+        Tabbing.on = false;
+    }
+}

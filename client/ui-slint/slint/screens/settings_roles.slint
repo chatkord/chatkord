@@ -1,0 +1,347 @@
+// Server settings › Roles: the chosen role's name, colour and permissions; the roles' own list stands in the sidebar's
+// place, or the page's on a narrow window.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Callout, Tone } from "../components/callout.slint";
+import { Label } from "../components/label.slint";
+import { NoteView } from "../components/field_note.slint";
+import { OverrideList, OverrideRowView } from "../components/override_list.slint";
+import { CategoryHeading } from "../components/section_heading.slint";
+import { TextField } from "../components/text_field.slint";
+import { Tip } from "../components/tip.slint";
+import { ColourField } from "../components/colour_field.slint";
+import { ColourAct, ColourPickerView } from "../components/forms/colour_picker.slint";
+import { EditorHead } from "../components/forms/editor_head.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { PermissionGroup } from "../components/forms/permission_row.slint";
+import { SwitchRow } from "../components/forms/setting_card.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { EditorColumn } from "../components/forms/list_editor.slint";
+import { Loads, QuietLine } from "../components/forms/section.slint";
+import { Menus } from "menus.slint";
+
+/// A word of the chosen role.
+export struct WordRowView {
+    /// Its name, the line under it, whether the role holds it and whether this account may give it.
+    label: string,
+    note: string,
+    on: bool,
+    enabled: bool,
+    /// Why it cannot be changed, said as its tooltip; empty for none.
+    why: string,
+}
+
+/// A group of the chosen role's words, under its heading.
+export struct WordGroupView {
+    /// Its heading.
+    heading: string,
+    words: [WordRowView],
+}
+
+/// What the chosen role's editor shows.
+export enum RoleEditing {
+    /// No role is chosen.
+    nothing,
+    /// The role cannot be changed by this account: only what it is.
+    locked,
+    /// The name, colour and words.
+    open,
+}
+
+/// Server settings › Roles, as Rust says it.
+export struct RolesSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    failed: string,
+    /// The roles' rows, which stand in the sidebar's place.
+    rows: [OverrideRowView],
+    /// Whether the list stands in the page (the narrow shape, before a role is chosen), and its words.
+    list: bool,
+    list-heading: string,
+    list-action: string,
+    locked-note: string,
+    /// Whether the room is narrow, and the words of the way back to the list over the editor there; empty for none.
+    narrow: bool,
+    back: string,
+    /// The chosen role's title, and the line under the title.
+    editing: RoleEditing,
+    title: string,
+    note: string,
+    /// What is said of a locked role, or of the default one while it is edited.
+    locked: string,
+    default-note: string,
+    /// The Display heading, the name field and the colour field.
+    display-heading: string,
+    name-label: string,
+    name: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    colour-label: string,
+    colour-note: string,
+    colour: ColourPickerView,
+    /// Clear permissions: its words, its note and whether it can be pressed.
+    clear: string,
+    clear-note: string,
+    /// The Permissions heading, the search's words and text, the line that this account gives only what it holds.
+    permissions-heading: string,
+    search-label: string,
+    search-clear: string,
+    query: string,
+    only-held: string,
+    words: [WordGroupView],
+    /// What a search that hides every row says; empty while some show.
+    none-found: string,
+    /// Delete role's words; empty while the role cannot be deleted.
+    delete: string,
+}
+
+/// The roles page's view, and what a person does in it.
+export global RolesSheet {
+    /// What it shows now.
+    in property <RolesSheetView> view;
+    /// The roles' rows, which stand in the sidebar's place.
+    out property <[OverrideRowView]> rows: view.rows;
+    /// A role chosen, by its place.
+    callback choose(index: int);
+    /// Create role pressed.
+    callback create();
+    /// A role moved to its final place: dropped, or moved by Alt and an arrow key.
+    callback moved(source: int, target: int);
+    /// A role's row menu asked for, by its place.
+    callback row-menu(index: int);
+    callback name-edited(text: string);
+    callback colour(act: ColourAct, x: float, y: float, text: string);
+    /// A word's switch, by its group and its place in it.
+    callback word-toggled(group: int, index: int);
+    /// Clear permissions pressed.
+    callback cleared();
+    /// The permission search's text after an edit.
+    callback query-edited(text: string);
+    callback delete();
+    /// The way back to the list pressed.
+    callback back();
+}
+
+/// A permission of the role: its switch, and its reason as a tooltip while it cannot be changed.
+component WordRow inherits Rectangle {
+    in property <WordRowView> word;
+    callback toggled();
+    preferred-height: row.preferred-height;
+    min-height: row.min-height;
+    // The canvas draws a role's words as the settings' switch rows, larger than a channel's tri-state rows.
+    Tip {
+        text: word.why;
+    }
+    row := SwitchRow {
+        width: parent.width;
+        title: word.label;
+        note: word.note;
+        on: word.on;
+        enabled: word.enabled;
+        toggled => {
+            root.toggled();
+        }
+    }
+}
+
+/// The role's name, typed.
+component RoleNameField inherits NamedField {
+    // Beside the colour's hint it is taller than itself; its label and field stay at its top.
+    alignment: start;
+    name: RolesSheet.view.name-label;
+    note: RolesSheet.view.name-note;
+    TextField {
+        text: RolesSheet.view.name;
+        label: RolesSheet.view.name-label;
+        invalid: RolesSheet.view.name-invalid;
+        edited(text) => {
+            RolesSheet.name-edited(text);
+        }
+    }
+}
+
+/// The role's colour: its hex joined to the button that opens the picker.
+component RoleColourField inherits NamedField {
+    name: RolesSheet.view.colour-label;
+    ColourField {
+        view: RolesSheet.view.colour;
+        acted(act, x, y, text) => {
+            RolesSheet.colour(act, x, y, text);
+        }
+    }
+    if RolesSheet.view.colour-note != "": VerticalLayout {
+        padding-top: Size.space-xs-plus - Size.space-xs;
+        Label {
+            text: RolesSheet.view.colour-note;
+            look: Type.caption;
+            color: Colors.content-muted;
+        }
+    }
+}
+
+/// The page: the chosen role's editor, or the narrow shape's list of roles.
+export component RolesPage inherits VerticalLayout {
+    if RolesSheet.view.loads == Loads.failed: Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: RolesSheet.view.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+    if RolesSheet.view.loads == Loads.ready && RolesSheet.view.list: OverrideList {
+        heading: RolesSheet.view.list-heading;
+        action: RolesSheet.view.list-action;
+        locked-note: RolesSheet.view.locked-note;
+        rows: RolesSheet.rows;
+        draggable: true;
+        mobile: true;
+        choose(index) => {
+            RolesSheet.choose(index);
+        }
+        create => {
+            RolesSheet.create();
+        }
+        moved(source, target) => {
+            RolesSheet.moved(source, target);
+        }
+        row-menu(index, x, y) => {
+            Menus.anchor-at(x, y);
+            RolesSheet.row-menu(index);
+        }
+    }
+    if RolesSheet.view.loads == Loads.ready && RolesSheet.view.editing != RoleEditing.nothing: EditorColumn {
+        spacing: 0;
+        if RolesSheet.view.back != "": VerticalLayout {
+            padding-bottom: Size.space-s + Size.space-l;
+            Button {
+                text: RolesSheet.view.back;
+                size: ButtonHeight.control;
+                icon: Icons.arrow-left-bold;
+                clicked => {
+                    RolesSheet.back();
+                }
+            }
+        }
+        EditorHead {
+            title: RolesSheet.view.title;
+            note: RolesSheet.view.note;
+            action: RolesSheet.view.delete;
+            action-icon: Icons.trash-bold;
+            narrow: RolesSheet.view.narrow;
+            acted => {
+                RolesSheet.delete();
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.locked: VerticalLayout {
+            padding-top: Size.space-l;
+            QuietLine {
+                text: RolesSheet.view.locked;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.default-note != "": VerticalLayout {
+            padding-top: Size.space-l;
+            QuietLine {
+                text: RolesSheet.view.default-note;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open: VerticalLayout {
+            padding-top: Size.space-l;
+            padding-bottom: Size.space-s + Size.space-xxs;
+            CategoryHeading {
+                text: RolesSheet.view.display-heading;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && !RolesSheet.view.narrow: HorizontalLayout {
+            spacing: Size.space-l;
+            RoleNameField { }
+            RoleColourField {
+                horizontal-stretch: 0;
+                min-width: Size.role-colour-field-width;
+                max-width: Size.role-colour-field-width;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.narrow: VerticalLayout {
+            spacing: Size.space-l;
+            RoleNameField { }
+            RoleColourField { }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && !RolesSheet.view.narrow: HorizontalLayout {
+            padding-top: Size.space-l;
+            spacing: Size.permission-row-gap;
+            Label {
+                text: RolesSheet.view.clear-note;
+                look: Type.small;
+                color: Colors.content-muted;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: RolesSheet.view.clear;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        RolesSheet.cleared();
+                    }
+                }
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.narrow: VerticalLayout {
+            padding-top: Size.space-l;
+            spacing: Size.space-m;
+            Label {
+                text: RolesSheet.view.clear-note;
+                look: Type.small;
+                color: Colors.content-muted;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: RolesSheet.view.clear;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        RolesSheet.cleared();
+                    }
+                }
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open: VerticalLayout {
+            padding-top: Size.space-l;
+            padding-bottom: Size.space-s + Size.space-xxs;
+            CategoryHeading {
+                text: RolesSheet.view.permissions-heading;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open && RolesSheet.view.only-held != "": VerticalLayout {
+            padding-bottom: Size.space-s;
+            QuietLine {
+                text: RolesSheet.view.only-held;
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open: SearchField {
+            text: RolesSheet.view.query;
+            label: RolesSheet.view.search-label;
+            placeholder: RolesSheet.view.search-label;
+            clear: RolesSheet.view.search-clear;
+            edited(text) => {
+                RolesSheet.query-edited(text);
+            }
+            cleared => {
+                RolesSheet.query-edited("");
+            }
+        }
+        if RolesSheet.view.editing == RoleEditing.open: VerticalLayout {
+            padding-top: Size.space-l;
+            spacing: Size.permission-groups-gap;
+            for group[at] in RolesSheet.view.words: PermissionGroup {
+                heading: group.heading;
+                for word[index] in group.words: WordRow {
+                    word: word;
+                    toggled => {
+                        RolesSheet.word-toggled(at, index);
+                    }
+                }
+            }
+            if RolesSheet.view.none-found != "": QuietLine {
+                text: RolesSheet.view.none-found;
+            }
+        }
+    }
+}

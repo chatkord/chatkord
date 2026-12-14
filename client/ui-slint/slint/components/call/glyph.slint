@@ -1,0 +1,78 @@
+// The icons a call's controls, tools and lines draw, as Rust names them.
+
+import { Icons } from "@tokens/icons.slint";
+
+/// An icon of a call, named by what it means rather than by its file; Rust says which, Slint draws it.
+export enum Glyph {
+    mic,
+    mic-off,
+    headphones,
+    headphones-off,
+    video,
+    video-off,
+    screen-share,
+    screen-share-off,
+    phone-off,
+    signal,
+    info,
+    picture-in-picture,
+    volume,
+    volume-off,
+    pause,
+    play,
+    zoom-in,
+    zoom-out,
+    maximize,
+    minimize,
+    pin,
+    pin-off,
+    close,
+    go-to-call,
+    reset-position,
+    monitor,
+    chevron-down,
+    chevron-up,
+    gauge,
+    cpu,
+    code,
+    triangle-alert,
+}
+
+/// The picture of each glyph: the one place a glyph is tied to its file.
+export global Glyphs {
+    /// The icon `glyph` draws.
+    public pure function image(glyph: Glyph) -> image {
+        if glyph == Glyph.mic { return Icons.microphone-fill; }
+        if glyph == Glyph.mic-off { return Icons.microphone-slash-fill; }
+        if glyph == Glyph.headphones { return Icons.speaker-high-fill; }
+        if glyph == Glyph.headphones-off { return Icons.speaker-slash-fill; }
+        if glyph == Glyph.video { return Icons.camera-fill; }
+        if glyph == Glyph.video-off { return Icons.camera-slash-fill; }
+        if glyph == Glyph.screen-share { return Icons.monitor-play-fill; }
+        if glyph == Glyph.screen-share-off { return Icons.monitor-play-fill; }
+        if glyph == Glyph.phone-off { return Icons.phone-x-fill; }
+        if glyph == Glyph.signal { return Icons.chart-bar; }
+        if glyph == Glyph.picture-in-picture { return Icons.picture-in-picture-bold; }
+        if glyph == Glyph.volume { return Icons.speaker-high-fill; }
+        if glyph == Glyph.volume-off { return Icons.speaker-x-fill; }
+        if glyph == Glyph.pause { return Icons.pause-fill; }
+        if glyph == Glyph.play { return Icons.play-fill; }
+        if glyph == Glyph.zoom-in { return Icons.magnifying-glass-plus-bold; }
+        if glyph == Glyph.zoom-out { return Icons.magnifying-glass-minus-bold; }
+        if glyph == Glyph.maximize { return Icons.corners-out-bold; }
+        if glyph == Glyph.minimize { return Icons.corners-in-bold; }
+        if glyph == Glyph.pin { return Icons.push-pin-fill; }
+        if glyph == Glyph.pin-off { return Icons.push-pin-slash-fill; }
+        if glyph == Glyph.close { return Icons.x-bold; }
+        if glyph == Glyph.go-to-call { return Icons.arrow-left-bold; }
+        if glyph == Glyph.reset-position { return Icons.arrow-counter-clockwise-bold; }
+        if glyph == Glyph.monitor { return Icons.monitor-play-fill; }
+        if glyph == Glyph.chevron-down { return Icons.caret-down-bold; }
+        if glyph == Glyph.chevron-up { return Icons.caret-up-bold; }
+        if glyph == Glyph.gauge { return Icons.gauge; }
+        if glyph == Glyph.cpu { return Icons.cpu; }
+        if glyph == Glyph.code { return Icons.code; }
+        if glyph == Glyph.triangle-alert { return Icons.warning-fill; }
+        return Icons.info-bold;
+    }
+}

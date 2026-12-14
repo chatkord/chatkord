@@ -1,0 +1,580 @@
+// A person's profile in the mobile shape: one sheet from the window's foot, where the wide shapes have a popover and a
+// dialog.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { MenuRow, PopupMenu } from "../components/menu.slint";
+import { NoteField } from "../components/note_field.slint";
+import { Opening } from "../components/opening.slint";
+import { Face } from "../components/place/person_face.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { PersonCardView, PersonFacts, ProfileLines } from "person_card.slint";
+
+/// A card on the sheet: the well the sheet's parts stand in.
+component Well inherits Rectangle {
+    background: Colors.surface-well;
+    border-radius: Size.profile-sheet-card-radius;
+}
+
+/// The round button of a profile laid out as a sheet, put in a `ProfileBody` under the banner at the end
+/// of the names' row, at the body's `button-top`. What it opens is its child.
+export component SheetButton inherits Rectangle {
+    /// Its glyph, and its name.
+    in property <image> icon;
+    in property <string> label;
+    /// It was pressed.
+    callback clicked();
+    width: Size.profile-sheet-button;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: Colors.surface-overlay;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: Size.icon-m;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        accessible-role: button;
+        accessible-label: root.label;
+        clicked => {
+            root.clicked();
+        }
+    }
+    @children
+}
+
+/// A person's profile as the mobile sheet and the person's own page lay it out: the banner with the picture and what
+/// the caller puts over it, then the name and custom status, the button at the foot, what they wrote of themselves
+/// and the note on them. Its caller scrolls it.
+export component ProfileBody inherits VerticalLayout {
+    /// What it shows.
+    in property <PersonCardView> view;
+    /// The colour of what it stands on, which the ring round the picture is drawn in.
+    in property <color> ground;
+    /// The sheet's grab mark shows atop the banner.
+    in property <bool> notched;
+    /// The picture is a button of this name; empty, it presses nothing.
+    in property <string> picture-label;
+    /// The picture pressed.
+    callback picture();
+    /// The note card pressed.
+    callback note();
+    /// The button at the foot pressed.
+    callback act();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+    /// How far down the banner a `SheetButton` put in the body stands: just under it, at the end of the names' row.
+    out property <length> button-top: banner.height + Size.profile-sheet-button-inset;
+
+    banner := Rectangle {
+        height: Size.profile-sheet-banner;
+        background: view.accent;
+        if view.has-banner: Image {
+            width: 100%;
+            height: 100%;
+            source: Pictures.slots[view.banner];
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if root.notched: Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: Size.profile-sheet-notch-above;
+            width: Size.profile-sheet-notch-width;
+            height: Size.profile-sheet-notch-height;
+            border-radius: self.height / 2;
+            background: view.notch;
+        }
+        // The ring is the sheet's ground drawn round the picture, as the card's is.
+        Rectangle {
+            x: Size.profile-sheet-picture-x;
+            y: parent.height - Size.profile-sheet-picture-rise;
+            width: Size.profile-sheet-picture + 2 * Size.profile-sheet-ring;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.ground;
+        }
+        Face {
+            x: Size.profile-sheet-picture-x + Size.profile-sheet-ring;
+            y: parent.height - Size.profile-sheet-picture-rise + Size.profile-sheet-ring;
+            size: AvatarSize.brand;
+            side: Size.profile-sheet-picture;
+            view: root.view.face;
+            ground: root.ground;
+            accessible-role: none;
+            if root.picture-label != "": TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: root.picture-label;
+                clicked => {
+                    root.picture();
+                }
+            }
+        }
+        @children
+    }
+    VerticalLayout {
+        padding-top: Size.profile-sheet-top + Size.space-m;
+        padding-left: Size.profile-sheet-side;
+        padding-right: Size.profile-sheet-side;
+        padding-bottom: Size.profile-sheet-side;
+        spacing: Size.profile-sheet-side;
+        ProfileLines {
+            view: root.view;
+            sheet: true;
+        }
+        if view.foot-edits: Button {
+            text: view.foot;
+            icon: Icons.pencil;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.sheet;
+            clicked => {
+                root.act();
+            }
+        }
+        if !view.foot-edits && view.foot != "": HorizontalLayout {
+            Well {
+                height: action.preferred-height;
+                action := VerticalLayout {
+                    padding: Size.space-m;
+                    spacing: Size.space-xs;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: Size.profile-sheet-action-icon;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: Colors.accent-fill;
+                            Icon {
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: Icons.chat-teardrop-fill;
+                                size: Size.icon-l;
+                                tint: Colors.accent-on-fill;
+                            }
+                        }
+                    }
+                    Label {
+                        text: view.foot;
+                        look: Type.caption-strong;
+                        color: Colors.content-secondary;
+                        horizontal-alignment: center;
+                        wrap: no-wrap;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: view.foot;
+                    clicked => {
+                        root.act();
+                    }
+                }
+            }
+        }
+        Well {
+            height: about.preferred-height + 2 * Size.profile-sheet-side;
+            about := PersonFacts {
+                x: Size.profile-sheet-side;
+                y: Size.profile-sheet-side;
+                width: parent.width - 2 * Size.profile-sheet-side;
+                height: self.preferred-height;
+                view: root.view;
+                gap: Size.space-m;
+                headed: true;
+                about-gap: Size.space-s;
+                since-gap: Size.space-xs;
+                bio-linked(at) => {
+                    root.bio-linked(at);
+                }
+            }
+        }
+        Well {
+            height: note.preferred-height + 2 * Size.profile-sheet-side;
+            note := HorizontalLayout {
+                x: Size.profile-sheet-side;
+                y: Size.profile-sheet-side;
+                width: parent.width - 2 * Size.profile-sheet-side;
+                height: self.preferred-height;
+                spacing: Size.space-s;
+                cross-axis-alignment: center;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Size.person-card-pronouns-above;
+                    VerticalLayout {
+                        Label {
+                            text: view.note-label;
+                            look: Type.section;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                        Label {
+                            text: view.note-hint;
+                            look: Type.caption;
+                            color: Colors.content-tertiary;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                    if view.note != "": Label {
+                        text: view.note;
+                        look: Type.row-note;
+                        color: Colors.content-secondary;
+                        accessible-role: none;
+                    }
+                }
+                Rectangle {
+                    width: Size.profile-sheet-pencil;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Colors.surface-overlay;
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Icons.pencil-bold;
+                        size: Size.icon-s;
+                    }
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: view.note-label;
+                clicked => {
+                    root.note();
+                }
+            }
+        }
+    }
+}
+
+/// The sheet: a scrim over the window, and from its foot the person's banner, picture, name, and cards of what can be
+/// done, what they wrote and the note on them. Escape and a press on the scrim close it.
+export component PersonSheet inherits Rectangle {
+    /// What it shows, and the more button's name.
+    in property <PersonCardView> view;
+    in property <string> more-label;
+    /// The Note card pressed: its sheet opens.
+    callback note();
+    /// Copy user ID chosen from the more button's menu.
+    callback copy-id();
+    /// The Message card or the Edit profile bar.
+    callback act();
+    /// Closed by Escape or a press outside.
+    callback close();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+
+    property <bool> shown;
+    init => {
+        layer.show();
+        root.shown = true;
+    }
+
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                background: Colors.scrim;
+                TouchArea {
+                    clicked => {
+                        root.close();
+                    }
+                }
+            }
+
+            sheet := Rectangle {
+                background: Colors.surface-toast;
+                border-top-left-radius: Size.profile-sheet-radius;
+                border-top-right-radius: Size.profile-sheet-radius;
+                clip: true;
+                width: parent.width;
+                height: parent.height * Size.profile-sheet-height-share;
+                y: root.shown ? parent.height - self.height : parent.height;
+                animate y {
+                    duration: Motion.reduced ? 0ms : Time.dialog-open;
+                    easing: ease-out;
+                }
+                accessible-role: groupbox;
+                accessible-label: view.name;
+
+                // A press on the sheet is not a press outside it.
+                TouchArea { }
+
+                ScrollArea {
+                    fill-height: false;
+                    body := ProfileBody {
+                        view: root.view;
+                        ground: Colors.surface-toast;
+                        notched: true;
+                        note => {
+                            root.note();
+                        }
+                        act => {
+                            root.act();
+                        }
+                        bio-linked(at) => {
+                            root.bio-linked(at);
+                        }
+                        SheetButton {
+                            x: body.width - self.width - Size.profile-sheet-button-inset;
+                            y: body.button-top;
+                            icon: Icons.dots-three-bold;
+                            label: root.more-label;
+                            clicked => {
+                                more.show();
+                            }
+                            more := PopupMenu {
+                                x: parent.width - self.width;
+                                y: parent.height + Size.space-xs;
+                                title: root.more-label;
+                                count: 1;
+                                activated(index) => {
+                                    root.copy-id();
+                                }
+                                MenuRow {
+                                    choice: { label: view.copy-id-label };
+                                    place: 0;
+                                    highlighted: more.current == 0;
+                                    changed hovered => {
+                                        more.hovered(0, self.hovered);
+                                    }
+                                    clicked => {
+                                        root.copy-id();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The sheet the note on a person is written in, as Rust says it.
+export struct NoteSheetView {
+    /// It is open.
+    open: bool,
+    /// Its title, Back's name and Save's words.
+    title: string,
+    back: string,
+    save: string,
+    /// The field's label and its placeholder.
+    label: string,
+    placeholder: string,
+    /// The note as it is written now, and why it was not kept; empty for none.
+    note: string,
+    refused: string,
+    /// Save was pressed and the server has not answered.
+    saving: bool,
+}
+
+/// The sheet the note on a person is written in, over their sheet: Back, "Edit note" and Save over a field to write it
+/// in. Escape and a press on the scrim are Back.
+export component NoteSheet inherits Rectangle {
+    /// What it shows.
+    in property <NoteSheetView> view;
+    /// The note as typed.
+    callback typed(text: string);
+    /// Save pressed.
+    callback save();
+    /// Back, Escape or a press outside.
+    callback back();
+
+    property <bool> shown;
+    init => {
+        layer.show();
+        root.shown = true;
+    }
+
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.back();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                background: Colors.scrim;
+                TouchArea {
+                    clicked => {
+                        root.back();
+                    }
+                }
+            }
+
+            Rectangle {
+                background: Colors.surface-toast;
+                border-top-left-radius: Size.profile-sheet-radius;
+                border-top-right-radius: Size.profile-sheet-radius;
+                clip: true;
+                width: parent.width;
+                height: parent.height - Size.note-sheet-top-gap;
+                y: root.shown ? parent.height - self.height : parent.height;
+                animate y {
+                    duration: Motion.reduced ? 0ms : Time.dialog-open;
+                    easing: ease-out;
+                }
+                accessible-role: groupbox;
+                accessible-label: root.view.title;
+
+                // A press on the sheet is not a press outside it.
+                TouchArea { }
+
+                VerticalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: Size.profile-sheet-notch-above * 2 + Size.profile-sheet-notch-height;
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: Size.profile-sheet-notch-above;
+                            width: Size.profile-sheet-notch-width;
+                            height: Size.profile-sheet-notch-height;
+                            border-radius: self.height / 2;
+                            background: Colors.content-muted;
+                            opacity: 0.5;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: Size.note-sheet-header-pad;
+                        padding-left: Size.profile-sheet-side;
+                        padding-right: Size.profile-sheet-side;
+                        spacing: Size.space-m;
+                        Rectangle {
+                            min-width: Size.note-sheet-slot;
+                            horizontal-stretch: 0;
+                            HorizontalLayout {
+                                alignment: start;
+                                back := Rectangle {
+                                    width: Size.icon-l;
+                                    Icon {
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                        source: Icons.arrow-left-bold;
+                                        size: Size.icon-m;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        accessible-role: button;
+                                        accessible-label: root.view.back;
+                                        clicked => {
+                                            root.back();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Label {
+                            horizontal-stretch: 1;
+                            text: root.view.title;
+                            look: Type.dialog-title;
+                            horizontal-alignment: center;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        Rectangle {
+                            min-width: Size.note-sheet-slot;
+                            horizontal-stretch: 0;
+                            HorizontalLayout {
+                                alignment: end;
+                                Rectangle {
+                                    width: save-text.preferred-width;
+                                    save-text := Label {
+                                        text: root.view.save;
+                                        look: Type.sheet-action;
+                                        color: Colors.accent-text;
+                                        opacity: root.view.saving ? 0.5 : 1;
+                                        wrap: no-wrap;
+                                        accessible-role: none;
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        enabled: !root.view.saving;
+                                        accessible-role: button;
+                                        accessible-label: root.view.save;
+                                        clicked => {
+                                            root.save();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        padding: Size.profile-sheet-side;
+                        spacing: Size.space-s;
+                        Label {
+                            text: root.view.label;
+                            look: Type.row-title;
+                            color: Colors.content-secondary;
+                            wrap: no-wrap;
+                        }
+                        NoteField {
+                            boxed: true;
+                            text: root.view.note;
+                            placeholder: root.view.placeholder;
+                            label: root.view.label;
+                            font-size: Type.body.size;
+                            pad: Size.note-sheet-pad;
+                            radius: Size.radius-l;
+                            least: Size.note-sheet-least-rows / 1px * Size.note-sheet-line + 2 * (Size.note-sheet-pad + Size.border-width);
+                            most: Size.note-sheet-most-rows / 1px * Size.note-sheet-line + 2 * (Size.note-sheet-pad + Size.border-width);
+                            edited(text) => {
+                                root.typed(text);
+                            }
+                        }
+                        if root.view.refused != "": Label {
+                            text: root.view.refused;
+                            look: Type.caption;
+                            color: Colors.status-danger-text;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

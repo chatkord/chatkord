@@ -1,0 +1,134 @@
+// One box wherever a note or a refusal is boxed.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { IconButton } from "icon_button.slint";
+import { Label } from "label.slint";
+import { TextLink } from "text_link.slint";
+
+/// The kind of news a box, a toast or a dot tells, which sets its colour; plain has none.
+export enum Tone {
+    plain,
+    success,
+    warning,
+    danger,
+    info,
+}
+
+/// A box as Rust says it.
+export struct CalloutView {
+    /// Whether there is a box to show.
+    shown: bool,
+    /// Its kind: a bar and an icon in its colour, or plain.
+    tone: Tone,
+    /// Its title, if it has one.
+    title: string,
+    /// What it says.
+    said: string,
+    /// Whether a screen reader reads it out at once, over what it is reading: a failure; else in its turn.
+    urgent: bool,
+    /// The words of the one action it offers, if any.
+    action: string,
+    /// Whether a ✕ puts it away.
+    dismissable: bool,
+    /// The ✕'s name.
+    dismiss: string,
+}
+
+/// The colours of a tone.
+export global Tones {
+    /// The fill of `tone`'s bar, icon and dot.
+    public pure function fill(tone: Tone) -> color {
+        if tone == Tone.success {
+            return Colors.status-success-fill;
+        }
+        if tone == Tone.warning {
+            return Colors.status-warning-fill;
+        }
+        if tone == Tone.danger {
+            return Colors.status-danger-fill;
+        }
+        if tone == Tone.info {
+            return Colors.status-info-fill;
+        }
+        return Colors.border-subtle;
+    }
+}
+
+/// A callout: no ground, a bar down its start in its tone's colour, an icon before the words with a
+/// tone, its title, its sentence, what `@children` adds under them, its one action as a link under all of them and a ✕
+/// only where it can be put away.
+export component Callout inherits Rectangle {
+    /// What it shows.
+    in property <CalloutView> view;
+    /// Its action pressed.
+    callback act();
+    /// Its ✕ pressed.
+    callback dismissed();
+    background: transparent;
+    accessible-role: AccessibleRole.text;
+    accessible-label: view.title == "" ? view.said : view.title;
+    accessible-live-region: view.urgent ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+    accessible-description: view.title == "" ? "" : view.said;
+    Rectangle {
+        x: 0;
+        width: Size.callout-bar;
+        border-radius: self.width;
+        background: Tones.fill(view.tone);
+    }
+    HorizontalLayout {
+        padding-left: Size.callout-pad-start;
+        padding-right: Size.callout-pad-end;
+        padding-top: Size.callout-pad-y;
+        padding-bottom: Size.callout-pad-y;
+        spacing: Size.space-s;
+        if view.tone != Tone.plain: VerticalLayout {
+            // The icon stands level with the first line of the text, nudged 2 px.
+            padding-top: Size.space-xxs;
+            alignment: start;
+            Icon {
+                source: view.tone == Tone.success ? Icons.check-bold : view.tone == Tone.info ? Icons.info-fill : Icons.warning-fill;
+                size: Size.icon-s;
+                tint: Tones.fill(view.tone);
+            }
+        }
+        VerticalLayout {
+            spacing: Size.space-xxs;
+            horizontal-stretch: 1;
+            alignment: center;
+            if view.title != "": Label {
+                text: view.title;
+                look: Type.small-strong;
+                accessible-role: none;
+            }
+            Label {
+                text: view.said;
+                look: Type.small;
+                accessible-role: none;
+            }
+            @children
+            if view.action != "": HorizontalLayout {
+                alignment: start;
+                TextLink {
+                    text: view.action;
+                    look: Type.small;
+                    pressed => {
+                        root.act();
+                    }
+                }
+            }
+        }
+        if view.dismissable: VerticalLayout {
+            alignment: center;
+            IconButton {
+                text: view.dismiss;
+                glyph-size: Size.icon-s;
+                icon: Icons.x-bold;
+                clicked => {
+                    root.dismissed();
+                }
+            }
+        }
+    }
+}

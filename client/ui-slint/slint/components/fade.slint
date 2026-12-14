@@ -1,0 +1,56 @@
+// One of two views at a time, the one leaving fading out before the other comes in, as a presence animation in
+// "wait" mode does.
+
+import { Motion } from "@tokens/tokens.slint";
+
+/// Shows what its children draw for `drawn`, which follows `want` once the view drawn has faded out in `time`. The
+/// children say which view they are by `if` on `drawn`. A view named by `at-once` is not faded in, only out; none, and
+/// motion reduced, swap with no fade.
+export component Fade inherits Rectangle {
+    /// The view asked for.
+    in property <int> want;
+    /// How long a view takes to fade out, and how long the next takes to fade in.
+    in property <duration> time;
+    /// The view that comes in with no fade.
+    in property <int> at-once: -1;
+    /// The view drawn now.
+    in-out property <int> drawn;
+
+    property <bool> leaving;
+    init => {
+        root.drawn = root.want;
+    }
+    preferred-height: content.preferred-height;
+    min-height: 0;
+    opacity: root.leaving ? 0 : 1;
+    animate opacity {
+        duration: Motion.reduced || root.drawn == root.at-once ? 0ms : root.time;
+        easing: ease-in-out;
+    }
+    changed want => {
+        if root.want == root.drawn {
+            root.leaving = false;
+            swap.running = false;
+        } else if Motion.reduced {
+            root.drawn = root.want;
+            root.leaving = false;
+            swap.running = false;
+        } else {
+            root.leaving = true;
+            swap.running = true;
+            swap.restart();
+        }
+    }
+    swap := Timer {
+        interval: root.time;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.drawn = root.want;
+            root.leaving = false;
+        }
+    }
+    content := VerticalLayout {
+        @children
+    }
+}

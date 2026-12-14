@@ -1,0 +1,227 @@
+// The content: a server's channels' panel, a discussion and its composer, its list of threads, and at Home the
+// conversation open or the panel that says there is none.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Callout, CalloutView, Tone, Tones } from "../components/callout.slint";
+import { Divider, VerticalDivider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { PaneHeader } from "../components/pane_header.slint";
+import { PreviewRow } from "../components/preview_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { StatusSlate, SlateView } from "../components/place/status_slate.slint";
+import { CountBadge } from "../components/place/count_badge.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { Chat, ChatPane, DiscussionSlot } from "place_chat.slint";
+import { HeaderEnd, ServerTools } from "header_end.slint";
+
+/// What the content area shows.
+export enum PlaceShows {
+    /// Nothing.
+    nothing,
+    /// A panel: connecting, a server that does not answer, the channels with none open.
+    centre,
+    /// A text channel or a thread, and the thread beside it.
+    discussion,
+    /// The conversation open at Home.
+    home,
+    /// The list of the threads followed.
+    roll,
+}
+
+/// A row of the list of threads.
+export struct RollRowView {
+    /// The person's picture.
+    face: FaceView,
+    /// Their name.
+    name: string,
+    /// When it was last written in, said.
+    time: string,
+    /// What it said.
+    preview: string,
+    /// A thread's replies and channel, said; empty for none.
+    note: string,
+    /// How many are unread; empty for none.
+    count: string,
+    /// What a screen reader says of the row: name, what it said and whether it is unread.
+    said: string,
+}
+
+/// The list of threads as Rust says it.
+export struct RollView {
+    /// Its title.
+    title: string,
+    /// The button that opens the folded pane; empty for none.
+    channels: string,
+    /// The rows.
+    rows: [RollRowView],
+    /// What it says in the rows' place: none yet, failed, waiting.
+    state: SlateView,
+}
+
+/// What the server's content shows, as Rust says it.
+export struct PlaceView {
+    /// What it shows.
+    shows: PlaceShows,
+    /// The centre panel.
+    centre: SlateView,
+    /// The button that opens the folded pane over the centre panel; empty for none.
+    channels: string,
+    /// Whether a header stands over the centre panel: the server's welcome, and the folded Home and Favourites.
+    header: bool,
+    /// Whether that header ends with the server's tools.
+    tools: bool,
+    /// The note of arrival over the panel.
+    arrival: CalloutView,
+    /// The connection bar across the top: what holds of a lost connection; empty for none.
+    bar: string,
+    /// The list of threads.
+    roll: RollView,
+    /// Whether a thread is open beside the channel.
+    thread: bool,
+    /// How wide the thread's column is.
+    thread-width: length,
+    /// The thread covers the channel rather than standing beside it.
+    thread-covers: bool,
+    /// The room either side of the content's messages and of its headers' start, as the frame decides it.
+    side: length,
+}
+
+/// The content's view, and what a person does in it.
+export global Place {
+    /// What it shows now.
+    in property <PlaceView> view;
+    /// An offer of the centre panel or of a list's state pressed, by its place.
+    callback offered(index: int);
+    /// The folded pane's button.
+    callback channels();
+    /// The arrival note's action.
+    callback arrival-act();
+    /// The arrival note's ✕.
+    callback arrival-dismiss();
+    /// A row of the list pressed, by its place.
+    callback roll-open(index: int);
+}
+
+/// The list of threads: its header and a row each, newest and unread first.
+component Roll inherits VerticalLayout {
+    PaneHeader {
+        title: Place.view.roll.title;
+        glyph: Icons.chats;
+        side: Place.view.side;
+        channels-name: Place.view.roll.channels;
+        end: HeaderEnd.edge;
+        tools-gap: HeaderEnd.gap;
+        channels => {
+            Place.channels();
+        }
+        ServerTools {
+            room: root.width;
+        }
+    }
+    if Place.view.roll.state.shown: StatusSlate {
+        view: Place.view.roll.state;
+        offered(index) => {
+            Place.offered(index);
+        }
+    }
+    if !Place.view.roll.state.shown: ScrollArea {
+        fill-height: false;
+        VerticalLayout {
+            for row[index] in Place.view.roll.rows: PreviewRow {
+                face: row.face;
+                name: row.name;
+                time: row.time;
+                preview: row.preview;
+                note: row.note;
+                count: row.count;
+                said: row.said;
+                side: Place.view.side;
+                clicked => {
+                    Place.roll-open(index);
+                }
+            }
+        }
+    }
+}
+
+/// The server's content: a region of the window, laid out where the frame puts it.
+export component PlaceContent inherits Rectangle {
+    background: Colors.surface-base;
+    accessible-role: main;
+    if Place.view.shows == PlaceShows.discussion: HorizontalLayout {
+        if !(Place.view.thread && Place.view.thread-covers): ChatPane {
+            slot: DiscussionSlot.content;
+            horizontal-stretch: 1;
+        }
+        if Place.view.thread && !Place.view.thread-covers: VerticalDivider { }
+        if Place.view.thread: ChatPane {
+            slot: DiscussionSlot.thread;
+            width: Place.view.thread-covers ? root.width : Place.view.thread-width;
+            horizontal-stretch: Place.view.thread-covers ? 1 : 0;
+        }
+    }
+    if Place.view.shows == PlaceShows.home: ChatPane {
+        slot: DiscussionSlot.home;
+    }
+    if Place.view.shows == PlaceShows.roll: Roll { }
+    if Place.view.shows == PlaceShows.centre: VerticalLayout {
+        if Place.view.bar != "": Rectangle {
+            height: Size.nag-height;
+            background: Colors.shell-nag-ground;
+            accessible-role: AccessibleRole.text;
+            accessible-label: Place.view.bar;
+            accessible-live-region: AccessibleLiveness.polite;
+            HorizontalLayout {
+                padding-left: Size.space-s;
+                padding-right: Size.space-s;
+                alignment: center;
+                Label {
+                    text: Place.view.bar;
+                    look: Type.nag;
+                    color: Colors.shell-nag-text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+        if Place.view.header: PaneHeader {
+            channels-name: Place.view.channels;
+            end: HeaderEnd.edge;
+            tools-gap: HeaderEnd.gap;
+            channels => {
+                Place.channels();
+            }
+            if Place.view.tools: ServerTools {
+                room: root.width;
+            }
+        }
+        if Place.view.arrival.shown: VerticalLayout {
+            padding: Size.space-m;
+            padding-left: Size.space-l + Size.space-xxs;
+            padding-right: Size.space-l + Size.space-xxs;
+            Callout {
+                view: Place.view.arrival;
+                act => {
+                    Place.arrival-act();
+                }
+                dismissed => {
+                    Place.arrival-dismiss();
+                }
+            }
+        }
+        StatusSlate {
+            view: Place.view.centre;
+            vertical-stretch: 1;
+            offered(index) => {
+                Place.offered(index);
+            }
+        }
+    }
+}

@@ -1,0 +1,298 @@
+// What a message's body is drawn from: the pieces Rust lays out (runs of text, the grounds behind them, strokes, what
+// can be pressed) and the one component that draws them, in a body and in a table's cells.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Tip } from "tip.slint";
+import { TipDelay, TipKind, TipSide } from "tip_view.slint";
+
+/// What a run of text is drawn in.
+export enum BodyInk {
+    primary,
+    secondary,
+    accent,
+    /// A role's mention, in the run's `picked` colour.
+    picked,
+    /// An alert's words.
+    chat,
+    /// An alert's title, in its kind's colour.
+    alert,
+}
+
+/// What an alert is.
+export enum BodyAlert {
+    note,
+    tip,
+    important,
+    warning,
+    caution,
+}
+
+/// What a ground is behind.
+export enum BodyGroundKind {
+    /// A mention, a role without a colour or a channel.
+    mark,
+    /// A role's mention, in the ground's `picked` colour.
+    picked,
+    code,
+    /// A spoiler still hidden.
+    hidden,
+    /// A spoiler pressed open.
+    shown,
+    /// A quote's bar, at the left of the room its lines stand in from.
+    quote,
+    /// A code block's box, behind all its lines.
+    code-block,
+    /// The ground an `ansi` code block's sequences set behind a stretch, in the ground's `picked` colour.
+    ansi,
+    /// A time token's faint ground.
+    time,
+    /// An alert's bar, in its kind's colour.
+    alert-bar,
+    /// A list's disc, ring and square.
+    disc,
+    circle,
+    square,
+    /// A table's header row, an odd row of its body, an even one, and the rule under a row.
+    table-header,
+    table-odd,
+    table-even,
+    table-rule,
+}
+
+/// A box in the body's own pixels.
+export struct BodyRect {
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+}
+
+/// One stretch of a line in one look; `baseline` is the line's, from the body's top.
+export struct BodyRun {
+    text: string,
+    x: length,
+    baseline: length,
+    width: length,
+    size: length,
+    weight: int,
+    family: string,
+    italic: bool,
+    ink: BodyInk,
+    /// The kind of an `alert` ink.
+    alert: BodyAlert,
+    /// Set against the right edge of its box: `x` and `width` are the box's.
+    align-end: bool,
+    /// The colour of a `picked` ink.
+    picked: color,
+}
+
+/// An underline or a strike through a stretch of a line, in the ink of its letters.
+export struct BodyStroke {
+    rect: BodyRect,
+    ink: BodyInk,
+    alert: BodyAlert,
+    /// The colour of a `picked` ink.
+    picked: color,
+}
+
+/// The ground behind a stretch of a line.
+export struct BodyGround {
+    kind: BodyGroundKind,
+    /// The colour of a `picked` ground.
+    picked: color,
+    /// The hairline inside a `picked` ground.
+    edge: color,
+    /// The kind of an `alert-bar`.
+    alert: BodyAlert,
+    rect: BodyRect,
+}
+
+/// A time token's box, with what the pointer resting on it reads.
+export struct BodyTime {
+    tip: string,
+    rect: BodyRect,
+}
+
+/// A stretch of a line that a press answers: the `at`th press of the body; its first stretch carries the label.
+export struct BodyPress {
+    at: int,
+    first: bool,
+    label: string,
+    /// A masked link's whole address, which the pointer on it reads below it; empty for any other press.
+    address: string,
+    rect: BodyRect,
+}
+
+/// A table laid out: its box in the body (as wide as the body, at most), how wide it is whole, its edge and corners, and
+/// the pieces of its cells in its own pixels.
+export struct BodyTable {
+    rect: BodyRect,
+    content-width: length,
+    edge: length,
+    radius: length,
+    runs: [BodyRun],
+    grounds: [BodyGround],
+    strokes: [BodyStroke],
+    presses: [BodyPress],
+    times: [BodyTime],
+}
+
+/// An alert's colour, and its icon.
+export global BodyAlerts {
+    pure public function tint(kind: BodyAlert) -> color {
+        return kind == BodyAlert.note ? Colors.markup-alert-note
+            : kind == BodyAlert.tip ? Colors.markup-alert-tip
+            : kind == BodyAlert.important ? Colors.markup-alert-important
+            : kind == BodyAlert.warning ? Colors.markup-alert-warning
+            : Colors.markup-alert-caution;
+    }
+    pure public function icon(kind: BodyAlert) -> image {
+        return kind == BodyAlert.note ? Icons.info
+            : kind == BodyAlert.tip ? Icons.lightbulb-filament
+            : kind == BodyAlert.important ? Icons.warning
+            : kind == BodyAlert.warning ? Icons.warning-octagon
+            : Icons.warning-circle;
+    }
+}
+
+
+/// The pieces of a laid-out body or table cell, drawn where they are laid: the grounds, the text and its strokes, the
+/// time tokens' tooltips and the areas a press answers.
+export component BodyPieces inherits Rectangle {
+    in property <[BodyGround]> grounds;
+    in property <[BodyRun]> runs;
+    in property <[BodyStroke]> strokes;
+    in property <[BodyPress]> presses;
+    in property <[BodyTime]> times;
+    /// Whether the pointer is over the body, and where, in the pieces' own pixels, for the tooltips.
+    in property <bool> hovering;
+    in property <length> pointer-x;
+    in property <length> pointer-y;
+    /// The `at`th press of the body was pressed, on a stretch whose left is at `x`, top at `top` and foot at `bottom` in
+    /// the window.
+    callback linked(at: int, x: length, top: length, bottom: length);
+
+    for ground in root.grounds: Rectangle {
+        // A block's ground is drawn where it is laid; a stretch's stands out round its letters.
+        property <bool> block: ground.kind == BodyGroundKind.quote || ground.kind == BodyGroundKind.code-block
+            || ground.kind == BodyGroundKind.alert-bar || ground.kind == BodyGroundKind.disc
+            || ground.kind == BodyGroundKind.circle || ground.kind == BodyGroundKind.square
+            || ground.kind == BodyGroundKind.table-header || ground.kind == BodyGroundKind.table-odd
+            || ground.kind == BodyGroundKind.table-even || ground.kind == BodyGroundKind.table-rule
+            || ground.kind == BodyGroundKind.ansi;
+        x: self.block ? ground.rect.x : ground.rect.x - Size.mark-pad;
+        y: self.block ? ground.rect.y : ground.rect.y + Size.mark-pad / 2;
+        width: ground.kind == BodyGroundKind.quote ? Size.quote-bar
+            : self.block ? ground.rect.width : ground.rect.width + Size.mark-pad * 2;
+        height: self.block ? ground.rect.height : ground.rect.height - Size.mark-pad;
+        border-radius: ground.kind == BodyGroundKind.quote || ground.kind == BodyGroundKind.square
+            || ground.kind == BodyGroundKind.table-header || ground.kind == BodyGroundKind.table-odd
+            || ground.kind == BodyGroundKind.table-even || ground.kind == BodyGroundKind.table-rule
+            || ground.kind == BodyGroundKind.ansi ? Size.radius-none
+            : ground.kind == BodyGroundKind.code-block ? Size.radius-m
+            : ground.kind == BodyGroundKind.alert-bar ? Size.alert-bar
+            : ground.kind == BodyGroundKind.disc || ground.kind == BodyGroundKind.circle ? self.width / 2
+            : ground.kind == BodyGroundKind.time ? Size.time-radius
+            : Size.mark-radius;
+        border-width: ground.kind == BodyGroundKind.code-block || ground.kind == BodyGroundKind.picked
+            || ground.kind == BodyGroundKind.circle ? Size.border-width : 0;
+        border-color: ground.kind == BodyGroundKind.picked ? ground.edge
+            : ground.kind == BodyGroundKind.circle ? Colors.content-primary
+            : Colors.markup-code-block-edge;
+        background: ground.kind == BodyGroundKind.disc || ground.kind == BodyGroundKind.square ? Colors.content-primary
+            : ground.kind == BodyGroundKind.circle ? transparent
+            : ground.kind == BodyGroundKind.alert-bar ? BodyAlerts.tint(ground.alert)
+            : ground.kind == BodyGroundKind.mark ? Colors.markup-mention
+            : ground.kind == BodyGroundKind.picked || ground.kind == BodyGroundKind.ansi ? ground.picked
+            : ground.kind == BodyGroundKind.code ? Colors.surface-inset
+            : ground.kind == BodyGroundKind.code-block ? Colors.markup-code-block
+            : ground.kind == BodyGroundKind.table-header ? Colors.markup-table-header
+            : ground.kind == BodyGroundKind.table-odd ? Colors.markup-table-row-odd
+            : ground.kind == BodyGroundKind.table-even ? Colors.markup-table-row-even
+            : ground.kind == BodyGroundKind.table-rule ? Colors.markup-table-edge
+            : ground.kind == BodyGroundKind.hidden ? Colors.surface-pressed
+            : ground.kind == BodyGroundKind.shown || ground.kind == BodyGroundKind.time ? Colors.surface-hover
+            : Colors.markup-quote;
+    }
+    for run in root.runs: Text {
+        // Slint centres a line in the box it is given, so the box is put where the line's baseline falls on the layout's.
+        property <length> natural: self.font-metrics.ascent - self.font-metrics.descent;
+        x: run.x;
+        y: run.baseline - (self.preferred-height - self.natural) / 2 - self.font-metrics.ascent;
+        width: run.width;
+        height: self.preferred-height;
+        text: run.text;
+        font-size: run.size;
+        font-weight: run.weight;
+        font-family: run.family;
+        font-italic: run.italic;
+        wrap: no-wrap;
+        horizontal-alignment: run.align-end ? right : left;
+        vertical-alignment: center;
+        color: run.ink == BodyInk.alert ? BodyAlerts.tint(run.alert)
+            : run.ink == BodyInk.chat ? Colors.markup-chat-text
+            : run.ink == BodyInk.picked ? run.picked
+            : run.ink == BodyInk.accent ? Colors.accent-text
+            : run.ink == BodyInk.secondary ? Colors.content-muted
+            : Colors.content-primary;
+        accessible-role: none;
+    }
+    for time in root.times: Rectangle {
+        x: time.rect.x;
+        y: time.rect.y;
+        width: time.rect.width;
+        height: time.rect.height;
+        Tip {
+            probed: false;
+            delay: TipDelay.quick;
+            hover: root.hovering && root.pointer-x >= time.rect.x && root.pointer-x < time.rect.x + time.rect.width
+                && root.pointer-y >= time.rect.y && root.pointer-y < time.rect.y + time.rect.height;
+            text: time.tip;
+        }
+    }
+    for stroke in root.strokes: Rectangle {
+        // A font's decoration can be thinner than a device pixel, which draws nothing; it is never thinner than one.
+        x: stroke.rect.x;
+        y: stroke.rect.y;
+        width: stroke.rect.width;
+        height: max(stroke.rect.height, 1phx);
+        background: stroke.ink == BodyInk.alert ? BodyAlerts.tint(stroke.alert)
+            : stroke.ink == BodyInk.chat ? Colors.markup-chat-text
+            : stroke.ink == BodyInk.picked ? stroke.picked
+            : stroke.ink == BodyInk.accent ? Colors.accent-text
+            : stroke.ink == BodyInk.secondary ? Colors.content-muted
+            : Colors.content-primary;
+    }
+    for press in root.presses: Rectangle {
+        x: press.rect.x;
+        y: press.rect.y;
+        width: press.rect.width;
+        height: press.rect.height;
+        area := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.linked(press.at, self.absolute-position.x, self.absolute-position.y,
+                    self.absolute-position.y + self.height);
+            }
+        }
+        Tip {
+            probed: false;
+            delay: TipDelay.quick;
+            kind: TipKind.address;
+            side: TipSide.bottom;
+            hover: area.has-hover;
+            text: press.address;
+        }
+        if press.first: Rectangle {
+            width: 100%;
+            height: 100%;
+            accessible-role: button;
+            accessible-label: press.label;
+            accessible-action-default => {
+                root.linked(press.at, self.absolute-position.x, self.absolute-position.y,
+                    self.absolute-position.y + self.height);
+            }
+        }
+    }
+}

@@ -1,0 +1,71 @@
+// A small button that copies, and says for a while that it did: what it says is the model's, as is how long.
+
+import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+
+/// A copy button: a clipboard on the raised ground, its ink secondary, under the pointer the hover ground
+/// and the primary ink; once `copied`, a check in a circle. It fades in while `shown`, under the pointer or in focus.
+export component CopyButton inherits Rectangle {
+    /// What a screen reader says of it: what it copies, or that it copied.
+    in property <string> label;
+    /// The model says the copy went, until its time runs out.
+    in property <bool> copied;
+    /// Whether what it stands in is under the pointer or it was just pressed.
+    in property <bool> shown;
+    /// Pressed.
+    callback clicked();
+
+    width: Size.icon-s + 2 * Size.code-copy-pad;
+    height: self.width;
+    border-radius: Size.radius-s;
+    background: touch.has-hover ? Colors.surface-hover : Colors.surface-raised;
+    animate background {
+        duration: Motion.reduced ? 0ms : Time.code-copy-change;
+        easing: ease;
+    }
+    opacity: root.shown || touch.has-hover || scope.has-focus ? 1 : 0;
+    animate opacity {
+        duration: Motion.reduced ? 0ms : Time.code-copy-fade;
+        easing: ease;
+    }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    forward-focus: scope;
+
+    Icon {
+        x: Size.code-copy-pad;
+        y: Size.code-copy-pad;
+        size: Size.icon-s;
+        source: root.copied ? Icons.check-circle : Icons.clipboard;
+        tint: touch.has-hover ? Colors.content-primary : Colors.content-secondary;
+        animate tint {
+            duration: Motion.reduced ? 0ms : Time.code-copy-change;
+            easing: ease;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}

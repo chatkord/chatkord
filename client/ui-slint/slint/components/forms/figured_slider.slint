@@ -1,0 +1,73 @@
+// A slider of whole units: its name, reset and figure over the rail, its marks under it.
+
+import { Size } from "@tokens/tokens.slint";
+import { Interact } from "../interaction.slint";
+import { SliderLooks } from "@tokens/looks.slint";
+import { Slider } from "../slider.slint";
+import { SliderHead, SliderMarks, StepView } from "slider_parts.slint";
+
+/// A slider as Rust says it: the value in its own unit, how far it goes, and the figure that says it.
+export struct FiguredView {
+    /// The value now.
+    value: float,
+    /// The least and the most.
+    least: float,
+    most: float,
+    /// The value as words write it.
+    figure: string,
+    /// Whether it can be moved.
+    enabled: bool,
+    /// The marks under the rail, evenly apart from the least to the most; none for a bare rail.
+    marks: [StepView],
+}
+
+/// A slider of whole units: every move while it is dragged is `tuned`, and the value it rests at is `settled` once the
+/// pointer or the key lets go; the reset beside the figure is `reset-pressed`.
+export component FiguredSlider inherits VerticalLayout {
+    /// What it shows.
+    in property <FiguredView> view;
+    /// Its name, for a screen reader, and over it while `titled`.
+    in property <string> label;
+    in property <bool> titled: true;
+    /// The reset icon's name; empty draws no icon.
+    in property <string> reset;
+    /// A whole new value while it moves.
+    callback tuned(value: int);
+    /// The value it stopped at.
+    callback settled(value: int);
+    /// The reset icon pressed.
+    callback reset-pressed();
+    property <int> last;
+    spacing: Size.space-xs;
+    SliderHead {
+        label: root.titled ? root.label : "";
+        reset: root.reset;
+        figure: view.figure;
+        enabled: view.enabled;
+        reset-pressed => {
+            root.reset-pressed();
+        }
+    }
+    // Dimmed with the rail, as the whole slider is while it cannot be moved.
+    if view.marks.length > 0: SliderMarks {
+        steps: view.marks;
+        rest: SliderLooks.slider(Interact.of(true, false, false, false)).rest;
+        opacity: view.enabled ? 1 : Size.slider-dim;
+    }
+    Slider {
+        value: view.value;
+        minimum: view.least;
+        maximum: view.most;
+        step: 1;
+        label: root.label;
+        said: view.figure;
+        enabled: view.enabled;
+        moved(value) => {
+            root.last = Math.round(value);
+            root.tuned(root.last);
+        }
+        released => {
+            root.settled(root.last);
+        }
+    }
+}

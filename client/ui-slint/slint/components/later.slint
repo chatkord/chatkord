@@ -1,0 +1,16 @@
+// A turn of the event loop after it is built.
+
+/// Calls `done` once, a turn of the event loop after it is built: after everything built with it has run its `init`,
+/// as a dialog's popup does after it is shown.
+export component Later {
+    /// The turn has passed.
+    callback done();
+    Timer {
+        interval: 0ms;
+        running: true;
+        triggered => {
+            self.running = false;
+            root.done();
+        }
+    }
+}

@@ -1,0 +1,260 @@
+// A member's profile as a dialog: their banner and picture, what they wrote of themselves, the roles they hold and the
+// private note this account keeps on them, which is saved as the field loses the focus.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Dialog } from "../components/dialog.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Label } from "../components/label.slint";
+import { MenuRow, PopupMenu, ShowsWhenBuiltOpen } from "../components/menu.slint";
+import { NoteField } from "../components/note_field.slint";
+import { Opens } from "../components/opens.slint";
+import { Face } from "../components/place/person_face.slint";
+import { PersonCardView, PersonFacts, ProfileLines } from "person_card.slint";
+
+/// The profile dialog, as Rust says it.
+/// Where the focus stands as the dialog opens.
+export enum ProfileFocus {
+    /// The dialog's own, which Escape closes.
+    dialog,
+    /// The note's field.
+    note,
+}
+
+export struct ProfileFormView {
+    /// What the card shows of them, which the dialog draws whole.
+    card: PersonCardView,
+    /// How wide the dialog is against the 600 it is designed at.
+    scale: float,
+    /// How wide the dialog is.
+    width: length,
+    /// The note as it is written now, its placeholder, and why it was not kept; empty for none.
+    note: string,
+    note-placeholder: string,
+    refused: string,
+    /// Where the focus stands as it opens.
+    focus: ProfileFocus,
+    /// The More menu is open, and its button's name.
+    more: bool,
+    more-label: string,
+}
+
+/// The More button and the menu it opens, which holds Copy user ID.
+component MoreMenu inherits Rectangle {
+    /// The button's name, the item's words, and whether the model has the menu open.
+    in property <string> label;
+    in property <string> copy-label;
+    in property <bool> open;
+    /// The button pressed, or the menu closed by a press outside it.
+    callback more();
+    /// Copy user ID chosen.
+    callback copy-id();
+
+    property <bool> showing: menu.is-open;
+    width: button.preferred-width;
+    height: button.preferred-height;
+    ShowsWhenBuiltOpen {
+        open: root.open;
+        show => {
+            menu.show();
+        }
+    }
+    changed open => {
+        if open {
+            menu.show();
+        } else {
+            menu.close();
+        }
+    }
+    changed showing => {
+        if !showing && open {
+            root.more();
+        }
+    }
+    button := IconButton {
+        text: root.label;
+        icon: Icons.dots-three-bold;
+        glyph-size: Size.icon-s;
+        variant: ButtonVariant.secondary;
+        size: ButtonHeight.compact;
+        opens: root.open ? Opens.open : Opens.shut;
+        clicked => {
+            root.more();
+        }
+    }
+    menu := PopupMenu {
+        x: parent.width - self.width;
+        y: parent.height + Size.space-xs;
+        title: root.label;
+        count: 1;
+        activated(index) => {
+            root.copy-id();
+        }
+        MenuRow {
+            choice: { label: root.copy-label };
+            icon: Icons.identification-card;
+            place: 0;
+            highlighted: menu.current == 0;
+            changed hovered => {
+                menu.hovered(0, self.hovered);
+            }
+            clicked => {
+                root.copy-id();
+            }
+        }
+    }
+}
+
+/// The profile dialog: a bare dialog whose edge is the person's accent, its parts scaled by its width over 600.
+export component ProfileDialog inherits Dialog {
+    /// What it shows.
+    in property <ProfileFormView> view;
+    /// The note was edited, or the focus left its field.
+    callback typed(text: string);
+    callback blurred();
+    /// The More button, and Copy user ID in its menu.
+    callback more();
+    callback copy-id();
+    /// The header's button: a conversation with them, or editing one's own profile.
+    callback act();
+    /// A link in the bio pressed.
+    callback bio-linked(at: int);
+
+    property <float> scale: view.scale;
+    property <length> picture: Size.profile-picture * scale;
+    property <length> banner: (view.width - 2 * Size.profile-dialog-edge) * Size.profile-banner-aspect-share;
+
+    bare: true;
+    bare-inset: Size.profile-dialog-edge;
+    wide: view.width;
+    edge-colour: view.card.accent;
+    edge-width: Size.profile-dialog-edge;
+    title: view.card.name;
+    close-label: view.card.close-label;
+
+    Rectangle {
+        background: Colors.surface-toast;
+        // The panel's own corners, so the banner is cut as the edge round it is.
+        border-radius: Size.radius-l;
+        clip: true;
+        // The dialog keeps its shape, its edge included; what is under the name scrolls inside it.
+        preferred-height: root.wide * Size.profile-height-share - 2 * Size.profile-dialog-edge;
+
+        column := VerticalLayout {
+            Rectangle {
+                height: root.banner;
+                background: view.card.accent;
+                if view.card.has-banner: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: Pictures.slots[view.card.banner];
+                    image-fit: cover;
+                    accessible-role: none;
+                }
+            }
+            header := Rectangle {
+                height: Size.profile-header-least * root.scale + 2 * Size.profile-header-pad * root.scale;
+                // The picture straddles the banner's foot, its ring the dialog's ground.
+                Rectangle {
+                    x: Size.profile-header-pad * root.scale - Size.profile-ring * root.scale;
+                    y: -root.picture / 2 - Size.profile-ring * root.scale;
+                    width: root.picture + 2 * Size.profile-ring * root.scale;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Colors.surface-toast;
+                }
+                Face {
+                    x: Size.profile-header-pad * root.scale;
+                    y: -root.picture / 2;
+                    size: AvatarSize.brand;
+                    side: root.picture;
+                    view: view.card.face;
+                    ground: Colors.surface-toast;
+                    accessible-role: none;
+                }
+                HorizontalLayout {
+                    padding: Size.profile-header-pad * root.scale;
+                    spacing: Size.profile-button-gap;
+                    alignment: end;
+                    cross-axis-alignment: center;
+                    if view.card.foot != "": Button {
+                        size: ButtonHeight.compact;
+                        variant: ButtonVariant.primary;
+                        text: view.card.foot;
+                        icon: view.card.foot-edits ? Icons.pencil-bold : Icons.chat-teardrop-fill;
+                        enabled: view.card.foot-why == "";
+                        why: view.card.foot-why;
+                        clicked => {
+                            root.act();
+                        }
+                    }
+                    MoreMenu {
+                        label: view.more-label;
+                        copy-label: view.card.copy-id-label;
+                        open: view.more;
+                        more => {
+                            root.more();
+                        }
+                        copy-id => {
+                            root.copy-id();
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                padding-left: Size.profile-header-pad * root.scale + Size.space-m;
+                padding-right: Size.profile-header-pad * root.scale;
+                padding-bottom: Size.profile-content-gap * root.scale;
+                ProfileLines {
+                    view: root.view.card;
+                }
+            }
+            ScrollArea {
+                fill-height: false;
+                VerticalLayout {
+                    padding-left: 2 * Size.profile-header-pad * root.scale;
+                    padding-right: 2 * Size.profile-header-pad * root.scale;
+                    padding-bottom: Size.profile-header-pad * root.scale;
+                    spacing: Size.profile-section-gap * root.scale;
+                    PersonFacts {
+                        view: root.view.card;
+                        gap: Size.profile-section-gap * root.scale;
+                        about-gap: Size.space-xs;
+                        since-gap: Size.space-xs;
+                        bio-linked(at) => {
+                            root.bio-linked(at);
+                        }
+                    }
+                    if !view.card.own: VerticalLayout {
+                        spacing: Size.space-xs;
+                        Label {
+                            text: view.card.note-label;
+                            look: Type.section;
+                        }
+                        NoteField {
+                            text: view.note;
+                            placeholder: view.note-placeholder;
+                            label: view.card.note-label;
+                            takes-focus: view.focus == ProfileFocus.note;
+                            edited(text) => {
+                                root.typed(text);
+                            }
+                            blurred => {
+                                root.blurred();
+                            }
+                        }
+                        if view.refused != "": Label {
+                            text: view.refused;
+                            look: Type.caption;
+                            color: Colors.status-danger-text;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

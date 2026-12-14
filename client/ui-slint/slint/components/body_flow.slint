@@ -1,0 +1,225 @@
+// A message's words, laid out in Rust and drawn here as the pieces it positions: runs of text, the grounds behind them,
+// custom emoji, and what can be pressed, with the pointer and the keyboard that select and copy.
+
+import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
+import { BodyTableView } from "body_table.slint";
+import { BodyAlert, BodyAlerts, BodyGround, BodyInk, BodyPieces, BodyPress, BodyRect, BodyRun, BodyStroke, BodyTable, BodyTime } from "body_pieces.slint";
+import { Pictures } from "avatar.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Tip } from "tip.slint";
+import { CopyButton } from "copy_button.slint";
+import { Hang } from "menu.slint";
+
+/// An alert title's icon.
+export struct BodyIcon {
+    alert: BodyAlert,
+    rect: BodyRect,
+}
+
+/// A custom emoji's picture, as a slot of `Pictures`.
+export struct BodyPicture {
+    picture: int,
+    rect: BodyRect,
+}
+
+/// A body laid out at one width.
+export struct BodyLaid {
+    height: length,
+    runs: [BodyRun],
+    grounds: [BodyGround],
+    pictures: [BodyPicture],
+    icons: [BodyIcon],
+    presses: [BodyPress],
+    strokes: [BodyStroke],
+    times: [BodyTime],
+    /// The tables standing in the body, each on the empty line the layout left for it.
+    tables: [BodyTable],
+    /// Each code block's box, in order, which its copy button stands in.
+    codes: [BodyRect],
+    /// Where each line ends, down from the top, in order.
+    line-feet: [length],
+    /// The box of the "(edited)" mark, while `edited-shown`.
+    edited: BodyRect,
+    /// Whether the body has the mark.
+    edited-shown: bool,
+}
+
+/// What a body is set in: the message's words, code's typeface, the box the "(edited)" mark stands in (`stamp`), the
+/// mark's own style and what it says, and how far a quote's lines stand in from its bar's left edge.
+export struct BodySetting {
+    words: TypeLook,
+    code: TypeLook,
+    stamp: TypeLook,
+    /// The mark's own style.
+    edited-mark: TypeLook,
+    /// The room between the box's space and the mark.
+    edited-gap: length,
+    edited: string,
+    quote-indent: length,
+    /// The room between a block and what is beside it.
+    block-gap: length,
+}
+
+/// in the frame it happens in.
+export global BodyFlows {
+    /// What an alert's title says for each kind, in the order of `BodyAlert`.
+    in property <[string]> alert-titles;
+    /// What a code block's copy button says, and says once it copied.
+    in property <string> copy-code;
+    in property <string> copied;
+    /// Each takes the window's width, a share of which a code block's box is at most.
+    pure callback laid(key: string, revision: int, width: length, window: length, setting: BodySetting, titles: [string]) -> BodyLaid;
+    pure callback selected(key: string, revision: int, width: length, window: length, setting: BodySetting, start: int, end: int) -> [BodyRect];
+}
+
+/// A body of words as the layout in Rust draws it. Its width is the parent's and its height is the layout's.
+export component BodyFlow inherits Rectangle {
+    /// The body's key and revision for the layout.
+    in property <string> key;
+    in property <int> revision;
+    /// What it is set in.
+    in property <BodySetting> setting;
+    /// What a screen reader says of it.
+    in property <string> said;
+    /// What the "(edited)" mark says while the pointer rests on it.
+    in property <string> edited-tip;
+    /// The selected stretch of its text, in bytes; none is selected while the end is not past the start.
+    in property <int> selection-start: 0;
+    in property <int> selection-end: 0;
+    /// The pointer went down, moved with the button held, or let go, at a point of the body.
+    callback pressed(x: length, y: length);
+    callback dragged(x: length, y: length);
+    callback released();
+    /// Copy was asked for with the body in focus.
+    callback copy-asked();
+    /// A right press let go at `x`, `y` in the window: what the body stands in opens its menu there.
+    callback menu-asked(x: length, y: length);
+    /// The `at`th press of the body was pressed, on a stretch whose left is at `x`, top at `top` and foot at `bottom`
+    /// in the window, where what it opens hangs.
+    callback linked(at: int, x: length, top: length, bottom: length);
+
+    /// Whether its code blocks have copy buttons, and which says it copied while `code-copied` holds.
+    in property <bool> copies: false;
+    in property <bool> code-copied: false;
+    in property <int> copied-code: 0;
+    /// The copy button of the `nth` code block from the body's start was pressed.
+    callback copy-code(nth: int);
+
+    property <BodyLaid> laid: BodyFlows.laid(root.key, root.revision, root.width, Hang.wide, root.setting, BodyFlows.alert-titles);
+    /// Where each of its lines ends, down from its top.
+    out property <[length]> line-feet: root.laid.line-feet;
+    property <[BodyRect]> chosen: BodyFlows.selected(root.key, root.revision, root.width, Hang.wide, root.setting, root.selection-start, root.selection-end);
+
+    horizontal-stretch: 1;
+    min-width: 0;
+    preferred-height: root.laid.height;
+    accessible-role: text;
+    accessible-label: root.said;
+
+    scope := FocusScope {
+        focus-on-click: false;
+        KeyBinding {
+            keys: @keys(Control + C);
+            activated => {
+                root.copy-asked();
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    scope.focus();
+                    root.pressed(self.mouse-x, self.mouse-y);
+                } else if event.kind == PointerEventKind.up {
+                    root.released();
+                }
+            } else if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                root.menu-asked(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.dragged(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    for area in root.chosen: Rectangle {
+        x: area.x;
+        y: area.y;
+        width: area.width;
+        height: area.height;
+        background: Colors.selection;
+    }
+    BodyPieces {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        grounds: root.laid.grounds;
+        runs: root.laid.runs;
+        strokes: root.laid.strokes;
+        presses: root.laid.presses;
+        times: root.laid.times;
+        hovering: touch.has-hover;
+        pointer-x: touch.mouse-x;
+        pointer-y: touch.mouse-y;
+        linked(at, x, top, bottom) => {
+            root.linked(at, x, top, bottom);
+        }
+    }
+    for table in root.laid.tables: BodyTableView {
+        table: table;
+        linked(at, x, top, bottom) => {
+            root.linked(at, x, top, bottom);
+        }
+    }
+    if root.laid.edited-shown && root.edited-tip != "": Rectangle {
+        x: root.laid.edited.x;
+        y: root.laid.edited.y;
+        width: root.laid.edited.width;
+        height: root.laid.edited.height;
+        // The body's own touch area says where the pointer is, so a press on the mark still reaches it.
+        Tip {
+            probed: false;
+            hover: touch.has-hover && touch.mouse-x >= root.laid.edited.x
+                && touch.mouse-x < root.laid.edited.x + root.laid.edited.width
+                && touch.mouse-y >= root.laid.edited.y && touch.mouse-y < root.laid.edited.y + root.laid.edited.height;
+            text: root.edited-tip;
+        }
+    }
+    if root.copies: Rectangle {
+        // The body's own touch area says where the pointer is, so a press on the code still selects it.
+        for code[nth] in root.laid.codes: CopyButton {
+            property <bool> over: touch.has-hover && touch.mouse-x >= code.x && touch.mouse-x < code.x + code.width
+                && touch.mouse-y >= code.y && touch.mouse-y < code.y + code.height;
+            property <bool> done: root.code-copied && root.copied-code == nth;
+            x: code.x + code.width - Size.code-copy-inset - self.width;
+            y: code.y + Size.code-copy-inset;
+            label: self.done ? BodyFlows.copied : BodyFlows.copy-code;
+            copied: self.done;
+            shown: self.over || self.done;
+            clicked => {
+                root.copy-code(nth);
+            }
+        }
+    }
+    for icon in root.laid.icons: Icon {
+        x: icon.rect.x;
+        y: icon.rect.y;
+        size: icon.rect.width;
+        source: BodyAlerts.icon(icon.alert);
+        tint: BodyAlerts.tint(icon.alert);
+    }
+    for picture in root.laid.pictures: Image {
+        x: picture.rect.x;
+        y: picture.rect.y;
+        width: picture.rect.width;
+        height: picture.rect.height;
+        source: Pictures.slots[picture.picture];
+        image-fit: contain;
+        accessible-role: none;
+    }
+}

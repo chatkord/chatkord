@@ -1,0 +1,83 @@
+// The pill over a scrolling list that says an unread row is out of view: it hangs from an edge of the list, in the
+// danger fill when the row mentions the person.
+
+import { Colors, Motion, Shadows, Size, Time, Type } from "@tokens/tokens.slint";
+import { Label } from "label.slint";
+
+/// A pill over a list, as Rust says it.
+export struct NewPillView {
+    /// Whether it shows now; it keeps its last edge and kind while it goes.
+    shown: bool,
+    /// It hangs from the list's top rather than its foot.
+    top: bool,
+    /// The row it is for mentions the person.
+    mention: bool,
+    /// Where the list scrolls to when it is pressed, in `design`'s unzoomed pixels.
+    to: float,
+}
+
+/// The pill: it hangs from an edge of the area it is placed over.
+export component NewPill inherits Rectangle {
+    /// What it holds and where it hangs.
+    in property <NewPillView> pill;
+    /// Its word.
+    in property <string> word;
+    /// The room the list's foot keeps, which the pill hangs above.
+    in property <length> foot;
+    /// The area's width and height, which it is centred across and hangs within.
+    in property <length> area-width;
+    in property <length> area-height;
+    /// Whether it slides and fades in and out, or comes and goes at once.
+    in property <bool> moves: true;
+    /// Pressed.
+    callback pressed();
+    property <bool> still: Motion.reduced || !moves;
+    property <length> shift: pill.shown || !moves ? 0 : (pill.top ? -Size.new-pill-shift : Size.new-pill-shift);
+    visible: pill.shown || (moves && self.opacity > 0.01);
+    width: label.preferred-width + 2 * Size.new-pill-pad-x;
+    height: label.preferred-height + 2 * Size.new-pill-pad-y;
+    x: (area-width - self.width) / 2;
+    y: (pill.top ? Size.new-pill-edge : area-height - foot - Size.new-pill-edge - self.height) + shift;
+    opacity: pill.shown ? 1 : 0;
+    border-radius: self.height / 2;
+    background: pill.mention ? Colors.status-danger-fill : Colors.shell-new-pill;
+    drop-shadow-offset-y: Shadows.new-pill[0].offset-y;
+    drop-shadow-blur: Shadows.new-pill[0].blur;
+    drop-shadow-color: Shadows.new-pill[0].color;
+    transform-scale: !pill.shown && moves ? Size.new-pill-from-scale : touch.pressed ? 1 : touch.has-hover ? Size.new-pill-pointed-scale : 1;
+    transform-origin: { x: self.width / 2, y: self.height / 2 };
+    animate y, opacity {
+        duration: still ? 0ms : pill.shown ? Time.new-pill-in : Time.new-pill-out;
+        easing: ease-out;
+    }
+    animate transform-scale {
+        duration: still ? 0ms : pill.shown ? Time.new-pill-in : Time.new-pill-out;
+        easing: ease-out;
+    }
+    // Named to a screen reader only while it shows.
+    if pill.shown: Rectangle {
+        accessible-role: button;
+        accessible-label: root.word;
+        accessible-action-default => {
+            root.pressed();
+        }
+    }
+    label := Label {
+        x: Size.new-pill-pad-x;
+        y: Size.new-pill-pad-y;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        text: root.word;
+        look: Type.caption-strong;
+        color: Colors.status-danger-on-fill;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    touch := TouchArea {
+        enabled: pill.shown;
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}

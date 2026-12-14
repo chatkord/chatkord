@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@PRODUCT@
+Comment=Voice, screen sharing and chat for your community
+Exec=@ID@
+Icon=@ID@
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupWMClass=@ID@
+StartupNotify=true

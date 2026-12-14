@@ -1,0 +1,19 @@
+// Three dots that pulse in turn: someone is typing.
+
+import { Colors, Size, Time, Motion } from "@tokens/tokens.slint";
+
+/// The dots that say someone is typing, each pulsing a step after the one before.
+export component TypingDots inherits Rectangle {
+    /// What the dots are drawn in.
+    in property <brush> tint: Colors.content-muted;
+    width: 3 * Size.typing-dot + 2 * Size.typing-dot-gap;
+    height: Size.typing-dot;
+    for step in [0, 1, 2]: Rectangle {
+        x: step * (Size.typing-dot + Size.typing-dot-gap);
+        width: Size.typing-dot;
+        height: Size.typing-dot;
+        border-radius: self.width / 2;
+        background: root.tint;
+        opacity: Motion.reduced ? 1 : Size.typing-dim + (1 - Size.typing-dim) * abs(sin(360deg * mod(animation-tick() - step * Time.typing-stagger, Time.typing-pulse) / Time.typing-pulse));
+    }
+}

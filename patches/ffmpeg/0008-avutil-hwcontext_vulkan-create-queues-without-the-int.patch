@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chatkord <chatkord@example.invalid>
+Subject: [PATCH 8/8] avutil/hwcontext_vulkan: create queues without the
+ internally synchronized flag
+
+Where the driver offers VK_KHR_internally_synchronized_queues (RADV in
+Mesa 26.2), every queue was created with
+VK_DEVICE_QUEUE_CREATE_INTERNALLY_SYNCHRONIZED_BIT_KHR. Such a queue may
+only be fetched by vkGetDeviceQueue2; a layer that fetches the device's
+queues by vkGetDeviceQueue gets none and hands it on. MangoHud before
+0.8.5 does so in its vkCreateDevice and crashes there (SIGSEGV in
+device_map_queues, measured with RADV, Mesa 26.2.8 and MangoHud
+0.8.3~rc1), so a program with MANGOHUD=1 died at its first Vulkan
+device. The extension is no longer enabled: the queues are created
+unflagged and the context keeps its own queue locks, as it does on a
+driver without the extension.
+---
+--- a/libavutil/hwcontext_vulkan.c
++++ b/libavutil/hwcontext_vulkan.c
+@@ -800,9 +800,10 @@
+ #ifdef VK_KHR_video_maintenance2
+     { VK_KHR_VIDEO_MAINTENANCE_2_EXTENSION_NAME,              FF_VK_EXT_VIDEO_MAINTENANCE_2    },
+ #endif
+-#ifdef VK_KHR_internally_synchronized_queues
+-    { VK_KHR_INTERNALLY_SYNCHRONIZED_QUEUES_EXTENSION_NAME,   FF_VK_EXT_INTERNAL_QUEUE_SYNC    },
+-#endif
++    /* VK_KHR_internally_synchronized_queues is left out: its queues may only
++     * be fetched by vkGetDeviceQueue2, and a layer that fetches them by
++     * vkGetDeviceQueue gets none and crashes in vkCreateDevice. Without it the
++     * queues are created unflagged and locked by this context. */
+     { VK_NV_OPTICAL_FLOW_EXTENSION_NAME,                      FF_VK_EXT_OPTICAL_FLOW           },
+ 
+     /* Imports/exports */

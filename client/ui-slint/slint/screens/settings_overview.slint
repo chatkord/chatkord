@@ -1,0 +1,255 @@
+// Server settings › Overview: Branding (icon, colour, name, banner), Features, and the owner's transfer of the server.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant, AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
+import { Label } from "../components/label.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { TextField } from "../components/text_field.slint";
+import { ColourAct, ColourPickerView, ColourRow } from "../components/forms/colour_picker.slint";
+import { FieldRow } from "../components/forms/form_row.slint";
+import { PictureRow, PicturePreview, PictureRowView } from "../components/forms/picture_row.slint";
+import { PageStack, Section } from "../components/forms/section.slint";
+import { SettingGroup, SwitchRow } from "../components/forms/setting_card.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Settings, SettingsShown } from "settings_state.slint";
+
+/// A switch of what the server offers.
+export struct FeatureView {
+    /// Its name and the line under it.
+    label: string,
+    note: string,
+    /// Whether it is on, and whether it can be changed now.
+    on: bool,
+    enabled: bool,
+}
+
+/// A member the transfer offers, or the one picked.
+export struct CandidateView {
+    /// Their name and their picture.
+    name: string,
+    avatar: AvatarView,
+}
+
+/// Server settings › Overview, as Rust says it.
+export struct OverviewSheetView {
+    /// The Branding heading, the picture rows' names and rows.
+    branding-heading: string,
+    icon-label: string,
+    picture: PictureRowView,
+    banner-label: string,
+    banner: PictureRowView,
+    /// The name's field.
+    name-label: string,
+    name: string,
+    name-placeholder: string,
+    name-note: NoteView,
+    name-invalid: bool,
+    /// The colour picker.
+    colour: ColourPickerView,
+    /// The Features heading, its switches, why the last change was refused, and the line on what turning one off does.
+    features-heading: string,
+    features: [FeatureView],
+    features-refusal: string,
+    features-note: string,
+    /// Whether the transfer shows (the owner's), its heading and note, the search and what it finds.
+    transfer: bool,
+    transfer-heading: string,
+    transfer-note: string,
+    transfer-query: string,
+    transfer-placeholder: string,
+    transfer-clear: string,
+    candidates: [CandidateView],
+    /// What it says with none found, while a search is typed.
+    transfer-none: string,
+    /// Whether a member is picked, who, the button's words and whether it can be pressed.
+    has-picked: bool,
+    picked: CandidateView,
+    unpick: string,
+    transfer-button: string,
+}
+
+/// What a person does on the page that carries no more than which.
+export enum OverviewDid {
+    picture-choose,
+    picture-remove,
+    banner-choose,
+    banner-remove,
+    unpick,
+    transfer,
+}
+
+/// The overview page's view, and what a person does in it.
+export global OverviewSheet {
+    /// What it shows now.
+    in property <OverviewSheetView> view;
+    callback did(did: OverviewDid);
+    callback name-edited(text: string);
+    callback colour(act: ColourAct, x: float, y: float, text: string);
+    /// A feature's switch, by its place.
+    callback feature-toggled(index: int);
+    /// The transfer's search after an edit, and a member offered, by place.
+    callback query-edited(text: string);
+    callback candidate-chose(index: int);
+}
+
+/// A member of the transfer: their picture and name.
+component CandidateLine inherits HorizontalLayout {
+    in property <CandidateView> candidate;
+    spacing: Size.space-s;
+    alignment: start;
+    Avatar {
+        view: candidate.avatar;
+        size: AvatarSize.xs;
+    }
+    Label {
+        text: candidate.name;
+        look: Type.body-strong;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+}
+
+/// The page.
+export component OverviewPage inherits PageStack {
+    Section {
+        first: true;
+        heading: OverviewSheet.view.branding-heading;
+        SettingGroup {
+            FieldRow {
+                name: OverviewSheet.view.icon-label;
+                PictureRow {
+                    view: OverviewSheet.view.picture;
+                    preview: PicturePreview.icon;
+                    primary: true;
+                    choose => {
+                        OverviewSheet.did(OverviewDid.picture-choose);
+                    }
+                    remove => {
+                        OverviewSheet.did(OverviewDid.picture-remove);
+                    }
+                }
+            }
+            ColourRow {
+                view: OverviewSheet.view.colour;
+                acted(act, x, y, text) => {
+                    OverviewSheet.colour(act, x, y, text);
+                }
+            }
+            FieldRow {
+                name: OverviewSheet.view.name-label;
+                note: OverviewSheet.view.name-note;
+                TextField {
+                    text: OverviewSheet.view.name;
+                    label: OverviewSheet.view.name-label;
+                    placeholder: OverviewSheet.view.name-placeholder;
+                    invalid: OverviewSheet.view.name-invalid;
+                    edited(text) => {
+                        OverviewSheet.name-edited(text);
+                    }
+                }
+            }
+            FieldRow {
+                name: OverviewSheet.view.banner-label;
+                PictureRow {
+                    view: OverviewSheet.view.banner;
+                    preview: PicturePreview.banner;
+                    primary: true;
+                    beside: Settings.view.shown == SettingsShown.beside;
+                    choose => {
+                        OverviewSheet.did(OverviewDid.banner-choose);
+                    }
+                    remove => {
+                        OverviewSheet.did(OverviewDid.banner-remove);
+                    }
+                }
+            }
+        }
+    }
+    Section {
+        heading: OverviewSheet.view.features-heading;
+        description: OverviewSheet.view.features-note;
+        description-ink: Colors.content-muted;
+        SettingGroup {
+            for feature[index] in OverviewSheet.view.features: VerticalLayout {
+                SwitchRow {
+                    title: feature.label;
+                    note: feature.note;
+                    on: feature.on;
+                    enabled: feature.enabled;
+                    toggled => {
+                        OverviewSheet.feature-toggled(index);
+                    }
+                }
+            }
+        }
+        if OverviewSheet.view.features-refusal != "": FieldNote {
+            note: { tone: NoteTone.refusal, said: OverviewSheet.view.features-refusal };
+        }
+    }
+    if OverviewSheet.view.transfer: Section {
+        heading: OverviewSheet.view.transfer-heading;
+        description: OverviewSheet.view.transfer-note;
+        description-ink: Colors.content-muted;
+        VerticalLayout {
+            spacing: Size.space-s;
+            if !OverviewSheet.view.has-picked: SearchField {
+                text: OverviewSheet.view.transfer-query;
+                label: OverviewSheet.view.transfer-placeholder;
+                placeholder: OverviewSheet.view.transfer-placeholder;
+                clear: OverviewSheet.view.transfer-clear;
+                edited(text) => {
+                    OverviewSheet.query-edited(text);
+                }
+                cleared => {
+                    OverviewSheet.query-edited("");
+                }
+            }
+            if !OverviewSheet.view.has-picked: VerticalLayout {
+                for candidate[index] in OverviewSheet.view.candidates: ListRow {
+                    label: candidate.name;
+                    clicked => {
+                        OverviewSheet.candidate-chose(index);
+                    }
+                    CandidateLine {
+                        candidate: candidate;
+                    }
+                }
+                if OverviewSheet.view.candidates.length == 0 && OverviewSheet.view.transfer-none != "": Label {
+                    text: OverviewSheet.view.transfer-none;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                }
+            }
+            if OverviewSheet.view.has-picked: HorizontalLayout {
+                spacing: Size.space-s;
+                CandidateLine {
+                    candidate: OverviewSheet.view.picked;
+                    horizontal-stretch: 1;
+                }
+                Button {
+                    text: OverviewSheet.view.unpick;
+                    icon: Icons.x-bold;
+                    icon-only: true;
+                    clicked => {
+                        OverviewSheet.did(OverviewDid.unpick);
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: OverviewSheet.view.transfer-button;
+                    variant: ButtonVariant.danger;
+                    enabled: OverviewSheet.view.has-picked;
+                    clicked => {
+                        OverviewSheet.did(OverviewDid.transfer);
+                    }
+                }
+            }
+        }
+    }
+}

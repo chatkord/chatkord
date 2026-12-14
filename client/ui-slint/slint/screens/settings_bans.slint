@@ -1,0 +1,181 @@
+// Server settings › Bans: the banned, found by a search, each with a More options menu holding Revoke ban.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../components/avatar.slint";
+import { ButtonHeight } from "../components/button.slint";
+import { MenuButton } from "../components/forms/menu_button.slint";
+import { Icons } from "@tokens/icons.slint";
+import { SlateView, StatusSlate } from "../components/place/status_slate.slint";
+import { Divider } from "../components/divider.slint";
+import { Label } from "../components/label.slint";
+import { Loads } from "../components/forms/section.slint";
+import { TabHead } from "../components/forms/tab_head.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+import { TableCard, TableEmpty, TableLoading } from "../components/forms/table.slint";
+
+/// A banned member of the list.
+export struct BanRowView {
+    /// Their picture, their name and their username.
+    avatar: AvatarView,
+    name: string,
+    handle: string,
+    /// Whether Revoke ban is offered to this account.
+    may-revoke: bool,
+}
+
+/// Server settings › Bans, as Rust says it.
+export struct BansSheetView {
+    /// Whether the list is read, and why not.
+    loads: Loads,
+    /// What it says in place of the list when it could not be read or no one is banned.
+    slate: SlateView,
+    /// The line under the page's heading, which is the list's name.
+    note: string,
+    /// The search field's name, placeholder, text and the ✕'s name.
+    search-label: string,
+    search: string,
+    search-clear: string,
+    /// The list's name, its rows, what it says while they are on their way, and when the search finds none.
+    list-label: string,
+    bans: [BanRowView],
+    loading: string,
+    none: string,
+    /// Revoke ban's words, and the name of the button at each row's end that opens the menu holding it.
+    revoke: string,
+    more-label: string,
+}
+
+/// The bans page's view, and what a person does in it.
+export global BansSheet {
+    /// What it shows now.
+    in property <BansSheetView> view;
+    callback searched(text: string);
+    callback search-cleared();
+    /// Revoke ban pressed, by the member's place.
+    callback revoke(row: int);
+    /// A button of the slate pressed, by its place.
+    callback slate-offered(index: int);
+}
+
+/// A banned member's row.
+component BanRow inherits Rectangle {
+    in property <BanRowView> ban;
+    in property <int> at;
+    property <bool> menu-open;
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    min-height: body.min-height;
+    preferred-height: body.preferred-height;
+    body := VerticalLayout {
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: Size.space-l;
+        padding-right: Size.space-l;
+        padding-top: Size.space-m;
+        padding-bottom: Size.space-m;
+        HorizontalLayout {
+            spacing: Size.space-m;
+            alignment: stretch;
+            Avatar {
+                view: ban.avatar;
+                size: AvatarSize.author;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: Size.space-xxs;
+                Label {
+                    text: ban.name;
+                    look: Type.member-name;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Label {
+                    text: ban.handle;
+                    look: Type.small;
+                    color: Colors.content-tertiary;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+            }
+            if ban.may-revoke: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                MenuButton {
+                    text: BansSheet.view.more-label;
+                    menu-title: ban.name;
+                    icon: Icons.dots-three-vertical-bold;
+                    icon-only: true;
+                    size: ButtonHeight.more;
+                    variant: ButtonVariant.faint;
+                    glyph-size: Size.icon-m;
+                    end-aligned: true;
+                    choices: [{ label: BansSheet.view.revoke }];
+                    open: root.menu-open;
+                    toggle => {
+                        root.menu-open = !root.menu-open;
+                    }
+                    dismissed => {
+                        root.menu-open = false;
+                    }
+                    chose(index) => {
+                        root.menu-open = false;
+                        BansSheet.revoke(root.at);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The page: its heading and the line under it, the search, and the banned in a table.
+export component BansPage inherits VerticalLayout {
+    spacing: Size.space-l;
+    if BansSheet.view.loads == Loads.failed: StatusSlate {
+        view: BansSheet.view.slate;
+        offered(index) => {
+            BansSheet.slate-offered(index);
+        }
+    }
+    if BansSheet.view.loads != Loads.failed: TabHead {
+        title: BansSheet.view.list-label;
+        note: BansSheet.view.note;
+    }
+    if BansSheet.view.loads == Loads.ready: SearchField {
+        text: BansSheet.view.search;
+        label: BansSheet.view.search-label;
+        placeholder: BansSheet.view.search-label;
+        clear: BansSheet.view.search-clear;
+        edited(text) => {
+            BansSheet.searched(text);
+        }
+        cleared => {
+            BansSheet.search-cleared();
+        }
+    }
+    if BansSheet.view.loads == Loads.ready && BansSheet.view.slate.shown: StatusSlate {
+        view: BansSheet.view.slate;
+    }
+    if BansSheet.view.loads != Loads.failed && !BansSheet.view.slate.shown: TableCard {
+        label: BansSheet.view.list-label;
+        grouped: true;
+        if BansSheet.view.loads == Loads.loading: TableLoading {
+            ruled: false;
+            text: BansSheet.view.loading;
+        }
+        for ban[row] in BansSheet.view.bans: VerticalLayout {
+            if row > 0: Divider { }
+            BanRow {
+                ban: ban;
+                at: row;
+            }
+        }
+        if BansSheet.view.loads == Loads.ready && BansSheet.view.bans.length == 0: TableEmpty {
+            ruled: false;
+            text: BansSheet.view.none;
+        }
+    }
+}

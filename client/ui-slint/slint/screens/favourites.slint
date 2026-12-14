@@ -1,0 +1,514 @@
+// Favourites' pane: the starred channels and conversations of every server this device holds, merged, each a channel's
+// under its server's picture; a server whose part cannot be shown is one line where its rows would be.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { CountBadge } from "../components/place/count_badge.slint";
+import { DropLine } from "../components/forms/drop_line.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { Opens } from "../components/opens.slint";
+import { RowGlyph } from "../components/row_glyph.slint";
+import { SkeletonBar } from "../components/skeleton_bar.slint";
+import { Frame } from "frame.slint";
+import { MenuHost, MenuOrigin, Menus } from "menus.slint";
+
+/// What a row of the list is.
+export enum FavouriteLine {
+    /// A starred channel or conversation.
+    row,
+    /// A category's heading, which folds its rows.
+    category,
+    /// A line naming a server whose part cannot be shown.
+    note,
+}
+
+/// What a favourite is, for the glyph of its picture's badge.
+export enum FavouriteIcon {
+    /// A text channel.
+    text,
+    /// A voice channel.
+    voice,
+    /// A conversation.
+    conversation,
+}
+
+/// A row of the list, as Rust says it.
+export struct FavouriteRowView {
+    /// What it is.
+    line: FavouriteLine,
+    /// The glyph of a row's badge; a conversation's has none.
+    icon: FavouriteIcon,
+    /// A row's picture: its server's for a channel, the other person's for a conversation.
+    face: FaceView,
+    /// Its name, or a category's, or a note's line.
+    name: string,
+    /// Whether it is the favourite open beside the list.
+    chosen: bool,
+    /// Whether a category is folded.
+    folded: bool,
+    /// Whether something in it is unread.
+    unread: bool,
+    /// How many unread messages mention the account; empty for none.
+    mentions: string,
+    /// Whether its channel is muted: the row is drawn faded.
+    muted: bool,
+    /// Whether the account may invite people to its channel: the Invite button shows under the pointer.
+    can-invite: bool,
+    /// What a screen reader names the Invite button.
+    invite-label: string,
+    /// What a screen reader says of it.
+    said: string,
+}
+
+/// A category of the empty list's loading skeleton: its heading's bar and each row's, as shares of the list's width.
+export struct FavouriteSkeletonView {
+    heading: float,
+    rows: [float],
+}
+
+/// Favourites' pane as Rust says it.
+export struct FavouritesPaneView {
+    /// What a screen reader names the pane.
+    label: string,
+    /// The heading in the header.
+    heading: string,
+    /// What a screen reader names the list.
+    list-label: string,
+    /// Nothing is starred and nothing is being read.
+    empty: bool,
+    /// What a screen reader names the empty list.
+    empty-label: string,
+    /// The loading skeleton the empty list shows.
+    skeleton: [FavouriteSkeletonView],
+    /// The mobile shape: the header ends in its dots, which open a sheet, not a caret.
+    mobile: bool,
+    /// The long press that opens a row's menu, in milliseconds, its slop and how long its release's click is ignored;
+    /// 0 where touch is not the input.
+    long-press-ms: int,
+    long-press-slop: float,
+    long-press-ignored-ms: int,
+    long-press-lit-ms: int,
+    /// What a screen reader names the header's caret, and whether its popout is open.
+    menu-label: string,
+    header-open: bool,
+    /// What a screen reader names a heading's plus.
+    add-label: string,
+    /// The rows.
+    rows: [FavouriteRowView],
+}
+
+/// Favourites' pane, and what a person does in it.
+export global Favourites {
+    /// What it shows now.
+    in property <FavouritesPaneView> view;
+    /// A row pressed, by its place.
+    callback press(index: int);
+    /// A row's or a heading's menu asked for, by its place.
+    callback menu(index: int);
+    /// The list's own menu asked for, by a right press where no row is.
+    callback list-menu();
+    /// The header pressed: its popout opens or shuts.
+    callback header();
+    /// A heading's plus pressed, by its place: Add favorite channels on that category.
+    callback add(index: int);
+    /// A row's Invite button pressed, by its place.
+    callback invite(index: int);
+    /// What a drag of the row or heading at `index` carries.
+    pure callback drag-data(index: int) -> data-transfer;
+    /// Whether what `data` carries may be dropped just above the row at `index`, or just below it where `below`.
+    pure callback may-drop(data: data-transfer, index: int, below: bool) -> bool;
+    /// Dropped there.
+    callback dropped(data: data-transfer, index: int, below: bool);
+}
+
+/// What a row or heading is grabbed by, and a drop beside it takes, the line showing where it lands while it may.
+component FavouriteSlot inherits DropArea {
+    /// Its place in the list.
+    in property <int> index;
+    // The drop is in its lower half: it lands just below.
+    property <bool> below;
+    can-drop(event) => {
+        below = event.position.y > self.height / 2;
+        Favourites.may-drop(event.data, index, below) ? DragAction.move : DragAction.none
+    }
+    dropped(event) => {
+        Favourites.dropped(event.data, index, below);
+        DragAction.move
+    }
+    DragArea {
+        width: parent.width;
+        height: parent.height;
+        allow-move: true;
+        data: Favourites.drag-data(index);
+        @children
+    }
+    if root.has-drag: DropLine {
+        below: root.below;
+    }
+}
+
+/// A favourite: its picture, a channel's with its kind's badge, and its name.
+component FavouriteRow inherits ListRow {
+    /// What it shows.
+    in property <FavouriteRowView> item;
+    /// Its Invite button pressed.
+    callback invite();
+    // The button keeps itself shown while the pointer or the focus is on it, off the row's own area.
+    property <bool> on-invite;
+    property <bool> revealed: item.can-invite && (root.hovered || root.has-focus || on-invite);
+    label: item.said;
+    long-press: Favourites.view.long-press-ms * 1ms;
+    long-press-slop: Favourites.view.long-press-slop * 1px;
+    long-press-ignored: Favourites.view.long-press-ignored-ms * 1ms;
+    long-press-lit: Favourites.view.long-press-lit-ms * 1ms;
+    selected: item.chosen;
+    opacity: item.muted ? Size.favourite-muted-opacity : 1;
+    inset: Size.space-s;
+    row-height: Size.favourite-row;
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: Size.space-s;
+        alignment: start;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: picture.width;
+            height: picture.height;
+            picture := Face {
+                view: item.face;
+                size: AvatarSize.s;
+                ground: Colors.surface-chrome;
+                accessible-role: none;
+            }
+            if item.icon != FavouriteIcon.conversation: Rectangle {
+                x: parent.width - self.width + Size.space-xxs;
+                y: parent.height - self.height + Size.space-xxs;
+                width: Size.favourite-badge;
+                height: Size.favourite-badge;
+                border-radius: self.width / 2;
+                background: Colors.surface-base;
+                Icon {
+                    source: item.icon == FavouriteIcon.voice ? Icons.speaker-high-fill : Icons.hash-bold;
+                    size: Size.icon-field;
+                    tint: Colors.content-muted;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: item.name;
+            look: Type.home-name;
+            color: item.chosen || root.hovered ? Colors.content-primary : Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if item.mentions != "" && !revealed: CountBadge {
+            text: item.mentions;
+        }
+        if revealed: RowGlyph {
+            text: item.invite-label;
+            icon: Icons.user-plus;
+            chosen: item.chosen;
+            init => {
+                root.on-invite = false;
+            }
+            changed hovered => {
+                root.on-invite = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-invite = self.hovered || self.has-focus;
+            }
+            clicked => {
+                root.invite();
+            }
+        }
+    }
+}
+
+/// A category's heading: its name, then the caret that says whether it is folded.
+component FavouriteHeading inherits ListRow {
+    /// What it shows.
+    in property <FavouriteRowView> item;
+
+    label: item.said;
+    long-press: Favourites.view.long-press-ms * 1ms;
+    long-press-slop: Favourites.view.long-press-slop * 1px;
+    long-press-ignored: Favourites.view.long-press-ignored-ms * 1ms;
+    long-press-lit: Favourites.view.long-press-lit-ms * 1ms;
+    inset: Size.space-s;
+    row-height: Size.favourite-heading;
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        spacing: Size.space-xs;
+        alignment: start;
+        cross-axis-alignment: center;
+        Label {
+            text: item.name;
+            look: Type.section;
+            color: root.hovered ? Colors.content-primary : Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+            accessible-role: none;
+        }
+        Icon {
+            source: item.folded ? Icons.caret-right-bold : Icons.caret-down-bold;
+            size: Size.icon-field;
+            tint: root.hovered ? Colors.content-primary : Colors.content-muted;
+        }
+    }
+}
+
+/// A category's heading, and under the pointer a plus that adds a channel to it.
+component FavouriteCategory inherits HorizontalLayout {
+    /// What it shows.
+    in property <FavouriteRowView> item;
+    callback pressed();
+    callback menu(x: length, y: length);
+    callback add();
+    property <bool> on-heading;
+    property <bool> on-plus;
+    spacing: Size.space-xs;
+    heading := FavouriteHeading {
+        horizontal-stretch: 1;
+        item: root.item;
+        clicked => {
+            root.pressed();
+        }
+        menu(x, y) => {
+            root.menu(x, y);
+        }
+        changed hovered => {
+            root.on-heading = self.hovered || self.has-focus;
+        }
+        changed has-focus => {
+            root.on-heading = self.hovered || self.has-focus;
+        }
+    }
+    if root.on-heading || root.on-plus: VerticalLayout {
+        alignment: center;
+        RowGlyph {
+            text: Favourites.view.add-label;
+            icon: Icons.plus-bold;
+            init => {
+                root.on-plus = false;
+            }
+            changed hovered => {
+                root.on-plus = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-plus = self.hovered || self.has-focus;
+            }
+            clicked => {
+                root.add();
+            }
+        }
+    }
+}
+
+/// A server whose part cannot be shown: one line where its rows would be.
+component FavouriteNote inherits HorizontalLayout {
+    /// What it says.
+    in property <string> text;
+    padding-left: Size.space-s;
+    padding-right: Size.space-s;
+    padding-top: Size.favourite-pad-y;
+    padding-bottom: Size.favourite-pad-y;
+    spacing: Size.space-s;
+    alignment: start;
+    Icon {
+        source: Icons.warning-circle-fill;
+        size: Size.icon-s;
+        tint: Colors.content-tertiary;
+    }
+    Label {
+        horizontal-stretch: 1;
+        text: root.text;
+        look: Type.small;
+        color: Colors.content-tertiary;
+    }
+}
+
+/// The header: its star and name, and the caret that opens the popout under it.
+component FavouritesHeader inherits Rectangle {
+    height: Size.pane-header-height;
+    // It opens a menu: a button that says whether it is open, not a row of a list.
+    ListRow {
+        y: 0;
+        width: parent.width;
+        height: parent.height - Size.border-width;
+        selected: Favourites.view.header-open;
+        label: Favourites.view.menu-label;
+        accessible-role: button;
+        opens: Favourites.view.header-open ? Opens.open : Opens.shut;
+        inset: Size.space-l;
+        clicked => {
+            Favourites.header();
+        }
+        Icon {
+            source: Icons.star-fill;
+            size: Size.icon-s;
+            tint: Colors.content-primary;
+        }
+        Label {
+            horizontal-stretch: 1;
+            text: Favourites.view.heading;
+            look: Type.panel-title;
+            color: Colors.content-primary;
+            wrap: no-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Icon {
+            source: Favourites.view.mobile ? Icons.dots-three-bold
+                : Favourites.view.header-open ? Icons.caret-up-bold : Icons.caret-down-bold;
+            size: Favourites.view.mobile ? Size.icon-m : Size.icon-s;
+            tint: Colors.content-muted;
+        }
+    }
+    Divider {
+        y: parent.height - self.height;
+    }
+}
+
+/// The loading skeleton of an empty list: four categories, each a heading's bars and its rows', as a channel list's.
+component FavouritesSkeleton inherits VerticalLayout {
+    in property <[FavouriteSkeletonView]> categories;
+    accessible-role: none;
+    spacing: Size.space-xxs;
+    for category in root.categories: VerticalLayout {
+        HorizontalLayout {
+            height: Size.favourite-heading;
+            padding-left: Size.space-s;
+            spacing: Size.space-xs;
+            alignment: start;
+            SkeletonBar {
+                y: (parent.height - self.height) / 2;
+                width: Size.favourite-skeleton-caret;
+                height: Size.favourite-skeleton-caret;
+            }
+            SkeletonBar {
+                y: (parent.height - self.height) / 2;
+                width: (root.width - Size.space-s - Size.favourite-skeleton-caret - Size.space-xs) * category.heading;
+                height: Size.favourite-skeleton-heading;
+            }
+        }
+        for share in category.rows: HorizontalLayout {
+            height: Size.favourite-row;
+            padding-left: Size.space-s;
+            spacing: Size.space-s;
+            alignment: start;
+            SkeletonBar {
+                y: (parent.height - self.height) / 2;
+                width: Size.favourite-skeleton-icon;
+                height: Size.favourite-skeleton-icon;
+            }
+            SkeletonBar {
+                y: (parent.height - self.height) / 2;
+                width: (root.width - Size.space-s - Size.favourite-skeleton-icon - Size.space-s) * share;
+                height: Size.favourite-skeleton-label;
+            }
+        }
+    }
+}
+
+/// Favourites' pane: a region of the window, laid out where the frame puts it, in the place of a server's.
+export component FavouritesRegion inherits Rectangle {
+    background: Colors.surface-chrome;
+    accessible-role: navigation;
+    accessible-label: Favourites.view.label;
+    VerticalLayout {
+        FavouritesHeader { }
+        // Under the header hangs its popout, in from its start.
+        Rectangle {
+            height: 0;
+            MenuHost {
+                origin: MenuOrigin.header;
+                x: Size.space-s;
+            }
+        }
+        ScrollArea {
+            accessible-role: list;
+            accessible-label: Favourites.view.empty ? Favourites.view.empty-label : Favourites.view.list-label;
+            fill-height: false;
+            between(event, x, y) => {
+                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                    Menus.anchor-at(x, y);
+                    Favourites.list-menu();
+                }
+            }
+            VerticalLayout {
+                padding-top: Size.space-s;
+                padding-left: Size.space-s;
+                padding-right: Size.space-s;
+                padding-bottom: Frame.view.foot;
+                spacing: Size.space-xxs;
+                if Favourites.view.empty: FavouritesSkeleton {
+                    categories: Favourites.view.skeleton;
+                }
+                for row[index] in Favourites.view.rows: VerticalLayout {
+                    if row.line == FavouriteLine.row: FavouriteSlot {
+                        index: index;
+                        height: Size.favourite-row;
+                        FavouriteRow {
+                            item: row;
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => {
+                                Favourites.press(index);
+                            }
+                            invite => {
+                                Favourites.invite(index);
+                            }
+                            menu(x, y) => {
+                                Menus.anchor-at(x, y);
+                                Favourites.menu(index);
+                            }
+                        }
+                        // The mark of an unread favourite, flat against the pane's edge.
+                        if row.unread: Rectangle {
+                            x: -Size.home-unread-pill-out;
+                            y: (parent.height - self.height) / 2;
+                            width: Size.home-unread-pill;
+                            height: Size.home-unread-pill;
+                            background: Colors.content-primary;
+                            border-top-right-radius: self.height / 2;
+                            border-bottom-right-radius: self.height / 2;
+                            accessible-role: none;
+                        }
+                    }
+                    if row.line == FavouriteLine.category: FavouriteSlot {
+                        index: index;
+                        height: bar.min-height;
+                        bar := FavouriteCategory {
+                            width: parent.width;
+                            height: parent.height;
+                            item: row;
+                            pressed => {
+                                Favourites.press(index);
+                            }
+                            menu(x, y) => {
+                                Menus.anchor-at(x, y);
+                                Favourites.menu(index);
+                            }
+                            add => {
+                                Favourites.add(index);
+                            }
+                        }
+                    }
+                    if row.line == FavouriteLine.note: FavouriteNote {
+                        text: row.name;
+                    }
+                }
+            }
+        }
+    }
+}

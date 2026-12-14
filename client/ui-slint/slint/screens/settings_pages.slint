@@ -1,0 +1,81 @@
+// Which page of the settings is open, and the icon of each.
+
+import { Icons } from "@tokens/icons.slint";
+
+/// Which page is open, which decides which of the views is filled.
+export enum SettingsPage {
+    /// The open server's profile and account.
+    profile,
+    account,
+    /// This device's pages.
+    appearance,
+    themes,
+    notifications,
+    chat,
+    voice,
+    accessibility,
+    language,
+    desktop,
+    advanced,
+    licences,
+    /// The open server's Overview, Roles, About, Emoji, Webhooks, Members, Invites and Bans.
+    overview,
+    roles,
+    emoji,
+    webhooks,
+    invites,
+    members,
+    server-about,
+    bans,
+    /// A channel's or category's window: Overview, Permissions, Invites and Webhooks.
+    channel-overview,
+    channel-permissions,
+    channel-invites,
+    channel-webhooks,
+}
+
+/// The icon a row of the list, a search result or a link draws: the core's `PageIcon`, which Rust maps one to one.
+export enum NavIcon {
+    user,
+    shield,
+    paint-brush,
+    swatches,
+    bell,
+    chat-circle,
+    microphone,
+    person-simple-circle,
+    translate,
+    desktop,
+    gear,
+    info,
+    smiley,
+    webhooks-logo,
+    ticket,
+    prohibit,
+    sparkle,
+    chat-circle-dots,
+}
+
+/// The image of an icon of the list.
+export global NavIcons {
+    public pure function of(icon: NavIcon) -> image {
+        return icon == NavIcon.user ? Icons.user-fill
+            : icon == NavIcon.shield ? Icons.shield-fill
+            : icon == NavIcon.paint-brush ? Icons.paint-brush-fill
+            : icon == NavIcon.swatches ? Icons.swatches-fill
+            : icon == NavIcon.bell ? Icons.bell-fill
+            : icon == NavIcon.chat-circle ? Icons.chat-circle-fill
+            : icon == NavIcon.microphone ? Icons.microphone-fill
+            : icon == NavIcon.person-simple-circle ? Icons.person-simple-circle-fill
+            : icon == NavIcon.translate ? Icons.translate-bold
+            : icon == NavIcon.desktop ? Icons.desktop-fill
+            : icon == NavIcon.gear ? Icons.gear-fill
+            : icon == NavIcon.info ? Icons.info-fill
+            : icon == NavIcon.smiley ? Icons.smiley-fill
+            : icon == NavIcon.webhooks-logo ? Icons.webhooks-logo-fill
+            : icon == NavIcon.ticket ? Icons.ticket-fill
+            : icon == NavIcon.prohibit ? Icons.prohibit-fill
+            : icon == NavIcon.sparkle ? Icons.sparkle-fill
+            : Icons.chat-circle-dots-fill;
+    }
+}

@@ -1,0 +1,163 @@
+// What ends a view's header besides its own buttons: the call's controls, the members column's toggle and the search.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Opens } from "../components/opens.slint";
+import { ToolButton } from "../components/tool_button.slint";
+import { HeaderSearch } from "search.slint";
+
+/// The controls at a header's end as Rust says them.
+export struct ControlsView {
+    /// The members column's toggle's name.
+    members: string,
+    /// Whether the members column shows.
+    members-open: bool,
+    /// Whether this account's own call is shown: the call's controls.
+    call: bool,
+    /// The voice options button's name.
+    voice: string,
+    /// Whether its popover is open.
+    voice-open: bool,
+    /// The audio controls button's name.
+    audio: string,
+    /// Whether its popover is open.
+    audio-open: bool,
+    /// The call chat toggle's name.
+    chat: string,
+    /// Whether the chat shows.
+    chat-open: bool,
+    /// Whether the chat has something new.
+    chat-dot: bool,
+}
+
+/// The controls' view, and what a person does with them.
+export global HeaderControls {
+    /// What they show now.
+    in property <ControlsView> view;
+    /// The members column toggled.
+    callback members();
+    /// The call's voice options.
+    callback voice();
+    /// The call's audio controls.
+    callback audio();
+    /// The call's chat toggled.
+    callback chat();
+}
+
+/// Where the controls that end a header stand: the room at the header's end, between them, and each one's width.
+export global HeaderEnd {
+    /// The room between the last control and the header's end.
+    out property <length> edge: Size.space-l;
+    /// The room between two controls.
+    out property <length> gap: Size.space-s;
+    /// How far the right edge of Voice options stands from the header's end, as `ServerTools` orders them, the members toggle last.
+    out property <length> voice-from-end: from-end(3);
+    /// And Audio controls'.
+    out property <length> audio-from-end: from-end(2);
+
+    /// The room from the header's end to the right edge of the control with `after` controls after it.
+    pure function from-end(after: int) -> length {
+        edge + after * (Size.hit-target + gap)
+    }
+}
+
+/// A control of a header's end: a glyph, with a dot where something is new.
+component Control inherits Rectangle {
+    /// Its name.
+    in property <string> name;
+    /// The glyph.
+    in property <image> glyph;
+    /// Whether what it opens is open.
+    in property <bool> open;
+    /// Whether it opens a popover rather than stands for a state.
+    in property <bool> opens-popover;
+    /// Whether something is new behind it.
+    in property <bool> dot;
+    /// Pressed.
+    callback pressed();
+    width: button.width;
+    height: button.height;
+    button := ToolButton {
+        text: root.name;
+        icon: root.glyph;
+        selected: root.open;
+        opens: root.opens-popover ? (root.open ? Opens.open : Opens.shut) : Opens.none;
+        clicked => {
+            root.pressed();
+        }
+    }
+    if dot: Rectangle {
+        x: parent.width - self.width - Size.space-xxs;
+        y: Size.space-xxs;
+        width: Size.call-chat-dot + 2 * Size.call-chat-dot-ring;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Colors.surface-base;
+        Rectangle {
+            width: Size.call-chat-dot;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: Colors.content-primary;
+        }
+    }
+}
+
+/// The members column's toggle.
+export component MembersToggle inherits Control {
+    name: HeaderControls.view.members;
+    glyph: Icons.users;
+    open: HeaderControls.view.members-open;
+    pressed => {
+        HeaderControls.members();
+    }
+}
+
+/// The call's Voice options, Audio controls and Chat, while the call shown is this account's own.
+component CallControls inherits HorizontalLayout {
+    spacing: HeaderEnd.gap;
+    if HeaderControls.view.call: Control {
+        name: HeaderControls.view.voice;
+        glyph: Icons.gear-fill;
+        open: HeaderControls.view.voice-open;
+        opens-popover: true;
+        pressed => {
+            HeaderControls.voice();
+        }
+    }
+    if HeaderControls.view.call: Control {
+        name: HeaderControls.view.audio;
+        glyph: Icons.speaker-high-fill;
+        open: HeaderControls.view.audio-open;
+        opens-popover: true;
+        pressed => {
+            HeaderControls.audio();
+        }
+    }
+    if HeaderControls.view.call: Control {
+        name: HeaderControls.view.chat;
+        glyph: Icons.chat-teardrop-fill;
+        open: HeaderControls.view.chat-open;
+        dot: HeaderControls.view.chat-dot;
+        pressed => {
+            HeaderControls.chat();
+        }
+    }
+}
+
+/// What ends a header of the server's view that has no buttons of its own (the list of threads, the welcome, a call):
+/// the search, the call's controls, then the members toggle. `room` is the header's width.
+export component ServerTools inherits HorizontalLayout {
+    in property <length> room;
+    spacing: HeaderEnd.gap;
+    HeaderSearch {
+        room: root.room;
+        slots: HeaderControls.view.call ? 4 : 1;
+    }
+    CallControls { }
+    VerticalLayout {
+        alignment: center;
+        MembersToggle { }
+    }
+}

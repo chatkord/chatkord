@@ -1,0 +1,215 @@
+// A row of a list: the whole row is its target.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Interaction, RowKind, RowLook, RowLooks } from "@tokens/looks.slint";
+import { Interact } from "interaction.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Opens } from "opens.slint";
+
+/// How tall a row of a list is, by what it lists: the heights are `design`'s.
+export enum RowDensity {
+    /// A person or a channel in the pane's lists.
+    compact,
+    /// A member of a list read as a table.
+    standard,
+    /// A row that carries a picture and two lines.
+    roomy,
+}
+
+/// A pressable row drawn from `design`'s row looks, what it holds laid out by `@children` in a row; `look` is what its
+/// children draw their words in.
+export component ListRow {
+    /// Which look it takes: plain, quiet (the side pane's), danger, the chosen choice of a menu, or inline (quiet, its
+    /// words inset only as far as a button's: a row inside a panel).
+    in property <RowKind> kind: RowKind.plain;
+    /// The row chosen now.
+    in property <bool> selected;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// A row of a menu: the menu holds the focus and its arrows say which row is `highlighted`, which draws as the
+    /// pointer's hover does; the row is no stop of Tab's.
+    in property <bool> in-menu;
+    /// The row a menu's arrows or the pointer reached.
+    in property <bool> highlighted;
+    /// The option a picker's search field has reached by its keys, drawn on the selected ground; the field keeps the
+    /// focus, so such a row is `in-menu` too.
+    in property <bool> active;
+    /// Its place among a menu's rows, which the menu's `accessible-delegate-focus` names to a screen reader; -1 for
+    /// none.
+    in property <int> place: -1;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// How tall it is by what it lists.
+    in property <RowDensity> density: RowDensity.standard;
+    /// The row's height: its density's unless a row of another kind (a menu's item) says its own.
+    in property <length> row-height: density == RowDensity.compact ? Size.row-compact
+        : density == RowDensity.roomy ? Size.row-roomy : Size.row-standard;
+    /// The room between the row's edge and what it holds, each side.
+    in property <length> inset: kind == RowKind.inline ? Size.space-xxs : Size.space-s;
+    /// The room between what the row holds.
+    in property <length> gap: Size.space-s;
+    /// The row's corners: none where it runs edge to edge.
+    in property <length> radius: Size.row-radius;
+    /// Unread messages behind it: a pill stands just before the row, flat on its outer side.
+    in property <bool> unread;
+    /// How opaque the whole row draws.
+    in property <float> dim: 1;
+    /// What it opens over the window, and whether that is open now.
+    in property <Opens> opens: Opens.none;
+    /// How long a finger rests before the row's menu opens, as a right press does; none while 0.
+    in property <duration> long-press: 0ms;
+    /// How far the finger may move before the press is let go.
+    in property <length> long-press-slop: 0px;
+    /// How long after a long press its release's click is ignored.
+    in property <duration> long-press-ignored: 0ms;
+    /// How long a finger rests before the row shows pressed, while a long press is offered.
+    in property <duration> long-press-lit: 0ms;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+    /// A right press, or the menu key or Shift+F10: its menu, where it has one, hung at `x` and `y` in the window: where the pointer
+    /// pressed, or under the row's start from the keyboard.
+    callback menu(x: length, y: length);
+
+    out property <RowLook> look: RowLooks.row(kind, selected, interaction);
+    out property <bool> has-focus: scope.has-focus;
+    /// The pointer is over it.
+    out property <bool> hovered: touch.has-hover;
+    // A long press that fired: its release's click is not a press of the row.
+    property <bool> ignoring;
+    property <bool> lit;
+    property <length> down-x;
+    property <length> down-y;
+    property <Interaction> interaction: Interact.of(enabled, false, (root.long-press > 0ms ? root.lit : touch.pressed) || active, in-menu ? highlighted : touch.has-hover);
+
+    forward-focus: scope;
+
+    min-height: row-height;
+    accessible-role: list-item;
+    accessible-label: label;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-item-index: place;
+    accessible-enabled: enabled;
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
+    accessible-action-default => {
+        if enabled {
+            clicked();
+        }
+    }
+    accessible-action-expand => {
+        if enabled && opens != Opens.none {
+            clicked();
+        }
+    }
+
+    shade := Rectangle {
+        opacity: dim;
+        face := Rectangle {
+            background: look.fill;
+            border-radius: root.radius;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                if !root.ignoring {
+                    root.clicked();
+                }
+            }
+            pointer-event(event) => {
+                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                    root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down && root.long-press > 0ms {
+                    root.ignoring = false;
+                    ignore.running = false;
+                    root.down-x = self.mouse-x;
+                    root.down-y = self.mouse-y;
+                    hold.running = true;
+                    light.running = true;
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    hold.running = false;
+                    light.running = false;
+                    root.lit = false;
+                }
+            }
+            moved => {
+                if hold.running && (abs(self.mouse-x - root.down-x) > root.long-press-slop
+                    || abs(self.mouse-y - root.down-y) > root.long-press-slop) {
+                    hold.running = false;
+                    light.running = false;
+                    root.lit = false;
+                }
+            }
+        }
+        light := Timer {
+            interval: root.long-press-lit;
+            running: false;
+            triggered => {
+                self.running = false;
+                root.lit = true;
+            }
+        }
+        hold := Timer {
+            interval: root.long-press;
+            running: false;
+            triggered => {
+                self.running = false;
+                root.ignoring = true;
+                ignore.running = true;
+                root.menu(touch.absolute-position.x + root.down-x, touch.absolute-position.y + root.down-y);
+            }
+        }
+        ignore := Timer {
+            interval: root.long-press-ignored;
+            running: false;
+            triggered => {
+                self.running = false;
+                root.ignoring = false;
+            }
+        }
+
+        // Laid out at their own height, centred: a box layout puts a child shorter than its row at the row's top.
+        HorizontalLayout {
+            padding-left: inset;
+            padding-right: inset;
+            spacing: root.gap;
+            cross-axis-alignment: center;
+            @children
+        }
+
+        if root.unread: Rectangle {
+            x: -Size.unread-pill-out - self.width;
+            width: Size.unread-dot;
+            height: Size.unread-dot;
+            y: (parent.height - self.height) / 2;
+            border-top-right-radius: self.height / 2;
+            border-bottom-right-radius: self.height / 2;
+            background: Colors.content-primary;
+            accessible-role: none;
+        }
+
+        scope := FocusScope {
+            enabled: root.enabled && !root.in-menu;
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.clicked();
+                    return accept;
+                }
+                if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                    root.menu(root.absolute-position.x + Size.space-xl, root.absolute-position.y + root.height);
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        FocusRing {
+            shown: scope.has-focus;
+            radius: face.border-radius;
+        }
+    }
+}

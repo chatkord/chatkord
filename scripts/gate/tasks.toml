@@ -1,0 +1,47 @@
+# The gate: `mise run gate` on demand and before main, `mise run gate:fast` before every commit. The stages every
+# repository shares are chatkord-tools' (tools/gate/tasks.toml); these are this repository's own, each one bash script
+# (Git Bash on Windows) under scripts/gate, so the same line runs under sh and cmd.
+["gate:fast"]
+description = "The pins, the git hooks, the privacy guard, formatting, links, the lints, dependencies and the tooling; it builds nothing"
+depends = ["gate:hooks", "gate:privacy", "gate:fmt", "gate:links", "gate:lints", "gate:deny", "gate:rules", "gate:tooling"]
+run = "echo 'GATE: pass (fast)'"
+
+[gate]
+description = "The fast checks, then every workspace's lints and tests"
+run = "bash scripts/gate/gate.sh"
+
+# The portable core builds for Android: nothing in it may need a desktop. It compiles, so it is the gate's, not gate:fast's.
+["gate:android"]
+depends = ["gate:pinned", "gate:toolchain"]
+run = "bash scripts/gate/android.sh"
+
+# The gate's own rules (what a change reaches, the notices, the next release) answer their self-tests.
+["gate:rules"]
+depends = ["gate:pinned"]
+run = "bash scripts/gate/rules.sh"
+
+# Not a stage: the parsers an untrusted peer feeds, fuzzed in the builder.
+[fuzz]
+description = "Fuzz TARGET (or every target) for SECONDS each, then minimise its corpus"
+run = "bash scripts/gate/fuzz.sh"
+
+# Not a stage: AddressSanitizer over the code that holds C, on Linux.
+[sanitize]
+description = "AddressSanitizer: `fuzz [SECONDS]` the software decoder, or `lab` the media, pw and picture lab tests"
+run = "bash scripts/gate/sanitize.sh"
+
+# Not a stage: a dev release of HEAD; here, since a file of its own would be one more include in
+# mise.toml, which the builder image is made from.
+["release:dev"]
+description = "HEAD's dev release: a GitHub pre-release with the AppImage"
+run = "bash scripts/release/dev.sh"
+
+# Not a stage: the Windows setup added to the dev release TAG, on a Windows machine at its commit.
+["release:dev:windows"]
+description = "Build the Windows setup at HEAD, the commit of the dev release TAG, and add it to that pre-release"
+run = "bash scripts/release/dev-windows.sh"
+
+# Not a stage: the tests of some crates, compiled as the gate compiles them so a run reuses the gate's builds.
+["test:rows"]
+description = "The tests of CRATE..., on the gate's own selection (--workspace): `mise run test:rows chat ui`"
+run = "bash scripts/gate/test-rows.sh"

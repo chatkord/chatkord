@@ -1,0 +1,50 @@
+# Every tool the gate runs, at one version each, installed by `mise install`.
+# The toolchain is rust-toolchain.toml's; mise.lock holds each binary's URL and checksum per platform.
+min_version = "2026.12.6"
+
+[settings]
+lockfile = true
+locked = true
+
+[tools]
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.152"
+# Not the gate's: `mise run fuzz` runs it in the builder, where libFuzzer is at home.
+"cargo:cargo-fuzz" = { version = "0.13.2", os = ["linux"] }
+"aqua:EmbarkStudios/cargo-deny" = "0.20.2"
+# The Rust packages' notices each package carries (scripts/package/notices.sh); aqua has no entry for it.
+"github:EmbarkStudios/cargo-about" = "0.9.3"
+"aqua:lycheeverse/lychee" = "0.24.2"
+# Windows builds Skia from source, as the static CRT the engine needs has no prebuilt Skia; Linux downloads it.
+"aqua:ninja-build/ninja" = { version = "1.13.2", os = ["windows"] }
+# Skia's clang-cl, pinned: a runner's or a machine's own LLVM may be older than its Visual Studio's STL accepts
+# (MSVC 14.52 refuses Clang before 22). aqua has no entry for it.
+"github:llvm/llvm-project" = { version = "23.1.6", version_prefix = "llvmorg-", asset_pattern = "clang?llvm-{version}-x86_64-pc-windows-msvc.tar.zst", os = ["windows"] }
+"aqua:gitleaks/gitleaks" = "8.30.1"
+"aqua:evilmartians/lefthook" = "2.2.2"
+# The tooling checked as code (tools/gate/tooling.sh); chatkord-tools holds the same versions.
+"aqua:koalaman/shellcheck" = "0.12.0"
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:mozilla/sccache" = { version = "0.21.0", os = ["linux"] }
+
+[env]
+# One compiler cache for every tree on the machine (a slot is another root, so a root is stripped from each key): the
+# registry crates a clean build compiles are hits. A run sets RUSTC_WRAPPER itself (empty: none) to replace it. Never
+# in the builder: its target tree is its own and kept, and there a clippy waited on sccache's server for minutes.
+RUSTC_WRAPPER = "{% if os() == 'linux' and get_env(name='CHATKORD_IN_BUILDER', default='') == '' %}{{ get_env(name='RUSTC_WRAPPER', default='sccache') }}{% endif %}"
+SCCACHE_BASEDIRS = "{{ config_root }}"
+SCCACHE_CACHE_SIZE = "20G"
+# skia-bindings takes the LLVM it builds with from LLVM_HOME before any it finds installed: the pin's where it applies,
+# empty elsewhere, where nothing reads it.
+LLVM_HOME = { value = "{% if tools['github:llvm/llvm-project'] is defined %}{{ tools['github:llvm/llvm-project'].path }}{% endif %}", tools = true }
+
+# chatkord-tools' path from this root, which its shared tasks (tools/gate/tasks.toml) read.
+[vars]
+tools = "tools"
+# What makes the engine crates' locks, which cargo-deny reads (gate:deny).
+deny_prepare = "scripts/deps/webrtc.sh"
+
+# The gate's tasks are their own file, so a task's edit leaves the tools' pins, which the builder image is made from,
+# alone.
+[task_config]
+includes = ["tools/gate/tasks.toml", "scripts/gate/tasks.toml"]

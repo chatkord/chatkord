@@ -1,0 +1,97 @@
+// What a tooltip layer is told: which tooltip is up, where its control is, and what it says. A control's `Tip` writes
+// it, `TipLayer` draws it, and where it lies is the core's.
+
+import { AvatarView } from "avatar.slint";
+
+/// A row of a tooltip: who is in voice channels, or who shares a screen.
+export struct RailTipRowView {
+    /// The people share a screen rather than sit in a voice channel.
+    share: bool,
+    /// The first of them.
+    faces: [AvatarView],
+    /// The count of the others as "+n"; empty with none.
+    more: string,
+}
+
+/// What a tile's tooltip holds.
+export struct RailTipView {
+    /// Its name.
+    name: string,
+    /// For a conversation, the server it is at; empty otherwise.
+    server: string,
+    /// While its server is muted, until when; empty otherwise.
+    muted: string,
+    /// What is said while it is unavailable; empty otherwise.
+    unavailable: string,
+    /// The members are still being counted.
+    loading: bool,
+    /// How many are online; empty for a tile with nothing to count.
+    online: string,
+    /// How many members there are; empty for a tile with nothing to count.
+    members: string,
+    /// A row for each kind of voice activity there is.
+    rows: [RailTipRowView],
+}
+
+/// How long a tooltip waits after the pointer reaches its control.
+export enum TipDelay {
+    /// It shows at once: the default.
+    now,
+    /// 200 ms, as a time token's and an ALT badge's.
+    quick,
+    /// 500 ms.
+    slow,
+    /// 750 ms, as a timestamp's.
+    slower,
+}
+
+/// Which side of its control a tooltip prefers.
+export enum TipSide {
+    /// Above it.
+    top,
+    /// Below it: a link's address's.
+    bottom,
+    /// At its end.
+    end,
+}
+
+/// What a tooltip holds.
+export enum TipKind {
+    /// A control's name, or the reason it does nothing, with the caps of its keys under it.
+    text,
+    /// A rail tile's.
+    rail,
+    /// A picture's alt text, in a wider bubble than a control's name.
+    alt,
+    /// A link's whole address, behind a warning mark, in a wide bubble.
+    address,
+}
+
+/// Where a tooltip's top left corner lies in the window.
+export struct TipPoint {
+    x: length,
+    y: length,
+}
+
+/// The tooltip showing now, and where its control is, in the window's coordinates.
+export global Tips {
+    /// A tooltip is up.
+    in-out property <bool> shown;
+    /// Which control's tooltip it is: each control that shows one takes the next number.
+    in-out property <int> serial;
+    /// Counted up while the control that owns the tooltip is alive and pointed at: a tooltip whose owner is gone stops
+    /// being counted and is taken down.
+    in-out property <int> beat;
+    in-out property <TipKind> kind;
+    in-out property <string> text;
+    in-out property <[string]> caps;
+    in-out property <bool> danger;
+    in-out property <RailTipView> rail;
+    in-out property <TipSide> side;
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-width;
+    in-out property <length> anchor-height;
+    /// The tooltip's corner, from its control's box, its own size and the window's, and its side: the core's.
+    pure callback place(length, length, length, length, length, length, length, length, TipSide) -> TipPoint;
+}

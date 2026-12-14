@@ -1,0 +1,79 @@
+// A control's tooltip: put inside the control, over its box, with the control's own hover. It shows the tooltip after
+// its delay and takes it down when the pointer leaves; what it looks like and where it lies is `TipLayer`'s.
+
+import { Time } from "@tokens/tokens.slint";
+import { RailTipView, TipDelay, TipKind, TipSide, Tips } from "tip_view.slint";
+
+export component Tip inherits Rectangle {
+    /// The pointer is on the control, as its own touch area says; the tip also sees it where that area is disabled, as
+    /// it must be placed under the control's own touch area to.
+    in property <bool> hover;
+    /// What it says; nothing shows while it is empty, unless it is a rail tile's.
+    in property <string> text;
+    /// The caps of the keys that do what the control does, under the words.
+    in property <[string]> caps;
+    /// It says why something failed or cannot be done.
+    in property <bool> danger;
+    in property <TipKind> kind: TipKind.text;
+    in property <RailTipView> rail;
+    in property <TipDelay> delay: TipDelay.now;
+    in property <TipSide> side: TipSide.top;
+    /// The tip watches the pointer itself where the control's touch area is disabled; off where it would take the
+    /// presses of an area beneath.
+    in property <bool> probed: true;
+
+    property <int> mine;
+    property <bool> wanted: (hover || probe.has-hover) && (kind == TipKind.rail || text != "");
+    property <bool> up: Tips.shown && Tips.serial == mine;
+
+    function open() {
+        Tips.serial += 1;
+        mine = Tips.serial;
+        Tips.kind = kind;
+        Tips.text = text;
+        Tips.caps = caps;
+        Tips.danger = danger;
+        Tips.rail = rail;
+        Tips.side = side;
+        Tips.anchor-x = probe.absolute-position.x;
+        Tips.anchor-y = probe.absolute-position.y;
+        Tips.anchor-width = probe.width;
+        Tips.anchor-height = probe.height;
+        Tips.shown = true;
+    }
+
+    changed wanted => {
+        if wanted {
+            if delay == TipDelay.now {
+                open();
+            } else {
+                wait.running = true;
+            }
+        } else {
+            wait.running = false;
+            if up {
+                Tips.shown = false;
+            }
+        }
+    }
+
+    probe := TouchArea {
+        enabled: root.probed && (root.kind == TipKind.rail || root.text != "");
+    }
+    wait := Timer {
+        running: false;
+        interval: root.delay == TipDelay.slower ? Time.tip-slower-after
+            : root.delay == TipDelay.quick ? Time.tip-quick-after : Time.tip-slow-after;
+        triggered => {
+            self.running = false;
+            root.open();
+        }
+    }
+    Timer {
+        running: root.up;
+        interval: 100ms;
+        triggered => {
+            Tips.beat += 1;
+        }
+    }
+}

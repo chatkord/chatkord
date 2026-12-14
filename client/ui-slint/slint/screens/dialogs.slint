@@ -1,0 +1,357 @@
+// What opens over the whole window: the add dialog, and the confirmations and forms over it.
+
+import { Confirmation, ConfirmView } from "../components/confirmation.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Bio } from "person_card.slint";
+import { Type } from "@tokens/tokens.slint";
+import { Door, DoorKeys, DoorSlot, DoorSteps } from "door.slint";
+import { InviteDialog } from "dialog_invite.slint";
+import { MakeChannelDialog } from "dialog_channel.slint";
+import { SetUpDialog } from "dialog_set_up.slint";
+import { AttachmentDialog } from "dialog_attachment.slint";
+import { AddFavouritesDialog } from "dialog_favourites.slint";
+import { NotifyDialog } from "dialog_notify.slint";
+import { ReportDialog } from "dialog_report.slint";
+import { PasswordDialog } from "dialog_password.slint";
+import { ProfileDialog, ProfileFormView } from "dialog_profile.slint";
+import { CropDialog, CropFormView } from "dialog_crop.slint";
+import { CustomStatusDialog, CustomStatusFormView } from "dialog_custom_status.slint";
+import { WebhookDialog, WebhookDialogShows, WebhooksSheet } from "settings_webhooks.slint";
+
+export { ConfirmMark, ConfirmView, QuoteLook } from "../components/confirmation.slint";
+export { RunStyle, RunView } from "../components/runs.slint";
+export { InviteForm } from "dialog_invite.slint";
+export { MakeChannelForm } from "dialog_channel.slint";
+export { SetUpForm } from "dialog_set_up.slint";
+export { AttachmentForm } from "dialog_attachment.slint";
+export { AddFavouritesForm, AddFavouritesFormView, AddFavouriteRowView } from "dialog_favourites.slint";
+export { NotifyForm } from "dialog_notify.slint";
+export { ReportForm } from "dialog_report.slint";
+export { PasswordForm } from "dialog_password.slint";
+
+/// Which dialog is open over the window.
+export enum DialogOpen {
+    /// None.
+    none,
+    /// Adding another server: the door's steps in a dialog.
+    add,
+    /// A confirmation about a server, a name or the password asked, drawn from `DialogsView.confirm`.
+    confirm,
+    /// Inviting people to a server.
+    invite,
+    /// Making a channel.
+    make-channel,
+    /// The set-up a server's owner sees first.
+    set-up,
+    /// Adding channels to Favourites or taking them away.
+    add-favourites,
+    /// A server's notification settings.
+    notify,
+    /// The debug report, the client's or a server's.
+    report,
+    /// Changing the password, over the account page.
+    password,
+    /// A member's profile, with this account's note on them.
+    profile,
+    /// The account's custom status.
+    custom-status,
+    /// A file of the composer's strip, its alt text and cover.
+    attachment,
+    /// A channel's topic, whole.
+    topic,
+}
+
+/// A channel's topic opened whole, laid out by the body flow under its key.
+export struct TopicFormView {
+    /// The layout's key and revision, and what a screen reader says.
+    key: string,
+    revision: int,
+    said: string,
+}
+
+/// The dialog layer, as Rust says it.
+export struct DialogsView {
+    /// Which dialog is open.
+    open: DialogOpen,
+    /// The open dialog's title.
+    title: string,
+    /// The ✕'s name.
+    close: string,
+    /// The open confirmation, while `open` is confirm.
+    confirm: ConfirmView,
+}
+
+/// The dialog open over the window, and what a person does to its frame.
+export global Dialogs {
+    /// What is open now.
+    in property <DialogsView> view;
+    /// The open profile, while `view.open` is profile.
+    in property <ProfileFormView> profile;
+    /// The custom status dialog, while `view.open` is custom-status.
+    in property <CustomStatusFormView> custom;
+    /// The crop dialog, over whichever dialog or page holds the picture being cropped.
+    in property <CropFormView> crop;
+    /// The topic dialog, while `view.open` is topic.
+    in property <TopicFormView> topic;
+    /// A link in the topic pressed.
+    callback topic-linked(at: int);
+    /// The add dialog's ✕, or Escape on its first step.
+    callback close-add();
+    /// A press outside the add dialog.
+    callback add-outside();
+    /// A confirmation's main button, or Enter.
+    callback confirm();
+    /// A confirmation's Cancel, its ✕, or Escape.
+    callback cancel();
+    /// A press outside a confirmation, which the model may ignore.
+    callback outside();
+    /// The password field's key text, which Rust adds if it is a character a password holds.
+    callback typed(text: string) -> bool;
+    /// Backspace in the password field.
+    callback erased(whole: bool);
+    /// The confirmation's box ticked or cleared.
+    callback also-delete();
+    /// The password field's eye.
+    callback reveal();
+    /// Copy beside the quoted line.
+    callback copy();
+    /// The name field's text changed.
+    callback named(text: string);
+    /// The profile's note field was edited, or lost the focus.
+    callback note-typed(text: string);
+    callback note-blurred();
+    /// The profile's More button, its Copy user ID, its header button, and a link in its bio.
+    callback profile-more();
+    callback profile-copy-id();
+    callback profile-act();
+    callback profile-bio-linked(at: int);
+    /// The custom status dialog's words typed, emoji button, clear button, a choice of "Clear after" by its place, its
+    /// field pressed and its menu closed by a press outside, and "Update my status".
+    callback custom-typed(text: string);
+    callback custom-emoji();
+    callback custom-clear();
+    callback custom-after(index: int);
+    callback custom-after-menu();
+    callback custom-after-dismissed();
+    callback custom-save();
+    /// The crop dialog's frame was dragged by a share of itself, zoomed to a level or by a factor about a point of the
+    /// frame, its height moved, the picture turned, or one of its buttons pressed.
+    callback crop-panned(dx: float, dy: float);
+    callback crop-zoomed(zoom: float);
+    callback crop-zoomed-at(factor: float, x: float, y: float);
+    callback crop-heightened(tall: float);
+    callback crop-rotated();
+    callback crop-reset();
+    callback crop-cancel();
+    callback crop-skip();
+    callback crop-save();
+}
+
+/// The layer of dialogs over the window: the scrim and the open dialog, or nothing.
+export component DialogLayer inherits Rectangle {
+    if Dialogs.view.open == DialogOpen.add: Dialog {
+        title: Door.adding.heading != "" ? Door.adding.heading : Dialogs.view.title;
+        headed: Door.adding.heading != "";
+        close-label: Dialogs.view.close;
+        close => {
+            Dialogs.close-add();
+        }
+        outside => {
+            Dialogs.add-outside();
+        }
+        DoorKeys {
+            view: Door.adding;
+            slot: DoorSlot.adding;
+            DoorSteps {
+                view: Door.adding;
+                slot: DoorSlot.adding;
+            }
+        }
+    }
+    if Dialogs.view.open == DialogOpen.confirm: Dialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        // Enter is the main button's, danger or not, while it can act.
+        accepted => {
+            if Dialogs.view.confirm.main.enabled {
+                Dialogs.confirm();
+            }
+        }
+        Confirmation {
+            view: Dialogs.view.confirm;
+            confirm => {
+                Dialogs.confirm();
+            }
+            cancel => {
+                Dialogs.cancel();
+            }
+            copy => {
+                Dialogs.copy();
+            }
+            toggled => {
+                Dialogs.also-delete();
+            }
+            named(text) => {
+                Dialogs.named(text);
+            }
+            typed(text) => {
+                Dialogs.typed(text)
+            }
+            erased(whole) => {
+                Dialogs.erased(whole);
+            }
+            reveal => {
+                Dialogs.reveal();
+            }
+        }
+    }
+    if Dialogs.view.open == DialogOpen.invite: InviteDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.make-channel: MakeChannelDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.add-favourites: AddFavouritesDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.set-up: SetUpDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.attachment: AttachmentDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.notify: NotifyDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.report: ReportDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.password: PasswordDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+    }
+    if Dialogs.view.open == DialogOpen.profile: ProfileDialog {
+        view: Dialogs.profile;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        typed(text) => {
+            Dialogs.note-typed(text);
+        }
+        blurred => {
+            Dialogs.note-blurred();
+        }
+        more => {
+            Dialogs.profile-more();
+        }
+        copy-id => {
+            Dialogs.profile-copy-id();
+        }
+        act => {
+            Dialogs.profile-act();
+        }
+        bio-linked(at) => {
+            Dialogs.profile-bio-linked(at);
+        }
+    }
+    if Dialogs.view.open == DialogOpen.custom-status: CustomStatusDialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+        view: Dialogs.custom;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        typed(text) => {
+            Dialogs.custom-typed(text);
+        }
+        emoji => {
+            Dialogs.custom-emoji();
+        }
+        clear => {
+            Dialogs.custom-clear();
+        }
+        after(index) => {
+            Dialogs.custom-after(index);
+        }
+        after-menu => {
+            Dialogs.custom-after-menu();
+        }
+        after-dismissed => {
+            Dialogs.custom-after-dismissed();
+        }
+        save => {
+            Dialogs.custom-save();
+        }
+    }
+    if Dialogs.view.open == DialogOpen.topic: Dialog {
+        title: Dialogs.view.title;
+        close-label: Dialogs.view.close;
+        close => {
+            Dialogs.cancel();
+        }
+        outside => {
+            Dialogs.outside();
+        }
+        Bio {
+            key: Dialogs.topic.key;
+            revision: Dialogs.topic.revision;
+            said: Dialogs.topic.said;
+            words: Type.message;
+            linked(at) => {
+                Dialogs.topic-linked(at);
+            }
+        }
+    }
+    if WebhooksSheet.view.dialog.shows != WebhookDialogShows.none: WebhookDialog {
+    }
+    // The crop dialog is the last layer: it opens over the set-up dialog or the page whose picture it crops.
+    if Dialogs.crop.open: CropDialog {
+        view: Dialogs.crop;
+        panned(dx, dy) => {
+            Dialogs.crop-panned(dx, dy);
+        }
+        zoomed(zoom) => {
+            Dialogs.crop-zoomed(zoom);
+        }
+        zoomed-at(factor, x, y) => {
+            Dialogs.crop-zoomed-at(factor, x, y);
+        }
+        heightened(tall) => {
+            Dialogs.crop-heightened(tall);
+        }
+        rotated => {
+            Dialogs.crop-rotated();
+        }
+        reset => {
+            Dialogs.crop-reset();
+        }
+        cancel => {
+            Dialogs.crop-cancel();
+        }
+        skip => {
+            Dialogs.crop-skip();
+        }
+        save => {
+            Dialogs.crop-save();
+        }
+    }
+}

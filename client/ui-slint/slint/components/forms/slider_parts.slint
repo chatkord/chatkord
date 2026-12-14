@@ -1,0 +1,102 @@
+// What a settings slider has around its rail: its name, reset and figure over it, its marks under it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { IconButton } from "../icon_button.slint";
+import { Label } from "../label.slint";
+
+/// One mark of a slider, as Rust says it.
+export struct StepView {
+    /// What is drawn at it, and at the end while it is the one taken.
+    figure: string,
+    /// What a screen reader says at it.
+    spoken: string,
+    /// Whether its figure is drawn under the rail.
+    labelled: bool,
+    /// Whether it is the default, whose dash and figure are drawn in the success colour.
+    default: bool,
+}
+
+/// The row over a slider: its name, the reset while it is off its default, and its figure.
+export component SliderHead inherits HorizontalLayout {
+    /// Its name; empty draws none.
+    in property <string> label;
+    /// The reset icon's name; empty draws no icon.
+    in property <string> reset;
+    /// The value as words write it.
+    in property <string> figure;
+    /// Whether the slider can be moved.
+    in property <bool> enabled: true;
+    /// The reset icon pressed.
+    callback reset-pressed();
+    spacing: Size.space-s;
+    Label {
+        text: root.label;
+        look: Type.row-title;
+        color: root.enabled ? Colors.content-primary : Colors.content-disabled;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        accessible-role: none;
+    }
+    if root.reset != "": VerticalLayout {
+        alignment: center;
+        IconButton {
+            text: root.reset;
+            glyph-size: Size.icon-s;
+            icon: Icons.arrow-counter-clockwise-bold;
+            width: Size.slider-reset;
+            height: Size.slider-reset;
+            clicked => {
+                root.reset-pressed();
+            }
+        }
+    }
+    Label {
+        text: root.figure;
+        look: Type.row-title;
+        color: root.enabled ? Colors.content-muted : Colors.content-disabled;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+}
+
+/// Over a rail by default: a dash at each, evenly apart along the handle's travel, its figure beside
+/// it where it is labelled: over the dash above the rail, under it below.
+export component SliderMarks inherits Rectangle {
+    /// The marks, from the least to the most.
+    in property <[StepView]> steps;
+    /// The colour of a dash that is not the default's.
+    in property <color> rest;
+    /// Whether the marks stand above the rail, their figures over their dashes.
+    in property <bool> above: true;
+    property <length> room: self.width - Size.slider-handle;
+    property <int> last: steps.length - 1;
+    height: root.above ? Size.slider-mark-space - Size.space-xs
+        : Size.slider-dash + Size.slider-dash-gap + Type.slider-mark.line-height;
+    for step[index] in root.steps: Rectangle {
+        property <length> at: Size.slider-handle / 2 + root.room * (root.last > 0 ? index / root.last : 0);
+        Rectangle {
+            x: parent.at - self.width / 2;
+            y: root.above ? Type.slider-mark.line-height + Size.slider-dash-gap : 0;
+            width: Size.slider-dash-width;
+            height: Size.slider-dash;
+            border-radius: self.width / 2;
+            background: step.default ? Colors.status-success-fill : root.rest;
+        }
+        Rectangle {
+            // The ends stand inside the handle's travel, the rest centred on their dash.
+            x: index == 0 ? parent.at : index == root.last ? parent.at - self.width : parent.at - self.width / 2;
+            y: root.above ? 0 : Size.slider-dash + Size.slider-dash-gap;
+            width: mark.preferred-width;
+            height: Type.slider-mark.line-height;
+            mark := Label {
+                text: step.labelled ? step.figure : "";
+                look: Type.slider-mark;
+                color: step.default ? Colors.status-success-text : Colors.content-secondary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+}

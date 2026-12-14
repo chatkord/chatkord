@@ -1,0 +1,41 @@
+// A table in a message: a box as wide as its cells, scrolled across where the message is narrower. Rust lays the cells
+// out; this draws their pieces inside the edge and the rounded corners.
+
+import { Colors } from "@tokens/tokens.slint";
+import { BodyPieces, BodyTable } from "body_pieces.slint";
+
+export component BodyTableView inherits Flickable {
+    in property <BodyTable> table;
+    /// A press in a cell was pressed: see `BodyPieces`.
+    callback linked(at: int, x: length, top: length, bottom: length);
+
+    x: root.table.rect.x;
+    y: root.table.rect.y;
+    width: root.table.rect.width;
+    height: root.table.rect.height;
+    content-width: root.table.content-width;
+    content-height: root.table.rect.height;
+
+    Rectangle {
+        width: root.table.content-width;
+        height: root.table.rect.height;
+        border-radius: root.table.radius;
+        border-width: root.table.edge;
+        border-color: Colors.markup-table-edge;
+        clip: true;
+        BodyPieces {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            grounds: root.table.grounds;
+            runs: root.table.runs;
+            strokes: root.table.strokes;
+            presses: root.table.presses;
+            times: root.table.times;
+            linked(at, x, top, bottom) => {
+                root.linked(at, x, top, bottom);
+            }
+        }
+    }
+}

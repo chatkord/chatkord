@@ -1,0 +1,44 @@
+[package]
+name = "app"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "What every host runs on Slint: the screens' loop, their errands carried out, the decoded picture shown from the GPU"
+
+[dependencies]
+# Skia on wgpu 30, given `picture`'s device: one device the decoders decode onto and the window paints with.
+slint = { workspace = true, features = ["unstable-wgpu-30"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["wgsl", "std"] }
+ui = { path = "../ui" }
+design = { path = "../design" }
+screens = { path = "../screens" }
+# A member is named by the id their server gives them.
+terms = { path = "../terms" }
+words = { path = "../words" }
+choices = { path = "../choices" }
+platform = { path = "../platform" }
+# The product name the window's messages go by.
+channel = { path = "../channel" }
+errands = { path = "../errands" }
+picture = { path = "../picture" }
+call = { path = "../call" }
+# A server's picture: checked and decoded (`portrait`), named by its file id (`proto`).
+portrait = { path = "../portrait" }
+proto = { path = "../../protocol/proto" }
+report = { path = "../../protocol/report" }
+# What another thread tells the loop (a picture arrived, an errand answered, a later launch knocked), awaited by a task
+# on Slint's own executor, which wakes the loop; already in the lock under the keyring's and the tray's zbus.
+async-channel = "2.5.0"
+# What the window says of itself (the adapter, a graphics error, a watched share's end) goes to stderr as log lines, at
+# the versions the server uses; `fmt` alone, so a line is plain text and no filter or colour crate comes with it.
+tracing.workspace = true
+# `registry`: a second layer, this run's file, with its own filter.
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "registry", "std"] }
+
+[dev-dependencies]
+# The pictures' tests hold them for the screens' fixture servers.
+screens = { path = "../screens", features = ["testing"] }
+tier = { path = "../tier" }
+
+[lints]
+workspace = true

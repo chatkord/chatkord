@@ -1,0 +1,17 @@
+// One of the window's icons, tinted.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+
+/// An icon from `Icons`, `size` square and drawn in `tint`, a colour role. It is a picture a screen reader skips: the
+/// control that holds it carries the label.
+export component Icon inherits Image {
+    /// The icon's side, one of `Size.icon-*`.
+    in property <length> size: Size.icon-m;
+    /// Its colour.
+    in property <color> tint: Colors.content-primary;
+    width: size;
+    height: size;
+    colorize: tint;
+    image-fit: contain;
+    accessible-role: none;
+}

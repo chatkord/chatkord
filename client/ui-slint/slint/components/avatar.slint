@@ -1,0 +1,128 @@
+// A picture of a person or a server.
+
+import { Colors, Size, TypeLook } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { AvatarLook, AvatarLooks, AvatarSize, FixedLooks } from "@tokens/looks.slint";
+import { Label } from "label.slint";
+
+/// How far a server's letters shrink to fit their picture: `design`'s rule, which needs the text's measured width.
+export global AcronymFit {
+    /// The share of its nominal size `nominal` (of the side) the letters are drawn at, when they are `width` wide at
+    /// that size, as a share of the side.
+    pure callback scale(nominal: float, width: float) -> float;
+}
+
+/// A server's letters drawn in a picture `side` wide, in `look`'s face: at their nominal size, `share` of the side, or
+/// smaller where they would pass the picture's fit. Their width is measured at the nominal size by a hidden copy, so
+/// the size is a font size, which every renderer draws, never a transform.
+export component Letters inherits Rectangle {
+    in property <string> text;
+    in property <float> share;
+    in property <length> side;
+    in property <brush> ink;
+    in property <TypeLook> look;
+    property <length> drawn: share * side * AcronymFit.scale(share, measure.preferred-width / max(1px, side));
+    measure := Text {
+        visible: false;
+        text: root.text;
+        font-size: root.share * root.side;
+        font-weight: root.look.weight;
+        font-family: root.look.family;
+        font-italic: root.look.italic;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Label {
+        text: root.text;
+        look: {
+            size: root.drawn,
+            line-height: root.drawn,
+            weight: root.look.weight,
+            family: root.look.family,
+            italic: root.look.italic,
+        };
+        color: root.ink;
+        wrap: no-wrap;
+        horizontal-alignment: center;
+        accessible-role: none;
+    }
+}
+
+/// A person's or a server's picture, as Rust says it.
+export struct AvatarView {
+    /// Whose picture it is, for a screen reader.
+    name: string,
+    /// The letters drawn while there is no picture and no glyph: a server's first letter.
+    letters: string,
+    /// The letters' size as a share of the picture's side, set by how many there are.
+    letters-share: float,
+    /// A person's picture without a file stands in the user glyph, never letters.
+    glyph: bool,
+    /// The disc's colour: the person's or server's own, or the plain look's.
+    fill: color,
+    /// The letters' colour, which reads on `fill`.
+    ink: color,
+    /// A rounded square, a server's, rather than a circle, a person's.
+    square: bool,
+    /// Drawn faint: a server not signed in, a member offline.
+    faint: float,
+    /// Whether `picture` is a picture to draw rather than the letters.
+    pictured: bool,
+    /// The picture, while `pictured`: a slot of `Pictures`.
+    picture: int,
+}
+
+/// Every picture the host painted, by the slot a view names: a still, an avatar, a stream's frame.
+export global Pictures {
+    /// The pictures, one per slot; a slot not painted yet is empty and draws nothing.
+    in property <[image]> slots;
+}
+
+/// The picture `view` names at `size`: its own where it has one and the host painted it, else its glyph or its letters
+/// on its disc.
+export component Avatar {
+    /// What it shows.
+    in property <AvatarView> view;
+    /// How big it is.
+    in property <AvatarSize> size: AvatarSize.m;
+    /// Its side, where it is not the size's own.
+    in property <length> side: look.side;
+    property <AvatarLook> look: AvatarLooks.size(size);
+    property <image> painted: view.pictured ? Pictures.slots[view.picture] : @image-url("");
+    width: root.side;
+    height: root.side;
+    accessible-role: image;
+    accessible-label: view.name;
+
+    Rectangle {
+        border-radius: view.square ? Size.rail-radius : self.width / 2;
+        clip: true;
+        background: painted.width > 0 ? transparent : view.fill;
+        opacity: view.faint;
+
+        if painted.width > 0: Image {
+            width: 100%;
+            height: 100%;
+            source: painted;
+            image-fit: cover;
+            accessible-role: none;
+        }
+        if painted.width == 0 && view.glyph: Image {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: root.side * Size.avatar-glyph-share;
+            height: self.width;
+            source: Icons.user-fill;
+            colorize: view.ink;
+            image-fit: contain;
+            accessible-role: none;
+        }
+        if painted.width == 0 && !view.glyph: Letters {
+            text: view.letters;
+            share: view.letters-share;
+            side: root.side;
+            ink: view.ink;
+            look: look.initials;
+        }
+    }
+}

@@ -1,0 +1,64 @@
+// Settings › Appearance: the messages preview and the sentence that sends to Themes; the rows are the generic ones.
+
+import { Size } from "@tokens/tokens.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { MessageRow, MessageRowView } from "place_message.slint";
+import { TextLink } from "../components/text_link.slint";
+
+/// The messages preview, as Rust says it.
+export struct PreviewCardView {
+    /// Its name, for a screen reader.
+    label: string,
+    /// The size a person set for messages over the default.
+    factor: float,
+    /// The space above a run's first message.
+    gap: length,
+    /// Its messages, drawn as the timeline draws them.
+    rows: [MessageRowView],
+}
+
+/// Appearance's preview: the person's messages drawn by the timeline's own rows in a card of a fixed
+/// height, what does not fit cut off under a fade into the card's ground; nothing in it answers the pointer.
+export component MessagesPreviewPart inherits Surface {
+    /// What it shows.
+    in property <PreviewCardView> view;
+    elevation: Elevation.flat;
+    edged: true;
+    height: Size.messages-preview-height;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: view.label;
+    // As tall as its rows, not the card: what does not fit runs past the card's foot and is cut off there.
+    VerticalLayout {
+        y: 0;
+        height: self.preferred-height;
+        padding-top: Size.space-xxs;
+        padding-left: Size.space-m;
+        padding-right: Size.space-m;
+        for row in view.rows: MessageRow {
+            message: row;
+            factor: view.factor;
+            gap: view.gap;
+        }
+    }
+    Rectangle {
+        y: parent.height - self.height;
+        height: Size.messages-preview-fade;
+        background: @linear-gradient(180deg, transparent 0%, root.fill 100%);
+    }
+    TouchArea { }
+}
+
+/// The sentence that says where the theme went, which is a link to it.
+export component ThemeLinkPart inherits VerticalLayout {
+    /// Its words.
+    in property <string> text;
+    /// Pressed, by a click, Space or Enter.
+    callback pressed();
+    TextLink {
+        text: root.text;
+        pressed => {
+            root.pressed();
+        }
+    }
+}

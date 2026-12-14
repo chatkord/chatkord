@@ -1,0 +1,488 @@
+// Settings in a card over the window: this device's pages, the server's, the account's.
+
+import { Colors, Shadows, Size, Time, Type } from "@tokens/tokens.slint";
+import { ButtonLook, ButtonLooks, ButtonVariant, Interaction } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Fade } from "../components/fade.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { CloseButton, CloseKind } from "../components/close_button.slint";
+import { Interact } from "../components/interaction.slint";
+import { Divider, VerticalDivider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { PageStack } from "../components/forms/section.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Callout } from "../components/callout.slint";
+import { UnsavedActions } from "../components/unsaved_actions.slint";
+import { MobileHeader, MobileListBody, Sidebar } from "settings_list.slint";
+import { SettingsBody } from "settings_body.slint";
+import { SearchResults } from "settings_search.slint";
+import { SettingsPage } from "settings_pages.slint";
+import { Settings, SettingsShown } from "settings_state.slint";
+import { VoiceNotices, VoiceSheet } from "settings_voice.slint";
+import { OverviewPage } from "settings_overview.slint";
+import { RolesPage } from "settings_roles.slint";
+import { EmojiPage } from "settings_emoji.slint";
+import { WebhooksPage } from "settings_webhooks.slint";
+import { InvitesPage } from "settings_invites.slint";
+import { MembersPage } from "settings_members.slint";
+import { ServerAboutPage } from "settings_server_about.slint";
+import { BansPage } from "settings_bans.slint";
+import { ChannelOverviewPage } from "settings_channel_overview.slint";
+import { ChannelPermissionsPage } from "settings_channel_access.slint";
+
+export { Settings, SettingsShown, SettingsPage }
+export { NavGroup, NavItem, OverridesView, ProfileCardView, SettingsView, TitleMark, UnsavedView } from "settings_state.slint";
+export { NavIcon } from "settings_pages.slint";
+export { OverrideRowView } from "../components/override_list.slint";
+export { TreeItem } from "../components/section_tree.slint";
+export { RowAct, SettingKind, RowPart, RowView, SelectWidth } from "../components/forms/settings_row.slint";
+export { StepView } from "../components/forms/step_slider.slint";
+export { SectionView, SubView } from "settings_body.slint";
+export { SettingsCardView, FoundView, OpenView } from "settings_search.slint";
+export { LicencesView } from "settings_licences.slint";
+export { PreviewCardView } from "settings_appearance.slint";
+export { ThemesView } from "settings_themes.slint";
+export { VoiceSheet } from "settings_voice.slint";
+export { AccountSheet } from "settings_account.slint";
+export { OverviewSheet } from "settings_overview.slint";
+export { RolesSheet } from "settings_roles.slint";
+export { EmojiSheet } from "settings_emoji.slint";
+export { WebhooksSheet } from "settings_webhooks.slint";
+export { InvitesSheet } from "settings_invites.slint";
+export { MembersSheet } from "settings_members.slint";
+export { ServerAboutSheet } from "settings_server_about.slint";
+export { BansSheet } from "settings_bans.slint";
+export { ChannelOverviewSheet } from "settings_channel_overview.slint";
+export { AccessSheet } from "settings_channel_access.slint";
+
+/// Back at the start of a header: a chevron and its words, quiet.
+component BackButton {
+    /// Its words, which are its name for a screen reader.
+    in property <string> text;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+
+    property <Interaction> interaction: Interact.of(true, false, touch.pressed, touch.has-hover);
+    property <ButtonLook> look: ButtonLooks.button(ButtonVariant.ghost, interaction);
+    property <color> tone: touch.has-hover ? Colors.content-primary : Colors.content-muted;
+
+    forward-focus: scope;
+    height: Size.settings-back-height;
+    min-width: row.min-width;
+    preferred-width: row.preferred-width;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => {
+        clicked();
+    }
+
+    Rectangle {
+        background: root.look.fill;
+        border-radius: Size.radius-l;
+    }
+    row := HorizontalLayout {
+        padding-left: Size.space-s;
+        padding-right: Size.space-s + Size.space-xxs;
+        spacing: Size.space-xs;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.arrow-left;
+                size: Size.settings-nav-icon;
+                tint: root.tone;
+            }
+        }
+        Label {
+            text: root.text;
+            look: Type.row-title;
+            color: root.tone;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.radius-l;
+    }
+}
+
+/// The open page's actions: what is said beside them, then the other and the main one.
+component HeaderActions inherits HorizontalLayout {
+    spacing: Size.space-m;
+    if Settings.view.note != "": VerticalLayout {
+        alignment: center;
+        Label {
+            text: Settings.view.note;
+            look: Type.mono;
+            color: Settings.view.note-warns ? Colors.status-warning-text : Colors.content-muted;
+            wrap: no-wrap;
+        }
+    }
+    if Settings.view.also != "": VerticalLayout {
+        alignment: center;
+        Button {
+            text: Settings.view.also;
+            size: ButtonHeight.compact;
+            enabled: Settings.view.also-enabled;
+            clicked => {
+                Settings.also();
+            }
+        }
+    }
+    if Settings.view.action != "": VerticalLayout {
+        alignment: center;
+        Button {
+            text: Settings.view.action;
+            variant: ButtonVariant.primary;
+            size: ButtonHeight.compact;
+            enabled: Settings.view.action-enabled;
+            clicked => {
+                Settings.action();
+            }
+        }
+    }
+}
+
+/// The desktop header over a rule: the page's name or the unsaved bar's words, the actions while the name keeps its
+/// least beside them, else on a line of their own under it, and Close.
+component DesktopHeader inherits Rectangle {
+    property <length> bar: Settings.view.bar-height;
+    // Its width is its parent's to give, whatever it holds, so deciding by it loops on nothing.
+    property <bool> beside: actions.preferred-width == 0 || root.width - 2 * Size.space-l - 2 * Size.space-m
+        - (Settings.view.close ? Size.settings-close-size : 0) - lead.min-width - actions.preferred-width >= Size.row-words-least;
+    min-width: 0;
+    preferred-width: 0;
+    min-height: grid.min-height;
+    preferred-height: grid.preferred-height;
+    max-height: grid.preferred-height;
+    vertical-stretch: 0;
+    background: Settings.view.unsaved.flashing ? Colors.status-danger-fill : transparent;
+
+    grid := GridLayout {
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding-left: Size.space-l;
+        padding-right: Size.space-l;
+        spacing: Size.space-m;
+        lead := HorizontalLayout {
+            row: 0;
+            col: 0;
+            min-height: root.bar;
+            horizontal-stretch: 1;
+            spacing: Size.space-m;
+            if Settings.view.heading-back != "": VerticalLayout {
+                alignment: center;
+                BackButton {
+                    text: Settings.view.heading-back;
+                    clicked => {
+                        Settings.heading-back();
+                    }
+                }
+            }
+            if Settings.view.heading-back == "" && !Settings.view.unsaved.shown: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: Settings.view.heading;
+                    look: Type.page-header;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+            if Settings.view.heading-back == "" && Settings.view.unsaved.shown: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Label {
+                    text: Settings.view.unsaved.words;
+                    look: Type.row-title;
+                    color: Settings.view.unsaved.flashing ? Colors.status-danger-on-fill : Colors.content-primary;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+            }
+            if Settings.view.heading-back != "": Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        HorizontalLayout {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            alignment: root.beside ? LayoutAlignment.end : LayoutAlignment.start;
+            padding-bottom: root.beside ? 0 : Size.space-m;
+            actions := HorizontalLayout {
+                if !Settings.view.unsaved.shown: HeaderActions { }
+                if Settings.view.unsaved.shown: UnsavedActions {
+                    reset-text: Settings.view.unsaved.reset;
+                    save-text: Settings.view.unsaved.save;
+                    saving: Settings.view.unsaved.saving;
+                    reset => {
+                        Settings.unsaved-reset();
+                    }
+                    save => {
+                        Settings.unsaved-save();
+                    }
+                }
+            }
+        }
+        if Settings.view.close && !Settings.view.unsaved.shown: VerticalLayout {
+            row: 0;
+            col: root.beside ? 2 : 1;
+            alignment: center;
+            CloseButton {
+                kind: CloseKind.settings;
+                label: Settings.view.close-name;
+                clicked => {
+                    Settings.close();
+                }
+            }
+        }
+    }
+    Divider {
+        y: parent.height - self.height;
+    }
+}
+
+/// The open page's header: the desktop's, or the mobile shape's with the page's actions on a line under it.
+component PageHeader inherits VerticalLayout {
+    /// Whether the page is shown alone, with Back to the list.
+    in property <bool> alone;
+    property <bool> acts: Settings.view.action != "" || Settings.view.also != "" || Settings.view.note != "";
+    if !root.alone: DesktopHeader { }
+    if root.alone: MobileHeader {
+        title: Settings.view.heading;
+        back-name: Settings.view.go-back;
+        back => {
+            if Settings.view.heading-back != "" {
+                Settings.heading-back();
+            } else {
+                Settings.back();
+            }
+        }
+    }
+    if root.alone && root.acts: VerticalLayout {
+        padding-left: Size.space-l;
+        padding-right: Size.space-l;
+        padding-top: Size.space-m;
+        HorizontalLayout {
+            alignment: start;
+            HeaderActions { }
+        }
+    }
+}
+
+/// What the open page holds, scrolling. The width a page stands at is its kind's: a column for a form, the wide measure
+/// for a table or a list beside its editor.
+component PageBody inherits VerticalLayout {
+    /// The page is shown alone, as the mobile shape's.
+    in property <bool> alone;
+    property <SettingsPage> page: Settings.view.page;
+    property <bool> wide: Settings.view.wide;
+    property <bool> searching: Settings.view.searching;
+    // Each page opens at its top, whatever the one before it was scrolled to.
+    changed page => {
+        area.scroll-to(0px);
+    }
+    changed searching => {
+        area.scroll-to(0px);
+    }
+    property <int> scroll-serial: Settings.view.scroll-serial;
+    changed scroll-serial => {
+        area.scroll-to(Settings.view.scroll-to);
+    }
+    // What the scroll-spy reads: how far the page is scrolled, how far it can be, and how tall its view is.
+    property <length> told: area.scrolled;
+    changed told => {
+        Settings.scrolled(area.scrolled, area.reach, area.view-height);
+    }
+    property <length> told-reach: area.reach;
+    changed told-reach => {
+        Settings.scrolled(area.scrolled, area.reach, area.view-height);
+    }
+    area := ScrollArea {
+        fill-height: false;
+        vertical-stretch: 1;
+        // The page is centred in what the gutters leave: half of what its column does not take each side.
+        HorizontalLayout {
+            property <length> most: root.wide ? Size.settings-wide-most : Settings.view.column-most;
+            property <length> over: max(0px, (area.width - 2 * Settings.view.gutter - most) / 2);
+            padding-left: Settings.view.gutter + over;
+            padding-right: Settings.view.gutter + over;
+            padding-top: root.alone ? Size.space-l : Size.space-l + Size.space-xs;
+            padding-bottom: Size.space-xxl;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                PageStack {
+                    spacing: Size.space-l + Size.space-xs;
+                    if Settings.view.description != "": Label {
+                        text: Settings.view.description;
+                        look: Type.row-note;
+                        color: Colors.content-muted;
+                    }
+                    for notice[index] in Settings.view.notices: Callout {
+                        view: notice;
+                        dismissed => {
+                            Settings.notice-dismissed(index);
+                        }
+                    }
+                    if root.searching: SearchResults {
+                        view: Settings.view.found;
+                        card-toggled(index) => {
+                            Settings.card-toggled(index);
+                        }
+                        card-open(index, row) => {
+                            Settings.card-open(index, row);
+                        }
+                        did(index, act, value) => {
+                            Settings.row-did(index, act, value);
+                        }
+                    }
+                    if !root.searching && Settings.view.page == SettingsPage.voice && VoiceSheet.view.notices.length > 0: VoiceNotices { }
+                    if !root.searching && Settings.view.body.length > 0: SettingsBody {
+                        section-top(index, top) => {
+                            // The body's own place in the scrolled content, which what stands above it decides.
+                            Settings.section-top(index, top + self.absolute-position.y - area.absolute-position.y + area.scrolled);
+                        }
+                        sections: Settings.view.body;
+                        preview: Settings.view.preview;
+                        themes: Settings.view.themes;
+                        licences: Settings.view.licences-facts;
+                        did(index, act, value) => {
+                            Settings.row-did(index, act, value);
+                        }
+                        theme-picked(index) => {
+                            Settings.theme-picked(index);
+                        }
+                        notice-toggled(index) => {
+                            Settings.notice-toggled(index);
+                        }
+                    }
+                    if Settings.view.page == SettingsPage.overview: OverviewPage { }
+                    if Settings.view.page == SettingsPage.roles: RolesPage { }
+                    if Settings.view.page == SettingsPage.emoji: EmojiPage { }
+                    // One `if` for both, so the page is generated once.
+                    if Settings.view.page == SettingsPage.webhooks || Settings.view.page == SettingsPage.channel-webhooks: WebhooksPage { }
+                    if Settings.view.page == SettingsPage.invites || Settings.view.page == SettingsPage.channel-invites: InvitesPage { }
+                    if Settings.view.page == SettingsPage.members: MembersPage { }
+                    if Settings.view.page == SettingsPage.server-about: ServerAboutPage { }
+                    if Settings.view.page == SettingsPage.bans: BansPage { }
+                    if Settings.view.page == SettingsPage.channel-overview: ChannelOverviewPage { }
+                    if Settings.view.page == SettingsPage.channel-permissions: ChannelPermissionsPage { }
+                }
+            }
+        }
+    }
+}
+
+/// The open page's header with Close and what it holds scrolling under.
+component PageArea inherits VerticalLayout {
+    PageHeader {
+        alone: false;
+    }
+    PageBody {
+        alone: false;
+    }
+}
+
+/// The settings: the card over the window, which it fills where it is narrow. Beside a page the list stands in the
+/// card; narrower, the list and the page take turns.
+export component SettingsContent inherits Rectangle {
+    property <bool> beside: Settings.view.shown == SettingsShown.beside;
+    x: Settings.view.card-x;
+    y: Settings.view.card-y;
+    width: Settings.view.card-width;
+    height: Settings.view.card-height;
+    accessible-role: main;
+    accessible-label: Settings.view.window-name;
+    forward-focus: keys;
+
+    card := Rectangle {
+        background: Colors.surface-raised;
+        border-radius: Settings.view.card-radius;
+        border-width: beside ? Size.border-width : 0;
+        border-color: Colors.border-subtle;
+        drop-shadow-offset-y: beside ? Shadows.dialog[1].offset-y : 0;
+        drop-shadow-blur: beside ? Shadows.dialog[1].blur : 0;
+        drop-shadow-color: beside ? Shadows.dialog[1].color : transparent;
+        keys := FocusScope {
+            focus-on-click: false;
+            init => {
+                self.focus();
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    Settings.close();
+                    return accept;
+                }
+                if event.modifiers.control && event.text == "f" && root.beside {
+                    Settings.search-asked += 1;
+                    return accept;
+                }
+                reject
+            }
+            Rectangle {
+                clip: true;
+                border-radius: card.border-radius;
+                if Settings.view.shown != SettingsShown.beside: VerticalLayout {
+                    header := Fade {
+                        want: Settings.view.shown == SettingsShown.list ? 0 : 1;
+                        at-once: 0;
+                        time: Time.settings-header-fade;
+                        vertical-stretch: 0;
+                        if header.drawn == 0: MobileHeader {
+                            title: Settings.view.title;
+                            back-name: Settings.view.go-back;
+                            back => {
+                                Settings.close();
+                            }
+                        }
+                        if header.drawn == 1: PageHeader {
+                            alone: true;
+                        }
+                    }
+                    body := Fade {
+                        want: Settings.view.shown == SettingsShown.list ? 0 : 1;
+                        at-once: 0;
+                        time: Time.settings-content-fade;
+                        vertical-stretch: 1;
+                        if body.drawn == 0: MobileListBody { }
+                        if body.drawn == 1: PageBody {
+                            alone: true;
+                        }
+                    }
+                }
+                if Settings.view.shown == SettingsShown.beside: HorizontalLayout {
+                    Sidebar {
+                        width: Settings.view.nav-width;
+                    }
+                    VerticalDivider { }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Colors.surface-page;
+                        PageArea { }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+// The field a note on a person is written in.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "label.slint";
+import { Later } from "later.slint";
+
+/// The note's field: grows with its lines between `least` and `most` tall. Bare at rest and raised while it holds the
+/// focus, or always edged and filled where `boxed`. It tells each edit by `edited` and its losing the focus by `blurred`.
+export component NoteField inherits Rectangle {
+    /// The note as the model holds it.
+    in property <string> text;
+    /// What it shows while empty.
+    in property <string> placeholder;
+    /// What a screen reader names it.
+    in property <string> label;
+    /// It is edged and filled at rest too.
+    in property <bool> boxed;
+    /// How tall it is at least and at most, and the room inside its edge.
+    in property <length> least: Size.note-least-height;
+    in property <length> most: Size.note-most-height;
+    in property <length> pad: Size.note-pad;
+    /// How round its corners are.
+    in property <length> radius: Size.radius-m;
+    /// The type its text is set in.
+    in property <length> font-size: Type.row-note.size;
+    /// It takes the focus as it is built.
+    in property <bool> takes-focus;
+    /// The whole text after an edit.
+    callback edited(text: string);
+    /// The focus left it.
+    callback blurred();
+
+    property <string> held: root.text;
+    property <bool> focused: input.has-focus;
+    property <length> inset: root.pad + Size.border-width;
+    // The caret is set in bytes, which a character of text takes up to four of.
+    property <int> end: input.text.character-count * 4;
+
+    height: clamp(input.preferred-height + 2 * root.inset, root.least, root.most);
+    border-radius: root.radius;
+    border-width: Size.border-width;
+    border-color: focused || root.boxed ? Colors.border-dialog : transparent;
+    background: focused || root.boxed ? Colors.surface-raised : transparent;
+    clip: true;
+    changed held => {
+        if input.text != held {
+            input.text = held;
+        }
+    }
+    init => {
+        input.text = held;
+    }
+    forward-focus: input;
+
+    // Slint gives a dialog's popup its own focus after what is built in it has run its `init`.
+    if root.takes-focus: Later {
+        done => {
+            input.focus();
+            input.set-selection-offsets(end, end);
+        }
+    }
+
+    if input.text == "" && !focused: Label {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - 2 * root.inset;
+        text: root.placeholder;
+        look: Type.row-note;
+        font-size: root.font-size;
+        color: Colors.content-tertiary;
+        vertical-alignment: top;
+        accessible-role: none;
+    }
+    input := TextInput {
+        x: root.inset;
+        y: root.inset;
+        width: parent.width - 2 * root.inset;
+        color: Colors.content-primary;
+        font-size: root.font-size;
+        font-weight: Type.row-note.weight;
+        font-family: Type.row-note.family;
+        wrap: word-wrap;
+        single-line: false;
+        selection-background-color: Colors.selection;
+        selection-foreground-color: Colors.content-primary;
+        accessible-label: root.label;
+        accessible-placeholder-text: root.placeholder;
+        edited => {
+            root.edited(self.text);
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                root.blurred();
+            }
+        }
+    }
+}

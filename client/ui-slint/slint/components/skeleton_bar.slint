@@ -1,0 +1,22 @@
+// A loading bar standing for what is not yet known: the faint border with a light that crosses it. Under reduced motion
+// it stands still, with no light.
+
+import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+
+/// A loading bar, a count's height unless it is given another.
+export component SkeletonBar inherits Rectangle {
+    height: Size.rail-tip-bar-height;
+    border-radius: Size.rail-tip-bar-radius;
+    background: Colors.border-subtle;
+    opacity: Size.skeleton-opacity;
+    clip: true;
+    accessible-role: none;
+    property <angle> angle: Size.skeleton-shimmer-degrees * 1deg;
+    property <float> pass: Math.mod(animation-tick() / Time.skeleton-shimmer, 1.0);
+    if !Motion.reduced: Rectangle {
+        x: (Size.skeleton-shimmer-from-share + (Size.skeleton-shimmer-to-share - Size.skeleton-shimmer-from-share) * root.pass) * root.width;
+        width: Size.skeleton-shimmer-width-share * root.width;
+        height: root.height;
+        background: @linear-gradient(root.angle, Colors.content-primary.with-alpha(0), Colors.content-primary.with-alpha(Size.skeleton-shimmer-share), Colors.content-primary.with-alpha(0));
+    }
+}

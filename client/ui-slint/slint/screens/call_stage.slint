@@ -1,0 +1,142 @@
+// The cards of a call: a grid of everyone, or one pinned card with the strip of the others under it.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Glyph } from "../components/call/glyph.slint";
+import { ToolPill, ToolView } from "../components/call/scrim.slint";
+import { Call, CardView, CellView, GridView } from "call_model.slint";
+import { CardTile } from "call_cards.slint";
+import { Tabbing } from "../components/tabbing.slint";
+
+/// Binds one card of `Call.cards` to what a person does to it.
+component StageCard inherits CardTile {
+    /// Its place in `Call.cards`.
+    in property <int> at;
+    view: Call.cards[at];
+    tool(index) => {
+        Call.card-tool(at, index);
+    }
+    menu => {
+        Call.card-menu(at);
+    }
+    full => {
+        Call.card-full(at);
+    }
+    resume => {
+        Call.card-resume(at);
+    }
+    stop => {
+        Call.card-stop(at);
+    }
+    wheel(notches, x, y, width, height) => {
+        Call.card-wheel(at, notches, x, y, width, height);
+    }
+    panned(dx, dy, width, height) => {
+        Call.card-pan(at, dx, dy, width, height);
+    }
+}
+
+/// The stage under the call's header: the cards in `Call.cards` as a grid, or the pinned one filling it and the others
+/// in a strip. It keeps `Call.view.bar-room` and the state line's room free at its foot.
+export component CallStage inherits Rectangle {
+    property <length> gutter: Size.space-l;
+    property <length> gap: Size.space-m;
+    property <length> foot: Call.view.bar-room + (Call.view.line.shown ? Size.state-line-height : 0);
+    property <length> area-width: max(0px, self.width - 2 * gutter);
+    property <length> area-height: max(0px, self.height - gutter - foot);
+    property <bool> pinned-shown: Call.view.pinned-shown;
+    property <int> pinned: Call.view.pinned;
+    property <GridView> laid: Call.grid(Call.cards.length, area-width, area-height);
+    property <length> grid-height: laid.rows * laid.tile-height + (laid.rows - 1) * gap;
+    property <bool> tall: Call.stage-tall(self.height);
+    property <bool> others: Call.cards.length > 1;
+    property <bool> strip: pinned-shown && others && (tall ? Call.view.strip-tall : Call.view.strip-short);
+    property <length> stage-height: strip ? max(0px, area-height - Call.view.strip-height - gap) : area-height;
+    property <length> strip-span: Call.view.strip-width * (Call.cards.length - 1) + gap * (Call.cards.length - 2);
+
+    /// Where the right edge of the card the popover about its picture is open from stands, in the stage: derived from
+    /// the layout below, never kept.
+    out property <length> about-right: gutter + (pinned-shown ? (Call.view.about == pinned ? area-width : strip-x(strip-place(Call.view.about)) + Call.view.strip-width)
+        : grid-cell(Call.view.about).x + laid.tile-width);
+    /// And its top edge.
+    out property <length> about-top: gutter + (pinned-shown ? (Call.view.about == pinned ? 0px : stage-height + gap) : grid-cell(Call.view.about).y);
+
+    pure function strip-place(card: int) -> int {
+        return card > pinned ? card - 1 : card;
+    }
+    pure function strip-x(place: int) -> length {
+        return max(0px, (area-width - strip-span) / 2) + place * (Call.view.strip-width + gap);
+    }
+    pure function grid-cell(card: int) -> CellView {
+        return Call.cell(Call.cards.length, card, area-width, area-height);
+    }
+
+    // The grid: every card at the size the model's rule gives it, scrolling where there is no room for each.
+    if !pinned-shown: Rectangle {
+        x: gutter;
+        y: gutter;
+        width: area-width;
+        height: area-height;
+        ScrollArea {
+            fill-height: false;
+            Rectangle {
+                height: laid.fits ? area-height : grid-height;
+                for _card[idx] in Call.cards: StageCard {
+                    at: idx;
+                    alone: Call.cards.length == 1;
+                    width: laid.tile-width;
+                    height: laid.tile-height;
+                    x: grid-cell(idx).x;
+                    y: grid-cell(idx).y;
+                }
+            }
+        }
+    }
+
+    // The pinned card fills the stage; the strip toggle shows while the pointer is over it and while Tab walks the
+    // window. Hidden, it is neither drawn nor read out.
+    if pinned-shown: stage-hover := TouchArea {
+        x: gutter;
+        y: gutter;
+        width: area-width;
+        height: stage-height;
+        StageCard {
+            at: pinned;
+            alone: true;
+            width: parent.width;
+            height: parent.height;
+        }
+        ToolPill {
+            visible: others && (stage-hover.has-hover || Tabbing.on);
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - Size.space-s;
+            tools: [{
+                glyph: strip ? Glyph.chevron-down : Glyph.chevron-up,
+                label: strip ? Call.view.hide-strip : Call.view.show-strip,
+                held: false,
+            }];
+            pressed(index) => {
+                Call.toggle-strip(root.height);
+            }
+        }
+    }
+
+    // The other cards, centred under it; a strip wider than the stage scrolls.
+    if strip: Flickable {
+        x: gutter;
+        y: gutter + stage-height + gap;
+        width: area-width;
+        height: Call.view.strip-height;
+        content-width: max(self.width, strip-span);
+        content-height: self.height;
+        for _card[idx] in Call.cards: StageCard {
+            visible: idx != pinned;
+            at: idx;
+            alone: false;
+            width: Call.view.strip-width;
+            height: Call.view.strip-height;
+            x: strip-x(strip-place(idx));
+            y: 0;
+        }
+    }
+}

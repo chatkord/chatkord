@@ -1,0 +1,323 @@
+// A confirmation's lines, fields and buttons.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { ActionView, Button } from "button.slint";
+import { CheckRow } from "check_row.slint";
+import { ActionRow, DialogBody } from "dialog.slint";
+import { FieldNote, NoteTone } from "field_note.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+import { RunView, Runs } from "runs.slint";
+import { SecretField, SecretView } from "secret_field.slint";
+import { FieldView, TextField } from "text_field.slint";
+import { CopyField } from "forms/copy_field.slint";
+import { NamedField } from "forms/named_field.slint";
+
+/// What a confirmation explains: plain muted words, or where `warn` the words on a danger-edged box with a warning mark
+/// before them.
+component WarnedBody inherits Rectangle {
+    /// The words.
+    in property <string> text;
+    /// Whether it is a warning.
+    in property <bool> warn;
+    /// The words as runs where some are set apart; empty where the whole is plain.
+    in property <[RunView]> runs;
+    border-width: warn ? Size.border-width : 0;
+    border-color: Colors.status-danger-fill;
+    border-radius: Size.radius-m;
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+    row := HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        padding: root.warn ? Size.space-l : 0;
+        spacing: root.warn ? Size.space-m : 0;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                source: Icons.warning-fill;
+                size: root.warn ? Size.icon-m : 0;
+                tint: Colors.status-danger-fill;
+            }
+        }
+        if root.runs.length == 0: Label {
+            text: root.text;
+            look: Type.row-note;
+            color: Colors.content-muted;
+            horizontal-stretch: 1;
+        }
+        if root.runs.length > 0: Runs {
+            runs: root.runs;
+            said: root.text;
+            look: Type.row-note;
+            base: Colors.content-muted;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+/// The mark a confirmation opens with: none, or a warning.
+export enum ConfirmMark {
+    none,
+    warning,
+}
+
+/// How a confirmation's quoted line is set: in the interface's type, or an address in mono on the inset surface.
+export enum QuoteLook {
+    plain,
+    address,
+}
+
+/// A confirmation's opening mark in a circle, centred, with the line that heads what it explains and the words under
+/// it.
+component MarkedBody inherits VerticalLayout {
+    in property <ConfirmMark> mark;
+    /// The line under the mark.
+    in property <string> lead;
+    /// The words under the line.
+    in property <string> text;
+    spacing: Size.space-m;
+    alignment: start;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: Size.dialog-mark-circle;
+            height: Size.dialog-mark-circle;
+            background: Colors.border-subtle;
+            border-radius: Size.radius-full;
+            Icon {
+                source: Icons.warning-fill;
+                size: Size.icon-l;
+                tint: Colors.status-warning-fill;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: Size.space-xs;
+        if root.lead != "": Label {
+            text: root.lead;
+            look: Type.panel-title;
+            horizontal-alignment: center;
+        }
+        if root.text != "": Label {
+            text: root.text;
+            look: Type.row-note;
+            color: Colors.content-secondary;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// A quoted address under its label, in mono in a box, broken wherever it must.
+component AddressQuote inherits VerticalLayout {
+    in property <string> label;
+    in property <string> text;
+    spacing: Size.space-s;
+    if root.label != "": Label {
+        text: root.label;
+        look: Type.row-title;
+        color: Colors.content-secondary;
+    }
+    Rectangle {
+        background: Colors.surface-tertiary;
+        border-radius: Size.radius-l;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        min-height: address.min-height + 2 * Size.space-m;
+        preferred-height: address.preferred-height + 2 * Size.space-m;
+        address := Label {
+            x: Size.space-l;
+            y: Size.space-m;
+            width: parent.width - 2 * Size.space-l;
+            text: root.text;
+            look: Type.mono-row;
+            wrap: char-wrap;
+            vertical-alignment: top;
+        }
+    }
+}
+
+/// A confirmation, as Rust says it: what it asks, the lines it adds, the fields it holds and its two buttons.
+export struct ConfirmView {
+    /// What it explains, under its title; empty for none.
+    body: string,
+    /// What it explains as runs, where some of its words are set apart; empty where it is plain.
+    runs: [RunView],
+    /// Whether what it explains is a warning, boxed in the danger colour with a mark before it.
+    warn: bool,
+    /// A line quoted from what it is about, in the body's place under it; empty for none.
+    quote: string,
+    /// How the quoted line is set.
+    quote-look: QuoteLook,
+    /// What names the quoted line above it; empty for none.
+    quote-label: string,
+    /// The mark the confirmation opens with, over its lead and what it explains.
+    mark: ConfirmMark,
+    /// The line under the mark; empty for none.
+    lead: string,
+    /// Whether the main button leaves for somewhere: an arrow follows its words.
+    leaves: bool,
+    /// What it adds, such as that confirming also leaves the call; empty for none.
+    note: string,
+    /// Why the server refused, in one sentence; empty for none.
+    problem: string,
+    /// What it offers to tick, such as that leaving also takes the messages; empty for none.
+    choice: string,
+    /// What ticking it means, under it.
+    choice-note: string,
+    /// Whether it is ticked.
+    choice-on: bool,
+    /// Whether it asks the current password.
+    has-password: bool,
+    /// The password asked.
+    password: SecretView,
+    /// Whether it holds a name to type.
+    has-name: bool,
+    /// The name typed.
+    name: FieldView,
+    /// Copy's words beside the quoted line; empty for none.
+    copy: string,
+    /// Cancel's words; empty where it offers none.
+    keep: string,
+    /// The main button.
+    main: ActionView,
+    /// Whether the main button removes or leaves something.
+    danger: bool,
+}
+
+/// What a confirmation says and asks, laid out a dialog's gap apart with its Cancel and main button at the foot. It
+/// decides nothing: what a person does is told by its callbacks.
+export component Confirmation inherits DialogBody {
+    /// What it shows.
+    in property <ConfirmView> view;
+    /// The main button, or Enter in a field while the button works.
+    callback confirm();
+    /// Cancel.
+    callback cancel();
+    /// Copy beside the quoted line.
+    callback copy();
+    /// The box ticked or cleared.
+    callback toggled();
+    /// The name field's text changed.
+    callback named(text: string);
+    /// The password field's key text, which the model adds if it is a character a password holds.
+    callback typed(text: string) -> bool;
+    /// Backspace in the password field.
+    callback erased(whole: bool);
+    /// The password field's eye.
+    callback reveal();
+
+    // A marked dialog spaces its parts and what ends it wider than a dialog's lines.
+    if view.mark != ConfirmMark.none: VerticalLayout {
+        spacing: Size.space-xl;
+        padding-bottom: Size.space-xl;
+        MarkedBody {
+            mark: view.mark;
+            lead: view.lead;
+            text: view.body;
+        }
+        if view.quote != "" && view.copy == "" && view.quote-look == QuoteLook.address: AddressQuote {
+            label: view.quote-label;
+            text: view.quote;
+        }
+    }
+    if view.mark == ConfirmMark.none && view.body != "": WarnedBody {
+        text: view.body;
+        warn: view.warn;
+        runs: view.runs;
+    }
+    if view.quote != "" && view.copy == "" && view.quote-look == QuoteLook.plain: Label {
+        text: view.quote;
+        look: Type.row-note;
+    }
+    if view.mark == ConfirmMark.none && view.quote != "" && view.copy == "" && view.quote-look == QuoteLook.address: AddressQuote {
+        label: view.quote-label;
+        text: view.quote;
+    }
+    if view.copy != "": CopyField {
+        text: view.quote;
+        copy: view.copy;
+        label: view.quote;
+        copied => {
+            root.copy();
+        }
+    }
+    if view.note != "": Label {
+        text: view.note;
+        look: Type.row-note;
+    }
+    if view.choice != "": CheckRow {
+        text: view.choice;
+        note: view.choice-note;
+        on: view.choice-on;
+        toggled => {
+            root.toggled();
+        }
+    }
+    if view.has-name: NamedField {
+        name: view.name.label;
+        TextField {
+            text: view.name.text;
+            label: view.name.label;
+            placeholder: view.name.placeholder;
+            invalid: view.name.invalid;
+            takes-focus: true;
+            edited(text) => {
+                root.named(text);
+            }
+            // As the dialog's own Enter: the main button's.
+            accepted => {
+                if view.main.enabled {
+                    root.confirm();
+                }
+            }
+        }
+    }
+    if view.has-password: NamedField {
+        name: view.password.label;
+        SecretField {
+            length: view.password.length;
+            revealed: view.password.revealed;
+            shown: view.password.shown;
+            label: view.password.label;
+            placeholder: view.password.placeholder;
+            reveal-label: view.password.reveal-label;
+            invalid: view.password.invalid;
+            takes-focus: true;
+            typed(text) => {
+                root.typed(text)
+            }
+            erased(whole) => {
+                root.erased(whole);
+            }
+            // As the dialog's own Enter: the main button's.
+            accepted => {
+                if view.main.enabled {
+                    root.confirm();
+                }
+            }
+            reveal => {
+                root.reveal();
+            }
+        }
+    }
+    if view.problem != "": FieldNote {
+        note: { tone: NoteTone.refusal, said: view.problem };
+    }
+    ActionRow {
+        main-variant: view.danger ? ButtonVariant.danger : ButtonVariant.primary;
+        main-icon-after: view.leaves ? Icons.arrow-right : @image-url("");
+        dismiss-action: { shown: view.keep != "", label: view.keep, enabled: true, loading: false };
+        main-action: { shown: true, label: view.main.label, enabled: view.main.enabled, loading: view.main.loading };
+        dismiss => {
+            root.cancel();
+        }
+        act => {
+            root.confirm();
+        }
+    }
+}

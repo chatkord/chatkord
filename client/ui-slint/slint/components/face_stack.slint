@@ -1,0 +1,59 @@
+// A few people's pictures overlapped in a row, with the count of those not shown.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Avatar, AvatarView } from "avatar.slint";
+import { Label } from "label.slint";
+
+/// The first of some people as pictures, each over the one before and ringed in the surface they stand on, then "+n" in
+/// a disc the same size where there are more: `more` is that count as Rust says it, empty with none.
+export component FaceStack inherits Rectangle {
+    /// The people shown, in order.
+    in property <[AvatarView]> faces;
+    /// The "+n" of those past `faces`; empty when there are none.
+    in property <string> more;
+    // The disc is one more place in the row.
+    property <int> places: faces.length + (more == "" ? 0 : 1);
+    width: places > 0 ? (places - 1) * Size.rail-tip-step + Size.rail-tip-face : 0;
+    height: Size.rail-tip-face;
+    accessible-role: none;
+
+    for face[at] in faces: Rectangle {
+        x: at * Size.rail-tip-step;
+        width: Size.rail-tip-face;
+        height: Size.rail-tip-face;
+        // The ring is cast outside the picture, as a box shadow is.
+        Rectangle {
+            x: -Size.rail-tip-ring;
+            y: -Size.rail-tip-ring;
+            width: parent.width + 2 * Size.rail-tip-ring;
+            height: parent.height + 2 * Size.rail-tip-ring;
+            border-radius: self.width / 2;
+            background: Colors.surface-overlay;
+        }
+        Avatar {
+            view: face;
+            side: Size.rail-tip-face;
+        }
+    }
+    if more != "": Rectangle {
+        x: faces.length * Size.rail-tip-step;
+        width: Size.rail-tip-face;
+        height: Size.rail-tip-face;
+        Rectangle {
+            x: -Size.rail-tip-ring;
+            y: -Size.rail-tip-ring;
+            width: parent.width + 2 * Size.rail-tip-ring;
+            height: parent.height + 2 * Size.rail-tip-ring;
+            border-radius: self.width / 2;
+            background: Colors.surface-overlay;
+        }
+        Label {
+            text: root.more;
+            look: Type.face-count;
+            color: Colors.content-secondary;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}

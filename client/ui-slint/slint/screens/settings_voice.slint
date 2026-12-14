@@ -1,0 +1,201 @@
+// Settings › Voice and video: the microphone's level with its test and the camera's picture with its test; the rest
+// of the page is the generic rows.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Callout, CalloutView, Tone } from "../components/callout.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Spinner } from "../components/spinner.slint";
+import { LevelMeter } from "../components/forms/level_meter.slint";
+import { QuietLine } from "../components/forms/section.slint";
+import { Well } from "../components/well.slint";
+
+/// How loud the microphone is, as Rust says it.
+export struct MeterView {
+    /// Why there is nothing to see; empty while there is.
+    failed: string,
+    /// How full the bar is, from 0 to 100.
+    level: float,
+    /// Whether the gate's mark shows, and where.
+    marked: bool,
+    mark: float,
+    /// The gate's threshold in words, beside the bar; empty while the gate is off.
+    figure: string,
+    /// The test's button, and whether it can be pressed.
+    test: string,
+    testable: bool,
+    /// What to do to see the bar, or that the test is on.
+    hint: string,
+}
+
+/// What the camera's preview shows.
+export enum PreviewShows {
+    /// Nothing yet: the well at rest.
+    empty,
+    /// The camera's picture.
+    picture,
+    /// Why there is no picture.
+    failed,
+    /// The picture is coming.
+    starting,
+}
+
+/// The camera's preview, as Rust says it.
+export struct PreviewView {
+    /// What it shows.
+    shows: PreviewShows,
+    /// The picture's slot of `Pictures`, while it shows one.
+    picture: int,
+    /// The sentence while it shows a failure, the line while it starts, or the hint while it waits for a test.
+    said: string,
+    /// The test's button; empty while a call sends the camera.
+    test: string,
+    /// Whether the button can be pressed.
+    testable: bool,
+}
+
+/// Settings › Voice and video, as Rust says it.
+export struct VoiceSheetView {
+    /// What the engine said about the devices.
+    notices: [CalloutView],
+    /// How loud the microphone is.
+    meter: MeterView,
+    /// The camera's preview.
+    preview: PreviewView,
+}
+
+/// What a person does on the page that carries no more than which.
+export enum VoiceDid {
+    test-microphone,
+    test-camera,
+}
+
+/// The voice page's view, and what a person does in it.
+export global VoiceSheet {
+    /// What it shows now.
+    in property <VoiceSheetView> view;
+    callback did(did: VoiceDid);
+    /// A notice's ✕, by its place.
+    callback notice-dismissed(index: int);
+}
+
+component Preview inherits Well {
+    in property <PreviewView> view;
+    height: Size.camera-preview-height;
+    clip: true;
+    accessible-role: AccessibleRole.image;
+    if view.shows == PreviewShows.picture: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Pictures.slots[view.picture];
+        image-fit: contain;
+        accessible-role: none;
+    }
+    if view.shows == PreviewShows.empty || view.shows == PreviewShows.failed: VerticalLayout {
+        alignment: center;
+        spacing: Size.space-s;
+        padding: Size.space-l;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            alignment: center;
+            Icon {
+                source: Icons.video-camera-slash-fill;
+                size: Size.icon-l;
+                tint: Colors.content-muted;
+            }
+        }
+        Label {
+            text: view.said;
+            look: view.shows == PreviewShows.failed ? Type.body-strong : Type.small;
+            color: view.shows == PreviewShows.failed ? Colors.content-primary : Colors.content-muted;
+            horizontal-alignment: center;
+        }
+    }
+    if view.shows == PreviewShows.starting: VerticalLayout {
+        alignment: center;
+        spacing: Size.space-s;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            alignment: center;
+            Spinner {
+                label: view.said;
+            }
+        }
+        QuietLine {
+            text: view.said;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// What the engine said about the devices, above the page.
+export component VoiceNotices inherits VerticalLayout {
+    spacing: Size.space-l-plus;
+    padding-bottom: Size.space-xl;
+    for notice[index] in VoiceSheet.view.notices: Callout {
+        view: notice;
+        dismissed => {
+            VoiceSheet.notice-dismissed(index);
+        }
+    }
+}
+
+/// The microphone's level, the gate's mark on it, and the test's button with what to do to see the bar.
+export component MicTestPart inherits VerticalLayout {
+    spacing: Size.space-xs;
+    if VoiceSheet.view.meter.failed == "": HorizontalLayout {
+        spacing: Size.space-s;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            LevelMeter {
+                level: VoiceSheet.view.meter.level;
+                marked: VoiceSheet.view.meter.marked;
+                mark: VoiceSheet.view.meter.mark;
+            }
+        }
+        if VoiceSheet.view.meter.figure != "": Label {
+            text: VoiceSheet.view.meter.figure;
+            look: Type.mono;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+        }
+        Button {
+            text: VoiceSheet.view.meter.test;
+            size: ButtonHeight.compact;
+            enabled: VoiceSheet.view.meter.testable;
+            clicked => {
+                VoiceSheet.did(VoiceDid.test-microphone);
+            }
+        }
+    }
+    if VoiceSheet.view.meter.failed == "": QuietLine {
+        text: VoiceSheet.view.meter.hint;
+    }
+    if VoiceSheet.view.meter.failed != "": Callout {
+        view: { shown: true, tone: Tone.danger, title: "", said: VoiceSheet.view.meter.failed, urgent: true, action: "", dismissable: false, dismiss: "" };
+    }
+}
+
+/// The camera's picture, and the test's button under it while no call sends the camera.
+export component CameraTestPart inherits VerticalLayout {
+    spacing: Size.space-s;
+    Preview {
+        view: VoiceSheet.view.preview;
+    }
+    if VoiceSheet.view.preview.test != "": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: VoiceSheet.view.preview.test;
+            variant: ButtonVariant.primary;
+            enabled: VoiceSheet.view.preview.testable;
+            clicked => {
+                VoiceSheet.did(VoiceDid.test-camera);
+            }
+        }
+    }
+}

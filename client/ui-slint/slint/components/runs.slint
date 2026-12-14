@@ -1,0 +1,51 @@
+// A sentence set in runs: some of its words bold, or bold in the danger ink, wherever the catalog places them.
+
+import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
+
+/// How one run of a sentence is set.
+export enum RunStyle {
+    /// As the words around it.
+    plain,
+    /// Bold.
+    strong,
+    /// Bold in the danger ink.
+    danger,
+}
+
+/// A stretch of a sentence in one style, as Rust says it.
+export struct RunView {
+    /// Its words.
+    text: string,
+    /// How it is set.
+    style: RunStyle,
+}
+
+/// A sentence in at most seven runs (the catalog build holds a message to three styled words), wrapping at the width
+/// it is given. Every run is plain text to Slint: a name in it is never read as markup.
+export component Runs inherits StyledText {
+    /// The runs, in order.
+    in property <[RunView]> runs;
+    /// The sentence as plain words, which a screen reader is given.
+    in property <string> said;
+    /// How the words are set.
+    in property <TypeLook> look: Type.body;
+    /// The ink of the plain and strong runs.
+    in property <color> base: Colors.content-primary;
+    // The design check reads the colour each text declares, as `Label`'s does.
+    @testable private property <brush> ink: self.default-color;
+    default-font-size: look.size;
+    default-font-family: look.family;
+    default-color: base;
+    accessible-role: AccessibleRole.text;
+    accessible-label: said;
+    pure function piece(run: RunView) -> styled-text {
+        if run.style == RunStyle.strong {
+            return @markdown("**\{run.text}**");
+        }
+        if run.style == RunStyle.danger {
+            return @markdown("**<font color=\"\{Colors.status-danger-text}\">\{run.text}</font>**");
+        }
+        return @markdown("\{run.text}");
+    }
+    text: @markdown("\{piece(runs[0])}\{piece(runs[1])}\{piece(runs[2])}\{piece(runs[3])}\{piece(runs[4])}\{piece(runs[5])}\{piece(runs[6])}");
+}

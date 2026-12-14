@@ -1,0 +1,188 @@
+// The Add favorite channels dialog: a search, the server whose channels are listed, whether muted ones are left out,
+// and under their categories each channel with the button that adds it to Favourites or takes it away.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { CheckRow } from "../components/check_row.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { MenuChoice } from "../components/menu.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { Select } from "../components/select.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { SearchField } from "../components/forms/search_field.slint";
+
+/// A row of the dialog's list, as Rust says it.
+export struct AddFavouriteRowView {
+    /// A category's heading, over the channels that follow.
+    heading: bool,
+    /// The heading's words, or the channel's name.
+    text: string,
+    /// The channel is a voice channel.
+    voice: bool,
+    /// The channel is in Favourites: its button takes it away.
+    starred: bool,
+}
+
+/// The dialog, as Rust says it.
+export struct AddFavouritesFormView {
+    /// The search field's name and placeholder, and what is typed.
+    search-label: string,
+    search: string,
+    /// The server field's name, what it shows, its choices and whether its list is open.
+    server-label: string,
+    server-shown: string,
+    servers: [MenuChoice],
+    choosing: bool,
+    /// Whether a server is chosen, so the rest shows.
+    has-server: bool,
+    /// "Hide muted channels", and whether it is ticked.
+    hide-label: string,
+    hide: bool,
+    /// The list.
+    rows: [AddFavouriteRowView],
+    /// What the list says while it has no channel.
+    empty: string,
+    /// The buttons' words.
+    add-label: string,
+    remove-label: string,
+    /// The search field's ✕'s name.
+    clear-label: string,
+}
+
+/// The dialog's view, and what a person does in it.
+export global AddFavouritesForm {
+    /// What it shows now.
+    in property <AddFavouritesFormView> view;
+    callback typed(text: string);
+    callback choosing();
+    callback close-choosing();
+    callback chose(index: int);
+    callback hide();
+    /// A channel's button, by its place in the rows.
+    callback toggled(index: int);
+    callback close();
+}
+
+/// One channel: its kind's glyph, its name, and Add or Remove.
+component ChannelLine inherits HorizontalLayout {
+    in property <AddFavouriteRowView> item;
+    callback toggled();
+    padding: Size.space-s;
+    spacing: Size.space-s;
+    Icon {
+        source: item.voice ? Icons.speaker-high-fill : Icons.hash-bold;
+        size: Size.icon-bar;
+        tint: Colors.content-muted;
+        y: (parent.height - self.height) / 2;
+    }
+    Label {
+        horizontal-stretch: 1;
+        text: item.text;
+        look: Type.label;
+        color: Colors.content-primary;
+        wrap: no-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Button {
+        text: item.starred ? AddFavouritesForm.view.remove-label : AddFavouritesForm.view.add-label;
+        variant: item.starred ? ButtonVariant.secondary : ButtonVariant.primary;
+        size: ButtonHeight.small;
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+/// The dialog.
+export component AddFavouritesDialog inherits Dialog {
+    close => {
+        AddFavouritesForm.close();
+    }
+    outside => {
+        AddFavouritesForm.close();
+    }
+    SearchField {
+        text: AddFavouritesForm.view.search;
+        label: AddFavouritesForm.view.search-label;
+        placeholder: AddFavouritesForm.view.search-label;
+        clear: AddFavouritesForm.view.clear-label;
+        takes-focus: true;
+        edited(text) => {
+            AddFavouritesForm.typed(text);
+        }
+        cleared => {
+            AddFavouritesForm.typed("");
+        }
+    }
+    NamedField {
+        name: AddFavouritesForm.view.server-label;
+        Select {
+            label: AddFavouritesForm.view.server-label;
+            shown: AddFavouritesForm.view.server-shown;
+            choices: AddFavouritesForm.view.servers;
+            open: AddFavouritesForm.view.choosing;
+            toggle => {
+                AddFavouritesForm.choosing();
+            }
+            dismissed => {
+                AddFavouritesForm.close-choosing();
+            }
+            chose(index) => {
+                AddFavouritesForm.chose(index);
+            }
+        }
+    }
+    if AddFavouritesForm.view.has-server: CheckRow {
+        text: AddFavouritesForm.view.hide-label;
+        on: AddFavouritesForm.view.hide;
+        small: true;
+        toggled => {
+            AddFavouritesForm.hide();
+        }
+    }
+    if AddFavouritesForm.view.has-server: ScrollArea {
+        height: Size.favourite-add-list;
+        accessible-role: list;
+        accessible-label: AddFavouritesForm.view.server-shown;
+        fill-height: false;
+        VerticalLayout {
+            spacing: Size.space-xxs;
+            if AddFavouritesForm.view.rows.length == 0: VerticalLayout {
+                padding-top: Size.space-l;
+                padding-bottom: Size.space-l;
+                Label {
+                    text: AddFavouritesForm.view.empty;
+                    look: Type.small;
+                    color: Colors.content-tertiary;
+                    horizontal-alignment: center;
+                }
+            }
+            for row[index] in AddFavouritesForm.view.rows: VerticalLayout {
+                if row.heading: HorizontalLayout {
+                    padding-top: Size.space-s;
+                    padding-left: Size.space-s;
+                    padding-right: Size.space-s;
+                    padding-bottom: Size.space-xs;
+                    Label {
+                        text: row.text;
+                        look: Type.section;
+                        color: Colors.content-tertiary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+                if !row.heading: ChannelLine {
+                    item: row;
+                    toggled => {
+                        AddFavouritesForm.toggled(index);
+                    }
+                }
+            }
+        }
+    }
+}

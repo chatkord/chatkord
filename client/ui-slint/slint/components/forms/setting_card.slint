@@ -1,0 +1,38 @@
+// A card of settings rows.
+
+import { Size } from "@tokens/tokens.slint";
+import { FormCard } from "../panel.slint";
+import { SettingRow } from "form_row.slint";
+import { Switch } from "../switch.slint";
+
+/// A card whose rows (`@children`) stand one under another, inset from its sides.
+export component SettingCard inherits FormCard {
+    VerticalLayout {
+        padding-left: Size.row-inset;
+        padding-right: Size.row-inset;
+        @children
+    }
+}
+
+/// A settings page's rows (`@children`), flat, one under another.
+export component SettingGroup inherits VerticalLayout {
+    spacing: Size.space-l + Size.space-xs;
+}
+
+/// A row of a card with a switch at its end.
+export component SwitchRow inherits SettingRow {
+    /// Whether it is on.
+    in property <bool> on;
+    /// Whether it can be changed now.
+    in property <bool> enabled: true;
+    /// The switch pressed.
+    callback toggled();
+    Switch {
+        on: root.on;
+        label: root.title;
+        enabled: root.enabled;
+        toggled => {
+            root.toggled();
+        }
+    }
+}

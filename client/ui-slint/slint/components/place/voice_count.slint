@@ -1,0 +1,67 @@
+// A voice channel's members against its limit: two cells, the members' and the limit's, the limit's on the selected
+// ground with its slanted edge reaching into the first.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+
+/// The count of a voice channel's room, "03" and "05": `users` and `limit` are as Rust writes them, and `label` what a
+/// screen reader says of the two.
+export component VoiceCount inherits Rectangle {
+    /// The members in the room, as written.
+    in property <string> users;
+    /// The most the room holds, as written.
+    in property <string> limit;
+    /// What a screen reader says.
+    in property <string> label;
+    width: Size.voice-count-users + Size.voice-count-limit + 2 * Size.border-width;
+    height: Size.voice-count-height;
+    border-radius: Size.radius-s;
+    background: Colors.surface-raised;
+    clip: true;
+    accessible-role: AccessibleRole.text;
+    accessible-label: label == "" ? users + "/" + limit : label;
+    // The cells lie one border's width in, on the whole's own ground: the edge is there but clear.
+    Rectangle {
+        x: Size.border-width;
+        y: Size.border-width;
+        width: Size.voice-count-users + Size.voice-count-limit;
+        height: parent.height - 2 * Size.border-width;
+        Rectangle {
+            x: Size.voice-count-users;
+            width: Size.voice-count-limit;
+            background: Colors.surface-pressed;
+        }
+        // The limit's slanted edge: its foot reaches the notch's width into the members' cell.
+        Path {
+            x: Size.voice-count-users - Size.voice-count-notch;
+            width: Size.voice-count-notch;
+            height: parent.height;
+            viewbox-width: 1;
+            viewbox-height: 1;
+            commands: "M 1 0 L 1 1 L 0 1 Z";
+            fill: Colors.surface-pressed;
+        }
+        Label {
+            x: 0;
+            width: Size.voice-count-users;
+            height: parent.height;
+            text: users;
+            look: Type.voice-count;
+            color: Colors.content-tertiary;
+            horizontal-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        Label {
+            x: Size.voice-count-users;
+            width: Size.voice-count-limit;
+            height: parent.height;
+            text: limit;
+            look: Type.voice-count;
+            color: Colors.content-tertiary;
+            horizontal-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}

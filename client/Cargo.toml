@@ -1,0 +1,137 @@
+[workspace]
+resolver = "3"
+members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch", "ui-slint", "ui", "app", "desktop"]
+# The window and its hosts link the whole engine and Slint's renderer; `cargo build` and `cargo test` at the root leave
+# them to `-p desktop` and `--workspace`.
+default-members = ["webrtc", "rtc", "channel", "terms", "words", "choices", "link", "clock", "capture", "sound", "e2e", "media", "net", "pw", "share", "platform", "errands", "design", "chat", "screens", "picture", "portrait", "notices", "call", "cli", "testserver", "tier", "update", "fetch"]
+
+[workspace.package]
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+proto = { path = "../protocol/proto" }
+report = { path = "../protocol/report" }
+csscolorparser = { version = "0.9.2", default-features = false, features = ["named-colors"] }
+ffmpeg-sys-next = { version = "9.1.1", default-features = false }
+ash = { version = "=0.38.0", default-features = false }
+ashpd = { version = "0.13.13", default-features = false }
+fluent-syntax = "0.12.0"
+futures-util = { version = "0.3.34", default-features = false }
+http-body-util = "0.1.5"
+hyper = { version = "1.12.0", default-features = false }
+hyper-util = { version = "0.1.21", default-features = false }
+image = { version = "0.25.10", default-features = false }
+jiff = { version = "1.0.0", default-features = false }
+keyring-core = "1.0.1"
+libspa = "=0.10.1"
+libwebrtc = "=0.4.1"
+pollster = "1.0.1"
+rcgen = { version = "0.14.10", default-features = false }
+ring = "0.17.14"
+rustix = { version = "1.1.6", default-features = false }
+rustls = { version = "0.23.46", default-features = false }
+serde = "1.0.229"
+serde_json = "1.0.154"
+tokio = "1.54.1"
+tokio-rustls = { version = "0.26.6", default-features = false }
+tracing = "0.1.44"
+windows = "0.62.2"
+windows-core = "0.62.2"
+windows-sys = "0.61.2"
+zbus = { version = "5.19.0", default-features = false }
+zeroize = "1.9.1"
+
+# The window, one UI on every system. `~1.19`: its wgpu and winit integration is unstable API that may change in a
+# minor release, so a bump is deliberate. Taken under its GPL-3.0-only option.
+slint = { version = "~1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+slint-build = "~1.19.1"
+i-slint-backend-testing = "=1.19.1"
+# The harness reads where an open popup shows from the window, which the testing backend does not say.
+i-slint-core = "=1.19.1"
+
+# Each git pin and the published release that retires it; scripts/deps/released.py fails once that release is out.
+[workspace.metadata.retired-by]
+
+# The pinned engine crates plus patches/webrtc: scripts/deps/webrtc.sh unpacks them against the checksums it states,
+# since the patched lock entries carry none.
+[patch.crates-io]
+libwebrtc = { path = "../build/deps-src/webrtc/patched/libwebrtc" }
+webrtc-sys = { path = "../build/deps-src/webrtc/patched/webrtc-sys" }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unnameable_types = "warn"
+# cargo-fuzz builds every crate with `--cfg fuzzing`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
+unsafe_op_in_unsafe_fn = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+undocumented_unsafe_blocks = "warn"
+allow_attributes_without_reason = "warn"
+todo = "warn"
+unimplemented = "warn"
+unreachable = "warn"
+dbg_macro = "warn"
+exit = "warn"
+mem_forget = "warn"
+large_futures = "warn"
+large_stack_arrays = "warn"
+unnecessary_safety_comment = "warn"
+string_slice = "warn"
+needless_pass_by_value = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+borrow_as_ptr = "warn"
+ptr_as_ptr = "warn"
+ptr_cast_constness = "warn"
+as_ptr_cast_mut = "warn"
+multiple_unsafe_ops_per_block = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+cast_lossless = "warn"
+allow_attributes = "warn"
+
+# A test binary links the engine and FFmpeg statically and with debug info was about 530 MB, 103 GB of target/ on
+# one machine; `strip` drops the C++ engine's own debug sections at the link, which `debug` cannot reach.
+[profile.dev]
+debug = false
+strip = "debuginfo"
+
+# A little optimisation on Slint's code and the window's, both needed: the ui tests run in 31 s, unoptimised 339 s
+# (each alone gained nothing; opt-level 2 on dependencies gained nothing over 1).
+[profile.dev.package."*"]
+opt-level = 1
+
+# The window's generated code in fewer units: its one rustc 6.0 GB and 124 s against 6.4 GB and 131 s at the default.
+[profile.dev.package.ui-slint]
+codegen-units = 16
+opt-level = 1
+
+[profile.dev.package.ui]
+opt-level = 1
+
+# `design`'s tests search a palette for every accent on the hue circle: 23 s of the gate unoptimised, about 3 s here.
+[profile.dev.package.design]
+opt-level = 3
+
+# Unoptimised, the build script overflows a Windows main thread's 1 MB stack (STATUS_STACK_OVERFLOW). A build script
+# is unoptimised in release too (cargo's `build-override`), so both profiles name it.
+[profile.dev.package.ffmpeg-sys-next]
+opt-level = 3
+
+# One unit, linked whole: the shipped window 18 % smaller and its software render 3 % faster, for about 80 s more
+# on a clean release build (measured on Machine A).
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# Its symbol tables were 12,025,387 B of the release window, and nothing reads a symbol at run time.
+strip = "symbols"
+
+[profile.release.package.ffmpeg-sys-next]
+opt-level = 3

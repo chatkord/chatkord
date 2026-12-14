@@ -1,0 +1,35 @@
+// A word on a pill in a colour of its news: Live on a seat or a call card. `design`'s `BadgeLook` gives it its colours
+// and room, set in `Type.badge`.
+
+import { Size, Type } from "@tokens/tokens.slint";
+import { BadgeLook, BadgeLooks, Presence } from "@tokens/looks.slint";
+import { Label } from "label.slint";
+import { Tip } from "tip.slint";
+
+/// The pill: `word` as Rust says it, in the colours of `presence`.
+export component Badge inherits Rectangle {
+    /// What the badge is news of, which gives its colours.
+    in property <Presence> presence;
+    /// Its word, already in the case it is shown in.
+    in property <string> word;
+    /// What it says while the pointer rests on it; none shows while empty.
+    in property <string> tip;
+    property <BadgeLook> paint: BadgeLooks.badge(presence);
+    width: letters.preferred-width + 2 * paint.pad-x;
+    height: letters.preferred-height + 2 * paint.pad-y;
+    border-radius: self.height / 2;
+    background: paint.fill;
+    accessible-role: none;
+    letters := Label {
+        x: root.paint.pad-x;
+        y: root.paint.pad-y;
+        text: root.word;
+        look: Type.badge;
+        color: root.paint.text;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Tip {
+        text: root.tip;
+    }
+}

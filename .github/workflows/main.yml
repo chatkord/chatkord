@@ -1,0 +1,163 @@
+name: main
+
+# What reaches main is released only once the commit's tree is one CI's gate passed (scripts/ci/gated.py: no run, only
+# the results of the pull request's). release-please keeps a release pull request open from the Conventional Commits
+# on main; merging it tags `v<version>`, and the client's packages are built from the commit the release names, then
+# attached to its GitHub Release with their sums and the update manifest, signed by sign.yml with the `release`
+# environment's key.
+# A tag pushed with GITHUB_TOKEN starts no workflow, which is why the packages are
+# jobs here and not workflows of their own.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run per push, in order: a release must not be made by a run that a newer push has overtaken.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  gated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - run: python3 scripts/ci/gated.py "$GITHUB_SHA"
+
+  # Keeps the release pull request open; it never tags.
+  release-pr:
+    needs: gated
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+          skip-github-release: true
+
+  # Tags a merged release pull request, only once this push is gated: a tag is never moved.
+  release:
+    needs: gated
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          target-branch: main
+          skip-github-pull-request: true
+      # The release must name the commit this run is gated on.
+      - name: Check the release's commit
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          TAGGED: ${{ steps.release.outputs.sha }}
+        run: |
+          if [[ "$TAGGED" != "$GITHUB_SHA" ]]; then echo "::error::the release tags $TAGGED, this run is $GITHUB_SHA"; exit 1; fi
+      # The packages carry the tag's version, computed once here for both.
+      - name: The release's version
+        id: version
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+  # Each package waits for the release, which is checked to name this run's commit.
+  package:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/package.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      channel: stable
+      version: ${{ needs.release.outputs.version }}
+
+  sign:
+    needs: [release, package]
+    uses: ./.github/workflows/sign.yml
+    permissions:
+      contents: read
+    with:
+      environment: release
+      tag: ${{ needs.release.outputs.tag }}
+    secrets:
+      CHATKORD_RELEASE_KEY: ${{ secrets.CHATKORD_RELEASE_KEY }}
+
+  # The packages, their sums and the signed manifest attached to the release; a client reads the manifest, then its
+  # signature, so the signature is there first.
+  publish-client:
+    needs: [release, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      - name: Attach the packages, their sums and the signed manifest
+        run: |
+          shopt -s nullglob
+          packages=(dist/*.AppImage dist/*.exe)
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${packages[@]}" dist/SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/latest.json.sig
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/latest.json
+
+  # The release commit (version.txt, CHANGELOG.md) lands on main only; a pull request brings it to develop.
+  sync:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # `gh pr create` reads the repository before it opens the pull request.
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - name: Open main -> develop
+        run: |
+          gh pr create --repo "$GITHUB_REPOSITORY" --base develop --head main \
+            --title "chore: bring $TAG to develop" \
+            --body "Merges the release commit of $TAG (version.txt, CHANGELOG.md) back into develop. Merge with a merge commit."

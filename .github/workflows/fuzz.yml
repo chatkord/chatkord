@@ -1,0 +1,72 @@
+name: fuzz
+
+# The parsers an untrusted peer feeds, fuzzed once a month: every target of the fuzz workspace for five minutes in the
+# builder, and the software decoder's stream again under AddressSanitizer (`mise run sanitize fuzz`, which holds the C
+# FFmpeg is). Never a gate stage and never on a pull request (the gate lints the targets and replays their seeds); a
+# finding fails the run and its input is in the log. The 8th, a week after the caches' cold run, so the two do not share
+# a day.
+on:
+  schedule:
+    - cron: "29 3 8 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  builder:
+    uses: ./.github/workflows/builder.yml
+    permissions:
+      contents: read
+      packages: write
+
+  fuzz:
+    needs: builder
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: read
+    env:
+      CHATKORD_CONTAINER: docker
+      IMAGE: ${{ needs.builder.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Free the runner's disk
+        run: scripts/ci/free-disk.sh
+      - name: Log in to GHCR and pull the builder
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull "$IMAGE"
+      - run: echo "CHATKORD_BUILDER=${IMAGE%:*}" >> "$GITHUB_ENV"
+      - name: Fuzz every target for five minutes
+        run: scripts/ci/builder.sh run scripts/gate/fuzz.sh "" 300
+
+  address:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          cache: false
+      - name: Free the runner's disk
+        run: scripts/ci/free-disk.sh
+      - name: AddressSanitizer's runtime
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang libclang-rt-dev
+      - name: Fuzz the decoder's stream under AddressSanitizer for five minutes
+        run: mise run sanitize fuzz 300

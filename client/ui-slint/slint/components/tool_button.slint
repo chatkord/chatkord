@@ -1,0 +1,83 @@
+// A header's glyph button: round, no fill in any state, its ink alone says where it stands.
+
+import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { Opens } from "opens.slint";
+import { Tip } from "tip.slint";
+
+/// A toolbar button of a header: `Size.hit-target` round, its glyph `Size.icon-l` in muted ink, primary
+/// under the pointer and while `selected`, the name as its tooltip, and half-dim while it cannot be pressed.
+export component ToolButton inherits Rectangle {
+    /// Its name: what a screen reader says and its tooltip says.
+    in property <string> text;
+    /// Its glyph.
+    in property <image> icon;
+    /// What it stands for is on: set, open or shown.
+    in property <bool> selected;
+    /// Whether it does something now.
+    in property <bool> enabled: true;
+    /// What it opens over the window, and whether that is open now.
+    in property <Opens> opens: Opens.none;
+    /// Pressed.
+    callback clicked();
+
+    out property <bool> has-focus: scope.has-focus;
+
+    width: Size.hit-target;
+    height: Size.hit-target;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-checkable: opens == Opens.none && selected;
+    accessible-checked: selected;
+    accessible-expandable: opens != Opens.none;
+    accessible-expanded: opens == Opens.open;
+    accessible-action-default => {
+        if enabled {
+            root.clicked();
+        }
+    }
+    forward-focus: scope;
+
+    dim := Rectangle {
+        opacity: enabled ? 1 : Size.control-dim;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: Size.icon-l;
+            tint: enabled && (selected || touch.has-hover) ? Colors.content-primary : Colors.content-muted;
+            animate tint {
+                duration: Motion.reduced ? 0ms : Time.tool-change;
+                easing: ease;
+            }
+        }
+    }
+    Tip {
+        hover: touch.has-hover;
+        text: root.text;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.height / 2;
+    }
+}

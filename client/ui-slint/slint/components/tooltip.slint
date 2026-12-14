@@ -1,0 +1,71 @@
+// What a tooltip looks like; `TipLayer` places it and `Tip` times it.
+
+import { Colors, Shadows, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Icon } from "icon.slint";
+import { Label } from "label.slint";
+
+/// A tooltip's box on the overlay surface, its edge, shadow and padding round whatever it holds: every tooltip's
+/// content is drawn in one.
+export component TooltipFrame inherits Rectangle {
+    /// The danger tooltip: a refusal or a failure, on its own ground and edge.
+    in property <bool> danger;
+    background: danger ? Colors.shell-tip-danger-fill : Colors.surface-overlay;
+    border-radius: Size.radius-l;
+    border-width: Size.border-width;
+    border-color: danger ? Colors.shell-tip-danger-edge : Colors.border-subtle;
+    drop-shadow-offset-y: Shadows.tooltip[0].offset-y;
+    drop-shadow-blur: Shadows.tooltip[0].blur;
+    drop-shadow-color: Shadows.tooltip[0].color;
+    HorizontalLayout {
+        padding-left: Size.tooltip-pad-x;
+        padding-right: Size.tooltip-pad-x;
+        padding-top: Size.tooltip-pad-y;
+        padding-bottom: Size.tooltip-pad-y;
+        @children
+    }
+}
+
+/// A tooltip's bubble: a control's name on the overlay surface.
+export component TooltipBubble {
+    /// What it says, and whether it is a danger tooltip.
+    in property <string> text;
+    in property <bool> danger;
+    /// The bubble of an alt text: wider, its new lines kept.
+    in property <bool> wide;
+    TooltipFrame {
+        danger: root.danger;
+        Label {
+            text: root.text;
+            look: Type.label;
+            color: root.danger ? Colors.shell-tip-danger-text : Colors.content-primary;
+            max-width: root.wide ? Size.tooltip-alt-most : Size.tooltip-most;
+        }
+    }
+}
+
+/// The bubble of a link's whole address: a warning mark before it, broken wherever it must.
+export component AddressBubble {
+    /// The address.
+    in property <string> text;
+    TooltipFrame {
+        HorizontalLayout {
+            spacing: Size.space-xs;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.warning-fill;
+                    size: Size.icon-s;
+                    tint: Colors.status-warning-text;
+                }
+            }
+            Label {
+                text: root.text;
+                look: Type.label;
+                wrap: char-wrap;
+                max-width: Size.tooltip-address-most - 2 * Size.tooltip-pad-x - Size.icon-s - Size.space-xs;
+            }
+        }
+    }
+}

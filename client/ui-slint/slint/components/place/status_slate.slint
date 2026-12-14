@@ -1,0 +1,165 @@
+// The status slate: what an area says when it has nothing else to show, an icon, a title, a line and its buttons.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Button } from "../button.slint";
+import { Icon } from "../icon.slint";
+import { Label } from "../label.slint";
+import { Spinner } from "../spinner.slint";
+import { Face, FaceView } from "person_face.slint";
+
+/// The icon a slate carries.
+export enum SlateMark {
+    /// A wait: the spinner alone.
+    waiting,
+    /// A server that does not answer.
+    offline,
+    /// Text channels.
+    channels,
+    /// Voice channels.
+    voice,
+    /// Threads.
+    threads,
+    /// Conversations.
+    conversations,
+    /// Categories.
+    categories,
+    /// Favourites.
+    favourites,
+    /// A failure.
+    failed,
+    /// A search.
+    search,
+    /// A server with no invite link.
+    invites,
+    /// A server with no webhook.
+    webhooks,
+    /// A server with no one banned.
+    bans,
+}
+
+/// How much of its area a slate takes.
+export enum SlateReach {
+    /// The whole of a settings page's list: at least 20rem.
+    page,
+    /// A panel of the window: all of its area.
+    panel,
+    /// Home's empty view: all of its area, a larger icon and title, tertiary words.
+    home,
+}
+
+/// A button of a slate as Rust says it.
+export struct OfferView {
+    /// Its words.
+    label: string,
+    /// The first offer is the accented one.
+    primary: bool,
+}
+
+/// A slate as Rust says it.
+export struct SlateView {
+    /// Whether there is a slate.
+    shown: bool,
+    /// How much of its area it takes.
+    reach: SlateReach,
+    /// Its icon.
+    mark: SlateMark,
+    /// Its title; empty for none.
+    title: string,
+    /// Its line; empty for none.
+    body: string,
+    /// Its buttons, the first accented.
+    offers: [OfferView],
+    /// What a screen reader says the wait is.
+    waiting: string,
+}
+
+/// A slate centred in its area, by its `view.reach`.
+export component StatusSlate inherits Rectangle {
+    /// What it shows.
+    in property <SlateView> view;
+    /// A person's picture in the icon's place, as a conversation's slate is of the one it is with.
+    in property <FaceView> face;
+    /// Whether the picture takes the icon's place.
+    in property <bool> pictured;
+    /// A button pressed, by its place in `view.offers`.
+    callback offered(index: int);
+    property <bool> home: view.reach == SlateReach.home;
+    min-height: view.reach == SlateReach.page ? Size.slate-full : 0px;
+    VerticalLayout {
+        alignment: center;
+        padding-top: home ? Size.space-xl : Size.space-s;
+        padding-bottom: home ? Size.space-xl : Size.space-s;
+        padding-left: home ? Size.space-xl : 0px;
+        padding-right: home ? Size.space-xl : 0px;
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                max-width: home ? Size.slate-home-text : Size.slate-text;
+                spacing: Size.space-m;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: home ? Size.slate-home-icon : Size.slate-icon;
+                        height: self.width;
+                        if pictured: Face {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            view: root.face;
+                            size: AvatarSize.profile;
+                            ground: Colors.surface-base;
+                        }
+                        if !pictured && view.mark == SlateMark.waiting: Spinner {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            tint: Colors.content-muted;
+                            label: view.waiting;
+                        }
+                        if !pictured && view.mark != SlateMark.waiting: Icon {
+                            width: parent.width;
+                            height: parent.height;
+                            source: view.mark == SlateMark.offline ? Icons.wifi-slash
+                                : view.mark == SlateMark.channels ? Icons.hash-bold
+                                : view.mark == SlateMark.voice ? Icons.speaker-high-fill
+                                : view.mark == SlateMark.threads ? Icons.chats
+                                : view.mark == SlateMark.conversations ? Icons.users-three-fill
+                                : view.mark == SlateMark.categories ? Icons.folder
+                                : view.mark == SlateMark.favourites ? Icons.star-fill
+                                : view.mark == SlateMark.invites ? Icons.user-plus
+                                : view.mark == SlateMark.webhooks ? Icons.robot-bold
+                                : view.mark == SlateMark.bans ? Icons.prohibit-bold
+                                : view.mark == SlateMark.search ? Icons.magnifying-glass-bold : Icons.warning-circle-fill;
+                            tint: home ? Colors.content-tertiary : Colors.content-muted;
+                        }
+                    }
+                }
+                if view.title != "": Label {
+                    text: view.title;
+                    look: home ? Type.slate-home-title : Type.slate-title;
+                    color: Colors.content-primary;
+                    horizontal-alignment: center;
+                }
+                if view.body != "": Label {
+                    text: view.body;
+                    look: Type.empty-note;
+                    color: home ? Colors.content-tertiary : Colors.content-muted;
+                    horizontal-alignment: center;
+                }
+                if view.offers.length > 0: HorizontalLayout {
+                    alignment: center;
+                    spacing: Size.space-m;
+                    padding-top: Size.space-s;
+                    for offer[index] in view.offers: Button {
+                        text: offer.label;
+                        variant: offer.primary ? ButtonVariant.primary : ButtonVariant.secondary;
+                        clicked => {
+                            root.offered(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,432 @@
+//! A channel's header: its toolbar in order, what each button sends, the toolbar in each state as the
+//! reference, and the channel's topic on its line and opened whole.
+
+use std::time::Instant;
+
+use i_slint_backend_testing::AccessibleRole;
+use screens::harness::{self, Clock, every_switch_on, with_favourites};
+use screens::{DiscussionMessage, FavouriteTarget, PlaceId, PlaceMessage, Roll, TalkMessage, Window, WindowMessage};
+use slint::platform::Key;
+use slint::{ComponentHandle as _, PhysicalSize};
+use ui::headless::{Drawn, Part};
+
+use crate::common::{control, focus_on, key, part_both, pressed, said, shown};
+
+const BUTTON: AccessibleRole = AccessibleRole::Button;
+const FIELD: AccessibleRole = AccessibleRole::TextInput;
+
+/// A header wide enough for every button and the search field at its widest.
+const WIDE: PhysicalSize = PhysicalSize::new(1280, 800);
+
+fn clock() -> Clock {
+    Clock(Instant::now())
+}
+
+/// Ada in #general at a server that offers it all, Favourites read.
+fn channel() -> (Window, PlaceId) {
+    let (mut window, owls) = harness::chatting(&clock());
+    every_switch_on(&mut window, &clock(), owls);
+    with_favourites(&mut window, &clock(), owls);
+    (window, owls)
+}
+
+/// The names of the buttons along the header, left to right, in the content's header.
+fn along(drawn: &Drawn) -> Vec<String> {
+    let frame = drawn.window.frame(drawn.shown.room());
+    let (left, right) = (frame.rail_room() + frame.pane_room(), frame.rail_room() + frame.pane_room() + frame.content);
+    let mut found: Vec<_> = crate::common::every(drawn, BUTTON)
+        .into_iter()
+        .chain(crate::common::every(drawn, FIELD))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .filter(|found| found.at.y + found.size.height <= design::PANE_HEADER_HEIGHT)
+        .filter(|found| found.at.x >= left && found.at.x + found.size.width <= right)
+        .collect();
+    found.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+    found.iter().map(|found| found.element.accessible_label().unwrap_or_default().to_string()).collect()
+}
+
+#[test]
+fn the_toolbar_stands_in_order_and_the_search_ends_it() {
+    let (window, _) = channel();
+    let drawn = shown(window);
+    let found = along(&drawn);
+    assert_eq!(
+        found[..5],
+        ["Notification settings", "Threads", "Pinned messages", "Add to favorites", "Hide members"],
+        "{found:?}"
+    );
+    assert!(found.get(5).is_some_and(|name| name.starts_with("Search")), "the search last: {found:?}");
+    assert_eq!(found.len(), 6);
+}
+
+#[test]
+fn each_button_sends_what_it_stands_for() {
+    let (window, owls) = channel();
+    let drawn = shown(window);
+    let general = harness::channel_id(harness::GENERAL);
+    let sent = |name: &str| pressed(&drawn, BUTTON, name);
+    assert!(
+        matches!(&sent("Notification settings")[..], [WindowMessage::BellMenu(at, channel)] if *at == owls && *channel == general)
+    );
+    assert!(matches!(
+        &sent("Threads")[..],
+        [WindowMessage::At(at, PlaceMessage::Talk(TalkMessage::Show(Roll::Threads)))] if *at == owls
+    ));
+    assert!(matches!(
+        &sent("Pinned messages")[..],
+        [WindowMessage::At(at, PlaceMessage::Discussion(DiscussionMessage::TogglePins))] if *at == owls
+    ));
+    assert!(matches!(
+        &sent("Add to favorites")[..],
+        [WindowMessage::Star(at, FavouriteTarget::Channel(channel))] if *at == owls && *channel == general
+    ));
+    assert!(matches!(&sent("Hide members")[..], [WindowMessage::ToggleMembers]));
+    let search =
+        format!("Search {}", drawn.window.open().map(|place| place.server().shown().to_string()).unwrap_or_default());
+    let field = control(&drawn, FIELD, &search);
+    crate::common::click(&drawn, field.centre);
+    assert!(focus_on(&drawn, FIELD, &search), "a press on the field focuses it");
+}
+
+#[test]
+fn the_bell_opens_the_notify_menu_under_it() {
+    let (window, _) = channel();
+    let mut drawn = shown(window);
+    let bell = control(&drawn, BUTTON, "Notification settings");
+    for message in pressed(&drawn, BUTTON, "Notification settings") {
+        crate::common::go(&mut drawn, message);
+    }
+    let menu = drawn.window.list_menu().expect("the channel's notify menu");
+    assert_eq!(menu.items.len(), 2, "the mute and the level");
+    let mute = control(&drawn, AccessibleRole::ListItem, &crate::fixtures::WORDS.phrase(words::Phrase::MuteChannel));
+    assert!(mute.at.y >= bell.at.y + bell.size.height, "under the bell: {:?} {:?}", mute.at, bell.at);
+}
+
+#[test]
+fn a_narrow_header_gives_up_the_bell_and_threads_and_the_search_is_a_button() {
+    let (window, _) = channel();
+    let drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(1000, 600));
+    let wide = along(&drawn);
+    assert!(wide.contains(&"Threads".to_owned()), "{wide:?}");
+    let (window, _) = channel();
+    let drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(699, 600));
+    let narrow = along(&drawn);
+    assert!(!narrow.contains(&"Threads".to_owned()), "{narrow:?}");
+    assert!(
+        narrow.iter().any(|name| name == "Pinned messages") && narrow.iter().any(|name| name.starts_with("Search"))
+    );
+}
+
+#[test]
+fn the_toolbar_is_the_reference_in_each_state_in_both_schemes() {
+    let last = |drawn: &Drawn| along(drawn).pop().expect("the search");
+    let check = |drawn: &mut Drawn, name: &str| {
+        let (first, search) = (along(drawn).remove(0), last(drawn));
+        let role = if crate::common::every(drawn, FIELD)
+            .iter()
+            .any(|found| found.element.accessible_label().as_deref() == Some(search.as_str()))
+        {
+            FIELD
+        } else {
+            BUTTON
+        };
+        part_both(drawn, &Part::control(BUTTON, &first).span(Part::control(role, &search)), name);
+    };
+    let (window, _) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, WIDE);
+    check(&mut drawn, "header-toolbar");
+
+    let (mut window, owls) = channel();
+    let general = harness::channel_id(harness::GENERAL);
+    let read = screens::NotifyMessage::Read(Ok(screens::Notifying::default()));
+    harness::tell(&mut window, &clock(), owls, PlaceMessage::Notify(read));
+    let key = screens::ListKey::Channel(general.clone());
+    window.update(WindowMessage::Star(owls, FavouriteTarget::Channel(general.clone())), clock().at());
+    window.update(WindowMessage::ListMenu(owls, key.clone()), clock().at());
+    window.update(
+        WindowMessage::ListPick(owls, key.clone(), screens::ListPick::Open(screens::ListSub::Mute)),
+        clock().at(),
+    );
+    window
+        .update(WindowMessage::ListPick(owls, key, screens::ListPick::MuteFor(screens::MuteFor::ALL[0])), clock().at());
+    harness::tell(&mut window, &clock(), owls, PlaceMessage::Discussion(DiscussionMessage::TogglePins));
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, WIDE);
+    check(&mut drawn, "header-toolbar-set");
+
+    let (window, _) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    check(&mut drawn, "header-toolbar-compact");
+    let (window, owls) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let at = |message| WindowMessage::At(owls, PlaceMessage::Search(message));
+    let magnifier = along(&drawn).pop().expect("the search");
+    crate::common::click(&drawn, control(&drawn, BUTTON, &magnifier).centre);
+    crate::common::go(&mut drawn, at(screens::SearchMessage::Type("from:ada dice".into())));
+    check(&mut drawn, "header-toolbar-compact-open");
+    let (window, owls) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, WIDE);
+    crate::common::go(
+        &mut drawn,
+        WindowMessage::At(owls, PlaceMessage::Search(screens::SearchMessage::Type("dice".into()))),
+    );
+    check(&mut drawn, "header-toolbar-typed");
+}
+
+/// A topic too long for a 1280 wide header.
+const LONG_TOPIC: &str = "Plans, games and late-night chat. Game night is every Friday at 21:00; post your picks in the ideas \
+                          channel by Thursday, and keep spoilers behind a spoiler tag so nobody's evening is ruined.";
+
+/// The content's header in #general with `topic` told, drawn at `size`.
+fn with_topic(topic: Option<&str>, size: PhysicalSize) -> (Drawn, PlaceId) {
+    let (mut window, owls) = channel();
+    harness::general_topic(&mut window, &clock(), owls, topic, 1);
+    (crate::common::drawn_in(window, design::Scheme::Dark, size), owls)
+}
+
+#[test]
+fn a_channels_topic_follows_its_name_behind_a_bullet_and_a_press_opens_it() {
+    let (drawn, owls) = with_topic(Some("Plans, **games** and late-night chat"), WIDE);
+    let topic = control(&drawn, BUTTON, "Plans, games and late-night chat");
+    let bell = control(&drawn, BUTTON, "Notification settings");
+    assert!(topic.at.y + topic.size.height <= design::PANE_HEADER_HEIGHT, "on the header's line");
+    assert!(topic.at.x + topic.size.width <= bell.at.x, "before the toolbar");
+    assert!(crate::common::texts(&drawn).iter().any(|text| text == "•"), "the bullet before it");
+    assert!(
+        matches!(&pressed(&drawn, BUTTON, "Plans, games and late-night chat")[..], [WindowMessage::OpenTopic(at)] if *at == owls)
+    );
+
+    let (drawn, _) = with_topic(None, WIDE);
+    assert!(!crate::common::texts(&drawn).iter().any(|text| text == "•"), "no topic, no bullet");
+}
+
+#[test]
+fn enter_or_space_on_the_topic_opens_it() {
+    for pressed_key in [Key::Return, Key::Space] {
+        let (drawn, owls) = with_topic(Some("Plans"), WIDE);
+        for _ in 0..80 {
+            if focus_on(&drawn, BUTTON, "Plans") {
+                break;
+            }
+            key(&drawn, Key::Tab);
+        }
+        assert!(focus_on(&drawn, BUTTON, "Plans"), "Tab reaches the topic");
+        drop(said(&drawn));
+        key(&drawn, pressed_key);
+        assert!(matches!(&said(&drawn)[..], [WindowMessage::OpenTopic(at)] if *at == owls), "{pressed_key:?}");
+    }
+}
+
+#[test]
+fn the_topic_is_the_reference_whole_and_cut_and_faded_in_both_schemes() {
+    let (mut drawn, _) = with_topic(Some("Game night"), WIDE);
+    part_both(&mut drawn, &Part::control(BUTTON, "Game night"), "header-topic");
+    let (mut drawn, _) = with_topic(Some(LONG_TOPIC), WIDE);
+    let topic = control(&drawn, BUTTON, LONG_TOPIC);
+    let bell = control(&drawn, BUTTON, "Notification settings");
+    assert!(topic.at.x + topic.size.width <= bell.at.x, "cut before the toolbar");
+    part_both(&mut drawn, &Part::control(BUTTON, LONG_TOPIC), "header-topic-cut");
+}
+
+#[test]
+fn the_topic_opens_whole_in_a_dialog_titled_by_its_channel() {
+    let (drawn, owls) = with_topic(Some("Plans, **games**"), WIDE);
+    let mut drawn = drawn;
+    crate::common::go(&mut drawn, WindowMessage::OpenTopic(owls));
+    assert!(crate::common::texts(&drawn).iter().any(|text| text == "#general"), "{:?}", crate::common::texts(&drawn));
+    assert!(crate::common::labels(&drawn).iter().any(|label| label.contains("Plans, games")), "the topic whole");
+    for message in pressed(&drawn, BUTTON, &crate::fixtures::WORDS.phrase(words::Phrase::Close)) {
+        crate::common::go(&mut drawn, message);
+    }
+    assert!(drawn.window.topic_dialog().is_none(), "its close");
+}
+
+#[test]
+fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_focused_or_holds_text() {
+    let (window, owls) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let magnifier = along(&drawn).pop().expect("the search");
+    let field = |drawn: &Drawn| {
+        crate::common::every(drawn, FIELD)
+            .into_iter()
+            .filter(|found| found.element.accessible_label().as_deref() == Some(magnifier.as_str()))
+            .count()
+    };
+    assert_eq!(field(&drawn), 0, "the magnifier alone");
+    let button = control(&drawn, BUTTON, &magnifier);
+    assert!(pressed(&drawn, BUTTON, &magnifier).is_empty(), "the field opens in the header alone");
+    crate::common::settle(&mut drawn);
+    let field = control(&drawn, FIELD, &magnifier);
+    assert!(focus_on(&drawn, FIELD, &magnifier));
+    let frame = drawn.window.frame(drawn.shown.room());
+    let room = frame.content;
+    assert!((field.size.width - (244.0f32).min(room - 128.0)).abs() < 1.0, "{:?} in {room}", field.size);
+    assert!(
+        (field.at.x + field.size.width - (button.at.x + button.size.width)).abs() < 1.0,
+        "it ends where the button did: {:?} {:?}",
+        field.at,
+        button.at
+    );
+    let before = along(&drawn);
+    assert!(before.len() >= 2, "{before:?}");
+    let typed = WindowMessage::At(owls, PlaceMessage::Search(screens::SearchMessage::Type("dice".into())));
+    crate::common::go(&mut drawn, typed);
+    let elsewhere = crate::common::every(&drawn, FIELD)
+        .into_iter()
+        .find(|found| found.element.accessible_label().as_deref() != Some(magnifier.as_str()))
+        .expect("the composer");
+    crate::common::click(&drawn, elsewhere.centre);
+    crate::common::settle(&mut drawn);
+    assert!(!focus_on(&drawn, FIELD, &magnifier), "the composer took the focus");
+    assert_eq!(crate::common::all(&drawn, FIELD, &magnifier).len(), 1, "holding text, it stays open unfocused");
+}
+
+#[test]
+fn ctrl_f_where_no_field_is_shown_leaves_no_focus_for_a_field_shown_later() {
+    let (window, owls) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let magnifier = along(&drawn).pop().expect("the search");
+    let page = |message| WindowMessage::At(owls, PlaceMessage::Page(message));
+    crate::common::go(&mut drawn, page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
+    crate::common::chord(&drawn, Key::Control, "f");
+    for message in said(&drawn) {
+        crate::common::go(&mut drawn, message);
+    }
+    crate::common::go(&mut drawn, page(screens::PageMessage::CloseAccount));
+    assert!(crate::common::all(&drawn, FIELD, &magnifier).is_empty(), "the compact field stays shut");
+    assert!(!focus_on(&drawn, FIELD, &magnifier) && !focus_on(&drawn, BUTTON, &magnifier));
+}
+
+/// The window with Ada's server's people listed, its header's search field clicked into and `text` typed there as the
+/// field says it, the caret at its end.
+fn suggesting(text: &str, size: PhysicalSize) -> (Drawn, PlaceId, String) {
+    let (mut window, owls) = channel();
+    harness::people_listed(&mut window, &clock(), owls);
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, size);
+    let label = along(&drawn).pop().expect("the search");
+    if crate::common::all(&drawn, FIELD, &label).is_empty() {
+        crate::common::click(&drawn, control(&drawn, BUTTON, &label).centre);
+    } else {
+        crate::common::click(&drawn, control(&drawn, FIELD, &label).centre);
+    }
+    crate::common::settle(&mut drawn);
+    assert!(focus_on(&drawn, FIELD, &label), "the field has the focus");
+    let at = |message| WindowMessage::At(owls, PlaceMessage::Search(message));
+    crate::common::go(&mut drawn, at(screens::SearchMessage::Type(text.into())));
+    crate::common::go(&mut drawn, at(screens::SearchMessage::Caret(text.len())));
+    (drawn, owls, label)
+}
+
+/// What the window said to the model since it was last read, given to it.
+fn feed(drawn: &mut Drawn) {
+    for message in said(drawn) {
+        drop(drawn.window.update(message, crate::common::now()));
+    }
+    drawn.shown.show(&drawn.window);
+    crate::common::settle(drawn);
+    drop(said(drawn));
+}
+
+#[test]
+fn the_suggestions_are_the_reference_in_each_section_in_both_schemes() {
+    for (typed, heading, name) in [
+        ("", "Search filters", "header-suggest-filters"),
+        ("from:", "Users", "header-suggest-users"),
+        ("in:", "Channels", "header-suggest-channels"),
+        ("before:", "Date options", "header-suggest-dates"),
+        ("has:", "Values", "header-suggest-values"),
+    ] {
+        let (mut drawn, _, label) = suggesting(typed, WIDE);
+        let part = Part::control(FIELD, &label).span(Part::control(AccessibleRole::Groupbox, heading));
+        part_both(&mut drawn, &part, name);
+    }
+}
+
+#[test]
+fn a_compact_header_hangs_the_suggestions_under_the_opened_field() {
+    let (mut drawn, _, label) = suggesting("from:", PhysicalSize::new(520, 600));
+    let part = Part::control(FIELD, &label).span(Part::control(AccessibleRole::Groupbox, "Users"));
+    part_both(&mut drawn, &part, "header-suggest-compact");
+}
+
+#[test]
+fn the_suggestions_are_never_a_key_the_server_cannot_search_by_and_follow_the_word_under_the_caret() {
+    let (drawn, _, _) = suggesting("mentions:", WIDE);
+    for heading in ["Search filters", "Users", "Channels", "Date options", "Values"] {
+        assert!(crate::common::all(&drawn, AccessibleRole::Groupbox, heading).is_empty(), "{heading}");
+    }
+    let (drawn, _, _) = suggesting("fr", WIDE);
+    assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Search filters").len(), 1);
+    let rows = crate::common::all_of(&drawn, AccessibleRole::ListItem);
+    assert!(rows.iter().any(|row| row.element.accessible_label().as_deref() == Some("from:, a user")));
+}
+
+#[test]
+fn the_arrows_walk_enter_takes_and_escape_puts_the_list_away_before_it_clears() {
+    let (mut drawn, _, label) = suggesting("fr", WIDE);
+    let search = |drawn: &Drawn| screens::Place::search(&drawn.window.places()[0]).cloned().expect("a search");
+    let typed = |drawn: &Drawn| search(drawn).typed;
+    crate::common::key(&drawn, Key::DownArrow);
+    feed(&mut drawn);
+    assert_eq!(search(&drawn).reached, Some(0));
+    crate::common::key(&drawn, Key::Return);
+    feed(&mut drawn);
+    assert_eq!(typed(&drawn), "from:", "Enter took the entry the arrows reached");
+    assert!(focus_on(&drawn, FIELD, &label), "the focus stays in the field");
+    assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").len(), 1, "the members are offered");
+    crate::common::key(&drawn, Key::Escape);
+    feed(&mut drawn);
+    assert_eq!(typed(&drawn), "from:", "the first Escape puts the list away only");
+    assert!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").is_empty());
+    crate::common::key(&drawn, Key::Escape);
+    feed(&mut drawn);
+    assert_eq!(typed(&drawn), "", "the next clears the text");
+    assert!(focus_on(&drawn, FIELD, &label));
+    crate::common::key(&drawn, Key::Escape);
+    feed(&mut drawn);
+    assert!(focus_on(&drawn, FIELD, &label), "the empty field's list of keys goes first");
+    crate::common::key(&drawn, Key::Escape);
+    feed(&mut drawn);
+    assert!(!focus_on(&drawn, FIELD, &label), "and the one after leaves the field");
+}
+
+/// Where the card of suggestions stands from the focused field's bottom left.
+fn hung(drawn: &Drawn, label: &str, heading: &str) -> (f32, f32) {
+    let field = control(drawn, FIELD, label);
+    let card = control(drawn, AccessibleRole::Groupbox, heading);
+    (card.at.x - field.at.x, card.at.y - (field.at.y + field.size.height))
+}
+
+#[test]
+fn the_suggestions_follow_the_field_as_the_window_narrows() {
+    let (mut drawn, _, label) = suggesting("from:", WIDE);
+    let (wide_at, wide_hung) = (control(&drawn, FIELD, &label).at, hung(&drawn, &label, "Users"));
+    drawn.shown.component().window().set_size(PhysicalSize::new(1260, 800));
+    crate::common::settle(&mut drawn);
+    assert!(focus_on(&drawn, FIELD, &label), "the field keeps the focus");
+    assert!(control(&drawn, FIELD, &label).at.x < wide_at.x, "the field moved");
+    assert_eq!(hung(&drawn, &label, "Users"), wide_hung, "the card moved with it");
+}
+
+#[test]
+fn a_field_that_goes_while_it_has_the_focus_takes_its_suggestions_with_it() {
+    let (mut drawn, _, label) = suggesting("from:", WIDE);
+    assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").len(), 1);
+    drawn.shown.component().window().set_size(PhysicalSize::new(520, 600));
+    crate::common::settle(&mut drawn);
+    assert!(!focus_on(&drawn, FIELD, &label), "the compact field that took its place has no focus");
+    assert!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").is_empty(), "and no suggestions");
+}
+
+#[test]
+fn a_press_on_a_suggestion_takes_it_and_a_value_asks_the_search() {
+    let (mut drawn, _, _) = suggesting("dice from:b", WIDE);
+    let row = crate::common::all(&drawn, AccessibleRole::ListItem, "Bo")
+        .into_iter()
+        .find(|found| ui::headless::is_a(&found.element, "SuggestOption"))
+        .expect("Bo among the suggestions");
+    crate::common::click(&drawn, row.centre);
+    feed(&mut drawn);
+    let search = screens::Place::search(&drawn.window.places()[0]).cloned().expect("a search");
+    assert_eq!((search.typed.as_str(), search.open), ("dice from:Bo ", true));
+}

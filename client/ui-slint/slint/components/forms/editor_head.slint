@@ -1,0 +1,58 @@
+// The head of a list's editor: what is edited and the line under it, with its one action beside it or under it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { Label } from "../label.slint";
+
+/// The title, the line under it and a secondary action (Delete role, Remove override); where the room is narrow the
+/// action stands under the line.
+export component EditorHead inherits HorizontalLayout {
+    /// What is edited, and the line under it.
+    in property <string> title;
+    in property <string> note;
+    /// The action's words and the icon before them; empty words for none.
+    in property <string> action;
+    in property <image> action-icon;
+    /// Whether the room is narrow.
+    in property <bool> narrow;
+    /// The action pressed.
+    callback acted();
+    spacing: Size.space-m;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: root.narrow ? Size.space-s : Size.space-xs;
+        Label {
+            text: root.title;
+            look: Type.page-header;
+            accessible-role: AccessibleRole.text;
+        }
+        Label {
+            text: root.note;
+            look: Type.small;
+            color: Colors.content-muted;
+        }
+        if root.narrow && root.action != "": HorizontalLayout {
+            alignment: start;
+            Button {
+                text: root.action;
+                size: ButtonHeight.compact;
+                icon: root.action-icon;
+                clicked => {
+                    root.acted();
+                }
+            }
+        }
+    }
+    if !root.narrow && root.action != "": VerticalLayout {
+        alignment: center;
+        Button {
+            text: root.action;
+            size: ButtonHeight.compact;
+            icon: root.action-icon;
+            clicked => {
+                root.acted();
+            }
+        }
+    }
+}

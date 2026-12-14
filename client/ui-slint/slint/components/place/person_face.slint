@@ -1,0 +1,56 @@
+// A person's picture with the dot that says their status.
+
+import { Colors } from "@tokens/tokens.slint";
+import { AvatarLook, AvatarLooks, AvatarSize, StatusMark } from "@tokens/looks.slint";
+import { Avatar, AvatarView } from "../avatar.slint";
+import { StatusDot } from "../status_dot.slint";
+
+/// A person's picture and, where there is one, the mark of their status, as Rust says them.
+export struct FaceView {
+    /// The picture or the letters.
+    avatar: AvatarView,
+    /// Whether a status dot shows.
+    dot: bool,
+    /// Which status the dot marks.
+    mark: StatusMark,
+}
+
+/// A picture of `view` at `size`, its status dot at the lower right, set off from the picture by a ring in the colour
+/// of what it stands on.
+export component Face inherits Rectangle {
+    /// What it shows.
+    in property <FaceView> view;
+    /// How big the picture is.
+    in property <AvatarSize> size: AvatarSize.row;
+    /// The picture's side, where it is not the size's own.
+    in property <length> side: AvatarLooks.size(root.size).side;
+    /// The colour of what it stands on, which the dot's cuts show.
+    in property <color> ground: Colors.surface-base;
+    width: picture.width;
+    height: picture.height;
+    // The ring's outer half lies past the picture, where it is clipped.
+    clip: true;
+    picture := Avatar {
+        view: root.view.avatar;
+        size: root.size;
+        side: root.side;
+    }
+    // The dot's table is the size's; a picture drawn at another side scales it.
+    property <AvatarLook> look: AvatarLooks.size(root.size);
+    property <float> ratio: root.side / look.side;
+    if view.dot: Rectangle {
+        width: 2 * look.cut * ratio;
+        height: self.width;
+        x: parent.width - look.inset * ratio - look.cut * ratio;
+        y: parent.height - look.inset * ratio - look.cut * ratio;
+        border-radius: self.width / 2;
+        background: root.ground;
+    }
+    if view.dot: StatusDot {
+        mark: view.mark;
+        ground: root.ground;
+        size: look.dot * ratio;
+        x: parent.width - look.inset * ratio - self.width / 2;
+        y: parent.height - look.inset * ratio - self.height / 2;
+    }
+}

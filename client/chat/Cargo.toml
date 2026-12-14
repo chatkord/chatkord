@@ -1,0 +1,39 @@
+[package]
+name = "chat"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "A channel's messages as the client holds it: its messages, their bodies' styled runs, the rows a list shows, their heights, a draft; no toolkit, no OS"
+
+[dependencies]
+proto.workspace = true
+terms = { path = "../terms" }
+design = { path = "../design" }
+# A fenced block's text cut by its language's grammar into stretches of one class each, from Sublime's syntax
+# definitions; parsing only, with fancy-regex, which is Rust and bounds its backtracking: no Oniguruma to build, no
+# theme, no HTML. The latest release.
+syntect = { version = "5.3.0", default-features = false, features = ["parsing"] }
+# The syntax definitions bat curates, as syntect loads them (its default syntaxes lack TypeScript, TOML and more); no
+# regex engine of its own chosen: syntect's fancy one. The latest release.
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
+# A message's day and time where the person is, through their time zone's rules at that instant; the latest release.
+jiff = { workspace = true, features = ["std"] }
+# Which graphemes are Unicode's emoji, to draw each in the emoji font, and their shortcodes, names, groups and skin
+# tones for the picker and `:` completion; O(1) lookups in generated tables, its one dependency phf; MIT or
+# Apache-2.0 with the Unicode-3.0 data, the latest release.
+emojis = "0.9.1"
+
+[dev-dependencies]
+# The fuzz target's corpus.
+proto = { workspace = true, features = ["testing"] }
+
+# This thread's own processor time, so a budget test is not failed by the machine's load: the clock on Unix, the
+# thread's times on Windows; both already in the lock.
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["std", "time"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[lints]
+workspace = true

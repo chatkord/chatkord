@@ -1,0 +1,303 @@
+// The header of a pane, a column or a content area: its title and the buttons that end it, over one rule.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Divider } from "divider.slint";
+import { FocusRing } from "focus_ring.slint";
+import { Icon } from "icon.slint";
+import { IconButton } from "icon_button.slint";
+import { Label } from "label.slint";
+import { Face, FaceView } from "place/person_face.slint";
+
+/// The buttons that lead a pane's header: the one that opens the folded pane and the way back, where they are named.
+component PaneLead inherits HorizontalLayout {
+    in property <string> channels-name;
+    in property <string> back-name;
+    callback channels();
+    callback back();
+    spacing: Size.space-m - Size.space-xxs;
+    if channels-name != "": IconButton {
+        text: channels-name;
+        icon: Icons.list;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            root.channels();
+        }
+    }
+    if back-name != "": IconButton {
+        text: back-name;
+        icon: Icons.arrow-left-bold;
+        glyph-size: Size.icon-bar;
+        clicked => {
+            root.back();
+        }
+    }
+}
+
+/// A channel's topic after its name: a faint bullet, then the topic on one line, a button that opens it whole. Where
+/// the header is too narrow for it, it is cut `Size.header-topic-end` short of its end and fades into `ground`.
+component HeaderTopic inherits HorizontalLayout {
+    in property <string> topic;
+    in property <color> ground;
+    callback pressed();
+
+    horizontal-stretch: 1;
+    cross-axis-alignment: center;
+    padding-left: Size.header-topic-gap;
+    spacing: Size.header-topic-gap;
+    Label {
+        text: "•";
+        look: Type.message;
+        color: Colors.surface-hover;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    // The rest of the line is the topic's; only its words and the room kept after them are the button.
+    Rectangle {
+        horizontal-stretch: 1;
+        min-width: 0;
+        preferred-width: press.preferred-width;
+        height: line.preferred-height;
+        press := Rectangle {
+            property <bool> cut: self.preferred-width > parent.width;
+            x: 0;
+            preferred-width: line.preferred-width + Size.header-topic-end;
+            width: min(self.preferred-width, parent.width);
+            accessible-role: button;
+            accessible-label: root.topic;
+            accessible-action-default => {
+                root.pressed();
+            }
+            line := Label {
+                x: 0;
+                width: max(0px, parent.width - Size.header-topic-end);
+                text: root.topic;
+                look: Type.header-topic;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                overflow: clip;
+                accessible-role: none;
+            }
+            if press.cut: Rectangle {
+                x: parent.width - self.width;
+                width: min(Size.header-topic-fade, parent.width);
+                background: @linear-gradient(90deg, root.ground.with-alpha(0) 0%, root.ground 100%);
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.pressed();
+                }
+            }
+            scope := FocusScope {
+                focus-on-click: false;
+                key-pressed(event) => {
+                    if event.text == " " || event.text == Key.Return {
+                        root.pressed();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            FocusRing {
+                shown: scope.has-focus;
+                radius: Size.radius-s;
+            }
+        }
+    }
+}
+
+/// A pane header's glyph or picture, and its title over its subtitle.
+component PaneTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <bool> title-read;
+    in property <string> subtitle;
+    in property <image> glyph;
+    in property <string> glyph-label;
+    in property <FaceView> face;
+    in property <bool> pictured;
+    in property <length> gap;
+    in property <brush> tint;
+    in property <brush> shadow: transparent;
+    in property <string> topic;
+    in property <color> topic-ground;
+    callback topic-pressed();
+
+    horizontal-stretch: 1;
+    spacing: root.gap;
+    cross-axis-alignment: center;
+    if pictured: Face {
+        view: face;
+        size: AvatarSize.s;
+        ground: Colors.surface-chrome;
+    }
+    if glyph.width > 0 && glyph-label != "": Icon {
+        source: glyph;
+        size: Size.icon-s;
+        tint: Colors.content-muted;
+        accessible-role: image;
+        accessible-label: glyph-label;
+    }
+    if glyph.width > 0 && glyph-label == "": Icon {
+        source: glyph;
+        size: Size.icon-s;
+        tint: Colors.content-muted;
+    }
+    HorizontalLayout {
+    horizontal-stretch: 1;
+    VerticalLayout {
+        alignment: center;
+        // Beside a topic the name takes what it needs and the topic the rest.
+        horizontal-stretch: root.topic != "" ? 0 : 1;
+        if title-read: Label {
+            text: title;
+            look: Type.header-title;
+            color: root.tint;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+        // Slint takes a role only as a constant, so the unread title is its own element; its shadow is the same words
+        // a pixel lower, which a renderer draws as it draws text.
+        if !title-read: Rectangle {
+            preferred-height: read.preferred-height;
+            min-width: 0;
+            Label {
+                y: Size.border-width;
+                width: parent.width;
+                text: title;
+                look: Type.header-title;
+                color: root.shadow;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            read := Label {
+                width: parent.width;
+                text: title;
+                look: Type.header-title;
+                color: root.tint;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        if subtitle != "": Label {
+            text: subtitle;
+            look: Type.caption;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+    if root.topic != "": HeaderTopic {
+        topic: root.topic;
+        ground: root.topic-ground;
+        pressed => {
+            root.topic-pressed();
+        }
+    }
+    }
+}
+
+/// A pane's header, `Size.pane-header-height` tall with its rule drawn inside that height. It holds, in order: the
+/// button that opens a folded pane and the way back, where they are named; a glyph or a person's picture; the title and
+/// its subtitle; and what `@children` adds at the end (`IconButton`s with `glyph-size: Size.icon-bar`, set `tools-gap` apart, the
+/// last ending `end` from the edge).
+export component PaneHeader inherits Rectangle {
+    /// The title, which also names the header for a screen reader.
+    in property <string> title;
+    /// Whether a screen reader reads the title as text of its own; not where a control in the header is named by it.
+    in property <bool> title-read: true;
+    /// A smaller line under the title; empty for none.
+    in property <string> subtitle;
+    /// The glyph before the title; none where it has none.
+    in property <image> glyph;
+    /// What a screen reader says of the glyph, where it says something; empty for a mark that is only decoration.
+    in property <string> glyph-label;
+    /// The person's picture before the title, in place of a glyph.
+    in property <FaceView> face;
+    /// Whether the picture shows.
+    in property <bool> pictured;
+    /// The room between the glyph or picture and the title.
+    in property <length> glyph-gap: Size.space-m - Size.space-xxs;
+    /// What the title is drawn in.
+    in property <brush> title-tint: Colors.content-primary;
+    /// The shadow under the title where it is drawn over a picture; none by default.
+    in property <brush> title-shadow: transparent;
+    /// Whether the rule under it shows.
+    in property <bool> rule: true;
+    /// The room before whatever starts the header where nothing leads it: the column's side, which the frame decides.
+    in property <length> side: Size.space-l;
+    /// The name of the button that opens the folded pane; empty for none.
+    in property <string> channels-name;
+    /// The name of the button that goes back; empty for none.
+    in property <string> back-name;
+    /// The room after the last button, to the header's edge.
+    in property <length> end: Size.row-inset;
+    /// The room between the buttons that end the header.
+    in property <length> tools-gap: Size.space-xs;
+    /// A channel's topic after its title, on one line; empty for none.
+    in property <string> topic;
+    /// The ground the header stands on, which a cut topic fades into.
+    in property <color> topic-ground: Colors.surface-base;
+    /// The topic pressed, or Enter or Space on it.
+    callback topic-pressed();
+    /// The folded pane's button pressed.
+    callback channels();
+    /// The way back pressed.
+    callback back();
+
+    property <bool> leads: channels-name != "" || back-name != "";
+
+    height: Size.pane-header-height;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: title;
+
+    // Placed at 0 so the header's own width never follows what the buttons need: a toolbar reads that width.
+    HorizontalLayout {
+        x: 0;
+        padding-left: leads ? Size.row-inset : side;
+        padding-right: root.end;
+        padding-bottom: Size.border-width;
+        spacing: Size.space-m - Size.space-xxs;
+        cross-axis-alignment: center;
+        // Its conditional parts live in components of their own: this one is copied into each use for its children,
+        // and each condition in it with them.
+        if leads: PaneLead {
+            channels-name: root.channels-name;
+            back-name: root.back-name;
+            channels => {
+                root.channels();
+            }
+            back => {
+                root.back();
+            }
+        }
+        PaneTitle {
+            title: root.title;
+            title-read: root.title-read;
+            subtitle: root.subtitle;
+            glyph: root.glyph;
+            glyph-label: root.glyph-label;
+            face: root.face;
+            pictured: root.pictured;
+            gap: root.glyph-gap;
+            tint: root.title-tint;
+            shadow: root.title-shadow;
+            topic: root.topic;
+            topic-ground: root.topic-ground;
+            topic-pressed => {
+                root.topic-pressed();
+            }
+        }
+        HorizontalLayout {
+            spacing: root.tools-gap;
+            cross-axis-alignment: center;
+            @children
+        }
+    }
+    if root.rule: Divider {
+        y: parent.height - self.height;
+    }
+}

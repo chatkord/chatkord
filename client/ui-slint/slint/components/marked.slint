@@ -1,0 +1,36 @@
+// Words that keep their look: bold, italic, struck, underlined or code as the body set them.
+
+import { Colors, Type, TypeLook } from "@tokens/tokens.slint";
+
+/// A body's flattened words, as Rust says them with their styles, wrapping at the width they are given. A `StyledText`
+/// sets its lines at the font's own height, so a single line stands in the style's line as a `Label`'s does.
+/// A screen reader is given the words by what holds it, never by the runs.
+export component Marked inherits VerticalLayout {
+    /// The words with their styles.
+    in property <styled-text> words;
+    /// How the plain words are set.
+    in property <TypeLook> look: Type.body;
+    /// The ink of the words.
+    in property <color> base: Colors.content-primary;
+    // Each line keeps the font's own height, the style's line split above the first and below the last; a bound on the
+    // height would replace the wrapped lines' own.
+    property <length> natural: probe.font-metrics.ascent - probe.font-metrics.descent;
+    padding-top: max(0, (look.line-height - natural) / 2);
+    padding-bottom: self.padding-top;
+    probe := Text {
+        height: 0;
+        visible: false;
+        font-size: look.size;
+        font-family: look.family;
+        accessible-role: none;
+    }
+    StyledText {
+        // The design check reads the colour each text declares, as `Label`'s does.
+        @testable private property <brush> ink: self.default-color;
+        text: words;
+        default-font-size: look.size;
+        default-font-family: look.family;
+        default-color: base;
+        accessible-role: none;
+    }
+}

@@ -1,0 +1,136 @@
+// The toast at the window's top.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Tone, Tones } from "../components/callout.slint";
+import { Label } from "../components/label.slint";
+import { Lift, Surface } from "../components/panel.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Icon } from "../components/icon.slint";
+import { Frame, ContentShows, FrameShape } from "frame.slint";
+
+/// What the toast shows, as Rust says it.
+export struct ToastView {
+    /// Whether there is a toast.
+    shown: bool,
+    /// What kind of news it is; plain has no icon.
+    tone: Tone,
+    /// What it says.
+    said: string,
+    /// Whether a screen reader reads it out at once, over what it is reading: a failure; else in its turn.
+    urgent: bool,
+    /// The words of what pressing it does; empty when a press only puts it away.
+    action: string,
+}
+
+/// The toast's view, and what a person does in it.
+export global Toast {
+    /// What it shows now.
+    in property <ToastView> view;
+    /// It was pressed, by a click, Space or Enter: it does what it offers, if anything, and goes.
+    callback pressed();
+    /// The pointer came onto it (`true`) or left it, which keeps it while it is on it.
+    callback held(on: bool);
+}
+
+/// The toast: a round pill at the window's top centre, one at a time, in from above; a mark before the
+/// sentence on success, failure or a warning; the whole pill is pressed, which does its action or puts it away.
+export component ToastLayer inherits Rectangle {
+    property <bool> mobile: Frame.view.shape == FrameShape.drawer;
+    // The anchor: 24 below the top (16 on mobile), and 12 below a settings page's header where it would cover it.
+    property <length> top: mobile ? Size.toast-top-mobile
+        : Frame.view.content == ContentShows.settings ? max(Size.toast-top, Size.toast-below-header)
+        : Size.toast-top;
+
+    background: transparent;
+    accessible-role: none;
+
+    if Toast.view.shown: pill := Surface {
+        property <bool> arrived: false;
+        width: min(row.preferred-width, root.width * Size.toast-most-share);
+        height: row.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: root.top - (arrived ? 0px : Size.toast-rise);
+        opacity: arrived ? 1 : 0;
+        fill: Colors.surface-toast;
+        lift: Lift.toast;
+        edged: true;
+        radius: self.height / 2;
+        init => {
+            self.arrived = true;
+        }
+        animate y, opacity {
+            duration: Motion.reduced ? 0ms : Time.toast-in;
+            easing: ease-out;
+        }
+        forward-focus: scope;
+        accessible-role: AccessibleRole.button;
+        accessible-label: Toast.view.said;
+        accessible-description: Toast.view.action;
+        accessible-live-region: Toast.view.urgent ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+        accessible-action-default => {
+            Toast.pressed();
+        }
+
+        TouchArea {
+            mouse-cursor: pointer;
+            changed has-hover => {
+                Toast.held(self.has-hover);
+            }
+            clicked => {
+                Toast.pressed();
+            }
+        }
+        scope := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    Toast.pressed();
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        row := HorizontalLayout {
+            padding-left: root.mobile ? Size.toast-pad-x-mobile : Size.space-l-plus;
+            padding-right: root.mobile ? Size.toast-pad-x-mobile : Size.space-l-plus;
+            padding-top: root.mobile ? Size.toast-pad-y-mobile : Size.space-m;
+            padding-bottom: root.mobile ? Size.toast-pad-y-mobile : Size.space-m;
+            spacing: root.mobile ? Size.space-s : Size.space-m;
+            // Success and failure are marked alone; a warning, which has no kind, keeps its own mark.
+            if Toast.view.tone == Tone.success || Toast.view.tone == Tone.danger || Toast.view.tone == Tone.warning:
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Toast.view.tone == Tone.success ? Icons.check-bold
+                        : Toast.view.tone == Tone.danger ? Icons.x-bold : Icons.warning-fill;
+                    size: root.mobile ? Size.icon-s : Size.icon-m;
+                    tint: Tones.fill(Toast.view.tone);
+                }
+            }
+            Label {
+                text: Toast.view.said;
+                look: root.mobile ? Type.toast-mobile : Type.toast;
+                color: Colors.content-primary;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            // What a press does, where it does more than put the toast away: a native pill has no other place
+            // to say it.
+            if Toast.view.action != "": Label {
+                text: Toast.view.action;
+                look: root.mobile ? Type.toast-mobile : Type.toast;
+                color: Colors.accent-text;
+                wrap: no-wrap;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+        FocusRing {
+            shown: scope.has-focus;
+            radius: pill.radius;
+        }
+    }
+}

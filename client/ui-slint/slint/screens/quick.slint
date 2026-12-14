@@ -1,0 +1,874 @@
+// The quick switcher: one box over the window with a field, the rows that fit it under their headings and the
+// prefixes in its footer, and the button on Home's header that opens it. The core ranks and says every word; this lays
+// out and draws.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { SearchField, PickKey } from "../components/forms/search_field.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { Label } from "../components/label.slint";
+import { Surface, Elevation, Lift } from "../components/panel.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { Tip } from "../components/tip.slint";
+import { CountBadge } from "../components/place/count_badge.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { NavIcon, NavIcons } from "settings_pages.slint";
+
+/// What a row's picture is.
+export enum QuickIcon {
+    /// A server's own picture.
+    server,
+    /// A text channel's glyph on its server's picture.
+    text,
+    /// A voice channel's.
+    voice,
+    /// A person's.
+    person,
+    /// Home's house.
+    home,
+    /// The Favourites star.
+    favourites,
+    /// A settings page's own icon.
+    page,
+    /// A link's arrow.
+    link,
+}
+
+/// A heading or a row of the list, as Rust says it.
+export struct QuickItemView {
+    /// A heading: only `title` is set.
+    heading: bool,
+    /// The heading's words, or the row's name.
+    title: string,
+    /// A channel's category, a username or a link's text.
+    second: string,
+    /// The server a channel, a conversation or a person belongs to.
+    server: string,
+    /// The row's picture, for a server, a channel's server, or a person.
+    face: FaceView,
+    /// What the picture is.
+    icon: QuickIcon,
+    /// The settings page's icon.
+    page-icon: NavIcon,
+    /// Something in it is unread.
+    unread: bool,
+    /// How many mentions it holds, as drawn; empty for none.
+    mentions: string,
+    /// It is the selected row.
+    selected: bool,
+    /// What a screen reader says of the row.
+    said: string,
+    /// Its place among the rows, which the callbacks name; a heading's is never named, as `heading` says.
+    row: int,
+}
+
+/// A prefix's cap in the footer: its character and the tooltip over it.
+export struct QuickCapView {
+    /// The prefix.
+    letter: string,
+    /// What it narrows to.
+    tip: string,
+}
+
+/// The quick switcher as Rust says it.
+export struct QuickView {
+    /// It is open.
+    open: bool,
+    /// The box's name, and the field's.
+    name: string,
+    /// What the field says it is, for a screen reader.
+    field-label: string,
+    /// The field's placeholder.
+    placeholder: string,
+    /// The list's name.
+    results-label: string,
+    /// What the field holds.
+    query: string,
+    /// Headings and rows, in order.
+    items: [QuickItemView],
+    /// The list shows, with rows or with its words for none.
+    show-list: bool,
+    /// Nothing fits.
+    nothing: bool,
+    /// The words for it, and the hint under them.
+    nothing-title: string,
+    nothing-hint: string,
+    /// The servers that could not be searched, in one line; empty for none.
+    unreached: string,
+    /// The footer's words before the prefixes and after them, and the prefixes.
+    footer-lead: string,
+    footer-trail: string,
+    caps: [QuickCapView],
+    /// The button on Home's header: its words, its name for a screen reader and its keys.
+    button: string,
+    button-name: string,
+    button-keys: [string],
+    /// The selected row said, for the field's screen reader.
+    active: string,
+    /// The window has the mobile shape: the switcher is a sheet from the window's foot, without a footer.
+    mobile: bool,
+    /// The sheet's clear button's name.
+    clear: string,
+}
+
+/// The quick switcher, and what a person does in it.
+export global Quick {
+    /// What it shows now.
+    in property <QuickView> view;
+    /// Ctrl+K: it opens, or shuts when open.
+    callback toggle();
+    /// The button pressed.
+    callback open();
+    /// The scrim pressed.
+    callback close();
+    /// The field's text after an edit.
+    callback typed(text: string);
+    /// Escape.
+    callback escape();
+    /// An arrow key, Ctrl+N or Ctrl+P: down for `next`.
+    callback step(next: bool);
+    /// The pointer moved onto a row.
+    callback point(row: int);
+    /// A row pressed.
+    callback pick(row: int);
+    /// Enter.
+    callback enter();
+}
+
+/// The button atop Home's list: its words and its keys, on the header's band.
+export component QuickButton inherits Rectangle {
+    background: transparent;
+    Rectangle {
+        x: Size.quick-button-band;
+        width: parent.width - 2 * Size.quick-button-band;
+        height: Size.quick-button-height;
+        y: (parent.height - self.height) / 2;
+        border-radius: Size.quick-button-radius;
+        background: touch.has-hover ? Colors.surface-hover : transparent;
+        accessible-role: button;
+        accessible-label: Quick.view.button-name;
+        accessible-action-default => {
+            Quick.open();
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                Quick.open();
+            }
+        }
+        HorizontalLayout {
+            padding-left: Size.quick-button-pad-start;
+            padding-right: Size.quick-button-pad-end;
+            spacing: Size.quick-button-gap;
+            Label {
+                text: Quick.view.button;
+                look: Type.label;
+                color: touch.has-hover ? Colors.content-primary : Colors.content-muted;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+                accessible-role: none;
+            }
+            HorizontalLayout {
+                spacing: Size.key-hint-gap;
+                alignment: center;
+                for key in Quick.view.button-keys: Rectangle {
+                    min-width: Size.quick-key-height;
+                    height: Size.quick-key-height;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Size.key-cap-radius;
+                    background: Colors.border-subtle;
+                    HorizontalLayout {
+                        padding-left: Size.quick-key-pad;
+                        padding-right: Size.quick-key-pad;
+                        Label {
+                            text: key;
+                            look: Type.quick-key;
+                            color: Colors.content-primary;
+                            wrap: no-wrap;
+                            horizontal-alignment: center;
+                            accessible-role: none;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A row's picture: a server's, a channel's glyph on its server's, a person's with their status, or an icon.
+component RowFace inherits Rectangle {
+    in property <QuickItemView> item;
+    /// The picture's side, and the side of an icon that stands in its place.
+    in property <length> side: Size.quick-face;
+    in property <length> icon-side: Size.quick-icon;
+    property <float> ratio: side / Size.quick-face;
+    width: side;
+    height: side;
+    if item.icon == QuickIcon.server || item.icon == QuickIcon.person: Face {
+        view: item.face;
+        side: root.side;
+        size: AvatarSize.s;
+        ground: item.selected ? Colors.surface-raised : Colors.surface-chrome;
+    }
+    if item.icon == QuickIcon.text || item.icon == QuickIcon.voice: Face {
+        view: item.face;
+        side: root.side;
+        size: AvatarSize.s;
+        ground: Colors.surface-chrome;
+    }
+    if item.icon == QuickIcon.text || item.icon == QuickIcon.voice: Rectangle {
+        x: parent.width - self.width + Size.quick-badge-out * root.ratio;
+        y: parent.height - self.height + Size.quick-badge-out * root.ratio;
+        width: Size.quick-badge * root.ratio;
+        height: Size.quick-badge * root.ratio;
+        border-radius: self.width / 2;
+        background: Colors.shell-switcher-badge;
+        border-width: Size.space-xxs;
+        border-color: Colors.surface-chrome;
+        Icon {
+            source: item.icon == QuickIcon.voice ? Icons.speaker-high-fill : Icons.hash-bold;
+            size: Size.quick-badge-glyph * root.ratio;
+            tint: item.unread ? Colors.content-primary : Colors.content-muted;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    if item.icon == QuickIcon.home: Icon {
+        source: Icons.house-fill;
+        size: root.icon-side;
+        tint: Colors.content-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if item.icon == QuickIcon.favourites: Icon {
+        source: Icons.star-fill;
+        size: Size.quick-icon;
+        tint: Colors.content-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if item.icon == QuickIcon.page: Icon {
+        source: NavIcons.of(item.page-icon);
+        size: root.icon-side;
+        tint: Colors.content-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if item.icon == QuickIcon.link: Icon {
+        source: Icons.arrow-right;
+        size: root.icon-side;
+        tint: Colors.content-muted;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}
+
+/// A row of the list.
+component QuickRow inherits Rectangle {
+    in property <QuickItemView> item;
+    /// The row is the selected one: the list scrolls it into view.
+    callback reveal(top: length, height: length);
+    height: Size.quick-row;
+    border-radius: Size.quick-row-radius;
+    background: item.selected ? Colors.shell-switcher-selected : transparent;
+    accessible-role: list-item;
+    accessible-label: item.said;
+    accessible-item-selectable: true;
+    accessible-item-selected: item.selected;
+    accessible-action-default => {
+        Quick.pick(item.row);
+    }
+    changed selected-now => {
+        if self.selected-now {
+            root.reveal(self.y, self.height);
+        }
+    }
+    property <bool> selected-now: item.selected;
+    TouchArea {
+        mouse-cursor: pointer;
+        moved => {
+            Quick.point(item.row);
+        }
+        clicked => {
+            Quick.pick(item.row);
+        }
+    }
+    HorizontalLayout {
+        padding-left: Size.quick-row-pad;
+        padding-right: Size.quick-row-pad;
+        spacing: Size.quick-row-face-gap;
+        alignment: start;
+        RowFace {
+            item: root.item;
+            y: (parent.height - self.height) / 2;
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: Size.quick-title-gap;
+            alignment: start;
+            Label {
+                text: item.title;
+                look: item.unread ? Type.quick-title-unread : Type.quick-title;
+                color: item.unread ? Colors.content-primary : Colors.content-secondary;
+                wrap: no-wrap;
+                overflow: elide;
+                min-width: 0;
+                accessible-role: none;
+            }
+            if item.mentions != "": VerticalLayout {
+                alignment: center;
+                CountBadge {
+                    text: item.mentions;
+                    alert: true;
+                }
+            }
+            Label {
+                text: item.second;
+                look: item.icon == QuickIcon.text || item.icon == QuickIcon.voice ? Type.quick-category : Type.quick-second;
+                color: item.unread ? Colors.content-primary : Colors.content-muted;
+                wrap: no-wrap;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0;
+                accessible-role: none;
+            }
+        }
+        if item.server != "": Label {
+            text: item.server;
+            look: Type.caption;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+            horizontal-alignment: right;
+            max-width: Size.quick-server-most;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A prefix's cap in the footer, with its tooltip.
+component PrefixCap inherits Rectangle {
+    in property <QuickCapView> cap;
+    min-width: Size.quick-prefix-cap;
+    height: Size.quick-prefix-cap;
+    border-radius: Size.key-cap-radius;
+    background: Colors.surface-toast;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    Tip {
+        hover: touch.has-hover;
+        text: cap.tip;
+    }
+    touch := TouchArea { }
+    HorizontalLayout {
+        padding-left: Size.quick-prefix-cap-pad;
+        padding-right: Size.quick-prefix-cap-pad;
+        Label {
+            text: cap.letter;
+            look: Type.footnote;
+            color: Colors.content-tertiary;
+            wrap: no-wrap;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The box: field, list and footer.
+component QuickBox inherits Rectangle {
+    background: transparent;
+    Surface {
+        width: parent.width;
+        height: parent.height;
+        elevation: Elevation.raised;
+        lift: Lift.switcher;
+        radius: Size.quick-radius;
+        fill: Colors.surface-chrome;
+        edged: true;
+        edge: Colors.border-dialog;
+    }
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: Size.quick-radius;
+        clip: true;
+        VerticalLayout {
+            // The field's band.
+            Rectangle {
+                height: Size.quick-field-height + 2 * Size.quick-field-band + (Quick.view.unreached != "" ? Size.quick-icon : 0px);
+                VerticalLayout {
+                    padding: Size.quick-field-band;
+                    spacing: Size.space-xs;
+                    Rectangle {
+                        height: Size.quick-field-height;
+                        border-radius: Size.quick-field-radius;
+                        background: Colors.shell-switcher-field;
+                        border-width: Size.border-width;
+                        border-color: field.has-focus ? Colors.border-focus : Colors.border-subtle;
+                        keys := FocusScope {
+                            focus-on-click: false;
+                            focus-on-tab-navigation: false;
+                            // Before the field's own, which would take the arrows for its caret.
+                            capture-key-pressed(event) => {
+                                if event.modifiers.alt || event.modifiers.meta {
+                                    return reject;
+                                }
+                                if event.modifiers.control {
+                                    if event.text == "n" || event.text == "\u{e}" {
+                                        Quick.step(true);
+                                        return accept;
+                                    }
+                                    if event.text == "p" || event.text == "\u{10}" {
+                                        Quick.step(false);
+                                        return accept;
+                                    }
+                                    return reject;
+                                }
+                                if event.text == Key.DownArrow {
+                                    Quick.step(true);
+                                } else if event.text == Key.UpArrow {
+                                    Quick.step(false);
+                                } else if event.text == Key.Return {
+                                    Quick.enter();
+                                } else if event.text == Key.Escape {
+                                    Quick.escape();
+                                } else {
+                                    return reject;
+                                }
+                                accept
+                            }
+                            field := TextField {
+                                width: parent.width;
+                                height: parent.height;
+                                bare: true;
+                                look: Type.field;
+                                text: Quick.view.query;
+                                label: Quick.view.field-label;
+                                placeholder: Quick.view.placeholder;
+                                active-option: Quick.view.active;
+                                takes-focus: true;
+                                edited(text) => {
+                                    Quick.typed(text);
+                                }
+                            }
+                        }
+                    }
+                    if Quick.view.unreached != "": Label {
+                        text: Quick.view.unreached;
+                        look: Type.footnote;
+                        color: Colors.content-muted;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+            if Quick.view.show-list: Rectangle {
+                height: Size.quick-list;
+                accessible-role: list;
+                accessible-label: Quick.view.results-label;
+                scroller := ScrollArea {
+                    width: parent.width;
+                    height: parent.height;
+                    fill-height: true;
+                    VerticalLayout {
+                        padding: Size.quick-section-pad;
+                        spacing: Size.quick-row-gap;
+                        alignment: start;
+                        for item[at] in Quick.view.items: Rectangle {
+                            height: item.heading ? Size.quick-heading-pad-y * 2 + Size.quick-heading-below + Type.quick-heading.line-height + (at > 0 ? Size.quick-section-pad : 0px) : Size.quick-row;
+                            if item.heading: Label {
+                                x: Size.quick-heading-pad-x;
+                                y: (at > 0 ? Size.quick-section-pad : 0px) + Size.quick-heading-pad-y;
+                                width: parent.width - 2 * Size.quick-heading-pad-x;
+                                text: item.title;
+                                look: Type.quick-heading;
+                                color: Colors.content-tertiary;
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                            if !item.heading: QuickRow {
+                                item: item;
+                                width: parent.width;
+                                reveal(top, height) => {
+                                    scroller.reveal(parent.y + top, height);
+                                }
+                            }
+                        }
+                    }
+                }
+                if Quick.view.nothing: VerticalLayout {
+                    alignment: center;
+                    spacing: Size.quick-none-gap;
+                    padding: Size.space-l;
+                    Label {
+                        text: Quick.view.nothing-title;
+                        look: Type.small-strong;
+                        color: Colors.content-muted;
+                        horizontal-alignment: center;
+                    }
+                    Label {
+                        text: Quick.view.nothing-hint;
+                        look: Type.caption;
+                        color: Colors.content-muted;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+            // The footer.
+            Rectangle {
+                height: Size.quick-footer-pad-y * 2 + Size.quick-prefix-cap;
+                background: Colors.surface-chrome;
+                Divider {
+                    y: 0px;
+                }
+                HorizontalLayout {
+                    padding-left: Size.quick-footer-pad-x;
+                    padding-right: Size.quick-footer-pad-x;
+                    spacing: Size.quick-footer-gap;
+                    alignment: start;
+                    Label {
+                        text: Quick.view.footer-lead;
+                        look: Type.footnote;
+                        color: Colors.content-muted;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                    for cap in Quick.view.caps: PrefixCap {
+                        cap: cap;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Label {
+                        text: Quick.view.footer-trail;
+                        look: Type.footnote;
+                        color: Colors.content-muted;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What the mobile sheet works out of a row.
+global SheetRows {
+    /// The second line of a row: the server it belongs to, else its own second words.
+    public pure function line(item: QuickItemView) -> string {
+        item.server != "" ? item.server : item.second
+    }
+
+    /// A row's height: its picture or its two lines, in the room round them.
+    public pure function height(item: QuickItemView) -> length {
+        2 * Size.quick-sheet-row-pad + max(Size.quick-sheet-face, Type.quick-sheet-title.line-height
+            + (line(item) != "" ? Size.quick-sheet-lines-gap + Type.quick-sheet-second.line-height : 0px))
+    }
+}
+
+/// A row of the mobile sheet: the picture, the name over the second line, and the mentions at its end.
+component SheetRow inherits Rectangle {
+    in property <QuickItemView> item;
+    /// The row is the selected one: the list scrolls it into view.
+    callback reveal(top: length, height: length);
+    property <string> line: SheetRows.line(item);
+    property <bool> lit: item.unread && !item.selected;
+    height: SheetRows.height(item);
+    border-radius: Size.quick-sheet-row-radius;
+    background: item.selected ? Colors.shell-switcher-selected : transparent;
+    accessible-role: list-item;
+    accessible-label: item.said;
+    accessible-item-selectable: true;
+    accessible-item-selected: item.selected;
+    accessible-action-default => {
+        Quick.pick(item.row);
+    }
+    changed selected-now => {
+        if self.selected-now {
+            root.reveal(self.y, self.height);
+        }
+    }
+    property <bool> selected-now: item.selected;
+    TouchArea {
+        mouse-cursor: pointer;
+        moved => {
+            Quick.point(item.row);
+        }
+        clicked => {
+            Quick.pick(item.row);
+        }
+    }
+    HorizontalLayout {
+        padding: Size.quick-sheet-row-pad;
+        spacing: Size.quick-sheet-face-gap;
+        alignment: start;
+        RowFace {
+            item: root.item;
+            side: Size.quick-sheet-face;
+            icon-side: Size.quick-sheet-icon;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Size.quick-sheet-lines-gap;
+            Label {
+                text: item.title;
+                look: Type.quick-sheet-title;
+                color: root.lit ? Colors.content-secondary : Colors.content-primary;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.line != "": Label {
+                text: root.line;
+                look: Type.quick-sheet-second;
+                color: Colors.content-muted.with-alpha(0.8);
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        if item.mentions != "" && !item.selected: VerticalLayout {
+            alignment: center;
+            CountBadge {
+                text: item.mentions;
+                alert: true;
+            }
+        }
+    }
+}
+
+/// The switcher at the mobile shape: a sheet over the whole window with its handle, its field and its rows, no scrim of
+/// its own and no footer.
+component QuickSheet inherits Rectangle {
+    property <bool> shown;
+    init => {
+        root.shown = true;
+    }
+    sheet := Rectangle {
+        width: parent.width;
+        height: parent.height;
+        y: root.shown ? 0px : root.height;
+        animate y {
+            duration: Motion.reduced ? 0ms : Time.dialog-open;
+            easing: ease-out;
+        }
+        background: Colors.surface-chrome;
+        border-top-left-radius: Size.profile-sheet-radius;
+        border-top-right-radius: Size.profile-sheet-radius;
+        clip: true;
+        // A press on the sheet is its own.
+        TouchArea { }
+        VerticalLayout {
+            // The handle: a press on it puts the sheet away.
+            Rectangle {
+                height: Size.profile-sheet-notch-above * 2 + Size.profile-sheet-notch-height;
+                Rectangle {
+                    width: Size.profile-sheet-notch-width;
+                    height: Size.profile-sheet-notch-height;
+                    y: Size.profile-sheet-notch-above;
+                    border-radius: self.height / 2;
+                    background: Colors.border-subtle;
+                }
+                TouchArea {
+                    clicked => {
+                        Quick.close();
+                    }
+                }
+            }
+            Rectangle {
+                height: Size.quick-sheet-field + Size.quick-sheet-gap + (Quick.view.unreached != "" ? Size.quick-icon : 0px);
+                keys := FocusScope {
+                    focus-on-click: false;
+                    focus-on-tab-navigation: false;
+                    // Tab opens the selected row as Enter does; Ctrl+N and Ctrl+P step as on a desktop.
+                    capture-key-pressed(event) => {
+                        if event.modifiers.alt || event.modifiers.meta {
+                            return reject;
+                        }
+                        if event.modifiers.control {
+                            if event.text == "n" || event.text == "\u{e}" {
+                                Quick.step(true);
+                                return accept;
+                            }
+                            if event.text == "p" || event.text == "\u{10}" {
+                                Quick.step(false);
+                                return accept;
+                            }
+                            return reject;
+                        }
+                        if event.text == Key.Tab {
+                            Quick.enter();
+                            return accept;
+                        }
+                        reject
+                    }
+                    key-pressed(event) => {
+                        if event.text == Key.Escape {
+                            Quick.escape();
+                            return accept;
+                        }
+                        reject
+                    }
+                    VerticalLayout {
+                        padding-left: Size.quick-sheet-side;
+                        padding-right: Size.quick-sheet-side;
+                        padding-bottom: Size.quick-sheet-gap;
+                        spacing: Size.space-xs;
+                        SearchField {
+                            field-height: Size.quick-sheet-field;
+                            text: Quick.view.query;
+                            label: Quick.view.field-label;
+                            placeholder: Quick.view.placeholder;
+                            clear: Quick.view.clear;
+                            active-option: Quick.view.active;
+                            picks: true;
+                            // The system keyboard would cover the list a person has come to read.
+                            takes-focus: false;
+                            edited(text) => {
+                                Quick.typed(text);
+                            }
+                            cleared => {
+                                Quick.typed("");
+                            }
+                            keyed(key) => {
+                                if key == PickKey.next {
+                                    Quick.step(true);
+                                } else if key == PickKey.previous {
+                                    Quick.step(false);
+                                } else if key == PickKey.enter {
+                                    Quick.enter();
+                                }
+                            }
+                        }
+                        if Quick.view.unreached != "": Label {
+                            text: Quick.view.unreached;
+                            look: Type.footnote;
+                            color: Colors.content-muted;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+            if Quick.view.show-list: Rectangle {
+                vertical-stretch: 1;
+                accessible-role: list;
+                accessible-label: Quick.view.results-label;
+                scroller := ScrollArea {
+                    width: parent.width;
+                    height: parent.height;
+                    fill-height: true;
+                    VerticalLayout {
+                        padding-left: Size.quick-sheet-side;
+                        padding-right: Size.quick-sheet-side;
+                        padding-bottom: Size.quick-sheet-foot;
+                        spacing: Size.quick-sheet-row-gap;
+                        alignment: start;
+                        for item[at] in Quick.view.items: Rectangle {
+                            height: item.heading ? Type.quick-sheet-heading.line-height + (at > 0 ? Size.quick-sheet-gap : 0px) : SheetRows.height(item);
+                            if item.heading: Label {
+                                y: at > 0 ? Size.quick-sheet-gap : 0px;
+                                width: parent.width;
+                                text: item.title;
+                                look: Type.quick-sheet-heading;
+                                color: Colors.content-muted;
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                            if !item.heading: SheetRow {
+                                item: item;
+                                width: parent.width;
+                                reveal(top, height) => {
+                                    scroller.reveal(parent.y + top, height);
+                                }
+                            }
+                        }
+                    }
+                }
+                if Quick.view.nothing: VerticalLayout {
+                    alignment: start;
+                    spacing: Size.quick-none-gap;
+                    padding-top: Size.quick-sheet-none-pad-y;
+                    padding-bottom: Size.quick-sheet-none-pad-y;
+                    padding-left: Size.quick-sheet-none-pad-x;
+                    padding-right: Size.quick-sheet-none-pad-x;
+                    Label {
+                        text: Quick.view.nothing-title;
+                        look: Type.small-strong;
+                        color: Colors.content-muted;
+                        horizontal-alignment: center;
+                    }
+                    Label {
+                        text: Quick.view.nothing-hint;
+                        look: Type.caption;
+                        color: Colors.content-muted;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The layer: at the mobile shape the sheet over the window; else the scrim and the box in the window's middle.
+export component QuickLayer inherits Rectangle {
+    background: Quick.view.mobile ? transparent : Colors.dialog-scrim;
+    accessible-role: groupbox;
+    accessible-label: Quick.view.name;
+    if Quick.view.mobile: QuickSheet {
+        width: parent.width;
+        height: parent.height;
+    }
+    if !Quick.view.mobile: Rectangle {
+        TouchArea {
+            clicked => {
+                Quick.close();
+            }
+        }
+        // A press inside the box is the box's, never the scrim's.
+        TouchArea {
+            x: box.x;
+            y: box.y;
+            width: box.width;
+            height: box.height;
+        }
+        box := QuickBox {
+            width: min(Size.quick-width, parent.width);
+            height: Size.quick-field-height + 2 * Size.quick-field-band + (Quick.view.unreached != "" ? Size.quick-icon : 0px)
+                + (Quick.view.show-list ? Size.quick-list : 0px) + Size.quick-footer-pad-y * 2 + Size.quick-prefix-cap;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+}
+
+/// The round button on Home's header at the mobile shape that opens the switcher.
+export component QuickOpener inherits Rectangle {
+    width: Size.quick-opener;
+    height: Size.quick-opener;
+    border-radius: self.width / 2;
+    background: touch.has-hover ? Colors.shell-switcher-opener.mix(#ffffff, 0.9) : Colors.shell-switcher-opener;
+    accessible-role: button;
+    accessible-label: Quick.view.button-name;
+    accessible-action-default => {
+        Quick.open();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Quick.open();
+        }
+    }
+    Icon {
+        source: Icons.magnifying-glass-bold;
+        size: Size.quick-icon;
+        tint: Colors.content-primary;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}

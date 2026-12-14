@@ -1,0 +1,84 @@
+// The call bar: its controls in a pill that floats over the call.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { CallButton } from "../components/call/call_button.slint";
+import { Call, CallDid } from "call_model.slint";
+import { Tabbing } from "../components/tabbing.slint";
+
+/// A hairline between groups of controls in the call bar.
+component BarDivider inherits Rectangle {
+    width: Size.border-width + 2 * Size.space-xxs;
+    accessible-role: none;
+    Rectangle {
+        width: Size.border-width;
+        height: Size.call-bar-divider-height;
+        background: Colors.border-subtle;
+    }
+}
+
+/// The bar of the call: what is heard, what is shown, and leaving, each set apart. It shows while `kept` or `pointed`
+/// and while Tab walks the window; hidden, it is neither drawn nor read out.
+export component CallBar inherits Rectangle {
+    /// It shows whatever the pointer does: always, or while a menu hangs from it.
+    in property <bool> kept;
+    /// The pointer is over the call.
+    in property <bool> pointed;
+    width: pill.preferred-width;
+    height: pill.preferred-height;
+    accessible-role: groupbox;
+
+    pill := Surface {
+        visible: kept || pointed || Tabbing.on;
+        elevation: Elevation.overlay;
+        radius: self.height / 2;
+        edged: true;
+        preferred-width: row.preferred-width;
+        preferred-height: row.preferred-height;
+        width: parent.width;
+        height: parent.height;
+        // A press on the bar is not a press on the call under it.
+        TouchArea { }
+        row := HorizontalLayout {
+            padding: Size.stage-bar-pad;
+            spacing: Size.stage-bar-pad;
+            alignment: center;
+            CallButton {
+                view: Call.view.bar.mute;
+                clicked => {
+                    Call.did(CallDid.mute);
+                }
+                arrow-clicked => {
+                    Call.did(CallDid.mute-arrow);
+                }
+            }
+            CallButton {
+                view: Call.view.bar.deafen;
+                clicked => {
+                    Call.did(CallDid.deafen);
+                }
+            }
+            BarDivider { }
+            CallButton {
+                view: Call.view.bar.camera;
+                clicked => {
+                    Call.did(CallDid.camera);
+                }
+            }
+            CallButton {
+                view: Call.view.bar.share;
+                clicked => {
+                    Call.did(CallDid.share);
+                }
+            }
+            BarDivider { }
+            CallButton {
+                view: Call.view.bar.leave;
+                wide: true;
+                clicked => {
+                    Call.did(CallDid.leave);
+                }
+            }
+        }
+    }
+}

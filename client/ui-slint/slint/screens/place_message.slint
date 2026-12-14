@@ -1,0 +1,1169 @@
+// The rows of a channel's list: a day line, and a message with its author, its quoted line, its words, its files, its
+// link card, its reactions and the thread it started.
+
+import { Colors, Size, Time, Type, TypeLook } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Pictures } from "../components/avatar.slint";
+import { Tip } from "../components/tip.slint";
+import { TipDelay, TipKind, TipSide } from "../components/tip_view.slint";
+import { BodyFlow } from "../components/body_flow.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Opens } from "../components/opens.slint";
+import { Label } from "../components/label.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Chip } from "../components/place/chip.slint";
+import { UnreadDot } from "../components/place/count_badge.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { TextField } from "../components/text_field.slint";
+import { Menus } from "menus.slint";
+
+/// What a row of the list is.
+export enum TimelineRow {
+    /// A line that says the day.
+    day,
+    /// A message.
+    message,
+    /// The beginning of the channel or conversation, over its first row.
+    start,
+    /// A thread's root, in the beginning's place.
+    root,
+    /// The line saying older messages are read.
+    loading,
+    /// The row after the last, which shows nothing.
+    foot,
+}
+
+/// A reaction on a message.
+export struct ReactionView {
+    /// A Unicode emoji's glyphs; empty for a server's own.
+    glyph: string,
+    /// A server's own emoji, as a slot of `Pictures`.
+    picture: int,
+    /// Whether `picture` is to be drawn.
+    pictured: bool,
+    /// How many reacted, said.
+    count: string,
+    /// Whether this account reacted.
+    mine: bool,
+    /// What a screen reader says.
+    label: string,
+}
+
+/// A file a message carries.
+export struct AttachmentView {
+    /// Its name.
+    name: string,
+    /// Its size, said.
+    note: string,
+    /// Its thumbnail, as a slot of `Pictures`.
+    picture: int,
+    /// Whether there is a thumbnail to draw.
+    pictured: bool,
+    /// The picture's width in pixels, for its shape.
+    width: int,
+    /// The picture's height in pixels.
+    height: int,
+    /// The save button's name.
+    save: string,
+    /// Its alt text, trimmed; empty for none.
+    alt: string,
+    /// The ALT badge's word, which a picture with alt text wears.
+    alt-badge: string,
+    /// It is a spoiler not yet pressed open here: its cover is drawn and it is not.
+    covered: bool,
+    /// The cover's chip word, and the cover's name for a screen reader.
+    spoiler: string,
+    reveal: string,
+}
+
+/// A link's card under a message.
+export struct LinkCardView {
+    /// Whether there is a card.
+    shown: bool,
+    /// The site.
+    host: string,
+    /// Its title.
+    title: string,
+    /// What it says of the page.
+    description: string,
+    /// Its picture, as a slot of `Pictures`.
+    picture: int,
+    /// Whether there is a picture.
+    pictured: bool,
+    /// The picture's width as drawn, fitted in its box, as a share of the box's width.
+    width: float,
+    /// Its height, as a share of the box's height.
+    height: float,
+    /// What a screen reader says.
+    label: string,
+}
+
+/// A row of the list, as Rust says it: every word said.
+export struct MessageRowView {
+    /// What the list knows the row by, wherever it stands among the rows built.
+    key: string,
+    /// What the row is.
+    kind: TimelineRow,
+    /// The day, with `TimelineRow.day`.
+    day: string,
+    /// The word on the "New" tag of the line that marks where the unread begin: the day line's own, or the one a
+    /// message draws above itself; empty for none.
+    new-mark: string,
+    /// A message that opens a run of one author's messages: it shows the author.
+    starts-run: bool,
+    /// A run's first message that no line opens from above: the space between runs above it.
+    spaced: bool,
+    /// The message names the reader: a tint and a bar.
+    called: bool,
+    /// The author's name.
+    author: string,
+    /// The colour of the name, from the highest role they hold that has one, made readable; used while `author-coloured`.
+    author-colour: color,
+    /// Whether a role colours the name: none does in a conversation, for an app or for a former member.
+    author-coloured: bool,
+    /// Their picture.
+    face: FaceView,
+    /// The badge that says the author is an app; empty for none.
+    app: string,
+    /// When it was written, said.
+    stamp: string,
+    /// Whether the author's name and picture open something.
+    author-opens: bool,
+    /// Whether what they open, their card, is open on this author now.
+    author-card: bool,
+    /// The row as a screen reader says it whole: the author, the time, the words and what state it is in.
+    said: string,
+    /// Whether it answers another message.
+    quoted: bool,
+    /// The quoted message's author.
+    quote-name: string,
+    /// The colour of the quoted author's name, used while `quote-coloured`.
+    quote-colour: color,
+    /// Whether a role colours it.
+    quote-coloured: bool,
+    /// The quoted message's picture.
+    quote-face: FaceView,
+    /// What the quoted message said, on one line; or that it is deleted.
+    quote-text: string,
+    /// The quoted line as a screen reader names its press: the author and the words, or that it is deleted.
+    quote-said: string,
+    /// The words of a message that was deleted; empty while it was not.
+    deleted: string,
+    /// The words' key and revision in the layout Rust holds.
+    body-key: string,
+    body-revision: int,
+    /// The selected stretch of the words, in bytes of their text.
+    body-selection-start: int,
+    body-selection-end: int,
+    /// Whether a code block's copy button says it copied, and which block's, by its place from the words' start.
+    code-copied: bool,
+    copied-code: int,
+    /// The words as a screen reader says them: a hidden spoiler said to be one.
+    body-said: string,
+    /// Whether there are words.
+    has-body: bool,
+    /// The word that says it was edited; empty while it was not.
+    edited: string,
+    /// What the "(edited)" mark says when the pointer rests on it: the date and time of the edit.
+    edited-tip: string,
+    /// Whether it is being edited.
+    editing: bool,
+    /// What the edit holds.
+    edit-text: string,
+    /// The edit field's name.
+    edit-label: string,
+    /// The hint before the cancel button.
+    edit-escape: string,
+    /// The cancel button's words.
+    edit-cancel: string,
+    /// The hint before the save button.
+    edit-enter: string,
+    /// The save button's words.
+    edit-save: string,
+    /// Pictures it carries.
+    pictures: [AttachmentView],
+    /// Other files it carries.
+    files: [AttachmentView],
+    /// Its link card.
+    card: LinkCardView,
+    /// Its reactions.
+    reactions: [ReactionView],
+    /// The name of the button that adds a reaction; empty where none may be added.
+    add-reaction: string,
+    /// What the thread it started says; empty for none.
+    thread: string,
+    /// The thread has something new.
+    thread-unread: bool,
+    /// The emoji the bar over a hovered message offers to react with at once.
+    quick: [ReactionView],
+    /// The name of the tool that reacts; empty where none may react.
+    react: string,
+    /// The name of the tool that replies; empty where none may reply.
+    reply: string,
+    /// The name of the tool that opens the menu.
+    more: string,
+    /// Whether its menu is open or its picker is.
+    held: bool,
+}
+
+/// The "New" tag that ends a line of the unread: danger, its word in capitals, as tall as the line it stands in.
+component NewTag inherits Rectangle {
+    /// The word.
+    in property <string> said;
+    background: Colors.status-danger-fill;
+    opacity: Size.new-tag-opacity;
+    border-radius: Size.new-tag-radius;
+    accessible-role: none;
+    HorizontalLayout {
+        padding-left: Size.new-tag-pad;
+        padding-right: Size.new-tag-pad;
+        Label {
+            text: root.said.to-uppercase();
+            look: Type.new-tag;
+            color: Colors.status-danger-on-fill;
+            letter-spacing: Size.new-tag-tracking;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+/// A line that says the day, in rules. Where the first unread message begins under the day, the rules and the date
+/// turn danger, the date stands centred over them, and the "New" tag ends the line.
+export component DayLine inherits Rectangle {
+    /// The whole date, said.
+    in property <string> day;
+    /// The word on the "New" tag; empty while the unread do not begin under this day.
+    in property <string> mark;
+    property <bool> unread: root.mark != "";
+    property <color> rule: root.unread
+        ? Colors.status-danger-fill.with-alpha(Size.unread-rule-opacity)
+        : Colors.border-subtle.with-alpha(Size.divider-rule-opacity);
+    height: Size.day-line;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.unread ? root.day + ", " + root.mark : root.day;
+    HorizontalLayout {
+        padding-left: Size.day-line-pad;
+        padding-right: Size.day-line-pad;
+        // A rule is a stretch centred in a stretching cell: a layout gives a bare rectangle no width of its own.
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: Size.divider-rule;
+                background: root.rule;
+            }
+        }
+        if !root.unread: HorizontalLayout {
+            padding-left: Size.day-label-pad;
+            padding-right: Size.day-label-pad;
+            Label {
+                text: root.day;
+                look: Type.day-label;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: Size.divider-rule;
+                background: root.rule;
+            }
+        }
+        if root.unread: NewTag {
+            said: root.mark;
+        }
+    }
+    if root.unread: Rectangle {
+        x: (parent.width - self.width) / 2;
+        width: dated.preferred-width;
+        height: parent.height;
+        background: Colors.surface-base;
+        dated := HorizontalLayout {
+            padding-left: Size.day-label-pad;
+            padding-right: Size.day-label-pad;
+            Label {
+                text: root.day;
+                look: Type.day-label;
+                color: Colors.status-danger-fill;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+/// Type styles at the size a person set for messages.
+export global MessageType {
+    /// `look` grown by `factor`, a message's text size over the default, its line rounded to a whole pixel.
+    public pure function scaled(look: TypeLook, factor: float) -> TypeLook {
+        {
+            size: look.size * factor,
+            line-height: round(look.line-height / 1px * factor) * 1px,
+            weight: look.weight,
+            family: look.family,
+        }
+    }
+}
+
+/// The line that says where the unread begin, between two messages of one day: one rule and the "New" tag.
+export component NewLine inherits HorizontalLayout {
+    /// The word on the tag.
+    in property <string> said;
+    /// What a screen reader is told it marks.
+    in property <string> label;
+    height: Size.new-line;
+    padding-left: Size.new-line-pad;
+    padding-right: Size.new-line-pad;
+    accessible-role: AccessibleRole.text;
+    accessible-label: label;
+    Rectangle {
+        horizontal-stretch: 1;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: parent.width;
+            height: Size.divider-rule;
+            background: Colors.status-danger-fill.with-alpha(Size.unread-rule-opacity);
+        }
+    }
+    NewTag {
+        said: root.said;
+    }
+}
+
+/// The cover over a spoiler until it is pressed: the file's own box, the file not drawn, and the word "Spoiler" on a
+/// chip in its middle.
+component SpoilerCover inherits Rectangle {
+    in property <AttachmentView> shown;
+    callback pressed();
+    background: touch.has-hover ? Colors.markup-spoiler-cover-hover : Colors.markup-spoiler-cover;
+    animate background { duration: Time.spoiler-cover; easing: ease; }
+    accessible-role: button;
+    accessible-label: shown.reveal;
+    accessible-action-default => {
+        root.pressed();
+    }
+    Rectangle {
+        width: chip-word.preferred-width + 2 * Size.spoiler-chip-pad-x;
+        height: chip-word.preferred-height + 2 * Size.spoiler-chip-pad-y;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Colors.markup-spoiler-chip;
+        border-radius: Size.spoiler-chip-radius;
+        chip-word := Label {
+            x: Size.spoiler-chip-pad-x;
+            y: Size.spoiler-chip-pad-y;
+            text: shown.spoiler;
+            look: Type.body-strong;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+}
+
+/// The ALT badge in a picture's corner: its tooltip is the alt text.
+component AltBadge inherits Rectangle {
+    in property <AttachmentView> shown;
+    width: word.preferred-width + 2 * Size.alt-badge-pad-x;
+    height: word.preferred-height + 2 * Size.alt-badge-pad-y;
+    background: Colors.markup-alt-badge;
+    border-radius: Size.alt-badge-radius;
+    accessible-role: text;
+    accessible-label: shown.alt;
+    word := Label {
+        x: Size.alt-badge-pad-x;
+        y: Size.alt-badge-pad-y;
+        text: shown.alt-badge;
+        look: Type.alt-badge;
+        color: Colors.markup-alt-badge-text;
+        letter-spacing: Size.alt-badge-tracking;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Tip {
+        text: shown.alt;
+        delay: TipDelay.quick;
+        kind: TipKind.alt;
+        side: TipSide.top;
+    }
+}
+
+/// A picture of a message in the box its parent gives it, cut to fill it: under its spoiler cover until pressed, and
+/// with the ALT badge in its corner where it has alt text.
+component Thumbnail inherits Rectangle {
+    in property <AttachmentView> shown;
+    callback pressed();
+    /// The right button let go over it, where `Menus` is anchored.
+    callback menu-asked();
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    clip: true;
+    background: Colors.surface-raised;
+    if shown.pictured && !shown.covered: Image {
+        width: 100%;
+        height: 100%;
+        source: Pictures.slots[shown.picture];
+        image-fit: cover;
+    }
+    if !shown.covered: TouchArea {
+        accessible-role: button;
+        accessible-label: shown.alt != "" ? shown.alt : shown.name;
+        accessible-action-default => {
+            root.pressed();
+        }
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                Menus.anchor-at(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                root.menu-asked();
+            }
+        }
+    }
+    if shown.covered: SpoilerCover {
+        shown: root.shown;
+        pressed => {
+            root.pressed();
+        }
+    }
+    if shown.alt != "" && !shown.covered: AltBadge {
+        shown: root.shown;
+        x: parent.width - self.width - Size.alt-badge-inset;
+        y: parent.height - self.height - Size.alt-badge-inset;
+    }
+}
+
+/// An emoji on the bar over a hovered message that reacts with it at once.
+component QuickReaction inherits Rectangle {
+    in property <ReactionView> shown;
+    callback clicked();
+    width: Size.message-tool;
+    height: Size.message-tool;
+    border-radius: Size.radius-m;
+    background: touch.has-hover ? Colors.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: shown.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    if !shown.pictured: Text {
+        width: parent.width;
+        height: parent.height;
+        text: shown.glyph;
+        font-family: Type.emoji-family;
+        font-size: Size.icon-m;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if shown.pictured: Image {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: Size.icon-m;
+        height: Size.icon-m;
+        source: Pictures.slots[shown.picture];
+        image-fit: contain;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// A message, with the tools it shows under the pointer.
+export component MessageRow inherits Rectangle {
+    /// What it shows.
+    in property <MessageRowView> message;
+    /// The author's name or picture pressed.
+    callback author-pressed();
+    /// A link, a mention or a spoiler in the words pressed, by its place among them.
+    callback linked(at: int);
+    /// The pointer went down on the words, was dragged with the button held, or let go.
+    callback body-pressed(x: length, y: length);
+    callback body-dragged(x: length, y: length);
+    callback body-released();
+    /// Copy was asked for with the words in focus.
+    callback body-copied();
+    /// The copy button of the words' `nth` code block pressed.
+    callback code-copy(nth: int);
+    /// The quoted line pressed.
+    callback quote-pressed();
+    /// A picture of the message pressed, by its place.
+    callback picture-pressed(index: int);
+    /// One of its pictures pressed with the right button: its menu.
+    callback picture-menu(index: int);
+    /// A file's save pressed, by its place.
+    callback file-saved(index: int);
+    callback file-uncovered(index: int);
+    /// The link card pressed.
+    callback card-pressed();
+    /// A reaction pressed, by its place.
+    callback reacted(index: int);
+    /// The add-reaction button pressed.
+    callback react-added();
+    /// The thread chip pressed.
+    callback thread-pressed();
+    /// The react tool pressed.
+    callback react-pressed();
+    /// A quick reaction pressed, by its place.
+    callback quick-reacted(index: int);
+    /// The reply tool pressed.
+    callback reply-pressed();
+    /// The menu asked for, by the tool or a right press.
+    callback menu-asked();
+    /// The edit's text after an edit.
+    callback edited(text: string);
+    /// The edit saved.
+    callback edit-saved();
+    /// The edit cancelled.
+    callback edit-cancelled();
+    /// The size a person set for messages over the default.
+    in property <float> factor: 1;
+    /// The space above a run's first message.
+    in property <length> gap;
+    /// The room either side of the message, as the frame decides.
+    in property <length> side: Size.message-side;
+
+    property <TypeLook> message-look: MessageType.scaled(Type.message, factor);
+    property <TypeLook> author-look: MessageType.scaled(Type.author, factor);
+    property <TypeLook> stamp-look: MessageType.scaled(Type.stamp, factor);
+    property <TypeLook> edited-box-look: MessageType.scaled(Type.edited-box, factor);
+    property <TypeLook> edited-mark-look: MessageType.scaled(Type.edited-mark, factor);
+    property <bool> tools: !message.editing && message.deleted == "" && (touch.has-hover || message.held);
+
+    background: message.called ? Colors.status-warning-tint : (tools ? Colors.surface-raised : transparent);
+    accessible-role: list-item;
+    accessible-label: message.said;
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up && message.deleted == "" {
+                Menus.anchor-at(touch.absolute-position.x + touch.mouse-x, touch.absolute-position.y + touch.mouse-y);
+                root.menu-asked();
+            }
+        }
+        if message.called: Rectangle {
+            x: 0;
+            width: Size.called-bar;
+            background: Colors.status-warning-fill;
+        }
+        VerticalLayout {
+            padding-top: message.spaced ? root.gap + Size.message-pad : Size.message-pad;
+            padding-bottom: Size.message-pad;
+            padding-left: root.side;
+            padding-right: root.side;
+            spacing: Size.space-xs;
+            if message.quoted: Rectangle {
+                height: Size.quoted-line-height;
+                HorizontalLayout {
+                    cross-axis-alignment: center;
+                    padding-left: Size.quoted-indent;
+                    spacing: Size.space-xs;
+                    // The line from the reply's picture up to what it quotes, its foot at the line's bottom.
+                    VerticalLayout {
+                        alignment: end;
+                        Path {
+                            width: Size.reply-connector-width;
+                            height: Size.reply-connector-height;
+                            viewbox-width: self.width / 1px;
+                            viewbox-height: self.height / 1px;
+                            stroke: Colors.markup-reply-spine;
+                            stroke-width: Size.reply-connector-stroke;
+                            MoveTo {
+                                x: Size.reply-connector-inset / 1px;
+                                y: Size.reply-connector-height / 1px;
+                            }
+                            LineTo {
+                                x: Size.reply-connector-inset / 1px;
+                                y: (Size.reply-connector-across + Size.reply-connector-turn) / 1px;
+                            }
+                            ArcTo {
+                                x: (Size.reply-connector-inset + Size.reply-connector-turn) / 1px;
+                                y: Size.reply-connector-across / 1px;
+                                radius-x: Size.reply-connector-turn / 1px;
+                                radius-y: Size.reply-connector-turn / 1px;
+                                sweep: true;
+                            }
+                            LineTo {
+                                x: Size.reply-connector-width / 1px;
+                                y: Size.reply-connector-across / 1px;
+                            }
+                        }
+                    }
+                    // A deleted original has no author: its line says so alone.
+                    if message.quote-name != "": Face {
+                        view: message.quote-face;
+                        size: AvatarSize.mark;
+                        ground: Colors.surface-base;
+                    }
+                    if message.quote-name != "": Label {
+                        text: message.quote-name;
+                        look: Type.reply-name;
+                        color: message.quote-coloured ? message.quote-colour : Colors.content-primary;
+                        wrap: no-wrap;
+                    }
+                    Label {
+                        text: message.quote-text;
+                        look: Type.reply-text;
+                        font-italic: message.quote-name == "";
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    accessible-role: button;
+                    accessible-label: message.quote-said;
+                    accessible-action-default => {
+                        root.quote-pressed();
+                    }
+                    clicked => {
+                        root.quote-pressed();
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: Size.space-m;
+                VerticalLayout {
+                    alignment: start;
+                    width: Size.avatar-author;
+                    if message.starts-run: Rectangle {
+                        width: Size.avatar-author;
+                        height: Size.avatar-author;
+                        Face {
+                            view: message.face;
+                            size: AvatarSize.author;
+                        }
+                        if message.author-opens: ListRow {
+                            width: parent.width;
+                            height: parent.height;
+                            kind: RowKind.bare;
+                            label: message.author;
+                            row-height: 0;
+                            inset: 0;
+                            radius: Size.avatar-author / 2;
+                            accessible-role: AccessibleRole.button;
+                            opens: message.author-card ? Opens.open : Opens.shut;
+                            clicked => {
+                                root.author-pressed();
+                            }
+                        }
+                    }
+                    if !message.starts-run: Rectangle {
+                        height: root.message-look.line-height;
+                        Label {
+                            x: (parent.width - self.width) / 2;
+                            width: Size.avatar-author + Size.space-m;
+                            text: message.stamp;
+                            look: root.stamp-look;
+                            color: Colors.content-muted;
+                            opacity: tools ? 1 : 0;
+                            horizontal-alignment: center;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: Size.space-xxs;
+                    if message.starts-run: HorizontalLayout {
+                        spacing: Size.space-s;
+                        alignment: start;
+                        Rectangle {
+                            width: author-name.preferred-width;
+                            author-name := Label {
+                                text: message.author;
+                                look: root.author-look;
+                                color: message.author-coloured ? message.author-colour : Colors.content-primary;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                            if message.author-opens: ListRow {
+                                width: parent.width;
+                                height: parent.height;
+                                kind: RowKind.bare;
+                                label: message.author;
+                                row-height: 0;
+                                inset: 0;
+                                radius: 0;
+                                accessible-role: AccessibleRole.button;
+                                opens: message.author-card ? Opens.open : Opens.shut;
+                                clicked => {
+                                    root.author-pressed();
+                                }
+                            }
+                        }
+                        if message.app != "": Rectangle {
+                            background: Colors.surface-hover;
+                            border-radius: Size.radius-s;
+                            HorizontalLayout {
+                                padding-left: Size.space-xs;
+                                padding-right: Size.space-xs;
+                                Label {
+                                    text: message.app;
+                                    look: Type.caption-strong;
+                                    wrap: no-wrap;
+                                    accessible-role: none;
+                                }
+                            }
+                        }
+                        Label {
+                            text: message.stamp;
+                            look: root.stamp-look;
+                            color: Colors.content-muted;
+                            wrap: no-wrap;
+                            accessible-role: none;
+                        }
+                    }
+                    if message.deleted != "": Label {
+                        text: message.deleted;
+                        look: root.message-look;
+                        color: Colors.content-muted;
+                    }
+                    if message.deleted == "" && message.editing: VerticalLayout {
+                        spacing: Size.space-xs;
+                        // Escape, which the field leaves, cancels the edit as the line under it says.
+                        FocusScope {
+                            focus-on-click: false;
+                            key-pressed(event) => {
+                                if event.text == Key.Escape {
+                                    root.edit-cancelled();
+                                    return accept;
+                                }
+                                reject
+                            }
+                            TextField {
+                                width: parent.width;
+                                height: parent.height;
+                                text: message.edit-text;
+                                label: message.edit-label;
+                                look: root.message-look;
+                                edited(text) => {
+                                    root.edited(text);
+                                }
+                                accepted => {
+                                    root.edit-saved();
+                                }
+                                takes-focus: true;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Size.space-xs;
+                            alignment: start;
+                            Label {
+                                text: message.edit-escape;
+                                look: Type.caption;
+                                color: Colors.content-muted;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: message.edit-cancel;
+                                variant: ButtonVariant.link;
+                                size: ButtonHeight.small;
+                                clicked => {
+                                    root.edit-cancelled();
+                                }
+                            }
+                            Label {
+                                text: message.edit-enter;
+                                look: Type.caption;
+                                color: Colors.content-muted;
+                                wrap: no-wrap;
+                            }
+                            Button {
+                                text: message.edit-save;
+                                variant: ButtonVariant.link;
+                                size: ButtonHeight.small;
+                                clicked => {
+                                    root.edit-saved();
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "" && !message.editing && message.has-body: BodyFlow {
+                        key: message.body-key;
+                        revision: message.body-revision;
+                        said: message.body-said;
+                        edited-tip: message.edited-tip;
+                        setting: {
+                            words: root.message-look,
+                            code: Type.mono,
+                            stamp: root.edited-box-look,
+                            edited-mark: root.edited-mark-look,
+                            edited-gap: Size.edited-gap,
+                            edited: message.edited,
+                            quote-indent: Size.quote-bar + Size.space-m,
+                            block-gap: Size.block-gap,
+                        };
+                        selection-start: message.body-selection-start;
+                        selection-end: message.body-selection-end;
+                        copies: true;
+                        code-copied: message.code-copied;
+                        copied-code: message.copied-code;
+                        copy-code(nth) => {
+                            root.code-copy(nth);
+                        }
+                        pressed(x, y) => {
+                            root.body-pressed(x, y);
+                        }
+                        dragged(x, y) => {
+                            root.body-dragged(x, y);
+                        }
+                        released => {
+                            root.body-released();
+                        }
+                        menu-asked(x, y) => {
+                            if message.deleted == "" {
+                                Menus.anchor-at(x, y);
+                                root.menu-asked();
+                            }
+                        }
+                        copy-asked => {
+                            root.body-copied();
+                        }
+                        linked(at, x, top, bottom) => {
+                            Menus.anchor-under(x, top, bottom);
+                            root.linked(at);
+                        }
+                    }
+                    // One picture as a thumbnail, several in a grid: two side by side, three as one tall beside
+                    // two stacked, four two by two, more in rows of three.
+                    if message.deleted == "" && message.pictures.length > 0: HorizontalLayout {
+                        alignment: start;
+                        padding-top: Size.space-xxs;
+                        Rectangle {
+                            property <int> count: message.pictures.length;
+                            property <length> gap: Size.space-xs;
+                            property <int> across: count == 4 ? 2 : 3;
+                            property <length> cell-width: (Size.picture-grid-width - gap * (across - 1)) / across;
+                            property <length> cell-height: (Size.picture-grid-height - gap) / 2;
+                            property <length> narrow: (Size.picture-grid-width - gap) / 3;
+                            property <length> tall: Size.picture-grid-width - gap - narrow;
+                            width: count == 1 ? Size.picture-one-width : Size.picture-grid-width;
+                            height: count == 1 ? Size.picture-one-height : count < 4 ? Size.picture-grid-height
+                                : ceil(count / across) * (cell-height + gap) - gap;
+                            for picture[index] in message.pictures: Thumbnail {
+                                x: count == 1 ? 0 : count == 2 ? index * (parent.width + gap) / 2
+                                    : count == 3 ? (index == 0 ? 0 : tall + gap)
+                                    : mod(index, across) * (cell-width + gap);
+                                y: count < 3 ? 0 : count == 3 ? (index == 2 ? cell-height + gap : 0)
+                                    : floor(index / across) * (cell-height + gap);
+                                width: count == 1 ? parent.width : count == 2 ? (parent.width - gap) / 2
+                                    : count == 3 ? (index == 0 ? tall : narrow) : cell-width;
+                                height: count < 3 ? parent.height : count == 3 && index == 0 ? parent.height : cell-height;
+                                shown: picture;
+                                pressed => {
+                                    root.picture-pressed(index);
+                                }
+                                menu-asked => {
+                                    root.picture-menu(index);
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "": VerticalLayout {
+                        spacing: Size.space-xs;
+                        for file[index] in message.files: Rectangle {
+                            max-width: Size.file-card-width;
+                            background: Colors.surface-raised;
+                            border-radius: Size.radius-m;
+                            border-width: Size.border-width;
+                            border-color: Colors.border-subtle;
+                            accessible-role: list-item;
+                            accessible-label: file.name;
+                            HorizontalLayout {
+                                cross-axis-alignment: center;
+                                padding: Size.space-s + Size.space-xxs;
+                                spacing: Size.space-m;
+                                Icon {
+                                    source: Icons.file;
+                                    size: Size.icon-l;
+                                    tint: Colors.accent-text;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Label {
+                                        text: file.name;
+                                        look: Type.body-strong;
+                                        wrap: no-wrap;
+                                        overflow: elide;
+                                        accessible-role: none;
+                                    }
+                                    Label {
+                                        text: file.note;
+                                        look: Type.stamp;
+                                        color: Colors.content-muted;
+                                        accessible-role: none;
+                                    }
+                                }
+                                Button {
+                                    text: file.save;
+                                    icon: Icons.download-simple-bold;
+                                    variant: ButtonVariant.secondary;
+                                    size: ButtonHeight.small;
+                                    clicked => {
+                                        root.file-saved(index);
+                                    }
+                                }
+                            }
+                            if file.covered: SpoilerCover {
+                                shown: file;
+                                pressed => {
+                                    root.file-uncovered(index);
+                                }
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.card.shown: Rectangle {
+                        max-width: Size.preview-card-width;
+                        background: Colors.surface-inset;
+                        border-radius: Size.radius-m;
+                        border-width: Size.border-width;
+                        border-color: Colors.border-subtle;
+                        accessible-role: button;
+                        accessible-label: message.card.label;
+                        accessible-action-default => {
+                            root.card-pressed();
+                        }
+                        VerticalLayout {
+                            padding: Size.space-m;
+                            spacing: Size.space-xs;
+                            Label {
+                                text: message.card.host;
+                                look: Type.caption;
+                                color: Colors.content-muted;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                            Label {
+                                text: message.card.title;
+                                look: Type.body-strong;
+                                color: Colors.accent-text;
+                                max-height: Size.preview-title-lines * self.look.line-height;
+                                overflow: elide;
+                                vertical-alignment: top;
+                                accessible-role: none;
+                            }
+                            if message.card.description != "": Label {
+                                text: message.card.description;
+                                look: Type.small;
+                                color: Colors.content-muted;
+                                max-height: Size.preview-description-lines * self.look.line-height;
+                                overflow: elide;
+                                vertical-alignment: top;
+                                accessible-role: none;
+                            }
+                            if message.card.pictured: HorizontalLayout {
+                                alignment: start;
+                                padding-top: Size.space-xs;
+                                Rectangle {
+                                    width: message.card.width * Size.preview-picture-width;
+                                    height: message.card.height * Size.preview-picture-height;
+                                    border-radius: Size.radius-s;
+                                    clip: true;
+                                    Image {
+                                        width: 100%;
+                                        height: 100%;
+                                        source: Pictures.slots[message.card.picture];
+                                        image-fit: cover;
+                                    }
+                                }
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.card-pressed();
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.reactions.length > 0: HorizontalLayout {
+                        spacing: Size.space-xs;
+                        alignment: start;
+                        for reaction[index] in message.reactions: Chip {
+                            mine: reaction.mine;
+                            label: reaction.label;
+                            clicked => {
+                                root.reacted(index);
+                            }
+                            if !reaction.pictured: Text {
+                                text: reaction.glyph;
+                                font-family: Type.emoji-family;
+                                font-size: Size.chip-emoji;
+                                vertical-alignment: center;
+                                accessible-role: none;
+                            }
+                            if reaction.pictured: Image {
+                                source: Pictures.slots[reaction.picture];
+                                width: Size.chip-picture;
+                                height: Size.chip-picture;
+                                image-fit: contain;
+                            }
+                            Label {
+                                text: reaction.count;
+                                look: Type.small-strong;
+                                color: parent.ink;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                        }
+                        if message.add-reaction != "" && tools: IconButton {
+                            text: message.add-reaction;
+                            glyph-size: Size.icon-m;
+                            icon: Icons.smiley-fill;
+                            size: ButtonHeight.small;
+                            clicked => {
+                                Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+                                root.react-added();
+                            }
+                        }
+                    }
+                    if message.deleted == "" && message.thread != "": HorizontalLayout {
+                        alignment: start;
+                        Chip {
+                            side: Size.space-s + Size.space-xxs;
+                            label: message.thread;
+                            clicked => {
+                                root.thread-pressed();
+                            }
+                            if message.thread-unread: UnreadDot { }
+                            Label {
+                                text: message.thread;
+                                look: Type.small-strong;
+                                color: Colors.accent-text;
+                                wrap: no-wrap;
+                                accessible-role: none;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if tools: Rectangle {
+            x: parent.width - self.width - Size.message-bar-right;
+            y: -Size.message-bar-rise;
+            width: tool-row.preferred-width + 2 * (Size.message-bar-pad + Size.border-width);
+            height: Size.message-tool + 2 * (Size.message-bar-pad + Size.border-width);
+            background: Colors.surface-overlay;
+            border-radius: Size.radius-l;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            tool-row := HorizontalLayout {
+                padding: Size.message-bar-pad;
+                spacing: 0;
+                for quick[index] in message.quick: QuickReaction {
+                    shown: quick;
+                    clicked => {
+                        root.quick-reacted(index);
+                    }
+                }
+                if message.react != "": IconButton {
+                    text: message.react;
+                    round: false;
+                    size: ButtonHeight.tool;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.smiley-fill;
+                    clicked => {
+                        Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+                        root.react-pressed();
+                    }
+                }
+                if message.reply != "": IconButton {
+                    text: message.reply;
+                    round: false;
+                    size: ButtonHeight.tool;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.arrow-bend-up-left-fill;
+                    clicked => {
+                        root.reply-pressed();
+                    }
+                }
+                IconButton {
+                    text: message.more;
+                    round: false;
+                    size: ButtonHeight.tool;
+                    glyph-size: Size.icon-m;
+                    icon: Icons.dots-three-bold;
+                    // `held` is also true while the reaction picker is open, which is not this menu.
+                    opens: message.held && Menus.sheet.open ? Opens.open : Opens.shut;
+                    clicked => {
+                        Menus.anchor-at(self.absolute-position.x, self.absolute-position.y + self.height);
+                        root.menu-asked();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The line over the list's first row where the channel began; a conversation's is centred over a large picture.
+export component Beginning inherits VerticalLayout {
+    /// The icon's name for a screen reader.
+    in property <string> title;
+    /// What the beginning says.
+    in property <string> welcome;
+    /// What it adds.
+    in property <string> start;
+    /// A person's picture, for a conversation; the hash for a channel.
+    in property <FaceView> face;
+    /// Whether the picture is a person's.
+    in property <bool> person;
+    /// The mark of a channel's start: its header's glyph.
+    in property <image> glyph: Icons.hash-bold;
+    /// The room either side, as the frame decides.
+    in property <length> side: Size.message-side;
+    padding-top: Size.space-xl;
+    padding-bottom: root.person ? Size.dm-intro-bottom : Size.space-l;
+    padding-left: side;
+    padding-right: side;
+    spacing: root.person ? Size.dm-intro-gap : Size.space-xs;
+    if person: HorizontalLayout {
+        alignment: center;
+        Face {
+            view: face;
+            size: AvatarSize.brand;
+        }
+    }
+    if !person: Icon {
+        source: glyph;
+        size: Size.icon-l;
+        tint: Colors.content-muted;
+    }
+    Label {
+        text: welcome;
+        look: root.person ? Type.profile-name : Type.heading;
+        horizontal-alignment: root.person ? center : left;
+    }
+    if root.person: Rectangle {
+        height: Size.dm-intro-space;
+    }
+    Label {
+        text: start;
+        look: Type.body;
+        color: root.person ? Colors.content-secondary : Colors.content-muted;
+        horizontal-alignment: root.person ? center : left;
+    }
+}

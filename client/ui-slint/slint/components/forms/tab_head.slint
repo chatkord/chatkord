@@ -1,0 +1,28 @@
+// The head of a server's or a channel's tab: its title and the line under it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Label } from "../label.slint";
+
+/// A tab's title over its note.
+export component TabHead inherits HorizontalLayout {
+    /// The title.
+    in property <string> title;
+    /// The line under it; empty for none.
+    in property <string> note;
+    spacing: Size.space-m;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: Size.space-s;
+        alignment: center;
+        Label {
+            text: root.title;
+            look: Type.tab-title;
+            accessible-role: AccessibleRole.text;
+        }
+        if root.note != "": Label {
+            text: root.note;
+            look: Type.row-note;
+            color: Colors.content-muted;
+        }
+    }
+}

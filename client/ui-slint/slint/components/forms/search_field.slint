@@ -1,0 +1,135 @@
+// A field that searches, with a ✕ that clears it.
+
+import { Size, Type, TypeLook } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { ButtonHeight } from "../button.slint";
+import { IconButton } from "../icon_button.slint";
+import { TextField } from "../text_field.slint";
+
+/// A key of a picker's search field that moves its active option or picks it.
+export enum PickKey {
+    /// Down arrow.
+    next,
+    /// Up arrow.
+    previous,
+    /// Home.
+    first,
+    /// End.
+    last,
+    /// Page Down.
+    page-next,
+    /// Page Up.
+    page-previous,
+    /// Enter: picks the active option.
+    enter,
+}
+
+/// A search field: what is typed is `edited`, the ✕ is `cleared`, and so is Escape while it holds text; an empty
+/// field leaves Escape to the page, or, with `escape-blurs`, Escape leaves the field and keeps its text. Of a picker's
+/// (`picks`), the arrows, Home, End, Page Up, Page Down and Enter are `keyed` and never move the caret.
+export component SearchField inherits Rectangle {
+    /// What the model holds.
+    in property <string> text;
+    /// The field's name, its placeholder and the ✕'s name.
+    in property <string> label;
+    in property <string> placeholder;
+    in property <string> clear;
+    /// Whether Escape leaves the field with its text kept, the ✕ still clearing it.
+    in property <bool> escape-blurs: false;
+    /// Whether it is a picker's: its option keys are `keyed`.
+    in property <bool> picks: false;
+    /// The name of the option the keys have reached, which a screen reader is told; empty for none.
+    in property <string> active-option;
+    /// Whether it takes the focus as it is built.
+    in property <bool> takes-focus;
+    /// The field's height and the type of what is typed in it.
+    in property <length> field-height: Size.field-height;
+    in property <TypeLook> look: Type.field;
+    /// The whole text after an edit.
+    callback edited(text: string);
+    /// The ✕ pressed.
+    callback cleared();
+    /// A key that moves the active option or picks it, of a picker's field.
+    callback keyed(key: PickKey);
+    /// Puts the caret in the field.
+    public function focus-field() {
+        field.focus();
+    }
+
+    min-height: field-height;
+    horizontal-stretch: 1;
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        // Before the field's own, which would take the arrows and Home and End for its caret.
+        capture-key-pressed(event) => {
+            if !root.picks || event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.DownArrow {
+                root.keyed(PickKey.next);
+            } else if event.text == Key.UpArrow {
+                root.keyed(PickKey.previous);
+            } else if event.text == Key.Home {
+                root.keyed(PickKey.first);
+            } else if event.text == Key.End {
+                root.keyed(PickKey.last);
+            } else if event.text == Key.PageDown {
+                root.keyed(PickKey.page-next);
+            } else if event.text == Key.PageUp {
+                root.keyed(PickKey.page-previous);
+            } else if event.text == Key.Return {
+                root.keyed(PickKey.enter);
+            } else {
+                return reject;
+            }
+            accept
+        }
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.escape-blurs {
+                // Focus is handed to what draws nothing, which is how a field is left.
+                sink.focus();
+                return accept;
+            }
+            if event.text == Key.Escape && root.text != "" {
+                root.cleared();
+                return accept;
+            }
+            reject
+        }
+        field := TextField {
+            width: parent.width;
+            height: parent.height;
+            least-height: root.field-height;
+            look: root.look;
+            text: root.text;
+            label: root.label;
+            placeholder: root.placeholder;
+            trailing-room: root.field-height;
+            leading: Icons.magnifying-glass-bold;
+            active-option: root.active-option;
+            takes-focus: root.takes-focus;
+            radius: Size.search-radius;
+            edited(text) => {
+                root.edited(text);
+            }
+        }
+    }
+    sink := FocusScope {
+        width: 0;
+        height: 0;
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+    }
+    if root.text != "": IconButton {
+        x: parent.width - self.width - (root.field-height - self.height) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.clear;
+        size: ButtonHeight.field;
+        glyph-size: Size.icon-line;
+        icon: Icons.x-bold;
+        clicked => {
+            root.cleared();
+        }
+    }
+}

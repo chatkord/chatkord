@@ -1,0 +1,132 @@
+// A picture a person or a server has: shown, with the buttons that choose, change or remove it.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { AvatarSize } from "@tokens/looks.slint";
+import { Avatar, AvatarView, Pictures } from "../avatar.slint";
+import { Button, ButtonHeight } from "../button.slint";
+import { FieldNote, NoteTone } from "../field_note.slint";
+import { Label } from "../label.slint";
+import { QuietLine } from "section.slint";
+
+/// A picture row as Rust says it.
+export struct PictureRowView {
+    /// The picture, or the letters standing for it.
+    avatar: AvatarView,
+    /// The line shown in place of the buttons while a picture goes up; empty otherwise.
+    uploading: string,
+    /// Choose's or Change's words; and Remove's, empty while there is no picture to remove.
+    choose: string,
+    remove: string,
+    /// Whether a press does nothing for now.
+    busy: bool,
+    /// Why the last picture was not taken; empty for none.
+    refusal: string,
+}
+
+/// What a picture row shows of the picture held, beside or under its buttons.
+export enum PicturePreview {
+    /// The picture at its profile size, beside the buttons.
+    avatar,
+    /// A server's icon, round and large, beside the buttons.
+    icon,
+    /// A wide banner under the buttons.
+    banner,
+    /// No picture: the buttons alone.
+    none,
+}
+
+/// The picture as `preview` shows it with its buttons, and under them what refused the last one. A banner stands under
+/// the buttons, or at the top of the row beside them where `beside`, from 640 wide.
+export component PictureRow inherits VerticalLayout {
+    /// What it shows.
+    in property <PictureRowView> view;
+    /// How the picture is shown.
+    in property <PicturePreview> preview: PicturePreview.avatar;
+    /// Whether the choosing button is the primary one, as a settings page's are.
+    in property <bool> primary;
+    /// Whether a banner stands to the right of the buttons, not under them.
+    in property <bool> beside;
+    /// Choose or Change pressed.
+    callback choose();
+    /// Remove pressed.
+    callback remove();
+    property <image> painted: view.avatar.pictured ? Pictures.slots[view.avatar.picture] : @image-url("");
+    property <bool> banner: root.preview == PicturePreview.banner;
+    property <bool> pictured: root.preview == PicturePreview.avatar || root.preview == PicturePreview.icon;
+    spacing: Size.space-xs;
+    padding-top: root.primary ? Size.space-xs : 0;
+    GridLayout {
+        spacing-vertical: Size.space-xs;
+        spacing-horizontal: root.banner ? Size.space-l-plus : root.preview == PicturePreview.icon ? Size.space-m : Size.space-s;
+        if root.preview == PicturePreview.avatar: Avatar {
+            row: 0;
+            col: 0;
+            view: view.avatar;
+            size: AvatarSize.profile;
+        }
+        if root.preview == PicturePreview.icon: Avatar {
+            row: 0;
+            col: 0;
+            view: view.avatar;
+            size: AvatarSize.brand;
+        }
+        VerticalLayout {
+            row: 0;
+            col: root.pictured ? 1 : 0;
+            horizontal-stretch: 1;
+            alignment: root.banner ? LayoutAlignment.start : LayoutAlignment.center;
+            if view.uploading != "": QuietLine {
+                text: view.uploading;
+            }
+            if view.uploading == "": HorizontalLayout {
+                alignment: start;
+                spacing: root.preview == PicturePreview.icon ? Size.space-m : root.primary ? Size.space-s : Size.space-xs;
+                Button {
+                    text: view.choose;
+                    variant: root.primary ? ButtonVariant.primary : ButtonVariant.secondary;
+                    enabled: !view.busy;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        root.choose();
+                    }
+                }
+                if view.remove != "": Button {
+                    text: view.remove;
+                    variant: root.primary ? ButtonVariant.secondary : ButtonVariant.quiet;
+                    enabled: !view.busy;
+                    size: ButtonHeight.compact;
+                    clicked => {
+                        root.remove();
+                    }
+                }
+            }
+        }
+        if root.banner: Rectangle {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            horizontal-stretch: 0;
+            // Its width at most, narrower in a window that has no room for it.
+            preferred-width: Size.banner-preview-width;
+            max-width: Size.banner-preview-width;
+            height: Size.banner-preview-height;
+            border-radius: Size.radius-l;
+            border-width: Size.border-width;
+            border-color: Colors.border-subtle;
+            background: root.painted.width > 0 ? transparent : view.avatar.fill;
+            accessible-role: image;
+            accessible-label: view.avatar.name;
+            clip: true;
+            if root.painted.width > 0: Image {
+                width: 100%;
+                height: 100%;
+                source: root.painted;
+                image-fit: cover;
+                accessible-role: none;
+            }
+        }
+    }
+    if view.refusal != "": FieldNote {
+        note: { tone: NoteTone.refusal, said: view.refusal };
+    }
+}

@@ -1,0 +1,754 @@
+// The server's search: the field in a header's toolbar and the layer it opens.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { AvatarSize, ButtonVariant, RowKind } from "@tokens/looks.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "../components/button.slint";
+import { Divider } from "../components/divider.slint";
+import { Icon } from "../components/icon.slint";
+import { IconButton } from "../components/icon_button.slint";
+import { Opens } from "../components/opens.slint";
+import { ToolButton } from "../components/tool_button.slint";
+import { Label } from "../components/label.slint";
+import { Marked } from "../components/marked.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { Elevation, Surface } from "../components/panel.slint";
+import { StatusSlate, SlateMark, SlateView } from "../components/place/status_slate.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
+import { ListRow } from "../components/list_row.slint";
+import { Popover } from "../components/popover.slint";
+
+/// What the body of the search layer says.
+export enum SearchBody {
+    /// Nothing typed yet.
+    start,
+    /// What was found.
+    found,
+    /// Nothing matched.
+    nothing,
+    /// The search did not answer.
+    failed,
+    /// The search is under way.
+    waiting,
+}
+
+/// A message found, as a card.
+export struct FoundCardView {
+    /// Where it was written: a channel, a thread, a person.
+    place: string,
+    /// Its author.
+    name: string,
+    /// Their picture.
+    face: FaceView,
+    /// When it was written, said.
+    at: string,
+    /// Its words, in the styles they keep.
+    text: styled-text,
+    /// Its author, when it was written and its words, for a screen reader.
+    said: string,
+}
+
+/// A file found.
+export struct FoundFileView {
+    /// Its name.
+    name: string,
+    /// Where and when, said.
+    note: string,
+    /// Whether it is a picture.
+    picture: bool,
+    /// Its jump button's name, which says the file.
+    jump: string,
+}
+
+/// Which suggestions the field offers.
+export enum SuggestKind {
+    filters,
+    users,
+    channels,
+    dates,
+    values,
+}
+
+/// One suggestion: what it says, what it says about itself, a member's face, its name for a screen reader, and
+/// whether the arrow keys are on it.
+export struct SuggestRow {
+    label: string,
+    hint: string,
+    face: FaceView,
+    said: string,
+    active: bool,
+}
+
+/// The suggestions under the field.
+export struct SuggestView {
+    /// Whether any show.
+    shown: bool,
+    /// Which section they are.
+    kind: SuggestKind,
+    /// The section's heading.
+    heading: string,
+    /// The entries.
+    rows: [SuggestRow],
+}
+
+/// The search as Rust says it.
+export struct SearchView {
+    /// Whether the server offers a search: the field shows.
+    offered: bool,
+    /// Whether the layer is open.
+    open: bool,
+    /// The field's name and the layer's title.
+    name: string,
+    /// The field's words while it holds none: Search messages.
+    field: string,
+    /// What the field shows while empty.
+    placeholder: string,
+    /// What is typed.
+    typed: string,
+    /// The clear button's name.
+    clear: string,
+    /// The close button's name.
+    close: string,
+    /// What the body says.
+    body: SearchBody,
+    /// What the start, empty, failed and waiting states say.
+    state: SlateView,
+    /// The Messages heading, with its count.
+    messages-heading: string,
+    /// The Files heading, with its count.
+    files-heading: string,
+    /// What it says where no message matched.
+    no-messages: string,
+    /// What it says where no file matched.
+    no-files: string,
+    /// The messages found.
+    messages: [FoundCardView],
+    /// The files found.
+    files: [FoundFileView],
+    /// The words that read more; empty while there is no more.
+    more: string,
+    /// A found card's jump button's words.
+    jump: string,
+    /// The suggestions under the field.
+    suggest: SuggestView,
+    /// Whether a suggestion taken puts the caret at `caret-at`, in bytes; Slint has no optional value.
+    caret-placed: bool,
+    caret-at: int,
+}
+
+/// The search's view, and what a person does in it.
+export global ServerSearch {
+    /// What it shows now.
+    in property <SearchView> view;
+    /// How many times Ctrl+F was pressed: each header field shown takes the focus at the next, and none keeps it for
+    /// a field shown later. Slint has no event a component listens for, so the field watches the count.
+    out property <int> focus-asks;
+    /// Ctrl+F: the header's field shown takes the focus; where none is shown, nothing does.
+    public function search-focus() {
+        focus-asks += 1;
+    }
+    /// Enter in the header's field: the search is asked and its layer opens.
+    callback search-run();
+    /// The search closed.
+    callback search-close();
+    /// Whether a header's search field has the focus: the suggestions show only then.
+    in-out property <bool> field-focused;
+    /// Where the focused field stands in the window, which the suggestions hang from.
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-width;
+    in-out property <length> anchor-height;
+    /// The field's text after an edit.
+    callback search-typed(text: string);
+    /// The caret is at this byte of the field's text.
+    callback search-caret(at: int);
+    /// An arrow key walks the suggestions: down where `forward`.
+    callback search-walk(forward: bool);
+    /// A suggestion pressed, by its place.
+    callback search-take(index: int);
+    /// Escape while suggestions show: they are put away.
+    callback search-quiet();
+    /// The field cleared.
+    callback search-clear();
+    /// The search asked again.
+    callback search-retry();
+    /// More results read.
+    callback search-more();
+    /// A found message opened, by its place among them.
+    callback jump(index: int);
+    /// A found file's message opened, by its place among the files.
+    callback jump-file(index: int);
+}
+
+/// The search's field in a header: words and `key:value` filters typed into it, Enter asking them, Escape clearing them
+/// or, with none, leaving it. It takes the focus at Ctrl+F, and as it is built where `grab`; `focused`
+/// tells each change of its focus.
+component SearchBox inherits Rectangle {
+    in property <bool> grab;
+    in property <color> ground: Colors.surface-inset;
+    callback focused(has: bool);
+    property <int> asks: ServerSearch.focus-asks;
+    // Where it stands, for the suggestions hung under it.
+    function anchor() {
+        ServerSearch.anchor-x = root.absolute-position.x;
+        ServerSearch.anchor-y = root.absolute-position.y;
+        ServerSearch.anchor-width = root.width;
+        ServerSearch.anchor-height = root.height;
+    }
+    changed absolute-position => {
+        if field.has-focus {
+            root.anchor();
+        }
+    }
+    changed width => {
+        if field.has-focus {
+            root.anchor();
+        }
+    }
+    height: Size.search-field-height;
+    background: ground;
+    border-radius: Size.search-radius;
+    border-width: Size.border-width;
+    border-color: field.has-focus ? Colors.border-focus : Colors.border-subtle;
+    animate border-color {
+        duration: Motion.reduced ? 0ms : Time.tool-change;
+        easing: ease;
+    }
+    changed asks => {
+        field.focus();
+    }
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        // Before the field's own.
+        capture-key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.Return {
+                ServerSearch.search-run();
+                return accept;
+            }
+            if event.text == Key.Escape && ServerSearch.view.suggest.shown {
+                ServerSearch.search-quiet();
+                return accept;
+            }
+            if event.text == Key.DownArrow && ServerSearch.view.suggest.shown {
+                ServerSearch.search-walk(true);
+                return accept;
+            }
+            if event.text == Key.UpArrow && ServerSearch.view.suggest.shown {
+                ServerSearch.search-walk(false);
+                return accept;
+            }
+            if event.text == Key.Escape && ServerSearch.view.typed != "" {
+                ServerSearch.search-clear();
+                return accept;
+            }
+            if event.text == Key.Escape {
+                field.release();
+                return accept;
+            }
+            reject
+        }
+        field := TextField {
+            width: parent.width;
+            height: parent.height;
+            bare: true;
+            look: Type.small;
+            leading: Icons.magnifying-glass-bold;
+            inset: Size.search-field-pad;
+            trailing-room: ServerSearch.view.typed != "" ? Size.field-height : 0;
+            text: ServerSearch.view.typed;
+            label: ServerSearch.view.name;
+            placeholder: ServerSearch.view.field;
+            takes-focus: root.grab;
+            caret-placed: ServerSearch.view.caret-placed;
+            caret-at: ServerSearch.view.caret-at;
+            edited(text) => {
+                ServerSearch.search-typed(text);
+                ServerSearch.search-caret(self.caret);
+            }
+            changed caret => {
+                ServerSearch.search-caret(self.caret);
+            }
+            changed has-focus => {
+                if self.has-focus {
+                    root.anchor();
+                }
+                ServerSearch.field-focused = self.has-focus;
+                root.focused(self.has-focus);
+            }
+        }
+    }
+    if ServerSearch.view.typed != "": IconButton {
+        x: parent.width - self.width - Size.space-xs;
+        y: (parent.height - self.height) / 2;
+        text: ServerSearch.view.clear;
+        glyph-size: Size.icon-line;
+        icon: Icons.x-bold;
+        size: ButtonHeight.small;
+        clicked => {
+            ServerSearch.search-clear();
+            field.focus();
+        }
+    }
+}
+
+/// The search in a header's toolbar: the field where the header has room for it, the magnifier alone where it has
+/// less, which opens the field over the buttons to its left while it is focused or holds text. `slots` is how many
+/// buttons the toolbar holds besides it.
+export component HeaderSearch inherits HorizontalLayout {
+    /// The header's width.
+    in property <length> room;
+    /// The buttons the toolbar holds before it.
+    in property <int> slots;
+    property <length> wide-from: Size.toolbar-base + Size.toolbar-slot * (slots + 4);
+    property <length> medium-from: Size.toolbar-base + Size.toolbar-slot * (slots + 1);
+    property <bool> field: room >= medium-from;
+    // The magnifier or Ctrl+F opened the compact field, or it has the focus.
+    property <bool> opened;
+    property <bool> holding: opened || ServerSearch.view.typed != "";
+    property <int> asks: ServerSearch.focus-asks;
+    changed asks => {
+        opened = ServerSearch.view.offered && !field;
+    }
+    // Whether one of its boxes has the focus.
+    property <bool> focus-here;
+    // A box swapped out goes without a word, its focus with it: the suggestions it held go too.
+    changed field => {
+        if focus-here {
+            focus-here = false;
+            ServerSearch.field-focused = false;
+        }
+    }
+    if ServerSearch.view.offered && field: SearchBox {
+        width: room >= wide-from ? Size.search-field-width : Size.search-field-medium;
+        focused(has) => {
+            root.focus-here = has;
+        }
+    }
+    if ServerSearch.view.offered && !field: Rectangle {
+        width: Size.hit-target;
+        VerticalLayout {
+            alignment: center;
+            ToolButton {
+                text: ServerSearch.view.name;
+                icon: Icons.magnifying-glass-bold;
+                selected: root.holding;
+                opens: root.holding ? Opens.open : Opens.shut;
+                clicked => {
+                    root.opened = true;
+                }
+            }
+        }
+        if root.holding: SearchBox {
+            x: parent.width - self.width;
+            y: (parent.height - self.height) / 2;
+            width: min(Size.search-field-width, root.room - Size.search-compact-room);
+            ground: Colors.surface-base;
+            grab: root.opened;
+            focused(has) => {
+                root.opened = has;
+                root.focus-here = has;
+            }
+        }
+    }
+}
+
+/// A message found, as a card with a jump to it.
+component FoundCard inherits Rectangle {
+    /// What it shows.
+    in property <FoundCardView> card;
+    /// Jump pressed.
+    callback jump();
+    background: Colors.surface-raised;
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    accessible-role: list-item;
+    accessible-label: card.said;
+    VerticalLayout {
+        padding: Size.space-m;
+        spacing: Size.space-xs;
+        if card.place != "": Label {
+            text: card.place;
+            look: Type.caption-strong;
+            color: Colors.content-muted;
+            accessible-role: none;
+        }
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: Size.space-m;
+            Face {
+                view: card.face;
+                size: AvatarSize.m;
+                ground: Colors.surface-raised;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Size.space-xxs;
+                HorizontalLayout {
+                    spacing: Size.space-s;
+                    Label {
+                        text: card.name;
+                        look: Type.author;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+                    Label {
+                        text: card.at;
+                        look: Type.stamp;
+                        color: Colors.content-muted;
+                        wrap: no-wrap;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                        accessible-role: none;
+                    }
+                    Button {
+                        text: ServerSearch.view.jump;
+                        variant: ButtonVariant.secondary;
+                        size: ButtonHeight.small;
+                        clicked => {
+                            root.jump();
+                        }
+                    }
+                }
+                Marked {
+                    words: card.text;
+                    look: Type.message;
+                }
+            }
+        }
+    }
+}
+
+/// A heading and its count.
+component Heading inherits Label {
+    look: Type.body-strong;
+}
+
+/// The messages found, under their heading, with the button that reads more.
+component FoundMessages inherits VerticalLayout {
+    spacing: Size.space-s;
+    Heading {
+        text: ServerSearch.view.messages-heading;
+    }
+    if ServerSearch.view.messages.length == 0: Label {
+        text: ServerSearch.view.no-messages;
+        look: Type.small;
+        color: Colors.content-muted;
+    }
+    for card[index] in ServerSearch.view.messages: FoundCard {
+        card: card;
+        jump => {
+            ServerSearch.jump(index);
+        }
+    }
+    if ServerSearch.view.more != "": HorizontalLayout {
+        alignment: center;
+        Button {
+            text: ServerSearch.view.more;
+            variant: ButtonVariant.secondary;
+            size: ButtonHeight.small;
+            clicked => {
+                ServerSearch.search-more();
+            }
+        }
+    }
+}
+
+/// The files found, under their heading.
+component FoundFiles inherits VerticalLayout {
+    spacing: Size.space-s;
+    Heading {
+        text: ServerSearch.view.files-heading;
+    }
+    if ServerSearch.view.files.length == 0: Label {
+        text: ServerSearch.view.no-files;
+        look: Type.small;
+        color: Colors.content-muted;
+    }
+    for file[index] in ServerSearch.view.files: Rectangle {
+        background: Colors.surface-raised;
+        border-radius: Size.radius-m;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        accessible-role: list-item;
+        accessible-label: file.name;
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            padding: Size.space-m;
+            spacing: Size.space-m;
+            Icon {
+                source: file.picture ? Icons.image : Icons.file;
+                size: Size.icon-l;
+                tint: Colors.accent-text;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Label {
+                    text: file.name;
+                    look: Type.body-strong;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                Label {
+                    text: file.note;
+                    look: Type.stamp;
+                    color: Colors.content-muted;
+                    accessible-role: none;
+                }
+            }
+            Button {
+                text: ServerSearch.view.jump;
+                name: file.jump;
+                variant: ButtonVariant.secondary;
+                size: ButtonHeight.small;
+                clicked => {
+                    ServerSearch.jump-file(index);
+                }
+            }
+        }
+    }
+}
+
+/// The search layer: one large panel over the window with the server's name, the field and what was found.
+export component SearchLayer inherits Rectangle {
+    background: Colors.dialog-scrim;
+    // Messages and files stand side by side where each has room, else the files go under the messages.
+    property <bool> wide: root.width >= Size.picker-width + 2 * Size.space-l;
+    // On Slint's popup: Escape or a press on the scrim closes it, Tab stays in it, and closing gives the focus back.
+    // The model builds it as it opens it, so it is shown as it is built.
+    property <bool> showing: layer.is-open;
+    init => {
+        layer.show();
+    }
+    changed showing => {
+        if !showing {
+            ServerSearch.search-close();
+        }
+    }
+    layer := PopupWindow {
+        x: Size.space-l;
+        y: Size.space-l;
+        width: root.width - 2 * Size.space-l;
+        height: root.height - 2 * Size.space-l;
+        close-policy: close-on-click-outside;
+        Surface {
+            elevation: Elevation.overlay;
+            radius: Size.dialog-radius;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: ServerSearch.view.name;
+            VerticalLayout {
+                VerticalLayout {
+                    padding: Size.space-xl;
+                    padding-bottom: Size.space-l;
+                    spacing: Size.space-s;
+                    HorizontalLayout {
+                        Label {
+                            text: ServerSearch.view.name;
+                            look: Type.title;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        IconButton {
+                            text: ServerSearch.view.close;
+                            icon: Icons.x-bold;
+                            clicked => {
+                                ServerSearch.search-close();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: Size.field-height;
+                        field := TextField {
+                            width: parent.width;
+                            height: parent.height;
+                            text: ServerSearch.view.typed;
+                            label: ServerSearch.view.name;
+                            placeholder: ServerSearch.view.placeholder;
+                            leading: Icons.magnifying-glass-bold;
+                            trailing-room: ServerSearch.view.typed != "" ? Size.field-height : 0;
+                            edited(text) => {
+                                ServerSearch.search-typed(text);
+                            }
+                            takes-focus: true;
+                        }
+                        if ServerSearch.view.typed != "": IconButton {
+                            x: parent.width - self.width;
+                            y: (parent.height - self.height) / 2;
+                            text: ServerSearch.view.clear;
+                            glyph-size: Size.icon-line;
+                            icon: Icons.x-bold;
+                            size: ButtonHeight.small;
+                            clicked => {
+                                ServerSearch.search-clear();
+                                field.focus();
+                            }
+                        }
+                    }
+                }
+                Divider { }
+                ScrollArea {
+                    fill-height: true;
+                    VerticalLayout {
+                        padding: Size.space-xl;
+                        spacing: Size.space-s;
+                        if ServerSearch.view.body != SearchBody.found: StatusSlate {
+                            view: ServerSearch.view.state;
+                            offered(index) => {
+                                ServerSearch.search-retry();
+                            }
+                        }
+                        if ServerSearch.view.body == SearchBody.found && root.wide: HorizontalLayout {
+                            spacing: Size.space-xl;
+                            FoundMessages {
+                                horizontal-stretch: 1;
+                                alignment: start;
+                            }
+                            FoundFiles {
+                                horizontal-stretch: 1;
+                                alignment: start;
+                            }
+                        }
+                        if ServerSearch.view.body == SearchBody.found && !root.wide: VerticalLayout {
+                            spacing: Size.space-xl;
+                            FoundMessages { }
+                            FoundFiles { }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A key's or a word's chip in the suggestions: a small tinted box.
+component SuggestChip inherits Rectangle {
+    in property <string> text;
+    background: Colors.surface-raised;
+    border-radius: Size.radius-m;
+    border-width: Size.border-width;
+    border-color: Colors.border-subtle;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: Size.space-s;
+        padding-right: Size.space-s;
+        padding-top: Size.suggest-pad-y;
+        padding-bottom: Size.suggest-pad-y;
+        Label {
+            text: root.text;
+            look: Type.label;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+/// One suggestion: its row in the section's list, pressed to take it.
+component SuggestOption inherits ListRow {
+    in property <SuggestKind> section;
+    in property <SuggestRow> option;
+    in property <int> index;
+    callback taken(index: int);
+    in-menu: true;
+    highlighted: self.hovered;
+    label: option.said;
+    place: index;
+    row-height: 2 * Size.suggest-pad-y + Type.suggest-title.line-height;
+    inset: Size.space-s;
+    radius: Size.radius-m;
+    clicked => {
+        root.taken(root.index);
+    }
+    if section == SuggestKind.filters || section == SuggestKind.values: SuggestChip {
+        text: option.label;
+    }
+    if section == SuggestKind.users: Face {
+        view: option.face;
+        size: AvatarSize.mark;
+        ground: Colors.surface-overlay;
+    }
+    if section == SuggestKind.channels: Icon {
+        source: Icons.hash-bold;
+        size: Size.suggest-channel-icon;
+        tint: Colors.content-muted;
+    }
+    if section == SuggestKind.users || section == SuggestKind.channels: Label {
+        text: option.label;
+        look: Type.suggest-title;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        accessible-role: none;
+    }
+    if section == SuggestKind.dates: Label {
+        text: option.label;
+        look: Type.suggest-title;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    if section != SuggestKind.users && section != SuggestKind.channels: Label {
+        text: option.hint;
+        look: Type.small;
+        color: Colors.content-muted;
+        wrap: no-wrap;
+        overflow: elide;
+        horizontal-stretch: 1;
+        accessible-role: none;
+    }
+    Icon {
+        source: Icons.plus-bold;
+        size: Size.icon-line;
+        tint: root.active || root.hovered ? Colors.content-primary : Colors.content-tertiary;
+    }
+}
+
+/// The suggestions hung under the focused search field, over the window: nothing is drawn while there are none.
+export component SuggestLayer inherits Rectangle {
+    property <SuggestView> view: ServerSearch.view.suggest;
+    property <length> wide: Math.min(Math.max(ServerSearch.anchor-width, Size.suggest-least),
+        Math.min(root.width - 2 * Size.suggest-edge, Size.suggest-most));
+    background: transparent;
+    if ServerSearch.field-focused && view.shown: Popover {
+        title: view.heading;
+        inset: Size.space-xs;
+        gap: 0px;
+        width: root.wide;
+        x: Math.max(Size.suggest-edge, Math.min(ServerSearch.anchor-x, root.width - Size.suggest-edge - self.width));
+        y: ServerSearch.anchor-y + ServerSearch.anchor-height + Size.suggest-gap;
+        HorizontalLayout {
+            spacing: Size.space-s;
+            padding-left: Size.space-s;
+            padding-right: Size.space-s;
+            padding-top: Size.suggest-heading-pad-y;
+            padding-bottom: Size.suggest-heading-pad-y + Size.suggest-heading-below;
+            alignment: start;
+            Icon {
+                source: view.kind == SuggestKind.filters || view.kind == SuggestKind.values ? Icons.funnel : Icons.magnifying-glass;
+                size: view.kind == SuggestKind.filters ? Size.suggest-keys-icon : Size.suggest-heading-icon;
+                tint: Colors.content-muted;
+            }
+            Label {
+                text: view.heading;
+                look: Type.caption-strong;
+                color: Colors.content-muted;
+                wrap: no-wrap;
+            }
+        }
+        for row[index] in view.rows: SuggestOption {
+            section: view.kind;
+            option: row;
+            index: index;
+            active: row.active;
+            taken(at) => {
+                ServerSearch.search-take(at);
+            }
+        }
+    }
+}

@@ -1,0 +1,30 @@
+// How loud something is: a bar in a well, with a mark where a gate opens.
+
+import { Colors, Size } from "@tokens/tokens.slint";
+import { Well } from "../well.slint";
+
+/// A bar filled to `level` percent, with a thin mark at `mark` percent when `marked`. It pictures a number said
+/// elsewhere, so it says nothing to a screen reader.
+export component LevelMeter inherits Well {
+    /// How full it is, from 0 to 100.
+    in property <float> level;
+    /// Whether the gate's mark shows.
+    in property <bool> marked;
+    /// Where the mark stands, from 0 to 100.
+    in property <float> mark;
+    height: Size.level-bar-height;
+    horizontal-stretch: 1;
+    border-radius: self.height / 2;
+    accessible-role: none;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.level, 0, 100) / 100;
+        border-radius: parent.border-radius;
+        background: Colors.status-success-fill;
+    }
+    if root.marked: Rectangle {
+        x: parent.width * clamp(root.mark, 0, 100) / 100 - self.width / 2;
+        width: Size.level-mark-width;
+        background: Colors.content-primary;
+    }
+}

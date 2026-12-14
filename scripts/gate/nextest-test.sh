@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Every nextest run of the client compiles one selection: two crate lists differ only in the filterset, never in the
+# packages, features or profile cargo is given.
+set -euo pipefail
+nextest="$(dirname "$0")/nextest.sh"
+run() { NEXTEST_DRY=1 GATE_NO_CONTAINERS="" bash "$nextest" client "$@"; }
+strip() { sed -E 's/ -E .*//'; }
+one="$(run chat | strip)"
+two="$(run ui screens | strip)"
+none="$(run | strip)"
+[[ "$one" == "$two" && "$one" == "$none" ]] || { echo "nextest test: the runs differ: '$one' '$two' '$none'" >&2; exit 1; }
+[[ "$one" == *" --workspace "* ]] || { echo "nextest test: not --workspace: $one" >&2; exit 1; }
+[[ "$(run ui screens)" == *"-E (package(ui) | package(screens))"* ]] || { echo "nextest test: filterset missing" >&2; exit 1; }
+[[ "$(run chat -E 'test(x)')" == *"-E (package(chat)) & (test(x))"* ]] || { echo "nextest test: a caller's filterset not joined" >&2; exit 1; }
+# Gate runs build without incremental state, in a target of their own: a switch of mode in the writer's target would rebuild it.
+[[ "$one" == "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="*"/client/target/gate cargo nextest "* ]] || { echo "nextest test: not off, or not its own target: $one" >&2; exit 1; }

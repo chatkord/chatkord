@@ -1,0 +1,115 @@
+// The Edit attachment dialog: a file of the composer's strip with its name, the alt text that describes it and whether
+// it is shown covered as a spoiler; and Edit alt text, its alt text alone, for a picture already sent.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { ActionRow, Dialog } from "../components/dialog.slint";
+import { Label } from "../components/label.slint";
+import { Switch } from "../components/switch.slint";
+import { TextArea } from "../components/text_area.slint";
+import { TextField } from "../components/text_field.slint";
+import { NamedField } from "../components/forms/named_field.slint";
+import { NoteView } from "../components/field_note.slint";
+
+/// The dialog, as Rust says it.
+export struct AttachmentFormView {
+    /// The name's field, and the name, which is fixed once the file is up.
+    name-label: string,
+    name: string,
+    /// It is Edit alt text, for a picture sent: no name and no spoiler switch.
+    alt-only: bool,
+    /// The alt text's field, what is typed, what it shows while empty and how many more characters it takes.
+    alt-label: string,
+    alt: string,
+    alt-placeholder: string,
+    alt-left: string,
+    /// "Mark as spoiler", and whether it is on.
+    spoiler-label: string,
+    spoiler: bool,
+    /// Why the server did not take the alt text, under its field.
+    refused: NoteView,
+    /// The alt text was asked of the server, which has not answered: nothing in it can be done but wait.
+    saving: bool,
+    /// Cancel's and Save's words, and whether Save can be pressed.
+    cancel: string,
+    save: string,
+    save-enabled: bool,
+}
+
+/// What a person does in the dialog that carries no more than which.
+export enum AttachmentDid {
+    confirm,
+    cancel,
+    spoiler,
+}
+
+/// The dialog's view, and what a person does in it.
+export global AttachmentForm {
+    /// What it shows now.
+    in property <AttachmentFormView> view;
+    callback did(did: AttachmentDid);
+    callback alt-edited(text: string);
+}
+
+/// The dialog.
+export component AttachmentDialog inherits Dialog {
+    footed: true;
+    close => {
+        AttachmentForm.did(AttachmentDid.cancel);
+    }
+    outside => {
+        AttachmentForm.did(AttachmentDid.cancel);
+    }
+    accepted => {
+        AttachmentForm.did(AttachmentDid.confirm);
+    }
+    if !AttachmentForm.view.alt-only: NamedField {
+        name: AttachmentForm.view.name-label;
+        TextField {
+            text: AttachmentForm.view.name;
+            label: AttachmentForm.view.name-label;
+            read-only: true;
+        }
+    }
+    NamedField {
+        name: AttachmentForm.view.alt-label;
+        note: AttachmentForm.view.refused;
+        TextArea {
+            text: AttachmentForm.view.alt;
+            label: AttachmentForm.view.alt-label;
+            placeholder: AttachmentForm.view.alt-placeholder;
+            counter: AttachmentForm.view.alt-left;
+            enabled: !AttachmentForm.view.saving;
+            edited(text) => {
+                AttachmentForm.alt-edited(text);
+            }
+        }
+    }
+    if !AttachmentForm.view.alt-only: HorizontalLayout {
+        spacing: Size.space-s;
+        alignment: stretch;
+        Label {
+            text: AttachmentForm.view.spoiler-label;
+            look: Type.row-title;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        Switch {
+            on: AttachmentForm.view.spoiler;
+            label: AttachmentForm.view.spoiler-label;
+            toggled => {
+                AttachmentForm.did(AttachmentDid.spoiler);
+            }
+        }
+    }
+    ActionRow {
+        dismiss-action: { shown: true, label: AttachmentForm.view.cancel, enabled: !AttachmentForm.view.saving, loading: false };
+        main-action: { shown: true, label: AttachmentForm.view.save, enabled: AttachmentForm.view.save-enabled, loading: AttachmentForm.view.saving };
+        dismiss => {
+            AttachmentForm.did(AttachmentDid.cancel);
+        }
+        act => {
+            AttachmentForm.did(AttachmentDid.confirm);
+        }
+    }
+}

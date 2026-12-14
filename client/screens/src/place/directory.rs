@@ -539,7 +539,7 @@ mod tests {
             state: choices::State::default(),
             sharing: false,
             camera: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             place: proto::rules::Place::BOTTOM,
         };

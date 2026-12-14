@@ -180,6 +180,8 @@ export struct PersonView {
     as-admin: string,
     /// An administrator's action on someone in a call: mute for everyone, empty for none.
     admin-mute: string,
+    /// Deafen them for everyone, empty for none.
+    admin-deafen: string,
     /// Take them out of voice, empty for none.
     admin-take: string,
     /// The mobile sheet's more button's name.
@@ -301,6 +303,8 @@ export global Menus {
     callback person-menu-pick(index: int);
     /// The popover's mute for everyone.
     callback person-mute();
+    /// The popover's deafen for everyone.
+    callback person-deafen();
     /// The popover's take out of voice.
     callback person-take();
     /// A member of the open role's card pressed, by its place.
@@ -512,7 +516,8 @@ component PersonPopup inherits Rectangle {
             accessible-delegate-focus: current;
             property <bool> mutes: Menus.person.as-admin != "" && Menus.person.admin-mute != "";
             property <bool> takes: Menus.person.as-admin != "" && Menus.person.admin-take != "";
-            property <int> count: (mutes ? 1 : 0) + (takes ? 1 : 0);
+            property <bool> deafens: Menus.person.as-admin != "" && Menus.person.admin-deafen != "";
+            property <int> count: (mutes ? 1 : 0) + (deafens ? 1 : 0) + (takes ? 1 : 0);
             // -1 for none, as Slint's own menus take it.
             property <int> current: -1;
             function hovered(place: int, over: bool) {
@@ -525,6 +530,8 @@ component PersonPopup inherits Rectangle {
             function activate(place: int) {
                 if mutes && place == 0 {
                     Menus.person-mute();
+                } else if deafens && place == (mutes ? 1 : 0) {
+                    Menus.person-deafen();
                 } else {
                     Menus.person-take();
                 }
@@ -610,6 +617,19 @@ component PersonPopup inherits Rectangle {
                                 }
                                 clicked => {
                                     Menus.person-mute();
+                                }
+                            }
+                            if Menus.person.admin-deafen != "": MenuRow {
+                                choice: { label: Menus.person.admin-deafen, note: "", chosen: false, danger: false };
+                                icon: Icons.speaker-slash-fill;
+                                icon-tone: Colors.status-danger-text;
+                                place: keys.mutes ? 1 : 0;
+                                highlighted: keys.current == (keys.mutes ? 1 : 0);
+                                changed hovered => {
+                                    keys.hovered(keys.mutes ? 1 : 0, self.hovered);
+                                }
+                                clicked => {
+                                    Menus.person-deafen();
                                 }
                             }
                             if Menus.person.admin-take != "": MenuRow {

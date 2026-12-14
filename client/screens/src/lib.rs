@@ -83,7 +83,9 @@ pub use call::sound::{DeviceOption, DeviceState, Keep, Listed, Sound};
 pub use call::sources::{
     Card as SourceCard, Chooser, Painting, Source, SourceKey, SourceKind, Sources, Tab as SourcesTab,
 };
-pub use call::voice::{CameraSeen, Card, Connection, Grid, MutedBy, Pinned, Preview, SeatMark, Stage, Tile, grid};
+pub use call::voice::{
+    CameraSeen, Card, Connection, DeafenedBy, Grid, MutedBy, Pinned, Preview, SeatMark, Stage, Tile, grid,
+};
 pub use call::voice_settings::{CameraTest, ProbeAsk, ProbeHeard, VoiceProbe};
 pub use call::{CallCard, CardState, MediaButton};
 pub use channel_window::access::{

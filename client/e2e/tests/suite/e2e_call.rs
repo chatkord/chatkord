@@ -386,7 +386,9 @@ mod server {
             .expect("muted for everyone");
         let held = |ada_id: &MemberId| {
             let id = ada_id.clone();
-            move |tiles: &[screens::Tile]| tiles.iter().any(|t| t.user_id.as_ref() == Some(&id) && t.held && t.muted)
+            move |tiles: &[screens::Tile]| {
+                tiles.iter().any(|t| t.user_id.as_ref() == Some(&id) && t.held.muted && t.muted)
+            }
         };
         until(&ada_call.room, "Ada told she is held", held(&ada_id)).await;
         until(&cy_call.room, "the room told Ada is held", held(&ada_id)).await;
@@ -395,7 +397,7 @@ mod server {
         ada_call.wants.send_modify(|wants| wants.mute(false));
         let own_off = cy_call
             .room
-            .wait(WAIT, |room| (room.held(&ada_id) && !room.state_of(&ada_id).mic_muted).then_some(()))
+            .wait(WAIT, |room| (room.held(&ada_id).muted && !room.state_of(&ada_id).mic_muted).then_some(()))
             .await;
         assert!(own_off.is_some(), "the room is told her own mute is off and the hold stands");
         cy_call.passes(Looked::Levels, 6).await;
@@ -408,6 +410,39 @@ mod server {
             .await
             .expect("lifted");
         until(&cy_call.room, "Ada heard again", heard_by_cy(&ada_id)).await;
+        drop(server);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_admin_s_deafen_stops_every_sound_the_member_hears_and_the_lift_brings_it_back() {
+        let (server, invites) = Server::start("e2e_call_deafened", 1).await;
+        let (ada, ada_events, booth, ada_id) = registered_as(&server.url(), "ada", &invites[0]).await;
+        let (cy, cy_events, _, cy_id) = registered_as(&server.url(), "cy", &server.owner_code()).await;
+        let ada_call = start(
+            ada,
+            ada_events,
+            Join { me: Some(ada_id.clone()), ..listening(booth.clone(), Duration::from_millis(100)) },
+        );
+        let moderator = cy.clone();
+        let _cy_call = start(cy, cy_events, Join { me: Some(cy_id), ..tone(booth) });
+        let hears_cy = |tiles: &[screens::Tile]| tiles.iter().any(|t| t.name == "CY" && t.speaking);
+        until(&ada_call.room, "Cy heard", hears_cy).await;
+
+        let deafen = |deafened| proto::chatkord_v1::VoiceDeafenMember { user_id: ada_id.as_str().to_owned(), deafened };
+        moderator.ask(deafen(true)).await.expect("deafened for everyone");
+        let deaf = |id: MemberId| {
+            move |tiles: &[screens::Tile]| {
+                tiles.iter().any(|t| t.user_id.as_ref() == Some(&id) && t.held.deafened && !t.held.muted)
+            }
+        };
+        until(&ada_call.room, "Ada told she is deafened", deaf(ada_id.clone())).await;
+        until(&ada_call.room, "Cy no longer heard", |tiles| tiles.iter().any(|t| t.name == "CY" && !t.speaking)).await;
+        ada_call.passes(Looked::Levels, 6).await;
+        let tiles = ada_call.room.lock().unwrap().tiles(Instant::now());
+        assert!(!hears_cy(&tiles), "deafened, she hears nothing: {tiles:?}");
+
+        moderator.ask(deafen(false)).await.expect("lifted");
+        until(&ada_call.room, "Cy heard again", hears_cy).await;
         drop(server);
     }
 

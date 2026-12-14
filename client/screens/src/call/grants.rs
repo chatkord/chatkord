@@ -32,9 +32,14 @@ impl Place {
         matches!(&self.status, Status::Signed(signed) if may_moderate(standing, signed, user_id))
     }
 
-    /// Whether `user_id` is muted for everyone, as the server last said of the call they are in; none outside every
-    /// call.
-    pub fn held(&self, user_id: &MemberId) -> Option<bool> {
+    /// Whether the server lets an administrator deafen a member for everyone, as its greeting offered.
+    pub fn deafens_members(&self) -> bool {
+        self.served.offers(proto::chatkord_v1::Feature::ModeratorDeafen)
+    }
+
+    /// What an administrator holds of `user_id` for everyone, as the server last said of the call they are in; none
+    /// outside every call.
+    pub fn held(&self, user_id: &MemberId) -> Option<choices::Held> {
         let Status::Signed(signed) = &self.status else { return None };
         occupant(signed, user_id).map(|occupant| occupant.held)
     }

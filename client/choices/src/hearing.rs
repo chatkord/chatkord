@@ -10,6 +10,15 @@ pub struct State {
     pub deafened: bool,
 }
 
+/// What an administrator holds of a person for everyone, each beside their own choice, which it never writes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    /// No sound of theirs is heard, whatever their own mute.
+    pub muted: bool,
+    /// They hear nothing, whatever their own deafen.
+    pub deafened: bool,
+}
+
 impl State {
     /// After a press on mute. Deafened, it undoes both: a microphone is never on while nothing is heard.
     pub fn mute_pressed(self) -> State {

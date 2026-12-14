@@ -159,7 +159,7 @@ fn a_person_listed_under_a_channel_is_the_reference_and_says_where_they_are() {
         state: choices::State::default(),
         sharing: false,
         camera: false,
-        held: false,
+        held: choices::Held::default(),
         listener: false,
         place: RolePlace::BOTTOM,
     };
@@ -596,7 +596,7 @@ fn the_call_bar_is_the_reference_in_both_schemes() {
 fn the_seats_under_a_channel_are_the_reference_in_both_schemes() {
     let seats = |drawn: &Drawn| crate::common::union(&crate::common::parts(drawn, "SeatRow"));
     let in_call = || {
-        let mut window = call(&["Grace", "Ada", "Bo", "Cy", "Di", "Eve", "Fay"]);
+        let mut window = call(&["Grace", "Ada", "Bo", "Cy", "Di", "Eve", "Fay", "Gus"]);
         let id = first(&window);
         let state = |user: &str, mic_muted, deafened| {
             let state = choices::State { mic_muted, deafened };
@@ -608,8 +608,12 @@ fn the_seats_under_a_channel_are_the_reference_in_both_schemes() {
         tell(&mut window, id, PlaceMessage::Call(CallMessage::Room(shares)));
         let filmed = RoomEvent::Started { user_id: harness::member("di"), track: screens::Track::Camera };
         tell(&mut window, id, PlaceMessage::Call(CallMessage::Room(filmed)));
-        let held = RoomEvent::Held { user_id: harness::member("eve"), held: true };
+        let held =
+            RoomEvent::Held { user_id: harness::member("eve"), held: choices::Held { muted: true, deafened: false } };
         tell(&mut window, id, PlaceMessage::Call(CallMessage::Room(held)));
+        let deafened =
+            RoomEvent::Held { user_id: harness::member("gus"), held: choices::Held { muted: false, deafened: true } };
+        tell(&mut window, id, PlaceMessage::Call(CallMessage::Room(deafened)));
         let listens = RoomEvent::Listener { user_id: harness::member("fay"), listener: true };
         tell(&mut window, id, PlaceMessage::Call(CallMessage::Room(listens)));
         window
@@ -624,7 +628,7 @@ fn the_seats_under_a_channel_are_the_reference_in_both_schemes() {
             state: choices::State::default(),
             sharing: false,
             camera: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             place: RolePlace::BOTTOM,
         };

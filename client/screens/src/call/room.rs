@@ -5,7 +5,7 @@ use crate::call::voice::{Connection, Tile};
 use crate::chime::Chime;
 use crate::closed::Then;
 use crate::people::colour_of;
-use choices::State;
+use choices::{Held, State};
 use proto::chatkord_v1::{CloseReason, ErrorCode};
 use proto::rules::{Colour, Grant, Grants};
 use std::time::{Duration, Instant};
@@ -77,8 +77,8 @@ pub struct Person {
     pub colour: Option<Colour>,
     /// What they did about hearing and being heard.
     pub state: State,
-    /// An administrator muted them for everyone: they stay muted and cannot unmute themselves.
-    pub held: bool,
+    /// What an administrator holds of them for everyone: a mute they cannot undo themselves, a deafen likewise.
+    pub held: Held,
     /// They are in the room without the right to speak there.
     pub listener: bool,
 }
@@ -86,7 +86,14 @@ pub struct Person {
 impl Person {
     /// Someone with no colour picked, neither muted nor deafened nor held.
     pub fn new(user_id: MemberId, name: impl Into<String>) -> Person {
-        Person { user_id, name: name.into(), colour: None, state: State::default(), held: false, listener: false }
+        Person {
+            user_id,
+            name: name.into(),
+            colour: None,
+            state: State::default(),
+            held: Held::default(),
+            listener: false,
+        }
     }
 }
 
@@ -181,12 +188,12 @@ pub enum Event {
         /// What they did, whole.
         state: State,
     },
-    /// An administrator muted someone for everyone, or lifted it.
+    /// An administrator muted or deafened someone for everyone, or lifted it.
     Held {
         /// Their account's id.
         user_id: MemberId,
-        /// Whether they are held muted now.
-        held: bool,
+        /// What is held of them now.
+        held: Held,
     },
     /// Someone gained or lost the right to speak in the room.
     Listener {
@@ -281,7 +288,7 @@ struct Member {
     screen_sound: bool,
     camera: bool,
     state: State,
-    held: bool,
+    held: Held,
     listener: bool,
     /// Who watches their screen, in the order the server listed them.
     watchers: Vec<MemberId>,
@@ -296,7 +303,7 @@ impl Member {
 
     /// Muted, deafened, held by an administrator or sending no microphone: no sound comes from them.
     fn silent(&self) -> bool {
-        self.state.mic_muted || self.state.deafened || self.held || !self.microphone
+        self.state.mic_muted || self.state.deafened || self.held.muted || !self.microphone
     }
 }
 
@@ -324,9 +331,9 @@ impl Room {
         self.members.iter().find(|member| &member.user_id == user_id).map(|member| member.state).unwrap_or_default()
     }
 
-    /// Whether an administrator has `user_id` muted for everyone, as the server last said.
-    pub fn held(&self, user_id: &MemberId) -> bool {
-        self.members.iter().any(|member| member.user_id == *user_id && member.held)
+    /// What an administrator holds of `user_id` for everyone, as the server last said.
+    pub fn held(&self, user_id: &MemberId) -> Held {
+        self.members.iter().find(|member| member.user_id == *user_id).map(|member| member.held).unwrap_or_default()
     }
 
     /// Whether `user_id` is in the room without the right to speak, as the server last said.
@@ -368,7 +375,7 @@ impl Room {
                     screen_sound: false,
                     camera: false,
                     state: State::default(),
-                    held: false,
+                    held: Held::default(),
                     listener: false,
                     watchers: Vec::new(),
                     last_loud: None,
@@ -580,7 +587,7 @@ impl Room {
                     connection: if own(&member) { self.own_connection() } else { self.connection_to(member, now) },
                     speaking: heard && member.microphone,
                     muted: member.silent(),
-                    deafened: member.state.deafened,
+                    deafened: member.state.deafened || member.held.deafened,
                     sharing: member.screen,
                     camera: if member.camera { crate::CameraSeen::Shown } else { crate::CameraSeen::Off },
                     elsewhere: false,

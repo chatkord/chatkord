@@ -946,7 +946,10 @@ fn every_state_line_is_the_reference() {
         tell(
             &mut held,
             id,
-            PlaceMessage::Call(CallMessage::Room(screens::RoomEvent::Held { user_id: me, held: true })),
+            PlaceMessage::Call(CallMessage::Room(screens::RoomEvent::Held {
+                user_id: me,
+                held: choices::Held { muted: true, deafened: false },
+            })),
         );
         [(lost, "Connection to"), (held, "An admin")]
             .into_iter()

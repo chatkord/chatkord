@@ -460,6 +460,8 @@ pub enum Whom {
 pub enum Moderation {
     /// Mute them for everyone, else lift it.
     Mute(bool),
+    /// Deafen them for everyone (true), else lift it; their mute for everyone is another ask's.
+    Deafen(bool),
     /// Take them out of their call.
     TakeOut,
 }

@@ -144,7 +144,7 @@ impl State {
                     if let RoomEvent::Held { user_id, held } = &room
                         && self.me.as_ref() == Some(user_id)
                     {
-                        self.hold(if *held { Hold::Held } else { Hold::Free }, now, acts);
+                        self.hold(if held.muted { Hold::Held } else { Hold::Free }, now, acts);
                     }
                     acts.push(Act::Report(Report::Room(as_wanted(room, self.me.as_ref(), self.place.want()))));
                 }

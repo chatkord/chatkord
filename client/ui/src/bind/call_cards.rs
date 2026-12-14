@@ -66,7 +66,7 @@ fn marks(ctx: &Ctx<'_>, tile: &Tile) -> MarksView {
             view.muted = tile.muted;
             view.deafened = tile.deafened;
             // A mute for everyone is not the person's own: it is said in words, so nothing rests on the colour.
-            if tile.held && !tile.own() {
+            if tile.held.muted && !tile.own() {
                 view.word = said(ctx.words.phrase(Phrase::PresenceMutedByAdmin));
             }
         }

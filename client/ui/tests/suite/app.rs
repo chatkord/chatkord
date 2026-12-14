@@ -1495,8 +1495,13 @@ fn the_search_keeps_tab_inside_it_and_escape_closes_it() {
     );
 }
 
-/// An administrator in a call with Bo, a member, who is listed at his rank.
+/// An administrator in a call with Bo, a member, who is listed at his rank, on a server that offers a deafen.
 fn moderating() -> Window {
+    moderating_held(choices::Held::default())
+}
+
+/// As [`moderating`], with Bo held so for everyone.
+fn moderating_held(held: choices::Held) -> Window {
     let mut window = call(&["Ada Lovelace", "Bo"]);
     let id = first(&window);
     let grants = proto::rules::Grant::ALL.into_iter().collect();
@@ -1505,6 +1510,8 @@ fn moderating() -> Window {
         id,
         PlaceMessage::Session(screens::SessionMessage::Standing { place: harness::ADMIN_PLACE, grants }),
     );
+    let served = screens::Served::read(&[]).offering(&[proto::chatkord_v1::Feature::ModeratorDeafen]);
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Serves(served)));
     for channel in voices() {
         let standing = screens::ChannelStanding { grants, read: 0, unread: 0, mentions: 0 };
         let message = screens::LobbyMessage::Standing { channel_id: channel.id, standing };
@@ -1518,13 +1525,13 @@ fn moderating() -> Window {
         state: choices::State::default(),
         sharing: false,
         camera: false,
-        held: false,
+        held: choices::Held::default(),
         listener: false,
         place,
     };
     let people = vec![
         person("ada lovelace", "Ada Lovelace", harness::ADMIN_PLACE),
-        person("bo", "Bo", proto::rules::Place::BOTTOM),
+        screens::Occupant { held, ..person("bo", "Bo", proto::rules::Place::BOTTOM) },
     ];
     let occupancy = screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("a"), people };
     tell(&mut window, id, PlaceMessage::Lobby(occupancy));
@@ -1539,13 +1546,21 @@ fn person_menu_open() -> Window {
     window
 }
 
+/// Bo's popover while he is muted and deafened for everyone: each offers its undo.
+fn person_menu_held() -> Window {
+    let mut window = moderating_held(choices::Held { muted: true, deafened: true });
+    let id = first(&window);
+    window.update(WindowMessage::Person(id, harness::member("bo"), screens::PersonFrom::Card), now());
+    window
+}
+
 /// Bo is muted for everyone: Bo's tile says it in words, and the stage says why.
 fn held_in_call() -> Window {
     let mut window = moderating();
     let id = first(&window);
     let started = RoomEvent::Started { user_id: harness::member("bo"), track: Track::Microphone };
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(started)));
-    let held = RoomEvent::Held { user_id: harness::member("bo"), held: true };
+    let held = RoomEvent::Held { user_id: harness::member("bo"), held: choices::Held { muted: true, deafened: false } };
     tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(held)));
     window
 }
@@ -1997,7 +2012,7 @@ fn occupants(names: &[&str]) -> Vec<screens::Occupant> {
             state: choices::State::default(),
             sharing: false,
             camera: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             place: proto::rules::Place::BOTTOM,
         })
@@ -3769,6 +3784,11 @@ fn rail_and_panel() -> Part<'static> {
     Part::component("RailRegion").span(Part::component("UserPanelRegion"))
 }
 
+/// A person's popover with an administrator's rows, from the card to its last row.
+fn person_popover() -> Part<'static> {
+    Part::component("PersonCard").span(Part::control(ITEM, "Take out of voice")).layered()
+}
+
 /// A window of a fixture, for each state the person meets, each cut to the region it proves; the whole window is
 /// the smoke of the lobby, a call, a server signed out of, the members page and the account page. Built when asked,
 /// so a state timed by the clock (a toast) is drawn as it was made.
@@ -3821,7 +3841,8 @@ fn states() -> Vec<State> {
         ("toast-in-call", Some(Part::component("CallContent")), toast_in_call),
         ("members-refused", Some(Part::component("SettingsContent")), members_refused),
         ("voice-settings-noticed", Some(Part::component("SettingsContent")), voice_settings_noticed),
-        ("person-menu-open", Some(Part::component("PersonCard").layered()), person_menu_open),
+        ("person-menu-open", Some(person_popover()), person_menu_open),
+        ("person-menu-held", Some(person_popover()), person_menu_held),
         ("held-in-call", Some(Part::component("CallStage")), held_in_call),
         ("taken-out", Some(Part::component("EndCard")), taken_out),
         ("account-named", Some(Part::component("SettingsContent")), || account_named(None)),
@@ -3949,7 +3970,14 @@ fn held_own(muted: bool) -> Window {
         id,
         PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::State { user_id: ada.clone(), state })),
     );
-    tell(&mut window, id, PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Held { user_id: ada, held: true })));
+    tell(
+        &mut window,
+        id,
+        PlaceMessage::Call(screens::CallMessage::Room(RoomEvent::Held {
+            user_id: ada,
+            held: choices::Held { muted: true, deafened: false },
+        })),
+    );
     window
 }
 

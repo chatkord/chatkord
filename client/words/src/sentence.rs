@@ -839,6 +839,8 @@ pub enum Sentence {
     MembersOffline(u32),
     /// A mute for everyone the server refused because the person had left the call: their name.
     NotMutedLeft(String),
+    /// A deafen for everyone the server refused because the person had left the call: their name.
+    NotDeafenedLeft(String),
     /// A take-out the server refused because the person had left the call: their name.
     NotTakenOutLeft(String),
     /// A category's "+" in the side pane: the category's name.
@@ -1434,6 +1436,7 @@ impl Words {
             Sentence::MembersOnline(count) => self.members_online(*count),
             Sentence::MembersOffline(count) => self.members_offline(*count),
             Sentence::NotMutedLeft(name) => self.not_muted_left(name),
+            Sentence::NotDeafenedLeft(name) => self.not_deafened_left(name),
             Sentence::NotTakenOutLeft(name) => self.not_taken_out_left(name),
             Sentence::CreateChannelIn(category) => self.create_channel_in(category),
             Sentence::RenameTextTitle(name) => self.rename_text_title(name),
@@ -1814,6 +1817,10 @@ mod tests {
         assert_eq!(
             words.said(&Sentence::NotMutedLeft("grace".into())),
             "grace couldn't be muted for everyone: they left the call."
+        );
+        assert_eq!(
+            words.said(&Sentence::NotDeafenedLeft("grace".into())),
+            "grace couldn't be deafened for everyone: they left the call."
         );
     }
 

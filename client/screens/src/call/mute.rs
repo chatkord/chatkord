@@ -17,12 +17,12 @@ impl Call {
     /// Whether an administrator has this account muted for everyone: its microphone stays off whatever its own mute,
     /// which stays its own.
     pub fn held(&self) -> bool {
-        self.me.as_ref().is_some_and(|me| self.room.held(me))
+        self.me.as_ref().is_some_and(|me| self.room.held(me).muted)
     }
 
     /// Whether an administrator has `user_id` muted for everyone.
     pub fn held_by_admin(&self, user_id: &MemberId) -> bool {
-        self.room.held(user_id)
+        self.room.held(user_id).muted
     }
 }
 
@@ -97,7 +97,10 @@ mod tests {
             &mut window,
             &clock,
             place,
-            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member(ADA), held: true })),
+            place::Message::Call(place::CallMessage::Room(RoomEvent::Held {
+                user_id: member(ADA),
+                held: choices::Held { muted: true, deafened: false },
+            })),
         );
         let said = |window: &Window| -> Option<(design::Status, String)> {
             crate::StateLine::of(&window.places()[0]).map(|line| (line.kind, line.said.in_english()))
@@ -153,7 +156,10 @@ mod tests {
             &mut window,
             &clock,
             place,
-            place::Message::Call(place::CallMessage::Room(RoomEvent::Held { user_id: member(ADA), held: false })),
+            place::Message::Call(place::CallMessage::Room(RoomEvent::Held {
+                user_id: member(ADA),
+                held: choices::Held::default(),
+            })),
         );
         assert!(said(&window).is_none(), "lifted: the words go");
         assert_eq!(

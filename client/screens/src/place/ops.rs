@@ -402,12 +402,13 @@ pub(crate) fn set_banned(user_id: &MemberId, banned: bool, password: &Secret) ->
     op(ask, |answer| PageMessage::BanSet(done(answer)))
 }
 
-/// Mutes `user_id` in voice for everyone, or lifts that mute, or takes them out of the room they are in.
+/// Mutes or deafens `user_id` in voice for everyone, or lifts that, or takes them out of the room they are in.
 pub(crate) fn moderate(user_id: MemberId, act: Moderation) -> Ask {
     let target = user_id.as_str().to_owned();
     let told = move |answer| ServerMessage::Moderated { user_id, act, answer: done(answer) };
     match act {
         Moderation::Mute(muted) => op(wire::VoiceMuteMember { user_id: target, muted }, told),
+        Moderation::Deafen(deafened) => op(wire::VoiceDeafenMember { user_id: target, deafened }, told),
         Moderation::TakeOut => op(wire::VoiceTakeOut { user_id: target }, told),
     }
 }

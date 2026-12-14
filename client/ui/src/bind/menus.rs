@@ -472,8 +472,20 @@ fn person(window: &Window, held: &Held, kept: &mut Kept) -> PersonView {
         admin_mute: card
             .admin
             .map(|admin| match admin.mute {
-                Moderation::Mute(false) => phrase(words, Phrase::UndoMuteForEveryone),
-                Moderation::Mute(true) | Moderation::TakeOut => phrase(words, Phrase::MuteForEveryone),
+                Moderation::Mute(false) => phrase(words, Phrase::UndoServerMute),
+                Moderation::Mute(true) | Moderation::Deafen(_) | Moderation::TakeOut => {
+                    phrase(words, Phrase::ServerMute)
+                }
+            })
+            .unwrap_or_default(),
+        admin_deafen: card
+            .admin
+            .and_then(|admin| admin.deafen)
+            .map(|deafen| match deafen {
+                Moderation::Deafen(false) => phrase(words, Phrase::UndoServerDeafen),
+                Moderation::Deafen(true) | Moderation::Mute(_) | Moderation::TakeOut => {
+                    phrase(words, Phrase::ServerDeafen)
+                }
             })
             .unwrap_or_default(),
         admin_take: card.admin.map(|_| phrase(words, Phrase::TakeOutOfVoice)).unwrap_or_default(),
@@ -769,6 +781,12 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_person_mute(move || {
         if let Some(admin) = kept.placed.menus.borrow().admin {
             sent(WindowMessage::Moderate(admin.mute));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_person_deafen(move || {
+        if let Some(deafen) = kept.placed.menus.borrow().admin.and_then(|admin| admin.deafen) {
+            sent(WindowMessage::Moderate(deafen));
         }
     });
     let (sent, kept) = (send.clone(), held.clone());

@@ -39,7 +39,7 @@ pub use device::Picked;
 pub use emoji::{EmojiPicks, RECENT_EMOJI};
 pub use event_sounds::EventSounds;
 pub use facts::debug_section;
-pub use hearing::State;
+pub use hearing::{Held, State};
 pub use language::LanguageTag;
 pub use look::{HomeRail, Inline, Look, LookPick, ZoomPick};
 pub use members::{ColumnWidth, Members, MembersShown, Span};

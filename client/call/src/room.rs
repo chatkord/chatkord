@@ -253,7 +253,7 @@ fn person(member: &MemberSummary) -> Option<Person> {
         name: member.display_name.clone(),
         colour: screens::wire_colour(member.colour.as_deref()),
         state: State { mic_muted: member.mic_muted, deafened: member.deafened },
-        held: member.admin_muted,
+        held: choices::Held { muted: member.admin_muted, deafened: member.admin_deafened },
         listener: member.listener,
     })
 }
@@ -474,7 +474,10 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
         Some(event::Kind::MemberState(state)) if state.channel_id == channel_id => {
             let state_of = State { mic_muted: state.mic_muted, deafened: state.deafened };
             let Some(user_id) = MemberId::parse(&state.user_id) else { return Vec::new() };
-            let held = RoomEvent::Held { user_id: user_id.clone(), held: state.admin_muted };
+            let held = RoomEvent::Held {
+                user_id: user_id.clone(),
+                held: choices::Held { muted: state.admin_muted, deafened: state.admin_deafened },
+            };
             let listener = RoomEvent::Listener { user_id: user_id.clone(), listener: state.listener };
             vec![Step::Room(RoomEvent::State { user_id, state: state_of }), Step::Room(held), Step::Room(listener)]
         }
@@ -1844,7 +1847,7 @@ mod tests {
                     user_id: member(ADA),
                     state: State { mic_muted: true, deafened: false }
                 }),
-                Step::Room(RoomEvent::Held { user_id: member(ADA), held: false }),
+                Step::Room(RoomEvent::Held { user_id: member(ADA), held: choices::Held::default() }),
                 Step::Room(RoomEvent::Listener { user_id: member(ADA), listener: false }),
             ]
         );
@@ -1910,10 +1913,16 @@ mod tests {
             ..Default::default()
         };
         let steps = steps(&booth(), None, event(event::Kind::MemberState(state)));
-        assert!(steps.contains(&Step::Room(RoomEvent::Held { user_id: member(ADA), held: true })), "{steps:?}");
+        assert!(
+            steps.contains(&Step::Room(RoomEvent::Held {
+                user_id: member(ADA),
+                held: choices::Held { muted: true, deafened: false }
+            })),
+            "{steps:?}"
+        );
         let summary = MemberSummary { user_id: ADA.into(), mic_muted: true, admin_muted: true, ..Default::default() };
         let who = person(&summary).expect("a person");
-        assert!(who.held && who.state.mic_muted, "a person who joins held is shown held");
+        assert!(who.held.muted && who.state.mic_muted, "a person who joins held is shown held");
     }
 
     #[test]

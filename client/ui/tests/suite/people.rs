@@ -122,7 +122,7 @@ fn the_card_says_in_voice_over_the_channel_they_are_in_and_its_row_goes_there() 
         state: choices::State::default(),
         sharing: false,
         camera: false,
-        held: false,
+        held: choices::Held::default(),
         listener: false,
         place: proto::rules::Place::BOTTOM,
     };

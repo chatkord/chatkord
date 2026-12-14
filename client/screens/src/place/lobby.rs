@@ -39,8 +39,8 @@ pub struct Occupant {
     pub sharing: bool,
     /// Their camera is on.
     pub camera: bool,
-    /// An administrator muted them for everyone.
-    pub held: bool,
+    /// What an administrator holds of them for everyone.
+    pub held: choices::Held,
     /// They are in the room without the right to speak there.
     pub listener: bool,
     /// Where they stand in the roles' order: the bottom for a server that does not say.
@@ -499,8 +499,8 @@ impl Place {
                     own,
                     connection: Connection::Connected,
                     speaking: false,
-                    muted: person.state.mic_muted || person.state.deafened || person.held || person.listener,
-                    deafened: person.state.deafened,
+                    muted: person.state.mic_muted || person.state.deafened || person.held.muted || person.listener,
+                    deafened: person.state.deafened || person.held.deafened,
                     held: person.held,
                     listener: person.listener,
                     watching: Vec::new(),
@@ -986,7 +986,7 @@ mod tests {
             state: choices::State { mic_muted: muted, deafened: false },
             sharing: false,
             camera: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             place: proto::rules::Place::BOTTOM,
         };
@@ -1042,7 +1042,7 @@ mod tests {
             state: choices::State { mic_muted: false, deafened: false },
             sharing: true,
             camera: true,
-            held: true,
+            held: choices::Held { muted: true, deafened: false },
             listener: false,
             place: proto::rules::Place::BOTTOM,
         };
@@ -1489,7 +1489,7 @@ mod tests {
             state: State::default(),
             sharing: false,
             camera: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             place: proto::rules::Place::BOTTOM,
         };

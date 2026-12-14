@@ -16,7 +16,7 @@ pub(super) fn occupants(people: &[MemberSummary]) -> Vec<Occupant> {
                 state: State { mic_muted: person.mic_muted, deafened: person.deafened },
                 sharing: person.sharing,
                 camera: person.camera,
-                held: person.admin_muted,
+                held: choices::Held { muted: person.admin_muted, deafened: person.admin_deafened },
                 listener: person.listener,
                 place: proto::rules::Place::of_wire(person.place),
             })

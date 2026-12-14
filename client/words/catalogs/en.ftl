@@ -172,8 +172,10 @@ presence-speaking = Speaking
 presence-muted = Muted
 presence-deafened = Deafened
 presence-muted-by-admin = Muted by an admin
-mute-for-everyone = Mute for everyone
-undo-mute-for-everyone = Undo mute for everyone
+server-mute = Server mute
+undo-server-mute = Undo server mute
+server-deafen = Server deafen
+undo-server-deafen = Undo server deafen
 take-out-of-voice = Take out of voice
 volume = Volume
 # A sound silenced on this device alone, beside its volume, and its undo.
@@ -187,10 +189,12 @@ join-again = Join again
 presence-connecting = Connecting
 presence-failed = Failed
 presence-live = Live
-# A seat's mark tooltips: a moderator's mute, no right to speak (one's own, another's), one's own deafen, another's, and a share.
+# A seat's mark tooltips: a moderator's mute, no right to speak (one's own, another's), one's own deafen, another's, a moderator's deafen (one's own, another's), and a share.
 muted-by-moderators = Muted by moderators
 deafened-you = You are deafened
 deafened-them = This participant is deafened
+deafened-by-moderators-you = You were deafened by moderators
+deafened-by-moderators-them = This participant was deafened by moderators
 no-speak-you = You can't speak in this channel
 no-speak-them = This participant can't speak in this channel
 screen-sharing = Screen sharing
@@ -1433,6 +1437,7 @@ hide-call-chat = Hide chat
 call-chat-width = Chat width
 # A moderation the server refused because the person was no longer in a call: their name.
 not-muted-left = { $name } couldn't be muted for everyone: they left the call.
+not-deafened-left = { $name } couldn't be deafened for everyone: they left the call.
 not-taken-out-left = { $name } couldn't be taken out of voice: they left the call.
 # The side pane's list of channels, for a screen reader.
 channels-in-order = Channels, in the server's order

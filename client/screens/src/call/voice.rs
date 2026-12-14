@@ -53,10 +53,10 @@ pub enum SeatMark {
         /// What keeps it off.
         by: MutedBy,
     },
-    /// They hear nothing of the call.
+    /// They hear nothing of the call, drawn in the danger red where a moderator did it.
     Deafened {
-        /// The seat is this account's own.
-        own: bool,
+        /// What keeps them from hearing.
+        by: DeafenedBy,
     },
     /// They share a screen: the pill that says so.
     Live,
@@ -76,6 +76,21 @@ pub enum MutedBy {
     Themselves,
 }
 
+/// What keeps a seat from hearing, the moderators' word said before the person's own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeafenedBy {
+    /// An administrator deafened them for everyone.
+    Moderators {
+        /// The seat is this account's own.
+        own: bool,
+    },
+    /// They deafened themselves.
+    Themselves {
+        /// The seat is this account's own.
+        own: bool,
+    },
+}
+
 impl SeatMark {
     /// What the mark says while the pointer rests on it.
     pub const fn tip(self) -> Phrase {
@@ -85,8 +100,10 @@ impl SeatMark {
             SeatMark::Muted { by: MutedBy::Moderators } => Phrase::MutedByModerators,
             SeatMark::Muted { by: MutedBy::NoRight { own: true } } => Phrase::NoSpeakYou,
             SeatMark::Muted { by: MutedBy::NoRight { own: false } } => Phrase::NoSpeakThem,
-            SeatMark::Deafened { own: true } => Phrase::DeafenedYou,
-            SeatMark::Deafened { own: false } => Phrase::DeafenedThem,
+            SeatMark::Deafened { by: DeafenedBy::Themselves { own: true } } => Phrase::DeafenedYou,
+            SeatMark::Deafened { by: DeafenedBy::Themselves { own: false } } => Phrase::DeafenedThem,
+            SeatMark::Deafened { by: DeafenedBy::Moderators { own: true } } => Phrase::DeafenedByModeratorsYou,
+            SeatMark::Deafened { by: DeafenedBy::Moderators { own: false } } => Phrase::DeafenedByModeratorsThem,
             SeatMark::Live => Phrase::ScreenSharing,
         }
     }
@@ -101,7 +118,11 @@ impl SeatMark {
 
     /// Whether it is drawn in the danger red: only what a moderator did or a role's lack of the right to speak.
     pub const fn moderated(self) -> bool {
-        matches!(self, SeatMark::Muted { by: MutedBy::Moderators | MutedBy::NoRight { .. } })
+        matches!(
+            self,
+            SeatMark::Muted { by: MutedBy::Moderators | MutedBy::NoRight { .. } }
+                | SeatMark::Deafened { by: DeafenedBy::Moderators { .. } }
+        )
     }
 }
 
@@ -124,8 +145,8 @@ pub struct Tile {
     pub muted: bool,
     /// They hear nothing of the call.
     pub deafened: bool,
-    /// An administrator muted them for everyone (which shows as muted too).
-    pub held: bool,
+    /// What an administrator holds of them for everyone: a mute shows as muted too, a deafen as deafened.
+    pub held: choices::Held,
     /// They are in the room without the right to speak there: they hear and watch, and send no microphone.
     pub listener: bool,
     /// Who watches their screen, by name, in the order the server listed them; never themselves.
@@ -151,7 +172,7 @@ impl Tile {
             speaking: false,
             muted: false,
             deafened: false,
-            held: false,
+            held: choices::Held::default(),
             listener: false,
             watching: Vec::new(),
             sharing: false,
@@ -178,7 +199,7 @@ impl Tile {
         if self.speaking && !self.muted && !self.deafened {
             said.push(Presence::Speaking);
         }
-        if self.held {
+        if self.held.muted {
             said.push(Presence::MutedByAdmin);
         } else if self.muted {
             said.push(Presence::Muted);
@@ -204,7 +225,7 @@ impl Tile {
         }
         if self.connection == Connection::Connected && !self.elsewhere {
             if self.muted || self.listener {
-                let by = if self.held {
+                let by = if self.held.muted {
                     MutedBy::Moderators
                 } else if self.listener {
                     MutedBy::NoRight { own: self.own }
@@ -214,7 +235,12 @@ impl Tile {
                 marks.push(SeatMark::Muted { by });
             }
             if self.deafened {
-                marks.push(SeatMark::Deafened { own: self.own });
+                let by = if self.held.deafened {
+                    DeafenedBy::Moderators { own: self.own }
+                } else {
+                    DeafenedBy::Themselves { own: self.own }
+                };
+                marks.push(SeatMark::Deafened { by });
             }
         }
         if self.sharing {
@@ -484,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn a_seat_marks_camera_then_muted_then_deafened_then_live_and_reds_only_a_moderators_mute() {
+    fn a_seat_marks_camera_then_muted_then_deafened_then_live_and_reds_only_a_moderators_mute_and_deafen() {
         let marks = |change: fn(&mut Tile)| {
             let mut tile = Tile::new("Ada");
             change(&mut tile);
@@ -501,15 +527,30 @@ mod tests {
             [
                 SeatMark::Camera,
                 SeatMark::Muted { by: MutedBy::Themselves },
-                SeatMark::Deafened { own: false },
+                SeatMark::Deafened { by: DeafenedBy::Themselves { own: false } },
                 SeatMark::Live
             ],
         );
-        let held = marks(|tile| (tile.muted, tile.held) = (true, true));
+        let held = marks(|tile| (tile.muted, tile.held.muted) = (true, true));
         assert_eq!(held, [SeatMark::Muted { by: MutedBy::Moderators }]);
         assert!(held[0].moderated());
         assert!(!marks(|tile| tile.muted = true)[0].moderated(), "their own mute is grey");
-        assert_eq!(marks(|tile| (tile.deafened, tile.own) = (true, true)), [SeatMark::Deafened { own: true }]);
+        assert_eq!(
+            marks(|tile| (tile.deafened, tile.own) = (true, true)),
+            [SeatMark::Deafened { by: DeafenedBy::Themselves { own: true } }]
+        );
+        let held_deaf = marks(|tile| (tile.deafened, tile.held.deafened) = (true, true));
+        assert_eq!(held_deaf, [SeatMark::Deafened { by: DeafenedBy::Moderators { own: false } }]);
+        assert!(held_deaf[0].moderated(), "red as a moderator's mute is");
+        assert!(!marks(|tile| tile.deafened = true)[0].moderated(), "their own deafen is grey");
+        assert_eq!(
+            marks(|tile| (tile.deafened, tile.held.deafened, tile.held.muted, tile.muted) = (true, true, true, true)),
+            [
+                SeatMark::Muted { by: MutedBy::Moderators },
+                SeatMark::Deafened { by: DeafenedBy::Moderators { own: false } }
+            ],
+            "a mute and a deafen of a moderator's are two marks, each red"
+        );
     }
 
     #[test]
@@ -524,13 +565,13 @@ mod tests {
         assert_eq!(marks(|tile| (tile.listener, tile.muted, tile.own) = (true, true, true)), no_right(true));
         assert!(no_right(false)[0].moderated(), "red as a moderator's mute is");
         assert_eq!(
-            marks(|tile| (tile.listener, tile.muted, tile.held) = (true, true, true)),
+            marks(|tile| (tile.listener, tile.muted, tile.held.muted) = (true, true, true)),
             [SeatMark::Muted { by: MutedBy::Moderators }],
             "a moderator's word is said before the role's"
         );
         assert_eq!(
             marks(|tile| (tile.listener, tile.deafened, tile.camera) = (true, true, CameraSeen::Unshown)),
-            [SeatMark::Camera, no_right(false)[0], SeatMark::Deafened { own: false }],
+            [SeatMark::Camera, no_right(false)[0], SeatMark::Deafened { by: DeafenedBy::Themselves { own: false } }],
             "in the marks' order"
         );
     }
@@ -556,8 +597,10 @@ mod tests {
             SeatMark::Muted { by: MutedBy::Moderators },
             SeatMark::Muted { by: MutedBy::NoRight { own: true } },
             SeatMark::Muted { by: MutedBy::NoRight { own: false } },
-            SeatMark::Deafened { own: true },
-            SeatMark::Deafened { own: false },
+            SeatMark::Deafened { by: DeafenedBy::Themselves { own: true } },
+            SeatMark::Deafened { by: DeafenedBy::Themselves { own: false } },
+            SeatMark::Deafened { by: DeafenedBy::Moderators { own: true } },
+            SeatMark::Deafened { by: DeafenedBy::Moderators { own: false } },
             SeatMark::Live,
         ]
         .into_iter()
@@ -573,6 +616,8 @@ mod tests {
                 "This participant can't speak in this channel",
                 "You are deafened",
                 "This participant is deafened",
+                "You were deafened by moderators",
+                "This participant was deafened by moderators",
                 "Screen sharing"
             ]
         );

@@ -55,8 +55,10 @@ pub struct RoleBadge {
 /// What an administrator may do to the person, as their popover offers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AdminPart {
-    /// Mute for everyone (`Mute(true)`), or its undo (`Mute(false)`) while they are muted so.
+    /// Server mute (`Mute(true)`), or its undo (`Mute(false)`) while they are muted so.
     pub mute: Moderation,
+    /// Server deafen (`Deafen(true)`), or its undo while they are deafened so; none of a server that does not offer it.
+    pub deafen: Option<Moderation>,
     /// Take out of voice.
     pub take_out: Moderation,
 }
@@ -417,9 +419,13 @@ impl Window {
                 .map(|role| RoleBadge { name: role.name.clone(), colour: role.colour })
                 .collect()
         });
-        let admin = place.may_moderate(user_id).then(|| AdminPart {
-            mute: Moderation::Mute(!place.held(user_id).unwrap_or(false)),
-            take_out: Moderation::TakeOut,
+        let admin = place.may_moderate(user_id).then(|| {
+            let held = place.held(user_id);
+            AdminPart {
+                mute: Moderation::Mute(!held.is_some_and(|held| held.muted)),
+                deafen: place.deafens_members().then_some(Moderation::Deafen(!held.is_some_and(|held| held.deafened))),
+                take_out: Moderation::TakeOut,
+            }
         });
         let read = match place.profile(user_id) {
             Some(ProfileState::Shown(read)) => Some(read),
@@ -724,7 +730,7 @@ impl Window {
     /// longer offers (the person or the account's standing changed under it) does nothing.
     pub(super) fn moderate(&mut self, act: Moderation) -> Vec<Ask> {
         let Some(card) = self.person() else { return Vec::new() };
-        if !card.admin.is_some_and(|admin| admin.mute == act || admin.take_out == act) {
+        if !card.admin.is_some_and(|admin| admin.mute == act || admin.deafen == Some(act) || admin.take_out == act) {
             return Vec::new();
         }
         self.desk.menu = None;
@@ -748,6 +754,7 @@ impl Window {
         );
         let said = match (left, act) {
             (true, Moderation::Mute(_)) => Sentence::NotMutedLeft(name),
+            (true, Moderation::Deafen(_)) => Sentence::NotDeafenedLeft(name),
             (true, Moderation::TakeOut) => Sentence::NotTakenOutLeft(name),
             (false, _) => words::failure::said(refused),
         };
@@ -775,7 +782,7 @@ mod tests {
             state: State::default(),
             sharing: false,
             camera: false,
-            held,
+            held: choices::Held { muted: held, deafened: false },
             listener: false,
             place: at,
         }
@@ -811,7 +818,10 @@ mod tests {
         let card = window.person().expect("Bo's popover");
         // In a call but told no presence: a seat in voice is no presence of its own.
         assert_eq!((card.name.as_str(), card.presence), ("Bo", StatusWord::Offline));
-        assert_eq!(card.admin, Some(AdminPart { mute: Moderation::Mute(true), take_out: Moderation::TakeOut }));
+        assert_eq!(
+            card.admin,
+            Some(AdminPart { mute: Moderation::Mute(true), deafen: None, take_out: Moderation::TakeOut })
+        );
         let todo = window.update(Message::Moderate(Moderation::Mute(true)), clock.at());
         assert!(
             matches!(&todo[..], [Ask::At(at, ask)]
@@ -863,6 +873,26 @@ mod tests {
         assert!(
             window.update(Message::PersonCardPick(PersonCardPick::Voice), clock.at()).is_empty(),
             "no card is open"
+        );
+    }
+
+    #[test]
+    fn the_popover_offers_an_administrator_a_deafen_only_where_the_server_offers_it() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = beside_a_call(&clock, ADMIN_PLACE, moderates(), false);
+        open(&mut window, &clock, owls, "bo");
+        assert_eq!(window.person().and_then(|card| card.admin).map(|admin| admin.deafen), Some(None), "not offered");
+        let offered = place::Message::Server(place::ServerMessage::Serves(
+            place::Served::read(&[]).offering(&[wire::Feature::ModeratorDeafen]),
+        ));
+        tell(&mut window, &clock, owls, offered);
+        let deafen = Moderation::Deafen(true);
+        assert_eq!(window.person().and_then(|card| card.admin).and_then(|admin| admin.deafen), Some(deafen));
+        let todo = window.update(Message::Moderate(deafen), clock.at());
+        assert!(
+            matches!(&todo[..], [Ask::At(at, ask)] if *at == owls && sends(ask, wire::VoiceDeafenMember {
+                user_id: "bo".into(), deafened: true })),
+            "{todo:?}"
         );
     }
 

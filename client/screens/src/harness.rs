@@ -438,7 +438,7 @@ pub fn moderator_in_call(clock: &Clock, at: RolePlace, grants: Grants) -> (Windo
         state: choices::State::default(),
         sharing: false,
         camera: false,
-        held: false,
+        held: choices::Held::default(),
         listener: false,
         place: at,
     };

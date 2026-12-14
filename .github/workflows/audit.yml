@@ -62,7 +62,7 @@ jobs:
       - env:
           MANIFEST: ${{ matrix.manifest }}
           MISE_AUTO_INSTALL: "false"
-        run: cargo deny --manifest-path "$MANIFEST" check --config deny.toml
+        run: cargo deny --manifest-path "$MANIFEST" --config deny.toml check
 
   # A git pin whose retiring release is out: retiring it is then a deliberate commit. It reads
   # each manifest's own metadata, which needs no engine unpacked; the locks are update.yml's.

@@ -4,9 +4,10 @@ use super::Held;
 use super::new_pill;
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said};
 use crate::{
-    AppWindow, NewPillView, Painted, Pane, PaneGlyph, PaneKind, PaneRowView, PaneView, SeatMarkKind, SeatMarkView,
-    SeatView, Send, UpdateCardView,
+    AppWindow, AvatarView, NewPillView, Painted, Pane, PaneGlyph, PaneKind, PaneRowView, PaneView, SeatMarkKind,
+    SeatMarkView, SeatView, Send, UpdateCardView,
 };
+use design::Palette;
 use screens::{
     ChannelList, DiscussionMessage, Fold, ListButton, ListKey, Lobby, LobbyMessage, Marked, MenuFrom, Moved, PaneRow,
     Panel, PersonFrom, Place, PlaceId, PlaceMessage, RestartOffer, Roll, Sight, TalkMessage, Typers, UpdateMessage,
@@ -26,6 +27,8 @@ enum Does {
     Category(CategoryId),
     /// The first category is made.
     MakeCategory,
+    /// The faces under a folded category or a channel: nothing, but each is its own row.
+    Faces(ListKey),
     /// A text channel opens.
     OpenText(ChannelId),
     /// A voice channel is joined.
@@ -39,7 +42,8 @@ enum Does {
 #[derive(Clone, Debug)]
 struct Seat {
     user_id: Option<MemberId>,
-    channel: ChannelId,
+    /// The channel whose seat it is, where it is listed under one.
+    channel: Option<ChannelId>,
     elsewhere: bool,
 }
 
@@ -47,6 +51,7 @@ struct Seat {
 #[derive(Clone, Debug)]
 struct Row {
     does: Does,
+    /// Those under it: its seats, or the faces of a folded row.
     seats: Vec<Seat>,
     /// Its place among the rows a drag or a key moves; none for a row that never moves.
     at: Option<usize>,
@@ -56,6 +61,8 @@ struct Row {
 struct Built {
     view: PaneRowView,
     seats: Vec<SeatView>,
+    /// The pictures of a folded row's faces, one for each of `seats`.
+    faces: Vec<AvatarView>,
     row: Row,
 }
 
@@ -88,8 +95,10 @@ pub(super) struct Kept {
     place: Option<PlaceId>,
     /// What each row of the list does.
     rows: Vec<Row>,
-    /// The seats each row shows, by its place, kept so a row whose seats are unchanged is not drawn again.
+    /// The seats each row shows, by its place, kept so a row whose seats are unchanged is not drawn again; a folded row's
+    /// people stand in them, and its pictures in `faces`.
     seats: Vec<Rc<VecModel<SeatView>>>,
+    faces: Vec<Rc<VecModel<AvatarView>>>,
     /// The list's order, while this account may change it.
     order: Option<Order>,
     /// Whether the server's channel menu may open (a lost connection joins nothing).
@@ -109,6 +118,7 @@ impl Kept {
             place: None,
             rows: Vec::new(),
             seats: Vec::new(),
+            faces: Vec::new(),
             order: None,
             joinable: false,
             model: Rc::new(VecModel::default()),
@@ -184,12 +194,15 @@ fn plain(kind: PaneKind) -> PaneRowView {
         key: SharedString::default(),
         typing: SharedString::default(),
         seats: ModelRc::default(),
+        people: ModelRc::default(),
+        faces: ModelRc::default(),
+        more: SharedString::default(),
     }
 }
 
 /// A row that never moves and has no seats.
 fn fixed(view: PaneRowView, does: Does) -> Built {
-    Built { view, seats: Vec::new(), row: Row { does, seats: Vec::new(), at: None } }
+    Built { view, seats: Vec::new(), faces: Vec::new(), row: Row { does, seats: Vec::new(), at: None } }
 }
 
 /// The row that opens the list of threads.
@@ -226,6 +239,53 @@ fn buttons(row: &mut PaneRowView, window: &Window, place: &Place, key: &ListKey,
     );
 }
 
+impl Seat {
+    /// The seat of `tile`, listed under `channel` where it is under one.
+    fn of(tile: &screens::Tile, channel: Option<&ChannelId>) -> Seat {
+        Seat { user_id: tile.user_id.clone(), channel: channel.cloned(), elsewhere: tile.elsewhere }
+    }
+}
+
+/// `person`'s picture, as the list draws it.
+fn person_picture(place: &Place, held: &Held, palette: &Palette, person: &screens::Tile) -> AvatarView {
+    let picture = person.user_id.as_ref().and_then(|user_id| place.picture_of(user_id));
+    person_avatar(
+        &person.name,
+        Colouring::Called(person.colour),
+        picture,
+        false,
+        palette,
+        &mut held.pictures.borrow_mut(),
+    )
+}
+
+/// Someone listed in a voice channel, or among a folded row's faces, as Slint draws them.
+fn seat_view(window: &Window, place: &Place, held: &Held, palette: &Palette, seat: &screens::Tile) -> SeatView {
+    let words = window.words();
+    let mut said_as = seat.said(words);
+    if seat.camera != screens::CameraSeen::Off {
+        said_as.push_str(", ");
+        said_as.push_str(&words.phrase(Phrase::CameraOn));
+    }
+    if seat.elsewhere {
+        said_as.push_str(", ");
+        said_as.push_str(&words.phrase(Phrase::OtherDevice));
+    }
+    SeatView {
+        name: said(&seat.name),
+        label: said(said_as),
+        face: face(person_picture(place, held, palette, seat), None),
+        ringed: seat.ringed(),
+        heard: seat.own() || seat.ringed(),
+        elsewhere: seat.elsewhere,
+        elsewhere_label: phrase(words, Phrase::OtherDevice),
+        marks: ModelRc::new(VecModel::from(
+            seat.seat_marks().into_iter().map(|mark| mark_view(words, mark)).collect::<Vec<_>>(),
+        )),
+        who: seat.user_id.as_ref().map(|user_id| said(user_id.as_str())).unwrap_or_default(),
+    }
+}
+
 /// The rows of the channel list of `place`.
 #[expect(clippy::too_many_lines, reason = "every kind of row the list draws, each as the canvas has it")]
 fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
@@ -253,10 +313,15 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
         return rows;
     }
     let mut inset = false;
-    for (at, pane_row) in place.pane_rows(window.wall()).into_iter().enumerate() {
+    let mut moving = 0;
+    for pane_row in place.pane_rows(window.wall()) {
+        let at = pane_row.key().is_some().then(|| {
+            moving += 1;
+            moving - 1
+        });
         let mut push = |view: PaneRowView, does: Does, seats: Vec<(SeatView, Seat)>| {
             let (seats, does_seats) = seats.into_iter().unzip();
-            rows.push(Built { view, seats, row: Row { does, seats: does_seats, at: Some(at) } });
+            rows.push(Built { view, seats, faces: Vec::new(), row: Row { does, seats: does_seats, at } });
         };
         match pane_row {
             PaneRow::Category(category, fold) => {
@@ -288,7 +353,7 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
                 push(row, if joinable { Does::OpenText(channel.id.clone()) } else { Does::Nothing }, Vec::new());
             }
-            PaneRow::Voice(channel, sight) => {
+            PaneRow::Voice(channel, sight, fold) => {
                 let seats = place.seats(channel);
                 let elsewhere = seats.iter().any(|seat| seat.elsewhere);
                 let here = place.call().is_some_and(|call| call.live() && call.channel.id == channel.id);
@@ -320,44 +385,40 @@ fn channel_rows(window: &Window, place: &Place, held: &Held) -> Vec<Built> {
                 row.typing = typing(place, &channel.timeline, shown, window);
                 buttons(&mut row, window, place, &ListKey::Channel(channel.id.clone()), menu_on.as_ref());
                 let does = if joinable { Does::Join(channel.id.clone()) } else { Does::Nothing };
-                let mut under = Vec::new();
-                for seat in seats {
-                    let mut said_as = seat.said(words);
-                    if seat.camera != screens::CameraSeen::Off {
-                        said_as.push_str(", ");
-                        said_as.push_str(&words.phrase(Phrase::CameraOn));
-                    }
-                    if seat.elsewhere {
-                        said_as.push_str(", ");
-                        said_as.push_str(&words.phrase(Phrase::OtherDevice));
-                    }
-                    let picture = seat.user_id.as_ref().and_then(|user_id| place.picture_of(user_id));
-                    let avatar = person_avatar(
-                        &seat.name,
-                        Colouring::Called(seat.colour),
-                        picture,
-                        false,
-                        &palette,
-                        &mut held.pictures.borrow_mut(),
-                    );
-                    let view = SeatView {
-                        name: said(&seat.name),
-                        label: said(said_as),
-                        face: face(avatar, None),
-                        ringed: seat.ringed(),
-                        heard: seat.own() || seat.ringed(),
-                        elsewhere: seat.elsewhere,
-                        elsewhere_label: phrase(words, Phrase::OtherDevice),
-                        marks: ModelRc::new(VecModel::from(
-                            seat.seat_marks().into_iter().map(|mark| mark_view(words, mark)).collect::<Vec<_>>(),
-                        )),
-                        who: seat.user_id.as_ref().map(|user_id| said(user_id.as_str())).unwrap_or_default(),
-                    };
-                    let does =
-                        Seat { user_id: seat.user_id.clone(), channel: channel.id.clone(), elsewhere: seat.elsewhere };
-                    under.push((view, does));
-                }
+                let under = if fold == Fold::Open {
+                    seats
+                        .iter()
+                        .map(|seat| (seat_view(window, place, held, &palette, seat), Seat::of(seat, Some(&channel.id))))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
                 push(row, does, under);
+            }
+            PaneRow::Faces(faces) => {
+                let (mut row, under) = (plain(PaneKind::Faces), faces.of.clone());
+                row.inset = matches!(under, ListKey::Channel(_));
+                row.label = said(faces.people.iter().map(|person| person.name.as_str()).collect::<Vec<_>>().join(", "));
+                if faces.more > 0 {
+                    row.more = said(words.say(&Sentence::MoreCount(faces.more)));
+                }
+                let people: Vec<(SeatView, Seat)> = faces
+                    .people
+                    .iter()
+                    .map(|person| (seat_view(window, place, held, &palette, person), Seat::of(person, None)))
+                    .collect();
+                let pictures =
+                    faces.people.iter().map(|person| person_picture(place, held, &palette, person)).collect();
+                rows.push(Built {
+                    view: row,
+                    seats: people.iter().map(|(view, _)| view.clone()).collect(),
+                    faces: pictures,
+                    row: Row {
+                        does: Does::Faces(under),
+                        seats: people.into_iter().map(|(_, seat)| seat).collect(),
+                        at,
+                    },
+                });
             }
         }
     }
@@ -386,7 +447,7 @@ fn order(place: &Place, now: Option<i64>, kept: Option<Order>) -> (Vec<bool>, Op
     let Some(Lobby::Ready(listed)) = place.lobby().filter(|_| place.manages_channels()) else {
         return (Vec::new(), None);
     };
-    let keys: Vec<ListKey> = place.pane_rows(now).iter().map(PaneRow::key).collect();
+    let keys: Vec<ListKey> = place.pane_rows(now).iter().filter_map(PaneRow::key).collect();
     let list = match kept {
         Some(kept) if kept.list == *listed => kept.list,
         Some(_) | None => listed.clone(),
@@ -497,10 +558,11 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
             kept.joinable = place.panel() != Panel::Lost;
             while kept.seats.len() < built.len() {
                 kept.seats.push(Rc::new(VecModel::default()));
+                kept.faces.push(Rc::new(VecModel::default()));
             }
             let mut views = Vec::with_capacity(built.len());
             kept.rows.clear();
-            for (index, Built { mut view, seats, row }) in built.into_iter().enumerate() {
+            for (index, Built { mut view, seats, faces, row }) in built.into_iter().enumerate() {
                 view.movable = row.at.and_then(|at| movable.get(at).copied()).unwrap_or(false);
                 if view.movable {
                     let key = row.at.and_then(|at| kept.order.as_ref()?.keys.get(at));
@@ -508,7 +570,15 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 }
                 if let Some(model) = kept.seats.get(index).filter(|_| !seats.is_empty()) {
                     super::rows(model, seats);
-                    view.seats = ModelRc::from(model.clone());
+                    if view.kind == PaneKind::Faces {
+                        view.people = ModelRc::from(model.clone());
+                    } else {
+                        view.seats = ModelRc::from(model.clone());
+                    }
+                }
+                if let Some(model) = kept.faces.get(index).filter(|_| !faces.is_empty()) {
+                    super::rows(model, faces);
+                    view.faces = ModelRc::from(model.clone());
                 }
                 views.push((row.does.clone(), view));
                 kept.rows.push(row);
@@ -604,6 +674,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Does::OpenText(channel) => sent(at(PlaceMessage::Discussion(DiscussionMessage::Open(channel)))),
             Does::Join(channel) => sent(at(PlaceMessage::Lobby(LobbyMessage::Join(channel)))),
             Does::Show(roll) => sent(at(PlaceMessage::Talk(TalkMessage::Show(roll)))),
+            Does::Faces(_) => {}
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -611,7 +682,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let Some((id, seat)) = seat_at(&kept, index, seat) else { return };
         let joinable = kept.placed.pane.borrow().joinable;
         match seat {
-            Seat { channel, elsewhere: true, .. } if joinable => {
+            Seat { channel: Some(channel), elsewhere: true, .. } if joinable => {
                 sent(WindowMessage::At(id, PlaceMessage::Lobby(LobbyMessage::Join(channel))));
             }
             Seat { user_id: Some(user_id), .. } => sent(WindowMessage::Person(id, user_id, PersonFrom::Seat)),
@@ -650,7 +721,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             Does::OpenText(channel) | Does::Join(channel) => {
                 sent(WindowMessage::ListMenu(id, ListKey::Channel(channel)))
             }
-            Does::Nothing | Does::MakeCategory | Does::Show(_) => {}
+            Does::Nothing | Does::MakeCategory | Does::Show(_) | Does::Faces(_) => {}
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
@@ -670,7 +741,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let key = match row_at(&kept, index) {
             Some((id, Does::Category(category))) => (id, ListKey::Category(category)),
             Some((id, Does::OpenText(channel) | Does::Join(channel))) => (id, ListKey::Channel(channel)),
-            Some((_, Does::Nothing | Does::MakeCategory | Does::Show(_))) | None => return,
+            Some((_, Does::Nothing | Does::MakeCategory | Does::Show(_) | Does::Faces(_))) | None => return,
         };
         sent(WindowMessage::ListButton(key.0, key.1, ListButton::Settings));
     });

@@ -90,6 +90,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
     }
     writeln!(out, "    out property <int> composer-rows: {};", design::COMPOSER_ROWS)?;
     writeln!(out, "    out property <int> rail-tip-faces: {};", design::RAIL_TIP_FACES)?;
+    writeln!(out, "    out property <int> folded-faces: {};", design::FOLDED_FACES)?;
     writeln!(out, "    out property <int> person-card-bio-lines: {};", design::PERSON_CARD_BIO_LINES)?;
     writeln!(out, "    out property <int> preview-title-lines: {};", design::PREVIEW_TITLE_LINES)?;
     writeln!(out, "    out property <int> preview-description-lines: {};", design::PREVIEW_DESCRIPTION_LINES)?;

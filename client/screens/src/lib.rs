@@ -131,7 +131,7 @@ pub use people::{Stand, colour_of, presence_phrase};
 pub use place::{
     Access, Answer as PlaceAnswer, Ask as PlaceAsk, Asked as PlaceAsked, Asks, Call, CallMessage, CallReturn, CardTool,
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, Composing, Control, Directory, Discussion,
-    DiscussionMessage, Early, EditStage, Editing, EndCard, Fold, Form, FullScreen, History, ListEntry, ListKey,
+    DiscussionMessage, Early, EditStage, Editing, EndCard, Faces, Fold, Form, FullScreen, History, ListEntry, ListKey,
     ListMove, Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation, Moment, Named, Occupant, Offers, Out,
     OutSound, Over, PageMessage, PaneRow, PaneStand, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare,
     Place, PlaceId, Placement, RailState, Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage,

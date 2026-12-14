@@ -10,6 +10,8 @@ use crate::scheme::Scheme;
 pub const COMPOSER_ROWS: u16 = 8;
 /// The most faces a rail tooltip's voice row shows before it counts the rest.
 pub const RAIL_TIP_FACES: usize = 3;
+/// The most faces a folded category's row, or a joined channel's under it, shows before it counts the rest.
+pub const FOLDED_FACES: usize = 5;
 /// The most lines of a bio a person's card shows; the rest is the profile's.
 pub const PERSON_CARD_BIO_LINES: u16 = 5;
 /// A dashed edge's dash and the gap after it, as the rail's add tile draws them: an add button's edge.
@@ -1738,6 +1740,24 @@ crate::sized! {
     pub const RAIL_TIP_RING: f32 = 1.0;
     /// The room between a rail tooltip's rows.
     pub const RAIL_TIP_ROW_GAP: f32 = 6.0;
+    /// A face in the row a folded category, or the call's channel under it, shows its people as.
+    pub const FOLDED_FACE: f32 = 28.0;
+    /// How much of a folded row's face the next one covers, as a share of its side.
+    pub const FOLDED_FACE_OVERLAP_SHARE: f32 = 0.35;
+    /// The ring of the pane's ground round each of those faces.
+    pub const FOLDED_FACE_RING: f32 = 1.4;
+    /// The room each side of a folded category's row of faces, and the end of the call's channel's.
+    pub const FOLDED_ROW_MARGIN: f32 = Space::S.px();
+    /// The room round what such a row holds: along the row.
+    pub const FOLDED_ROW_PAD_X: f32 = Space::S.px();
+    /// The room above and below what it holds.
+    pub const FOLDED_ROW_PAD_Y: f32 = Space::Xs.px();
+    /// The room between its speaker and its faces.
+    pub const FOLDED_ROW_GAP: f32 = Space::XsPlus.px();
+    /// How far the call's channel's row of faces starts in, and the room above it.
+    pub const FOLDED_CHANNEL_MARGIN_START: f32 = Space::Xl.px();
+    /// The room above the call's channel's row of faces.
+    pub const FOLDED_CHANNEL_MARGIN_TOP: f32 = Space::Xs.px();
     /// A role's colour as a dot: in the list of roles, in a member's Roles menu and at the head of the role's editor.
     pub const COLOUR_DOT: f32 = 10.0;
     /// The badge for voice activity on a server, at its tile's top end.

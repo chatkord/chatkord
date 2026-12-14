@@ -5,8 +5,8 @@
 use super::*;
 use crate::order::Moved;
 use design::{
-    BUTTON_TINY_HEIGHT, LIST_HEADING_ABOVE, LIST_ROW_GAP, PANE_RULE_HEIGHT, PANE_SEAT_GAP, RowDensity, SEAT_ROW_HEIGHT,
-    SMALL_TARGET,
+    BUTTON_TINY_HEIGHT, FOLDED_CHANNEL_MARGIN_TOP, FOLDED_FACE, FOLDED_FACES, FOLDED_ROW_PAD_Y, LIST_HEADING_ABOVE,
+    LIST_ROW_GAP, PANE_RULE_HEIGHT, PANE_SEAT_GAP, RowDensity, SEAT_ROW_HEIGHT, SMALL_TARGET,
 };
 use std::collections::BTreeSet;
 
@@ -97,24 +97,40 @@ pub enum Fold {
     Folded,
 }
 
+/// The people of a folded category's voice channels, as the faces its row draws.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Faces {
+    /// What it stands under: the folded category's heading, with everyone in its voice channels; or the channel this
+    /// window's call is in, which the folded category keeps shown, with its own people.
+    pub of: ListKey,
+    /// The first of them in the seats' order, each once, at most [`FOLDED_FACES`].
+    pub people: Vec<Tile>,
+    /// How many more there are.
+    pub more: u32,
+}
+
 /// A row of the side pane's channel list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaneRow<'a> {
     /// A category's header, folded or open; one holding no channel shows only to whoever manages the channels.
     Category(&'a Category, Fold),
     /// A text channel, and who sees it.
     Text(&'a TextChannel, Sight),
-    /// A voice channel, with who is in its call, and who sees it.
-    Voice(&'a Channel, Sight),
+    /// A voice channel, who sees it, and whether its people are listed under it: not while its category is folded,
+    /// which shows them as [`PaneRow::Faces`].
+    Voice(&'a Channel, Sight, Fold),
+    /// A folded category's people as faces, once there is anyone in its voice channels.
+    Faces(Faces),
 }
 
 impl PaneRow<'_> {
-    /// The row's key, as a drag and a menu name it.
-    pub fn key(&self) -> ListKey {
+    /// The row's key, as a drag and a menu name it; none for a row that is never dragged.
+    pub fn key(&self) -> Option<ListKey> {
         match self {
-            PaneRow::Category(category, _) => ListKey::Category(category.id.clone()),
-            PaneRow::Text(channel, _) => ListKey::Channel(channel.id.clone()),
-            PaneRow::Voice(channel, _) => ListKey::Channel(channel.id.clone()),
+            PaneRow::Category(category, _) => Some(ListKey::Category(category.id.clone())),
+            PaneRow::Text(channel, _) => Some(ListKey::Channel(channel.id.clone())),
+            PaneRow::Voice(channel, ..) => Some(ListKey::Channel(channel.id.clone())),
+            PaneRow::Faces(_) => None,
         }
     }
 }
@@ -312,6 +328,20 @@ impl Place {
                     if !empty || manages {
                         rows.push(PaneRow::Category(category, fold));
                     }
+                    if fold == Fold::Folded {
+                        let rooms: Vec<&Channel> = entries[at + 1..]
+                            .iter()
+                            .map_while(|entry| match entry {
+                                ListEntry::Category(_) => None,
+                                ListEntry::Text(_) => Some(None),
+                                ListEntry::Voice(channel) => Some(Some(*channel)),
+                            })
+                            .flatten()
+                            .collect();
+                        if !rooms.iter().any(|room| Some(&room.id) == call) {
+                            rows.extend(self.faces(&rooms, ListKey::Category(category.id.clone())).map(PaneRow::Faces));
+                        }
+                    }
                 }
                 ListEntry::Text(channel) if (fold == Fold::Open && !muted(&channel.id)) || kept(&channel.id, None) => {
                     rows.push(PaneRow::Text(channel, listed.sight(&channel.id)));
@@ -319,12 +349,32 @@ impl Place {
                 ListEntry::Voice(channel)
                     if (fold == Fold::Open && !muted(&channel.id)) || kept(&channel.id, Some(channel)) =>
                 {
-                    rows.push(PaneRow::Voice(channel, listed.sight(&channel.id)));
+                    rows.push(PaneRow::Voice(channel, listed.sight(&channel.id), fold));
+                    if fold == Fold::Folded && Some(&channel.id) == call {
+                        rows.extend(self.faces(&[channel], ListKey::Channel(channel.id.clone())).map(PaneRow::Faces));
+                    }
                 }
                 ListEntry::Text(_) | ListEntry::Voice(_) => {}
             }
         }
         rows
+    }
+
+    /// The people in `rooms`, in the rooms' order and each room's seats' order, each once, as the row of faces a folded
+    /// category shows; none while nobody is there.
+    fn faces(&self, rooms: &[&Channel], of: ListKey) -> Option<Faces> {
+        let mut people: Vec<Tile> = Vec::new();
+        for tile in rooms.iter().flat_map(|room| self.seats(room)) {
+            if tile.user_id.is_none() || !people.iter().any(|seen| seen.user_id == tile.user_id) {
+                people.push(tile);
+            }
+        }
+        if people.is_empty() {
+            return None;
+        }
+        let more = u32::try_from(people.len().saturating_sub(FOLDED_FACES)).unwrap_or(u32::MAX);
+        people.truncate(FOLDED_FACES);
+        Some(Faces { of, people, more })
     }
 
     /// What `channel` asks of whoever reads the list at `now`, its voice room's chat open standing for a voice
@@ -377,8 +427,12 @@ impl Place {
                 // The plus that makes a channel in it stands taller than the heading's own row.
                 PaneRow::Category(..) => plain(LIST_HEADING_ABOVE + SMALL_TARGET.max(plus)),
                 PaneRow::Text(channel, _) => PaneStand { height: row, asks: Some(self.asks(&channel.id, false, now)) },
-                PaneRow::Voice(channel, _) => {
-                    let seats = self.seats(channel).len() as f32;
+                PaneRow::Faces(Faces { of: ListKey::Category(_), .. }) => plain(FOLDED_ROW_PAD_Y * 2.0 + FOLDED_FACE),
+                PaneRow::Faces(Faces { of: ListKey::Channel(_), .. }) => {
+                    plain(FOLDED_CHANNEL_MARGIN_TOP + FOLDED_ROW_PAD_Y * 2.0 + FOLDED_FACE)
+                }
+                PaneRow::Voice(channel, _, fold) => {
+                    let seats = if fold == Fold::Open { self.seats(channel).len() as f32 } else { 0.0 };
                     let height = row + seats * (PANE_SEAT_GAP + SEAT_ROW_HEIGHT);
                     PaneStand { height, asks: Some(self.asks(&channel.id, true, now)) }
                 }
@@ -730,7 +784,8 @@ mod tests {
                     PaneRow::Category(category, Fold::Folded) => format!("{} ▸", category.name),
                     PaneRow::Category(category, Fold::Open) => format!("{} ▾", category.name),
                     PaneRow::Text(channel, _) => channel.name.clone(),
-                    PaneRow::Voice(channel, _) => channel.name.clone(),
+                    PaneRow::Voice(channel, ..) => channel.name.clone(),
+                    PaneRow::Faces(_) => "faces".to_string(),
                 })
                 .collect()
         };
@@ -763,8 +818,8 @@ mod tests {
                 .iter()
                 .filter_map(|row| match row {
                     PaneRow::Text(channel, _) => Some(channel.name.clone()),
-                    PaneRow::Voice(channel, _) => Some(channel.name.clone()),
-                    PaneRow::Category(..) => None,
+                    PaneRow::Voice(channel, ..) => Some(channel.name.clone()),
+                    PaneRow::Category(..) | PaneRow::Faces(_) => None,
                 })
                 .collect()
         };
@@ -904,7 +959,8 @@ mod tests {
             .map(|row| match row {
                 PaneRow::Category(category, _) => category.name.clone(),
                 PaneRow::Text(channel, _) => channel.name.clone(),
-                PaneRow::Voice(channel, _) => channel.name.clone(),
+                PaneRow::Faces(_) => String::from("faces"),
+                PaneRow::Voice(channel, ..) => channel.name.clone(),
             })
             .collect();
         let lead = heights.len() - named.len();
@@ -945,5 +1001,125 @@ mod tests {
         assert_eq!(seen.top, None, "nothing above the first rows");
         window.update(crate::WindowMessage::PaneScrolled { scrolled: 0.0, lead: 100.0, view: 4000.0 }, clock.at());
         assert_eq!(window.pane_pills(window.open().unwrap()), EdgePills::default(), "the whole list in view");
+    }
+    /// The canvas's list with a second voice channel, Booth, after the Lounge in Hangouts.
+    fn with_booth() -> ChannelsSummary {
+        let mut list = summary(8);
+        let lounge = list.channels[2].clone();
+        list.channels.push(ChannelSummary {
+            channel_id: "booth".into(),
+            name: "booth".into(),
+            timeline_id: "t-booth".into(),
+            position: 2,
+            ..lounge
+        });
+        list
+    }
+
+    fn people_in(window: &mut Window, clock: &Clock, owls: PlaceId, room: &str, people: &[&str]) {
+        let people = people.iter().map(|user| occupant(user)).collect();
+        let occupancy = LobbyMessage::Occupancy { channel_id: channel_id(room), people };
+        tell(window, clock, owls, Message::Lobby(occupancy));
+    }
+
+    /// The faces a folded Hangouts shows: where in the rows they stand, who, and how many more.
+    fn faces_of(window: &Window) -> Vec<(usize, ListKey, Vec<String>, u32)> {
+        window
+            .open()
+            .unwrap()
+            .pane_rows(window.wall())
+            .iter()
+            .enumerate()
+            .filter_map(|(at, row)| match row {
+                PaneRow::Faces(faces) => Some((
+                    at,
+                    faces.of.clone(),
+                    faces.people.iter().map(|person| person.name.clone()).collect(),
+                    faces.more,
+                )),
+                PaneRow::Category(..) | PaneRow::Text(..) | PaneRow::Voice(..) => None,
+            })
+            .collect()
+    }
+
+    fn fold(window: &mut Window, clock: &Clock, owls: PlaceId, category: &str) {
+        tell(window, clock, owls, Message::Lobby(LobbyMessage::Fold(category_id(category))));
+    }
+
+    #[test]
+    fn a_folded_category_shows_nobody_while_nobody_is_in_its_voice_channels_and_an_open_one_never_shows_faces() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = manager(&clock);
+        fold(&mut window, &clock, owls, "hangouts");
+        assert_eq!(faces_of(&window), [], "folded, nobody there");
+        fold(&mut window, &clock, owls, "hangouts");
+        occupied(&mut window, &clock, owls, &["grace"]);
+        assert_eq!(faces_of(&window), [], "open: the seats show under the channel instead");
+    }
+
+    #[test]
+    fn a_folded_category_shows_everyone_in_its_voice_channels_once_each_in_the_seats_order_right_under_its_heading() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = manager(&clock);
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&with_booth())))));
+        people_in(&mut window, &clock, owls, "lounge", &["grace", "bo"]);
+        people_in(&mut window, &clock, owls, "booth", &["bo", "mira"]);
+        fold(&mut window, &clock, owls, "hangouts");
+        let rows = window.open().unwrap().pane_rows(window.wall());
+        let heading =
+            rows.iter().position(|row| matches!(row, PaneRow::Category(c, _) if c.name == "Hangouts")).unwrap();
+        assert_eq!(
+            faces_of(&window),
+            [(heading + 1, header("hangouts"), vec!["grace".into(), "bo".into(), "mira".into()], 0)],
+            "the lounge's two, then the booth's one more: bo once"
+        );
+        assert!(
+            rows.iter().all(|row| !matches!(row, PaneRow::Voice(..))),
+            "neither voice channel is kept shown: {rows:?}"
+        );
+    }
+
+    #[test]
+    fn a_folded_category_shows_five_faces_and_counts_the_rest() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = manager(&clock);
+        occupied(&mut window, &clock, owls, &["a1", "a2", "a3", "a4", "a5"]);
+        fold(&mut window, &clock, owls, "hangouts");
+        assert_eq!(faces_of(&window)[0].2.len(), 5);
+        assert_eq!(faces_of(&window)[0].3, 0, "five fit");
+        occupied(&mut window, &clock, owls, &["a1", "a2", "a3", "a4", "a5", "a6", "a7"]);
+        let [(_, _, shown, more)] = &faces_of(&window)[..] else { panic!("one row") };
+        assert_eq!((shown.as_slice(), *more), (["a1", "a2", "a3", "a4", "a5"].map(String::from).as_slice(), 2));
+    }
+
+    #[test]
+    fn in_a_call_there_the_channel_stays_with_its_own_faces_and_the_categorys_own_row_is_not_drawn() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = manager(&clock);
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Channels(Ok(listed(&with_booth())))));
+        people_in(&mut window, &clock, owls, "lounge", &["grace", "bo"]);
+        people_in(&mut window, &clock, owls, "booth", &["mira"]);
+        fold(&mut window, &clock, owls, "hangouts");
+        tell(&mut window, &clock, owls, Message::Lobby(LobbyMessage::Join(channel_id("lounge"))));
+        let rows = window.open().unwrap().pane_rows(window.wall());
+        let lounge = rows.iter().position(|row| matches!(row, PaneRow::Voice(c, ..) if c.name == "lounge")).unwrap();
+        assert!(matches!(rows[lounge], PaneRow::Voice(_, _, Fold::Folded)), "no seats are listed under it");
+        let [(at, of, people, more)] = &faces_of(&window)[..] else { panic!("one row: {rows:?}") };
+        assert_eq!((*at, of, *more), (lounge + 1, &channel("lounge"), 0));
+        assert_eq!(people, &["grace".to_string(), "bo".to_string()], "its own people, not the booth's");
+        let stands = window.open().unwrap().pane_stands(window.wall());
+        let lead = stands.len() - rows.len();
+        assert_eq!(
+            stands[lead + lounge + 1].height,
+            design::FOLDED_CHANNEL_MARGIN_TOP + 2.0 * design::FOLDED_ROW_PAD_Y + design::FOLDED_FACE,
+            "the channel's row stands in a little"
+        );
+        let heading =
+            rows.iter().position(|row| matches!(row, PaneRow::Category(c, _) if c.name == "Hangouts")).unwrap();
+        assert_eq!(
+            stands[lead + heading].height,
+            LIST_HEADING_ABOVE + SMALL_TARGET.max(BUTTON_TINY_HEIGHT),
+            "the heading is as before"
+        );
     }
 }

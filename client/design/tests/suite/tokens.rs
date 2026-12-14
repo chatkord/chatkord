@@ -635,6 +635,17 @@ fn the_new_pill_and_the_rail_tooltip_are_the_designs() {
 }
 
 #[test]
+fn a_folded_rows_faces_are_the_designs() {
+    assert_eq!((design::FOLDED_FACE, design::FOLDED_FACE_OVERLAP_SHARE, design::FOLDED_FACE_RING), (28.0, 0.35, 1.4));
+    assert_eq!(design::FOLDED_FACES, 5);
+    assert_eq!(
+        (design::FOLDED_ROW_MARGIN, design::FOLDED_ROW_PAD_X, design::FOLDED_ROW_PAD_Y, design::FOLDED_ROW_GAP),
+        (8.0, 8.0, 4.0, 6.0)
+    );
+    assert_eq!((design::FOLDED_CHANNEL_MARGIN_START, design::FOLDED_CHANNEL_MARGIN_TOP), (24.0, 4.0));
+}
+
+#[test]
 fn the_rails_motion_is_the_designs() {
     let ms = Duration::from_millis;
     assert_eq!(

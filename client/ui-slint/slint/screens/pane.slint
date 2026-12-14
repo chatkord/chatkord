@@ -22,7 +22,8 @@ import { ScrollArea } from "../components/scroll_area.slint";
 import { TypingDots } from "../components/typing_dots.slint";
 import { CountBadge } from "../components/place/count_badge.slint";
 import { VoiceCount } from "../components/place/voice_count.slint";
-import { Pictures } from "../components/avatar.slint";
+import { AvatarView, Pictures } from "../components/avatar.slint";
+import { FaceStack } from "../components/face_stack.slint";
 import { FaceView } from "../components/place/person_face.slint";
 import { Frame } from "frame.slint";
 import { MenuHost, MenuOrigin, Menus } from "menus.slint";
@@ -41,6 +42,9 @@ export enum PaneKind {
     rule,
     /// The button that makes the first category.
     create-category,
+    /// A folded category's people as faces: with a speaker before them, under its heading; or, standing in from the
+    /// start, the people of the channel the call is in.
+    faces,
 }
 
 /// The glyph before a row's name.
@@ -156,6 +160,11 @@ export struct PaneRowView {
     typing: string,
     /// A voice channel's people.
     seats: [SeatView],
+    /// A `faces` row's people, each with its tooltip and menu, and their pictures, one for each.
+    people: [SeatView],
+    faces: [AvatarView],
+    /// A `faces` row's "+n" for those past them; empty for none.
+    more: string,
 }
 
 /// What an update says in the pane's foot, as Rust says it.
@@ -510,6 +519,97 @@ component SeatRow inherits PersonRow {
     }
 }
 
+/// A face of a folded row: pressed for its person's popover, asked for their menu, named by its tooltip.
+component FoldedFace inherits ListRow {
+    /// Whose it is.
+    in property <SeatView> item;
+    kind: RowKind.quiet;
+    label: item.label;
+    opens: Menus.spot.origin == MenuOrigin.seat && Menus.spot.who == item.who
+        && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
+    row-height: Size.folded-face;
+    width: Size.folded-face;
+    inset: 0;
+    radius: Size.folded-face / 2;
+    Rectangle {
+        Tip {
+            text: item.name;
+            hover: root.hovered;
+            probed: false;
+        }
+    }
+}
+
+/// A folded category's people as overlapping faces, a speaker before them under its heading; or the call's channel's
+/// under that channel, set in further.
+component FoldedFaces inherits Rectangle {
+    /// What it shows.
+    in property <PaneRowView> item;
+    /// Someone's face pressed, by its place.
+    callback pressed(seat: int);
+    /// Someone's menu asked for, by their place; `Menus.anchor` is where it hangs.
+    callback menu(seat: int);
+    property <length> step: Size.folded-face * (1 - Size.folded-face-overlap-share);
+    height: Size.folded-row-pad-y * 2 + Size.folded-face;
+    accessible-role: list;
+    accessible-label: item.label;
+    HorizontalLayout {
+        padding-left: item.inset ? Size.folded-channel-margin-start : Size.folded-row-margin;
+        padding-right: Size.folded-row-margin;
+        HorizontalLayout {
+            padding-left: Size.folded-row-pad-x;
+            padding-right: Size.folded-row-pad-x;
+            padding-top: Size.folded-row-pad-y;
+            padding-bottom: Size.folded-row-pad-y;
+            spacing: Size.folded-row-gap;
+            alignment: start;
+            if !item.inset: VerticalLayout {
+                alignment: center;
+                Icon {
+                    source: Icons.speaker-high-fill;
+                    size: Size.icon-m;
+                    tint: Colors.content-muted;
+                }
+            }
+            Rectangle {
+                width: stack.width;
+                height: stack.height;
+                stack := FaceStack {
+                    faces: item.faces;
+                    more: item.more;
+                    side: Size.folded-face;
+                    step: root.step;
+                    ring: Size.folded-face-ring;
+                    ring-colour: Colors.surface-raised;
+                }
+                for seat[at] in item.people: Rectangle {
+                    x: at * root.step;
+                    width: Size.folded-face;
+                    height: Size.folded-face;
+                    Rectangle {
+                        height: 0;
+                        MenuHost {
+                            origin: MenuOrigin.seat;
+                            who: seat.who;
+                            x: parent.width;
+                        }
+                    }
+                    FoldedFace {
+                        item: seat;
+                        clicked => {
+                            root.pressed(at);
+                        }
+                        menu(x, y) => {
+                            Menus.anchor-at(x, y);
+                            root.menu(at);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// A row of the channel list with the people under it: what a drag of it carries, Alt and an arrow key move one place,
 /// and a drop beside it takes, the line showing where it lands while the model allows it there.
 component Block inherits DropArea {
@@ -545,8 +645,9 @@ component Block inherits DropArea {
                 reject
             }
             VerticalLayout {
-                padding-left: item.inset && item.kind != PaneKind.category ? Size.space-m : 0;
-                padding-top: item.kind == PaneKind.category ? Size.list-heading-above : Size.list-row-gap;
+                padding-left: item.inset && item.kind != PaneKind.category && item.kind != PaneKind.faces ? Size.space-m : 0;
+                padding-top: item.kind == PaneKind.category ? Size.list-heading-above
+                    : item.kind == PaneKind.faces ? (item.inset ? Size.folded-channel-margin-top : 0) : Size.list-row-gap;
                 spacing: Size.pane-seat-gap;
                 if item.kind == PaneKind.rule: Rectangle {
                     height: Size.pane-rule-height;
@@ -585,6 +686,15 @@ component Block inherits DropArea {
                     }
                     edit => {
                         Pane.edit(index);
+                    }
+                }
+                if item.kind == PaneKind.faces: FoldedFaces {
+                    item: root.item;
+                    pressed(seat) => {
+                        Pane.seat-pressed(index, seat);
+                    }
+                    menu(seat) => {
+                        Pane.seat-menu(index, seat);
                     }
                 }
                 for seat[at] in item.seats: VerticalLayout {

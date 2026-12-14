@@ -2200,6 +2200,95 @@ fn the_channel_lists_pill_for_a_mention_is_danger_and_the_other_plain_in_both_sc
     crate::common::part_both(&mut drawn, &side_pane(), "app-pane-new-pills");
 }
 
+/// The owner's pane with seven people in the Lounge and one in the Booth, the category Chat folded.
+fn folded_with_people() -> Window {
+    let (mut window, id) = owner();
+    let in_lounge = occupants(&["Bo", "Cy", "Di", "Ed", "Flo", "Gus"]);
+    let lounge = screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("b"), people: in_lounge };
+    tell(&mut window, id, PlaceMessage::Lobby(lounge));
+    let booth =
+        screens::LobbyMessage::Occupancy { channel_id: harness::channel_id("a"), people: occupants(&["Cy", "Hal"]) };
+    tell(&mut window, id, PlaceMessage::Lobby(booth));
+    let chat = terms::CategoryId::parse("chat").expect("an id");
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Fold(chat)));
+    window
+}
+
+#[test]
+fn a_folded_category_shows_who_is_in_its_voice_channels_as_five_faces_and_the_count_of_the_rest() {
+    let mut drawn = drawn_in(folded_with_people(), Scheme::Dark, REFERENCE);
+    let faces = all_of(&drawn, ITEM)
+        .into_iter()
+        .filter(|found| ["Bo", "Cy", "Di", "Ed", "Flo", "Gus", "Hal"].contains(&named(found).as_str()))
+        .collect::<Vec<_>>();
+    let names: Vec<String> = faces.iter().map(named).collect();
+    assert_eq!(
+        names,
+        ["Cy", "Hal", "Bo", "Di", "Ed"],
+        "five, Cy once, the Booth first as listed: {:?}",
+        labels(&drawn)
+    );
+    let side = design::FOLDED_FACE;
+    assert!(faces.iter().all(|face| face.size.width == side && face.size.height == side), "28 across");
+    let step = faces[1].at.x - faces[0].at.x;
+    assert!(
+        (step - side * (1.0 - design::FOLDED_FACE_OVERLAP_SHARE)).abs() < 0.01,
+        "each over the one before by 35 %: {step}"
+    );
+    assert!(
+        texts(&drawn).contains(&"+2".to_string()),
+        "Flo and Gus are the two more with Cy counted once: {:?}",
+        texts(&drawn)
+    );
+    assert!(
+        all_of(&drawn, ITEM)
+            .iter()
+            .all(|found| !named(found).starts_with("Lounge") && !named(found).starts_with("Booth")),
+        "the voice channels are not listed under a folded category"
+    );
+    crate::common::part_both(&mut drawn, &side_pane(), "app-pane-folded-faces");
+}
+
+#[test]
+fn a_face_of_a_folded_category_is_its_persons_popover_and_names_them_in_its_tooltip() {
+    let mut drawn = drawn_in(folded_with_people(), Scheme::Dark, REFERENCE);
+    let face = control(&drawn, ITEM, "Di");
+    let sent = {
+        click(&drawn, face.centre);
+        said(&drawn)
+    };
+    assert!(
+        matches!(&sent[..], [WindowMessage::Person(_, who, screens::PersonFrom::Seat)] if *who == harness::member_named("Di")),
+        "{sent:?}"
+    );
+    hover(&drawn, face.centre);
+    settle(&mut drawn);
+    assert!(texts(&drawn).iter().any(|text| text == "Di"), "the tooltip says the name: {:?}", texts(&drawn));
+}
+
+#[test]
+fn in_a_call_in_a_folded_category_the_channel_stays_with_its_own_faces_under_it() {
+    let mut window = call(&["Ada", "Grace", "Bo"]);
+    let id = first(&window);
+    let chat = terms::CategoryId::parse("chat").expect("an id");
+    tell(&mut window, id, PlaceMessage::Lobby(screens::LobbyMessage::Fold(chat)));
+    let mut drawn = drawn_in(window, Scheme::Dark, REFERENCE);
+    let shown = labels(&drawn);
+    assert!(shown.iter().any(|label| label == "ListItem Booth"), "the joined channel is kept: {shown:?}");
+    assert!(!shown.iter().any(|label| label.contains("Lounge")), "the others fold away: {shown:?}");
+    let pane = crate::common::pane(&drawn);
+    let faces: Vec<String> = all_of(&drawn, ITEM)
+        .iter()
+        .filter(|found| found.at.x < pane.at.x + pane.size.width)
+        .map(named)
+        .filter(|name| {
+            ["Ada", "Grace", "Bo"].iter().any(|person| name == person || name.starts_with(&format!("{person},")))
+        })
+        .collect();
+    assert_eq!(faces.len(), 3, "its own people as faces: {faces:?}");
+    crate::common::part_both(&mut drawn, &side_pane(), "app-pane-folded-in-a-call");
+}
+
 #[test]
 fn a_channel_someone_writes_in_says_who_on_its_row() {
     let drawn = shown(owner_with_unread());

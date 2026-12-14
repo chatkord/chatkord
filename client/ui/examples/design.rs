@@ -467,6 +467,34 @@ const SCREENS: &[Screen] = &[
         press: Some(Reach::Point("Night Owls, selected, voice activity", 0)),
     },
     Screen { name: "rail.newpill", fixture: Fixture::OwlsLounge, then: more_servers, press: None },
+    Screen { name: "rail.folders", fixture: Fixture::OwlsGeneral, then: |window| clubs(window, false), press: None },
+    Screen {
+        name: "rail.folders.open",
+        fixture: Fixture::OwlsGeneral,
+        then: |window| clubs(window, true),
+        press: None,
+    },
+    Screen {
+        name: "rail.folders.menu",
+        fixture: Fixture::OwlsGeneral,
+        then: |window| {
+            clubs(window, false);
+            window.update(WindowMessage::FolderMenu(clubs_folder(window)), moment());
+        },
+        press: None,
+    },
+    Screen {
+        name: "rail.folders.settings",
+        fixture: Fixture::OwlsGeneral,
+        then: |window| {
+            clubs(window, false);
+            let folder = clubs_folder(window);
+            window.update(WindowMessage::FolderMenu(folder), moment());
+            window.update(WindowMessage::FolderPick(screens::FolderPick::Settings), moment());
+            window.update(WindowMessage::Dialog(screens::DialogMessage::Named("Clubs".into())), moment());
+        },
+        press: None,
+    },
     Screen { name: "pane.voice.limits", fixture: Fixture::OwlsGeneral, then: voice_limits, press: None },
     Screen { name: "pane.newpills", fixture: Fixture::OwlsGeneral, then: many_projects, press: None },
     Screen { name: "panel.call", fixture: Fixture::OwlsLounge, then: muted, press: None },
@@ -673,7 +701,12 @@ fn both_listing(books: fn(&mut Window), listed: screens::ChannelList) -> Window 
 
 /// Both servers and `more` after them, each signed in, after `books`.
 fn with_more(books: fn(&mut Window), more: Vec<Server>) -> Window {
-    let mut window = remembering(more.clone(), books, channels_of(&night_owls()));
+    with_more_listing(books, more, channels_of(&night_owls()))
+}
+
+/// Both servers and `more` after them, each signed in, Night Owls listing `listed`, after `books`.
+fn with_more_listing(books: fn(&mut Window), more: Vec<Server>, listed: screens::ChannelList) -> Window {
+    let mut window = remembering(more.clone(), books, listed);
     for server in more {
         let Some(id) = window.places().iter().find(|place| place.server().url == server.url).map(screens::Place::id)
         else {
@@ -888,6 +921,11 @@ fn member_words() -> proto::rules::Grants {
 
 /// `Fixture::OwlsGeneral`: #general open, read through Ada's own last message, so the New line stands over mira's next.
 fn in_general() -> Window {
+    in_general_with(Vec::new())
+}
+
+/// `in_general` with `more` servers remembered and signed in after Book club.
+fn in_general_with(more: Vec<Server>) -> Window {
     let channel_id = screens::harness::channel_id("general");
     let messages = general();
     let read = 13;
@@ -897,7 +935,7 @@ fn in_general() -> Window {
     let standing = listed.standings.entry(channel_id.clone()).or_default();
     standing.read = read;
     standing.unread = u32::try_from(unread).expect("a count");
-    let mut window = both_listing(books_signed_in, listed);
+    let mut window = with_more_listing(books_signed_in, more, listed);
     let owls = owls_of(&window);
     window.update(WindowMessage::Zone(screens::chat::TimeZone::UTC), moment());
     window.update(WindowMessage::Today(screens::chat::Date::constant(2026, 12, 9)), moment());
@@ -2791,6 +2829,46 @@ fn more_servers(window: &mut Window) {
     let general = listed.standings.entry(screens::harness::channel_id("general")).or_default();
     (general.unread, general.mentions) = (1, 1);
     at(window, last, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
+}
+
+/// Book club (3 mentions), Chess club and Film club (2) gathered in one folder under Night Owls, `open` or folded.
+fn clubs(window: &mut Window, open: bool) {
+    let more = [("chess.example.invalid", "Chess club"), ("film.example.invalid", "Film club")];
+    let servers: Vec<Server> = more.iter().map(|(host, name)| server(host, name, None)).collect();
+    *window = in_general_with(servers.clone());
+    let film = window.places().last().map(screens::Place::id).expect("the servers added");
+    let mut listed = channels_of(&servers[1]);
+    listed.standings.entry(screens::harness::channel_id("general")).or_default().mentions = 2;
+    at(window, film, PlaceMessage::Lobby(screens::LobbyMessage::Channels(Ok(Box::new(listed)))));
+    let room = screens::frame::Room { width: 1280.0, height: 768.0 };
+    let servers = |window: &Window| -> Vec<usize> {
+        let rows = window.rail(room).rows;
+        (0..rows.len()).filter(|at| matches!(rows[*at], screens::RailRow::Server(..))).collect()
+    };
+    let at_top = servers(window);
+    let drag = window.rail_drag(at_top[2], at_top[1], 0.9).expect("Chess club onto Book club makes a folder");
+    window.update(WindowMessage::RailDrop(drag), moment());
+    let rows = window.rail(room).rows;
+    let folder = rows.iter().position(|row| matches!(row, screens::RailRow::Folder(_))).expect("the folder");
+    let film = servers(window)[1];
+    let drag = window.rail_drag(film, folder, 0.9).expect("Film club onto the folder joins it");
+    window.update(WindowMessage::RailDrop(drag), moment());
+    if open {
+        window.update(WindowMessage::RailFolder(clubs_folder(window)), moment());
+    }
+}
+
+/// The folder `clubs` made.
+fn clubs_folder(window: &Window) -> choices::FolderId {
+    window
+        .arranged()
+        .entries()
+        .iter()
+        .find_map(|entry| match entry {
+            choices::Entry::Folder(folder) => Some(folder.id),
+            choices::Entry::Server(_) => None,
+        })
+        .expect("the folder")
 }
 
 /// Night Owls's list told again with Lounge holding eight at most and Quiet corner five: each counts its people

@@ -4,12 +4,16 @@ use super::Held;
 use super::marked::{marked, plain};
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said, shown_colouring, shown_name, unmarked};
 use crate::{
-    AppWindow, FoundCardView, FoundFileView, OfferView, SearchBody, SearchView, Send, ServerSearch, SlateMark,
-    SlateReach, SlateView, SuggestKind, SuggestRow, SuggestView,
+    AppWindow, FoundCardView, FoundFileView, MenuChoice, OfferView, ScopeGlyph, SearchBody, SearchView, Send,
+    ServerSearch, SlateMark, SlateReach, SlateView, SuggestKind, SuggestRow, SuggestView,
 };
-use screens::chat::MessageId;
+use choices::SearchScope;
 use screens::chat::{Day, Entry, Key, Section};
-use screens::{FoundIn, Pane, Place, PlaceId, PlaceMessage, SearchMessage, SearchStage, Walk, Window, WindowMessage};
+use screens::chat::{Found, MessageId};
+use screens::{
+    FoundFile, FoundIn, Pane, Place, PlaceId, PlaceMessage, RoamMessage, SearchMessage, SearchStage, Walk, Window,
+    WindowMessage,
+};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
 use words::{Phrase, Sentence, Text};
@@ -18,10 +22,12 @@ use words::{Phrase, Sentence, Text};
 pub(super) struct Kept {
     /// The server the search is of, and the pane it searches.
     place: Option<(PlaceId, Pane)>,
-    /// The message each card found opens.
-    messages: Vec<MessageId>,
-    /// The message each file found opens.
-    files: Vec<MessageId>,
+    /// What each card found opens.
+    messages: Vec<Opens>,
+    /// What each file found opens.
+    files: Vec<Opens>,
+    /// Whether the results are those of a search of more than one server.
+    roaming: bool,
     /// The cards the view reads.
     cards: Rc<VecModel<FoundCardView>>,
     /// The files the view reads.
@@ -30,6 +36,12 @@ pub(super) struct Kept {
     offers: Rc<VecModel<OfferView>>,
     /// The suggestions under the field.
     suggested: Rc<VecModel<SuggestRow>>,
+    /// The scope menu's rows.
+    scopes: Rc<VecModel<MenuChoice>>,
+    /// The glyph of each row.
+    glyphs: Rc<VecModel<ScopeGlyph>>,
+    /// The scope each row chooses.
+    scoped: Vec<SearchScope>,
 }
 
 impl Kept {
@@ -39,12 +51,24 @@ impl Kept {
             place: None,
             messages: Vec::new(),
             files: Vec::new(),
+            roaming: false,
             cards: Rc::new(VecModel::default()),
             listed: Rc::new(VecModel::default()),
             offers: Rc::new(VecModel::default()),
             suggested: Rc::new(VecModel::default()),
+            scopes: Rc::new(VecModel::default()),
+            glyphs: Rc::new(VecModel::default()),
+            scoped: Vec::new(),
         }
     }
+}
+
+/// What pressing a match opens.
+enum Opens {
+    /// A match of the server's own search, by its message.
+    Here(MessageId),
+    /// A match of a search of many servers, with the server it was found at.
+    There(PlaceId, Box<Found>),
 }
 
 /// The state card of a search with nothing to list.
@@ -173,88 +197,222 @@ fn suggest_view(
     (view, at)
 }
 
-/// The search of `place`, as its field and its results column show it.
-fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept: &mut Kept) -> SearchView {
+/// Where the search column stands.
+enum Stage {
+    Blank,
+    Waiting,
+    Failed,
+    Found,
+}
+
+/// Whether the search is the one of a conversation.
+fn in_conversation(window: &Window) -> bool {
+    window.finding().is_some_and(|(_, pane)| pane == Pane::Home)
+}
+
+/// The glyph a scope is drawn with.
+fn glyph_of(scope: SearchScope, in_conversation: bool) -> ScopeGlyph {
+    match scope {
+        SearchScope::Current if in_conversation => ScopeGlyph::Chat,
+        SearchScope::Current => ScopeGlyph::Channel,
+        SearchScope::AllServers => ScopeGlyph::Globe,
+        SearchScope::AllDms => ScopeGlyph::Chat,
+        SearchScope::OpenDms => ScopeGlyph::Dots,
+        SearchScope::AllDmsAndServers | SearchScope::OpenDmsAndServers => ScopeGlyph::Users,
+    }
+}
+
+/// The scope menu's rows and the scope's button: what the magnifier says and the menu lists.
+fn scope_view(window: &Window, kept: &mut Kept) -> (SharedString, bool, bool) {
     let words = window.words();
-    let Some(search) = place.search_of(pane) else {
-        kept.messages.clear();
-        kept.files.clear();
-        super::rows(&kept.cards, std::iter::empty());
-        super::rows(&kept.listed, std::iter::empty());
-        return SearchView::default();
+    let current = window.search_scope();
+    let in_conversation = in_conversation(window);
+    let label = |scope: SearchScope| {
+        let phrase = match scope {
+            SearchScope::Current if in_conversation => Phrase::SearchScopeCurrentDm,
+            SearchScope::Current => Phrase::SearchScopeCurrentServer,
+            SearchScope::AllServers => Phrase::SearchScopeAllServers,
+            SearchScope::AllDms => Phrase::SearchScopeAllDms,
+            SearchScope::OpenDms => Phrase::SearchScopeOpenDms,
+            SearchScope::AllDmsAndServers => Phrase::SearchScopeAllDmsServers,
+            SearchScope::OpenDmsAndServers => Phrase::SearchScopeOpenDmsServers,
+        };
+        words.phrase(phrase).into_owned()
     };
-    let name = said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())));
-    let today = window.today();
-    let palette = palette(held);
-    let placed = |found: &screens::chat::Found| match place.found_in(found) {
+    kept.scoped = window.search_scopes();
+    let rows = kept.scoped.iter().map(|scope| MenuChoice {
+        label: said(label(*scope)),
+        chosen: *scope == current,
+        radio: true,
+        ..Default::default()
+    });
+    super::rows(&kept.scopes, rows);
+    super::rows(&kept.glyphs, kept.scoped.iter().map(|scope| glyph_of(*scope, in_conversation)));
+    (said(words.say(&Sentence::SearchScope(label(current)))), !current.is_current(), window.search_scope_menu())
+}
+
+/// A match as a card: where it was written, who by and when, with `opens` for a press on it.
+fn card(
+    window: &Window,
+    held: &Held,
+    (place, found): (&Place, &Found),
+    pane_open: Option<&screens::Discussion>,
+    server: Option<&str>,
+) -> Option<FoundCardView> {
+    let words = window.words();
+    let message = &found.message;
+    let body = message.body.as_ref()?;
+    let shown = match pane_open {
+        Some(open) => place.author(open, &message.author),
+        None => place.author_of_found(found),
+    };
+    let author = shown_name(&shown, words);
+    let avatar = person_avatar(
+        &author,
+        shown_colouring(&shown),
+        shown.picture,
+        false,
+        &palette(held),
+        &mut held.pictures.borrow_mut(),
+    );
+    let at = screens::chat::local(message.created_at, window.zone())
+        .map(|at| words.say(&Sentence::PinnedAt { at, today: window.today() }))
+        .unwrap_or_default();
+    let (text, shown) = if body.text().is_empty() {
+        let alone = words.phrase(Phrase::FilesAlone).into_owned();
+        (alone.clone(), plain(&alone))
+    } else {
+        (unmarked(body, false), marked(body))
+    };
+    Some(FoundCardView {
+        place: placed(window, place, found, server).map(said).unwrap_or_default(),
+        name: said(&author),
+        face: face(avatar, None),
+        said: said(format!("{author}, {at}, {text}")),
+        at: said(at),
+        text: shown,
+    })
+}
+
+/// Where a match was written, with the server's name before it where several servers are searched.
+fn placed(window: &Window, place: &Place, found: &Found, server: Option<&str>) -> Option<String> {
+    let words = window.words();
+    let here = match place.found_in(found) {
         FoundIn::Channel(channel) => Some(format!("#{channel}")),
         FoundIn::Thread(channel) => Some(words.say(&Sentence::SearchInThread(channel))),
         FoundIn::Person(person) => Some(person.unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned())),
         FoundIn::Unknown => None,
     };
+    match (server, here) {
+        (Some(server), Some(here)) => Some(format!("{server} \u{b7} {here}")),
+        (Some(server), None) => Some(server.to_owned()),
+        (None, here) => here,
+    }
+}
+
+/// A file found as a row.
+fn file_row(window: &Window, place: &Place, file: FoundFile<'_>, server: Option<&str>) -> FoundFileView {
+    let words = window.words();
+    let note = screens::chat::local(file.found.message.created_at, window.zone()).map(|at| {
+        words.say(&Sentence::FoundFile {
+            size: file.attached.size,
+            place: placed(window, place, file.found, server).unwrap_or_default(),
+            at,
+            today: window.today(),
+        })
+    });
+    FoundFileView {
+        name: said(file.attached.name.as_str()),
+        jump: said(words.say(&Sentence::JumpTo(file.attached.name.as_str().to_owned()))),
+        note: note.map(said).unwrap_or_default(),
+        picture: file.picture(),
+    }
+}
+
+/// The search of `place`, as its field and its results column show it; the results are the window's where it searches
+/// more than one server.
+fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept: &mut Kept) -> SearchView {
+    let words = window.words();
+    let Some(search) = place.search_of(pane) else {
+        kept.messages.clear();
+        kept.files.clear();
+        kept.roaming = false;
+        super::rows(&kept.cards, std::iter::empty());
+        super::rows(&kept.listed, std::iter::empty());
+        return SearchView::default();
+    };
+    let name = said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())));
+    let roamed = window.roamed();
     let (mut cards, mut messages) = (Vec::new(), Vec::new());
     let (mut listed, mut files) = (Vec::new(), Vec::new());
-    if let SearchStage::Found { .. } = &search.stage {
-        for found in search.messages() {
-            let message = &found.message;
-            let Some(body) = message.body.as_ref() else { continue };
-            let Some(open) = place.in_pane(pane) else { continue };
-            let shown = place.author(open, &message.author);
-            let author = shown_name(&shown, words);
-            let avatar = person_avatar(
-                &author,
-                shown_colouring(&shown),
-                shown.picture,
-                false,
-                &palette,
-                &mut held.pictures.borrow_mut(),
-            );
-            let at = screens::chat::local(message.created_at, window.zone())
-                .map(|at| words.say(&Sentence::PinnedAt { at, today }))
-                .unwrap_or_default();
-            let (text, shown) = if body.text().is_empty() {
-                let alone = words.phrase(Phrase::FilesAlone).into_owned();
-                (alone.clone(), plain(&alone))
-            } else {
-                (unmarked(body, false), marked(body))
+    let (stage, more, notes) = match &roamed {
+        Some(roamed) => {
+            for hit in &roamed.hits {
+                let server = hit.place.server().shown().to_string();
+                if let Some(view) = card(window, held, (hit.place, hit.found), None, Some(&server)) {
+                    cards.push(view);
+                    messages.push(Opens::There(hit.place.id(), Box::new(hit.found.clone())));
+                }
+            }
+            for (at, file) in roamed.files() {
+                let server = at.server().shown().to_string();
+                listed.push(file_row(window, at, file, Some(&server)));
+                files.push(Opens::There(at.id(), Box::new(file.found.clone())));
+            }
+            let stage = match (roamed.failed, roamed.asking && cards.is_empty() && listed.is_empty()) {
+                (true, _) => Stage::Failed,
+                (false, true) => Stage::Waiting,
+                (false, false) => Stage::Found,
             };
-            cards.push(FoundCardView {
-                place: placed(found).map(said).unwrap_or_default(),
-                name: said(&author),
-                face: face(avatar, None),
-                said: said(format!("{author}, {at}, {text}")),
-                at: said(at),
-                text: shown,
+            let names = |places: &[&screens::Place]| {
+                let names: Vec<String> = places.iter().map(|at| at.server().shown().to_string()).collect();
+                (!names.is_empty()).then(|| names.join(", "))
+            };
+            let unnarrowed = names(&roamed.unnarrowed).map(|servers| match roamed.scope.among() {
+                choices::SearchAmong::Conversations => Sentence::SearchUnnarrowedDms(servers),
+                choices::SearchAmong::Channels | choices::SearchAmong::Everything => {
+                    Sentence::SearchUnnarrowedChannels(servers)
+                }
             });
-            messages.push(message.id.clone());
+            let lines: Vec<String> = [names(&roamed.unreached).map(Sentence::SearchUnreached), unnarrowed]
+                .into_iter()
+                .flatten()
+                .map(|line| words.say(&line))
+                .collect();
+            (stage, roamed.more, said(lines.join("\n")))
         }
-        for file in search.files() {
-            let message = &file.found.message;
-            let note = screens::chat::local(message.created_at, window.zone()).map(|at| {
-                words.say(&Sentence::FoundFile {
-                    size: file.attached.size,
-                    place: placed(file.found).unwrap_or_default(),
-                    at,
-                    today,
-                })
-            });
-            listed.push(FoundFileView {
-                name: said(file.attached.name.as_str()),
-                jump: said(words.say(&Sentence::JumpTo(file.attached.name.as_str().to_owned()))),
-                note: note.map(said).unwrap_or_default(),
-                picture: file.picture(),
-            });
-            files.push(message.id.clone());
+        None => {
+            if let SearchStage::Found { .. } = &search.stage {
+                let open = place.in_pane(pane);
+                for found in search.messages() {
+                    if let Some(view) = card(window, held, (place, found), open, None) {
+                        cards.push(view);
+                        messages.push(Opens::Here(found.message.id.clone()));
+                    }
+                }
+                for file in search.files() {
+                    listed.push(file_row(window, place, file, None));
+                    files.push(Opens::Here(file.found.message.id.clone()));
+                }
+            }
+            let stage = match &search.stage {
+                SearchStage::Blank => Stage::Blank,
+                SearchStage::Waiting { .. } | SearchStage::Asking(_) => Stage::Waiting,
+                SearchStage::Failed { .. } => Stage::Failed,
+                SearchStage::Found { .. } => Stage::Found,
+            };
+            (stage, search.more(), SharedString::default())
         }
-    }
-    let nothing = matches!(&search.stage, SearchStage::Found { .. }) && cards.is_empty() && listed.is_empty();
+    };
+    let nothing = matches!(stage, Stage::Found) && cards.is_empty() && listed.is_empty();
+    kept.roaming = roamed.is_some();
     kept.messages = messages;
     kept.files = files;
     super::rows(&kept.cards, cards);
     super::rows(&kept.listed, listed);
     let finds = said(words.text(Text::SearchFinds));
-    let (body, centre) = match &search.stage {
-        SearchStage::Blank => (
+    let (body, centre) = match &stage {
+        Stage::Blank => (
             SearchBody::Start,
             state(
                 SlateMark::Search,
@@ -265,7 +423,7 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
                 SharedString::default(),
             ),
         ),
-        SearchStage::Found { .. } if nothing => (
+        Stage::Found if nothing => (
             SearchBody::Nothing,
             state(
                 SlateMark::Search,
@@ -276,8 +434,8 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
                 SharedString::default(),
             ),
         ),
-        SearchStage::Found { .. } => (SearchBody::Found, SlateView::default()),
-        SearchStage::Failed { .. } => (
+        Stage::Found => (SearchBody::Found, SlateView::default()),
+        Stage::Failed => (
             SearchBody::Failed,
             state(
                 SlateMark::Failed,
@@ -288,7 +446,7 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
                 SharedString::default(),
             ),
         ),
-        SearchStage::Waiting { .. } | SearchStage::Asking(_) => (
+        Stage::Waiting => (
             SearchBody::Waiting,
             state(
                 SlateMark::Waiting,
@@ -300,17 +458,17 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
             ),
         ),
     };
-    let results_title = match &search.stage {
-        SearchStage::Waiting { .. } | SearchStage::Asking(_) => phrase(words, Phrase::SearchWaiting),
-        SearchStage::Found { .. } if !nothing => {
+    let results_title = match &stage {
+        Stage::Waiting => phrase(words, Phrase::SearchWaiting),
+        Stage::Found if !nothing => {
             said(words.say(&Sentence::SearchCount(u32::try_from(kept.messages.len()).unwrap_or(u32::MAX))))
         }
-        SearchStage::Blank | SearchStage::Found { .. } | SearchStage::Failed { .. } => {
-            phrase(words, Phrase::SearchResults)
-        }
+        Stage::Blank | Stage::Found | Stage::Failed => phrase(words, Phrase::SearchResults),
     };
     let count = |count: usize| said(words.count(u64::try_from(count).unwrap_or(u64::MAX)));
     let (suggest, caret_at) = suggest_view(window, (place, pane), held, kept);
+    let (scope_label, scope_badge, scope_open) = scope_view(window, kept);
+    let in_conversation = in_conversation(window);
     SearchView {
         suggest,
         caret_placed: caret_at.is_some(),
@@ -331,8 +489,15 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
         no_files: phrase(words, Phrase::NoFilesFound),
         messages: ModelRc::from(kept.cards.clone()),
         files: ModelRc::from(kept.listed.clone()),
-        more: if search.more() { phrase(words, Phrase::ShowMore) } else { SharedString::default() },
+        more: if more { phrase(words, Phrase::ShowMore) } else { SharedString::default() },
+        notes,
         jump: phrase(words, Phrase::Jump),
+        scope_label,
+        scope_badge,
+        scope_open,
+        scope_choices: ModelRc::from(kept.scopes.clone()),
+        scope_glyphs: ModelRc::from(kept.glyphs.clone()),
+        scope_glyph: glyph_of(window.search_scope(), in_conversation),
     }
 }
 
@@ -361,12 +526,18 @@ fn searching(pane: Pane, message: SearchMessage) -> PlaceMessage {
     }
 }
 
-/// The server, its pane, and what `index` of `list` opens.
-fn found_at(held: &Held, index: i32, files: bool) -> Option<((PlaceId, Pane), MessageId)> {
+/// What pressing the match at `index` of the cards, or of the files, sends.
+fn opening(held: &Held, index: i32, files: bool) -> Option<WindowMessage> {
     let kept = held.placed.search.borrow();
     let at = usize::try_from(index).ok()?;
-    let id = if files { kept.files.get(at)? } else { kept.messages.get(at)? };
-    Some((kept.place?, id.clone()))
+    let opens = if files { kept.files.get(at)? } else { kept.messages.get(at)? };
+    Some(match opens {
+        Opens::There(id, found) => WindowMessage::Roam(RoamMessage::Open(*id, found.clone())),
+        Opens::Here(message) => {
+            let (id, pane) = kept.place?;
+            WindowMessage::At(id, searching(pane, SearchMessage::OpenFound(message.clone())))
+        }
+    })
 }
 
 /// The search's own callbacks.
@@ -383,7 +554,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_close(move || {
-        if let Some(message) = at(&kept, SearchMessage::Close) {
+        if kept.placed.search.borrow().roaming {
+            sent(WindowMessage::Roam(RoamMessage::Close));
+        } else if let Some(message) = at(&kept, SearchMessage::Close) {
             sent(message);
         }
     });
@@ -438,26 +611,39 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_retry(move || {
-        if let Some(message) = at(&kept, SearchMessage::Retry) {
+        if kept.placed.search.borrow().roaming {
+            sent(WindowMessage::Roam(RoamMessage::Retry));
+        } else if let Some(message) = at(&kept, SearchMessage::Retry) {
             sent(message);
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_more(move || {
-        if let Some(message) = at(&kept, SearchMessage::More) {
+        if kept.placed.search.borrow().roaming {
+            sent(WindowMessage::Roam(RoamMessage::More));
+        } else if let Some(message) = at(&kept, SearchMessage::More) {
             sent(message);
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_jump(move |index| {
-        if let Some(((id, pane), message)) = found_at(&kept, index, false) {
-            sent(WindowMessage::At(id, searching(pane, SearchMessage::OpenFound(message))));
+        if let Some(message) = opening(&kept, index, false) {
+            sent(message);
         }
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_jump_file(move |index| {
-        if let Some(((id, pane), message)) = found_at(&kept, index, true) {
-            sent(WindowMessage::At(id, searching(pane, SearchMessage::OpenFound(message))));
+        if let Some(message) = opening(&kept, index, true) {
+            sent(message);
+        }
+    });
+    let sent = send.clone();
+    global.on_search_scope_menu(move || sent(WindowMessage::SearchScopeMenu));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_search_scope(move |index| {
+        let chosen = usize::try_from(index).ok().and_then(|at| kept.placed.search.borrow().scoped.get(at).copied());
+        if let Some(scope) = chosen {
+            sent(WindowMessage::SearchScope(scope));
         }
     });
 }

@@ -212,6 +212,12 @@ pub enum Message {
     SettingsRow(crate::settings_catalogue::RowId, crate::settings_catalogue::RowDid),
     /// The settings search typed in or acted on.
     SettingsSearch(super::SearchMessage),
+    /// What the header's search looks through was chosen.
+    SearchScope(choices::SearchScope),
+    /// The scope's menu, from the magnifier: it opens, or closes while it is open.
+    SearchScopeMenu,
+    /// What is done with the results of a search of more than one place.
+    Roam(super::RoamMessage),
     /// What is done in the sheet the mobile card's note is written in.
     NoteSheet(super::person::NoteSheetMessage),
     /// The mobile list of settings pages scrolled: how far, at zoom 1.

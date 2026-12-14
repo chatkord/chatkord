@@ -539,7 +539,7 @@ impl Window {
             menu::Opened::Favourite(menu) => {
                 !matches!(&menu.on, super::favourites_menu::FavouriteOn::Row(held, _) if *held == id)
             }
-            menu::Opened::Language | menu::Opened::Home | menu::Opened::Folder(_) => true,
+            menu::Opened::Language | menu::Opened::Home | menu::Opened::Folder(_) | menu::Opened::SearchScope => true,
         });
         if self.desk.place_dialog().is_some_and(|dialog| dialog.place == id) {
             self.desk.dialog = None;

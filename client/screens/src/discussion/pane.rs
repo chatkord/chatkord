@@ -153,13 +153,22 @@ impl Place {
 
     /// Why the discussion `open` has no composer, if it has none: its conversation's other member is gone.
     pub fn composer_gone(&self, open: &Discussion) -> Option<ComposerGone> {
-        let Owner::Conversation(id) = &open.owner else { return None };
+        self.gone_in(&open.owner)
+    }
+
+    fn gone_in(&self, owner: &Owner) -> Option<ComposerGone> {
+        let Owner::Conversation(id) = owner else { return None };
         let conversation = self.conversation(id).filter(|conversation| !conversation.sendable)?;
         Some(ComposerGone { name: self.conversation_name(conversation) })
     }
 
     /// How the writer of a message in `open` is shown: see [`AuthorShown`].
     pub fn author(&self, open: &Discussion, author: &chat::Author) -> AuthorShown {
+        self.author_in(Some(&open.owner), author)
+    }
+
+    /// How the writer of a message in what `owner` owns is shown, none for a timeline this window does not list.
+    pub fn author_in(&self, owner: Option<&Owner>, author: &chat::Author) -> AuthorShown {
         let person = match author {
             chat::Author::Member(user_id) => self.directory().person(user_id).map(|person| (user_id, person)),
             chat::Author::App { .. } | chat::Author::Former(_) => None,
@@ -169,9 +178,9 @@ impl Place {
             chat::Author::App { name, .. } => Some(name.clone()),
             chat::Author::Former(_) => None,
         };
-        let in_conversation = matches!(open.owner, Owner::Conversation(_));
+        let in_conversation = matches!(owner, Some(Owner::Conversation(_)));
         AuthorShown {
-            name: name.or_else(|| self.composer_gone(open).and_then(|gone| gone.name)),
+            name: name.or_else(|| self.gone_in(owner?).and_then(|gone| gone.name)),
             colour: match author {
                 chat::Author::Member(user_id) => Some(crate::people::colour_of(
                     user_id,

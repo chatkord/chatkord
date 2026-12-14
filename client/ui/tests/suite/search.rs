@@ -175,3 +175,104 @@ fn the_results_column_is_the_reference_with_matches_before_a_search_with_none_fa
         );
     }
 }
+
+/// What the magnifier is named while the search looks through `scope`'s label.
+fn scope_named(label: &str) -> String {
+    WORDS.say(&Sentence::SearchScope(label.into()))
+}
+
+/// Night Owls with "dice" typed, Home showing Ada's conversation with Bo where `in_conversation`.
+fn typed_in(in_conversation: bool) -> (Window, screens::PlaceId) {
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::every_switch_on(&mut window, &clock, owls);
+    if in_conversation {
+        let told = harness::conversation_wire("c-bo", Some("bo"), true);
+        harness::conversation_told(&mut window, &clock, owls, told);
+        window.update(WindowMessage::Home, clock.at());
+        window.update(WindowMessage::HomeOpen(owls, terms::ConversationId::parse("c-bo").unwrap()), clock.at());
+    }
+    let typed = SearchMessage::Type("dice".into());
+    let message = if in_conversation { PlaceMessage::HomeSearch(typed) } else { PlaceMessage::Search(typed) };
+    harness::tell(&mut window, &clock, owls, message);
+    (window, owls)
+}
+
+#[test]
+fn the_magnifier_opens_the_scopes_and_each_row_chooses_its_scope() {
+    let mut drawn = shown(typed_in(false).0);
+    let sent = pressed(&drawn, BUTTON, &scope_named("Current server"));
+    assert!(sent.iter().any(|message| matches!(message, WindowMessage::SearchScopeMenu)), "{sent:?}");
+    crate::common::go(&mut drawn, WindowMessage::SearchScopeMenu);
+    let scopes = ["Current server", "All servers", "All DMs", "Open DMs", "All DMs + servers", "Open DMs + servers"];
+    let rows: Vec<String> = crate::common::all_of(&drawn, AccessibleRole::ListItem)
+        .iter()
+        .map(|row| row.element.accessible_label().unwrap_or_default().to_string())
+        .filter(|label| scopes.contains(&label.as_str()))
+        .collect();
+    assert_eq!(rows, scopes, "the menu's rows in order: {:#?}", labels(&drawn));
+    let sent = pressed(&drawn, AccessibleRole::ListItem, "All DMs");
+    let chosen = |message: &WindowMessage| matches!(message, WindowMessage::SearchScope(choices::SearchScope::AllDms));
+    assert!(sent.iter().any(chosen), "{sent:?}");
+    crate::common::go(&mut drawn, WindowMessage::SearchScope(choices::SearchScope::AllDms));
+    assert!(
+        !all(&drawn, BUTTON, &scope_named("All DMs")).is_empty(),
+        "the magnifier names the scope chosen: {:#?}",
+        labels(&drawn)
+    );
+}
+
+#[test]
+fn the_scopes_menu_and_the_badge_are_the_reference_in_a_server_and_in_a_conversation_in_both_schemes() {
+    let size = slint::PhysicalSize::new(1280, 640);
+    for (in_conversation, name) in [(false, "header-scope-menu"), (true, "header-scope-menu-dm")] {
+        let mut drawn = crate::common::drawn_in(typed_in(in_conversation).0, design::Scheme::Dark, size);
+        crate::common::go(&mut drawn, WindowMessage::SearchScopeMenu);
+        crate::common::part_both(&mut drawn, &ui::headless::Part::component("MenuCard").layered(), name);
+    }
+    let mut drawn = crate::common::drawn_in(typed_in(false).0, design::Scheme::Dark, size);
+    crate::common::go(&mut drawn, WindowMessage::SearchScope(choices::SearchScope::AllDmsAndServers));
+    crate::common::pointer_gone(&mut drawn);
+    let named = scope_named("All DMs + servers");
+    let button = ui::headless::Part::control(BUTTON, &named);
+    let field = ui::headless::Part::control(AccessibleRole::TextInput, "Search Night Owls");
+    crate::common::part_both(&mut drawn, &button.span(field), "header-scope-badge");
+}
+
+#[test]
+fn a_search_of_every_server_names_the_one_that_failed_and_the_one_that_cannot_narrow_it() {
+    let clock = Clock(Instant::now());
+    let beside = vec![harness::books(), harness::server("games.example.invalid", "Game room")];
+    let (mut window, owls) = harness::chatting_beside_others(&clock, beside);
+    let (books, games) = (harness::id(&window, 1), harness::id(&window, 2));
+    harness::every_switch_on(&mut window, &clock, owls);
+    harness::people_listed(&mut window, &clock, owls);
+    for place in [owls, books] {
+        harness::offering(&mut window, &clock, place, &[proto::chatkord_v1::Feature::SearchAmong]);
+    }
+    window.update(WindowMessage::SearchScope(choices::SearchScope::AllServers), clock.at());
+    harness::tell(&mut window, &clock, owls, PlaceMessage::Search(SearchMessage::Type("dice".into())));
+    harness::tell(&mut window, &clock, owls, PlaceMessage::Search(SearchMessage::Run));
+    let query = chat::Fields { words: "dice".into(), ..chat::Fields::default() };
+    let roamed =
+        |page| PlaceMessage::Search(SearchMessage::Roamed { query: Box::new(query.clone()), before: None, page });
+    let mut found = three(false);
+    found.found.truncate(1);
+    harness::tell(&mut window, &clock, owls, roamed(Ok(found)));
+    harness::tell(&mut window, &clock, books, roamed(Err(terms::LinkError::Timeout)));
+    let roamed = window.roamed().expect("a search of many");
+    assert_eq!(
+        roamed.unnarrowed.iter().map(|place| place.id()).collect::<Vec<_>>(),
+        [games],
+        "{:?}",
+        roamed.unreached.len()
+    );
+    let size = slint::PhysicalSize::new(1280, 560);
+    let mut drawn = ui::headless::Drawn::new(window, design::Scheme::Dark, size);
+    crate::common::settle(&mut drawn);
+    let texts = crate::common::texts(&drawn);
+    let failed = WORDS.say(&Sentence::SearchUnreached("Book club".into()));
+    let unnarrowed = WORDS.say(&Sentence::SearchUnnarrowedChannels("Game room".into()));
+    assert!(texts.iter().any(|text| *text == format!("{failed}\n{unnarrowed}")), "{texts:#?}");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("SearchColumn"), "app-search-servers");
+}

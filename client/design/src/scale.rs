@@ -1397,6 +1397,12 @@ crate::sized! {
     pub const SEARCH_FIELD_HEIGHT: f32 = 36.0;
     /// The room between the header's search field's edge and its magnifier, and at its end.
     pub const SEARCH_FIELD_PAD: f32 = 10.0;
+    /// The scope's badge at the magnifier's corner: its side.
+    pub const SEARCH_SCOPE_BADGE: f32 = 12.0;
+    /// How far the scope's badge stands out past the magnifier's bottom-start corner.
+    pub const SEARCH_SCOPE_BADGE_OUT: f32 = 4.0;
+    /// The glyph inside the scope's badge.
+    pub const SEARCH_SCOPE_BADGE_GLYPH: f32 = 8.0;
     /// The room between the search field and the suggestions hung under it.
     pub const SUGGEST_GAP: f32 = 8.0;
     /// The narrowest the suggestions are, the field's width where wider.

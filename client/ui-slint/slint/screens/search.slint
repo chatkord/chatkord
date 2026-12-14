@@ -18,6 +18,7 @@ import { StatusSlate, SlateMark, SlateView } from "../components/place/status_sl
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { ListRow } from "../components/list_row.slint";
 import { Popover } from "../components/popover.slint";
+import { Hang, MenuChoice, MenuEntryRow, PopupMenu, ShowsWhenBuiltOpen } from "../components/menu.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 
 /// What the body of the results column says.
@@ -32,6 +33,15 @@ export enum SearchBody {
     failed,
     /// The search is under way.
     waiting,
+}
+
+/// The glyph of a search scope, in the menu's rows and the badge.
+export enum ScopeGlyph {
+    channel,
+    chat,
+    dots,
+    globe,
+    users,
 }
 
 /// A message found, as a card.
@@ -138,6 +148,19 @@ export struct SearchView {
     more: string,
     /// A found card's jump button's words.
     jump: string,
+    /// A line under the results, quiet: the servers a search of many could not reach; empty for none.
+    notes: string,
+    /// The scope's button: "Search scope: {label}".
+    scope-label: string,
+    /// Whether the scope is not the current one, so its badge shows at the magnifier.
+    scope-badge: bool,
+    /// The scope the badge draws.
+    scope-glyph: ScopeGlyph,
+    /// Whether the scope's menu is open.
+    scope-open: bool,
+    /// The scopes the menu lists, and the glyph of each.
+    scope-choices: [MenuChoice],
+    scope-glyphs: [ScopeGlyph],
     /// The suggestions under the field.
     suggest: SuggestView,
     /// Whether a suggestion taken puts the caret at `caret-at`, in bytes; Slint has no optional value.
@@ -183,6 +206,10 @@ export global ServerSearch {
     callback search-clear-recent();
     /// The field cleared.
     callback search-clear();
+    /// The scope's menu asked for from the magnifier, or closed by a press outside it.
+    callback search-scope-menu();
+    /// A scope chosen, by its place in the menu.
+    callback search-scope(index: int);
     /// The search asked again.
     callback search-retry();
     /// More results read.
@@ -191,6 +218,98 @@ export global ServerSearch {
     callback jump(index: int);
     /// A found file's message opened, by its place among the files.
     callback jump-file(index: int);
+}
+
+global ScopeIcons {
+    public pure function of(glyph: ScopeGlyph) -> image {
+        return glyph == ScopeGlyph.channel ? Icons.hash-bold
+            : glyph == ScopeGlyph.chat ? Icons.chat-circle-bold
+            : glyph == ScopeGlyph.dots ? Icons.chat-centered-dots-bold
+            : glyph == ScopeGlyph.globe ? Icons.globe-bold : Icons.users-bold;
+    }
+}
+
+/// The magnifier at a search field's start, which is the scope's button: its menu lists what the search looks
+/// through, and a badge at its corner says the scope is not the current one.
+component ScopeButton inherits Rectangle {
+    width: Size.search-field-pad + Size.icon-s + Size.space-xs;
+    accessible-role: button;
+    accessible-label: ServerSearch.view.scope-label;
+    accessible-action-default => {
+        ServerSearch.search-scope-menu();
+    }
+    property <bool> lit: touch.has-hover || ServerSearch.view.scope-open;
+    ShowsWhenBuiltOpen {
+        open: ServerSearch.view.scope-open;
+        show => {
+            menu.show();
+        }
+    }
+    changed open => {
+        if ServerSearch.view.scope-open {
+            menu.show();
+        } else {
+            menu.close();
+        }
+    }
+    property <bool> open: ServerSearch.view.scope-open;
+    property <bool> showing: menu.is-open;
+    changed showing => {
+        if !showing && ServerSearch.view.scope-open {
+            ServerSearch.search-scope-menu();
+        }
+    }
+    Icon {
+        x: Size.search-field-pad;
+        y: (parent.height - self.height) / 2;
+        source: Icons.magnifying-glass-bold;
+        size: Size.icon-s;
+        tint: root.lit ? Colors.content-primary : Colors.content-tertiary;
+    }
+    if ServerSearch.view.scope-badge: Rectangle {
+        x: Size.search-field-pad - Size.search-scope-badge-out;
+        y: (parent.height - Size.icon-s) / 2 + Size.icon-s - Size.search-scope-badge + Size.search-scope-badge-out;
+        width: Size.search-scope-badge;
+        height: Size.search-scope-badge;
+        border-radius: Size.radius-s;
+        background: Colors.surface-base;
+        border-width: Size.border-width;
+        border-color: Colors.border-subtle;
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: ScopeIcons.of(ServerSearch.view.scope-glyph);
+            size: Size.search-scope-badge-glyph;
+            tint: root.lit ? Colors.content-primary : Colors.content-muted;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            ServerSearch.search-scope-menu();
+        }
+    }
+    menu := PopupMenu {
+        title: ServerSearch.view.scope-label;
+        x: 0;
+        y: Hang.y(root.absolute-position.y, root.height, Size.space-xs, self.preferred-height);
+        count: ServerSearch.view.scope-choices.length;
+        activated(index) => {
+            ServerSearch.search-scope(index);
+        }
+        for choice[index] in ServerSearch.view.scope-choices: MenuEntryRow {
+            choice: choice;
+            icon: ScopeIcons.of(ServerSearch.view.scope-glyphs[index]);
+            highlighted: menu.current == index;
+            place: index;
+            changed hovered => {
+                menu.hovered(index, self.hovered);
+            }
+            clicked => {
+                ServerSearch.search-scope(index);
+            }
+        }
+    }
 }
 
 /// The search's field in a header: words and `key:value` filters typed into it, Enter asking them, Escape clearing them
@@ -269,7 +388,7 @@ component SearchBox inherits Rectangle {
             height: parent.height;
             bare: true;
             look: Type.small;
-            leading: Icons.magnifying-glass-bold;
+            leading-room: Size.icon-s + Size.space-xs-plus;
             inset: Size.search-field-pad;
             trailing-room: ServerSearch.view.typed != "" ? Size.field-height : 0;
             text: ServerSearch.view.typed;
@@ -296,6 +415,11 @@ component SearchBox inherits Rectangle {
                 root.focused(self.has-focus);
             }
         }
+    }
+    ScopeButton {
+        x: 0;
+        y: 0;
+        height: parent.height;
     }
     if ServerSearch.view.typed != "": IconButton {
         x: parent.width - self.width - Size.space-xs;
@@ -556,6 +680,12 @@ export component SearchColumn inherits Rectangle {
             VerticalLayout {
                 padding: Size.space-m;
                 spacing: Size.space-s;
+                if ServerSearch.view.notes != "": Label {
+                    text: ServerSearch.view.notes;
+                    look: Type.small;
+                    color: Colors.content-muted;
+                    max-height: self.preferred-height;
+                }
                 if ServerSearch.view.body != SearchBody.found: StatusSlate {
                     view: ServerSearch.view.state;
                     offered(index) => {

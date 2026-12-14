@@ -203,6 +203,26 @@ pub(crate) fn list_pins(timeline: TimelineId, before: Option<wire::PinsBefore>) 
     })
 }
 
+/// The page of `fields` after the match `before`, looking `among` what the server holds; none where the server would
+/// refuse it. Only a server that offers `SearchAmong` is asked for one kind alone ([`Place::searches_among`]).
+fn page_of(
+    fields: &chat::Fields,
+    before: Option<&chat::MessageId>,
+    among: choices::SearchAmong,
+) -> Option<wire::Search> {
+    let among = match among {
+        choices::SearchAmong::Channels => Some(wire::SearchAmong::AmongChannels),
+        choices::SearchAmong::Conversations => Some(wire::SearchAmong::AmongConversations),
+        choices::SearchAmong::Everything => None,
+    };
+    let ask = wire::Search {
+        before: before.map(|message| wire::SearchBefore { message_id: message.as_str().to_owned() }),
+        among: among.map(Into::into),
+        ..ask(fields)?
+    };
+    proto::rules::SearchAsk::parse(&ask).ok().map(|_| ask)
+}
+
 /// What `fields` ask of the server, none when the server would refuse it as out of shape or the wire cannot say it:
 /// several channels.
 pub(crate) fn ask(fields: &chat::Fields) -> Option<wire::Search> {
@@ -225,16 +245,19 @@ pub(crate) fn ask(fields: &chat::Fields) -> Option<wire::Search> {
         sent_before: fields.sent_before,
         pinned: fields.pinned,
         before: None,
+        among: None,
     };
     proto::rules::SearchAsk::parse(&ask).ok().map(|_| ask)
 }
 
 /// A page of the messages this account reads that `fields` ask for, after the match `before`.
-pub(crate) fn search(fields: chat::Fields, before: Option<chat::MessageId>, pane: Pane) -> Option<Ask> {
-    let ask = wire::Search {
-        before: before.as_ref().map(|message| wire::SearchBefore { message_id: message.as_str().to_owned() }),
-        ..ask(&fields)?
-    };
+pub(crate) fn search(
+    fields: chat::Fields,
+    before: Option<chat::MessageId>,
+    pane: Pane,
+    within: choices::SearchAmong,
+) -> Option<Ask> {
+    let ask = page_of(&fields, before.as_ref(), within)?;
     Some(op(ask, move |page| {
         let page = page.map(|page| chat::Results::from(&page));
         let answered = SearchMessage::Answered { query: Box::new(fields), before, page };
@@ -242,6 +265,16 @@ pub(crate) fn search(fields: chat::Fields, before: Option<chat::MessageId>, pane
             Pane::Home => Message::HomeSearch(answered),
             Pane::Content | Pane::CallChat | Pane::Thread => Message::Search(answered),
         }
+    }))
+}
+
+/// A page of the messages this account reads at this server that `fields` ask for, as one part of a search of many
+/// servers the window gathers.
+pub(crate) fn roam(fields: chat::Fields, before: Option<chat::MessageId>, within: choices::SearchAmong) -> Option<Ask> {
+    let ask = page_of(&fields, before.as_ref(), within)?;
+    Some(op(ask, move |page| {
+        let page = page.map(|page| chat::Results::from(&page));
+        Message::Search(SearchMessage::Roamed { query: Box::new(fields), before, page })
     }))
 }
 

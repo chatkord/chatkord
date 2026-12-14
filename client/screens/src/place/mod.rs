@@ -433,6 +433,9 @@ pub struct Place {
     pub(super) search: Search,
     /// The search of the conversation Home shows, which goes with it.
     pub(super) home_search: Search,
+    /// The window asks this server's part of a search beside others' (a scope of many servers), so its own search
+    /// asks nothing.
+    pub(super) roaming: bool,
     /// Whether the first link of a draft gets a preview, as this device's choice last said.
     pub(crate) previews: choices::Previews,
     /// Whether this device alerts for the account, as the server last said on this connection; none until it does.
@@ -498,6 +501,7 @@ impl Place {
             served: Served::nothing(),
             search: Search::default(),
             home_search: Search::default(),
+            roaming: false,
             previews: choices::Previews::default(),
             device: None,
             popups: choices::Popups::default(),

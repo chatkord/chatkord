@@ -65,6 +65,8 @@ pub(crate) enum Opened {
     Folder(choices::FolderId),
     /// A channel header's More options.
     More(super::more_menu::MoreMenu),
+    /// The header search's scope.
+    SearchScope,
 }
 
 /// A channel's or a category's menu, open.

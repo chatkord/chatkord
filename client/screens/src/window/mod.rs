@@ -83,6 +83,7 @@ mod quick;
 mod rail;
 mod rail_folders;
 mod remembered;
+mod roam;
 mod row_menu;
 mod seen;
 mod servers_read;
@@ -154,6 +155,7 @@ pub use rail::{
     RailTip, TileLook, TileShape, TileState, TipFace, TipKind, VoiceTip,
 };
 pub use rail_folders::{RailDrag, RailPart, rail_drop};
+pub use roam::{Hit, RoamMessage, Roamed};
 pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
 pub use seen::{FullView, PoppedOut};
 pub use settings_list::{
@@ -224,6 +226,8 @@ pub struct Window {
     system: SystemSaid,
     system_appearance: design::Appearance,
     search: settings_search::SearchState,
+    /// The header's search of more than one place.
+    roam: roam::Roam,
     /// The public repository this build was made from, none for a local build.
     project: Option<channel::Repository>,
 }
@@ -246,6 +250,7 @@ impl Window {
             system: SystemSaid::default(),
             system_appearance: design::Appearance::default(),
             search: settings_search::SearchState::default(),
+            roam: roam::Roam::default(),
             project: channel::REPOSITORY,
         };
         let mut todo = Vec::new();
@@ -440,6 +445,12 @@ impl Window {
             Message::CloseDevice => self.on_close_device(),
             Message::SettingsList => self.on_settings_list(),
             Message::SettingsSearch(search) => self.on_search(search, at),
+            Message::SearchScope(scope) => self.on_search_scope(scope),
+            Message::SearchScopeMenu => self.on_search_scope_menu(),
+            Message::Roam(roam) => self.on_roam(roam, at),
+            Message::At(id, place::Message::Search(crate::SearchMessage::Roamed { query, before, page })) => {
+                self.on_roamed(id, &query, before, page)
+            }
             Message::SettingsRow(id, did) => self.on_settings_row(id, did, at),
             Message::Unsaved(said) => self.on_unsaved(said, at),
             Message::System(said) => self.on_system(said),
@@ -757,6 +768,7 @@ impl Window {
         self.settle_rail();
         todo.extend(self.settle_home(at));
         todo.extend(self.follow_places(at));
+        todo.extend(self.settle_roam());
         todo.extend(self.follow_idleness());
         todo.extend(self.wake());
         todo.extend(self.probing());

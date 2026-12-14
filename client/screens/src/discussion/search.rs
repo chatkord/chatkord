@@ -131,6 +131,17 @@ pub enum SearchMessage {
     },
     /// A message or a file listed was pressed: the timeline opens where the message stands.
     OpenFound(MessageId),
+    /// A match of a search the window made of many servers, pressed in this one: its timeline opens where it stands.
+    Open(Box<Found>),
+    /// A page of this server's answer to a search the window asked of many servers.
+    Roamed {
+        /// What was asked.
+        query: Box<Fields>,
+        /// The match the page follows; none for the first page.
+        before: Option<MessageId>,
+        /// The page, or why it could not be had.
+        page: Result<chat::Results, LinkError>,
+    },
 }
 
 impl Search {
@@ -206,7 +217,7 @@ impl Search {
 }
 
 /// `page` added to the matches `found`, a match read before passed over; more follow the last where the page says so.
-fn extended(found: &mut crate::Paged<Vec<Found>, MessageId>, page: chat::Results) {
+pub(crate) fn extended(found: &mut crate::Paged<Vec<Found>, MessageId>, page: chat::Results) {
     let held = found.items();
     let fresh: Vec<Found> =
         page.found.into_iter().filter(|new| held.iter().all(|old| old.message.id != new.message.id)).collect();
@@ -291,6 +302,11 @@ impl Place {
         }
     }
 
+    /// How the writer of the match `found` is shown, whether or not the timeline it was written in is open.
+    pub fn author_of_found(&self, found: &Found) -> AuthorShown {
+        self.author_in(self.owner_of(&found.timeline).as_ref(), &found.message.author)
+    }
+
     /// Where `found` was written.
     pub fn found_in(&self, found: &Found) -> FoundIn {
         match &found.home {
@@ -328,6 +344,53 @@ impl Place {
         *self.lens(pane) = next;
     }
 
+    /// The first or a later page of `query` asked of this server, none where the window asks it with the others' or
+    /// where it is out of shape.
+    fn ask_search(&self, query: Fields, before: Option<MessageId>, pane: Pane) -> Option<Ask> {
+        if self.roaming {
+            return None;
+        }
+        // A timeline named by the field is the place's own to search; with none, a server's search is of its channels,
+        // or of everything where the server cannot narrow it.
+        let channels = query.timelines.is_empty() && self.searches_among(choices::SearchAmong::Channels);
+        let among = if channels { choices::SearchAmong::Channels } else { choices::SearchAmong::Everything };
+        ops::search(query, before, pane, among)
+    }
+
+    /// Whether this server can be asked to search `among` what it holds, as its greeting said: everything always.
+    pub fn searches_among(&self, among: choices::SearchAmong) -> bool {
+        among == choices::SearchAmong::Everything || self.served.offers(proto::chatkord_v1::Feature::SearchAmong)
+    }
+
+    /// Whether the window asks this server's part of a search beside others': see [`Place::roaming`].
+    pub(crate) fn set_roaming(&mut self, roaming: bool) {
+        self.roaming = roaming;
+    }
+
+    /// What `pane`'s search is asking, once it has been asked.
+    pub(crate) fn asking(&self, pane: Pane) -> Option<&Fields> {
+        match &self.search_of(pane)?.stage {
+            SearchStage::Asking(query) => Some(query),
+            SearchStage::Blank
+            | SearchStage::Waiting { .. }
+            | SearchStage::Found { .. }
+            | SearchStage::Failed { .. } => None,
+        }
+    }
+
+    /// `pane`'s search asked again from its first page, as its scope changed: the ask, none where the window asks it.
+    pub(crate) fn search_again(&mut self, pane: Pane) -> Vec<Ask> {
+        let Some(search) = self.search_of(pane).filter(|search| search.open) else { return Vec::new() };
+        let (SearchStage::Found { query, .. } | SearchStage::Failed { query, .. } | SearchStage::Asking(query)) =
+            &search.stage
+        else {
+            return Vec::new();
+        };
+        let query = query.clone();
+        self.lens(pane).stage = SearchStage::Asking(query.clone());
+        self.ask_search(query, None, pane).into_iter().collect()
+    }
+
     /// Enter with nothing taken: what is typed is asked at once and the results column opens.
     fn run_search(&mut self, pane: Pane) -> Vec<Ask> {
         let search = self.lens(pane);
@@ -341,7 +404,7 @@ impl Place {
         let SearchStage::Waiting { query, .. } = &search.stage else { return todo };
         let query = query.clone();
         search.stage = SearchStage::Asking(query.clone());
-        todo.extend(ops::search(query, None, pane));
+        todo.extend(self.ask_search(query, None, pane));
         todo
     }
 
@@ -435,7 +498,7 @@ impl Place {
         }
         let query = query.clone();
         self.lens(pane).stage = SearchStage::Asking(query.clone());
-        ops::search(query, None, pane)
+        self.ask_search(query, None, pane)
     }
 
     /// The results column of `pane`'s search put away, what is typed and found staying.
@@ -455,8 +518,10 @@ impl Place {
         if self.search_of(pane).is_none() {
             return Vec::new();
         }
-        if let SearchMessage::OpenFound(id) = message {
-            return self.open_found(pane, &id, told);
+        match message {
+            SearchMessage::OpenFound(id) => return self.open_found(pane, &id, told),
+            SearchMessage::Open(found) => return self.open_match(&found, told),
+            _ => {}
         }
         let signed = matches!(self.status, Status::Signed(_));
         match message {
@@ -515,7 +580,7 @@ impl Place {
                 let SearchStage::Failed { query, .. } = &self.finding(pane).stage else { return Vec::new() };
                 let query = query.clone();
                 self.lens(pane).stage = SearchStage::Asking(query.clone());
-                return ops::search(query, None, pane).into_iter().collect();
+                return self.ask_search(query, None, pane).into_iter().collect();
             }
             SearchMessage::More => {
                 let SearchStage::Found { query, found, reading: reading @ false } = &mut self.lens(pane).stage else {
@@ -523,7 +588,8 @@ impl Place {
                 };
                 let Some(before) = found.next().cloned() else { return Vec::new() };
                 *reading = true;
-                return ops::search(query.clone(), Some(before), pane).into_iter().collect();
+                let query = query.clone();
+                return self.ask_search(query, Some(before), pane).into_iter().collect();
             }
             SearchMessage::Answered { query, before, page } => {
                 let query = *query;
@@ -547,7 +613,11 @@ impl Place {
                     (other, _, _) => other,
                 };
             }
-            SearchMessage::Take(_) | SearchMessage::Run | SearchMessage::OpenFound(_) => {}
+            SearchMessage::Take(_)
+            | SearchMessage::Run
+            | SearchMessage::OpenFound(_)
+            | SearchMessage::Open(_)
+            | SearchMessage::Roamed { .. } => {}
         }
         Vec::new()
     }
@@ -558,9 +628,14 @@ impl Place {
         let Some(found) = self.finding(pane).found().iter().find(|found| found.message.id == *id).cloned() else {
             return Vec::new();
         };
-        let thread = match found.home {
+        self.open_match(&found, told)
+    }
+
+    /// The timeline `found` was written in opens where it stands.
+    fn open_match(&mut self, found: &Found, told: &mut Option<Told>) -> Vec<Ask> {
+        let thread = match &found.home {
             Home::Timeline => None,
-            Home::Thread { channel, root } => Some((channel, root)),
+            Home::Thread { channel, root } => Some((channel.clone(), root.clone())),
         };
         self.go_to(&found.timeline, found.message.place, thread, told)
     }
@@ -719,6 +794,26 @@ mod tests {
         assert!(searching(&window).typed.is_empty(), "the server's own field is not the conversation's");
         tell_home(&mut window, &clock, owls, SearchMessage::Type("in:general".into()));
         assert_eq!(home_search(&window).stage, SearchStage::Blank, "a channel named is no search in a conversation");
+    }
+
+    #[test]
+    fn the_magnifier_opens_and_closes_the_scopes_and_a_conversations_have_no_servers_alone() {
+        use choices::SearchScope;
+        let (mut window, clock, owls) = serving();
+        assert_eq!(window.search_scopes(), SearchScope::ALL, "a server's search offers every scope");
+        window.update(WindowMessage::SearchScopeMenu, clock.at());
+        assert!(window.search_scope_menu());
+        window.update(WindowMessage::SearchScopeMenu, clock.at());
+        assert!(!window.search_scope_menu(), "pressed again, it closes");
+        at_home_with(&mut window, &clock, owls, "c-bo");
+        let scopes = window.search_scopes();
+        assert_eq!(scopes.first(), Some(&SearchScope::Current));
+        assert!(!scopes.contains(&SearchScope::AllServers) && scopes.len() == SearchScope::ALL.len() - 1, "{scopes:?}");
+        window.update(WindowMessage::SearchScopeMenu, clock.at());
+        assert!(window.search_scope_menu());
+        window.update(WindowMessage::SearchScope(SearchScope::AllServers), clock.at());
+        assert_eq!(window.search_scope(), SearchScope::Current, "a scope not offered here is not taken");
+        assert!(!window.search_scope_menu(), "a choice closes the menu");
     }
 
     #[test]

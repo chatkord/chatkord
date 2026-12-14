@@ -564,7 +564,24 @@ pub fn chatting(clock: &Clock) -> (Window, PlaceId) {
 
 /// The same, with #general told read through `read` and `unread` messages after it, as the channel list brings them.
 pub fn chatting_read(clock: &Clock, read: u64, unread: u32) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    chatting_beside(clock, read, unread, Vec::new())
+}
+
+/// [`chatting`] with the servers `beside` added after Night Owls, each signed in as Ada and serving it all.
+pub fn chatting_beside_others(clock: &Clock, beside: Vec<Server>) -> (Window, PlaceId) {
+    let (mut window, owls) = chatting_beside(clock, 0, 0, beside);
+    for at in 1..window.places().len() {
+        let other = id(&window, at);
+        tell(&mut window, clock, other, flow(token()));
+        tell(&mut window, clock, other, flow(accepted_as(ADA)));
+        every_switch_on(&mut window, clock, other);
+    }
+    (window, owls)
+}
+
+fn chatting_beside(clock: &Clock, read: u64, unread: u32, beside: Vec<Server>) -> (Window, PlaceId) {
+    let opening = std::iter::once(owls()).chain(beside).map(|server| door::Opening::Account(server, ADA.into()));
+    let (mut window, _) = Window::launch(opening.collect(), None, clock.0);
     let owls = id(&window, 0);
     tell(&mut window, clock, owls, flow(token()));
     let ada = standing_as(ADA);

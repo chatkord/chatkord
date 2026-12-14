@@ -1697,6 +1697,17 @@ search-nothing = Nothing found for “{ $query }”.
 search-finds = Search finds whole words and their starts in every channel and conversation you can read, and files by name.
 search-failed = Search didn't answer.
 search-waiting = Searching…
+search-scope-current-server = Current server
+search-scope-current-dm = Current DM
+search-scope-all-servers = All servers
+search-scope-all-dms = All DMs
+search-scope-open-dms = Open DMs
+search-scope-all-dms-servers = All DMs + servers
+search-scope-open-dms-servers = Open DMs + servers
+search-scope-label = Search scope: { $label }
+search-unreached = Couldn't search { $servers }
+search-unnarrowed-dms = Couldn't search only the DMs of { $servers }
+search-unnarrowed-channels = Couldn't search only the channels of { $servers }
 show-more = Show more
 # Where a found message was written, when it is a reply in a thread.
 search-in-thread = #{ $channel } › thread

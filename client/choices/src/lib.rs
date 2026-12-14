@@ -25,6 +25,7 @@ mod previews;
 mod processing;
 mod rail;
 mod remembered;
+mod search_scope;
 mod searches;
 mod share;
 mod startup;
@@ -54,6 +55,7 @@ pub use processing::{
 };
 pub use rail::{Arrangement, Edge, Entry, FOLDER_NAME_MOST, Folder, FolderId, Refused, Target};
 pub use remembered::Remembered;
+pub use search_scope::{SearchAmong, SearchScope};
 pub use searches::{MOST_CONVERSATIONS, RECENT_SEARCHES, SearchHistories, SearchHistory, SearchOf};
 pub use share::{
     Ceiling, Codec, EncoderOption, EncodesOn, FrameRate, Kbits, QualityPick, Resolution, ShareQuality, SoundSwitches,

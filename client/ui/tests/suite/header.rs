@@ -67,8 +67,9 @@ fn the_toolbar_stands_in_order_and_the_search_ends_it() {
         ["Notification settings", "Threads", "Pinned messages", "Add to favorites", "Hide members"],
         "{found:?}"
     );
-    assert!(found.get(5).is_some_and(|name| name.starts_with("Search")), "the search last: {found:?}");
-    assert_eq!(found.len(), 6);
+    assert_eq!(found.get(5).map(String::as_str), Some("Search scope: Current server"), "the magnifier: {found:?}");
+    assert!(found.get(6).is_some_and(|name| name.starts_with("Search")), "the search last: {found:?}");
+    assert_eq!(found.len(), 7);
 }
 
 #[test]

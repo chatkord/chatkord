@@ -3268,19 +3268,20 @@ fn the_calls_header_ends_with_its_controls_while_the_shown_call_is_ones_own_and_
     let (window, id) = in_lounge_with_search();
     let mut drawn = shown(window);
     let found = named_along_the_top(&drawn, SIZE);
-    assert!(found.first().is_some_and(|said| said.starts_with("Search")), "the field first: {found:?}");
-    assert_eq!(found[1..], calls);
+    let search = |said: &String| said.starts_with("Search");
+    assert!(found[..2].iter().all(search), "the field and its magnifier first: {found:?}");
+    assert_eq!(found[2..], calls);
     let general = harness::channel_id(harness::GENERAL);
     say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
     let found = named_along_the_top(&drawn, SIZE);
     let (bell, threads, pins) =
         (word(Phrase::NotificationSettings), word(Phrase::Threads), word(Phrase::PinnedMessages));
     assert_eq!(
-        found[..found.len() - 1],
+        found[..found.len() - 2],
         [bell.as_str(), threads.as_str(), pins.as_str(), hide.as_str()],
         "a text channel shown while the call goes on: in order, no call controls: {found:?}"
     );
-    assert!(found.last().is_some_and(|said| said.starts_with("Search")), "the search ends it: {found:?}");
+    assert!(found[found.len() - 2..].iter().all(search), "the search and its magnifier end it: {found:?}");
 }
 
 #[test]

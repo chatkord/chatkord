@@ -362,7 +362,7 @@ impl Window {
             | Panel::Settings
             | Panel::Account => return None,
         };
-        let results = place.search().is_some_and(|search| search.open);
+        let results = self.results_open();
         Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call, results })
     }
 
@@ -372,8 +372,8 @@ impl Window {
         if self.device().is_some() {
             return None;
         }
-        let (place, pane) = self.finding()?;
-        if !place.signed_in() || !place.search_of(pane).is_some_and(|search| search.open) {
+        let (place, _) = self.finding()?;
+        if !place.signed_in() || !self.results_open() {
             return None;
         }
         Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call: None, results: true })

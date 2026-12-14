@@ -641,6 +641,14 @@ pub enum Sentence {
     SearchNothing(String),
     /// Where a reply in a thread was found: the thread's channel.
     SearchInThread(String),
+    /// The magnifier's name for the reader: the label of the scope searched.
+    SearchScope(String),
+    /// The line in a search's results naming the servers that could not be searched: their names, joined.
+    SearchUnreached(String),
+    /// The line naming the servers not asked, as they cannot search their conversations alone: their names, joined.
+    SearchUnnarrowedDms(String),
+    /// The line naming the servers not asked, as they cannot search their channels alone: their names, joined.
+    SearchUnnarrowedChannels(String),
     /// A found file under Files: its size, the place it was sent in as the place is written, and the moment it was sent.
     FoundFile {
         /// Its size, in bytes.
@@ -1144,6 +1152,10 @@ impl Words {
             Sentence::SearchCount(count) => self.search_count(*count),
             Sentence::SearchNothing(query) => self.search_nothing(query),
             Sentence::SearchInThread(channel) => self.search_in_thread(channel),
+            Sentence::SearchScope(label) => self.search_scope_label(label),
+            Sentence::SearchUnreached(servers) => self.search_unreached(servers),
+            Sentence::SearchUnnarrowedDms(servers) => self.search_unnarrowed_dms(servers),
+            Sentence::SearchUnnarrowedChannels(servers) => self.search_unnarrowed_channels(servers),
             Sentence::FoundFile { size, place, at, today } => self.found_file(FoundFileValues {
                 size: self.bytes(*size).into(),
                 place: place.into(),
@@ -1635,6 +1647,9 @@ mod tests {
         assert_eq!(words.said(&Sentence::Replies(12)), "12 replies");
         assert_eq!(words.said(&Sentence::SearchNothing("xyzzy".into())), "Nothing found for “xyzzy”.");
         assert_eq!(words.said(&Sentence::SearchInThread("general".into())), "#general › thread");
+        assert_eq!(words.said(&Sentence::SearchScope("All DMs".into())), "Search scope: All DMs");
+        assert_eq!(words.said(&Sentence::SearchUnreached("Owls, Books".into())), "Couldn't search Owls, Books");
+        assert_eq!(words.said(&Sentence::SearchUnnarrowedDms("Books".into())), "Couldn't search only the DMs of Books");
         assert_eq!(words.said(&Sentence::SearchCount(1)), "1 result");
         assert_eq!(words.said(&Sentence::SearchCount(25)), "25 results");
         assert_eq!(words.said(&Sentence::SearchMessages("Owls".into())), "Search Owls");

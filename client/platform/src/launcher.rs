@@ -170,15 +170,28 @@ fn found(data: &Path) -> Result<Found, Unavailable> {
 #[cfg(target_os = "linux")]
 fn keep_in(data: &Path, image: &Path) -> Result<(), Unavailable> {
     let wanted = crate::startup::entry(image, None) + crate::startup::MARK + "\n";
-    match found(data)? {
+    let entry = match found(data)? {
         Found::Another => return Ok(()),
-        Found::Ours(entry) if entry == wanted => return Ok(()),
-        Found::Ours(_) | Found::None => {}
-    }
+        Found::Ours(entry) => Some(entry),
+        Found::None => None,
+    };
     for (side, png) in ICONS {
-        crate::startup::replace(&icon_path(data, side), png)?;
+        keep_file(&icon_path(data, side), png)?;
+    }
+    if entry.as_deref() == Some(wanted.as_str()) {
+        return Ok(());
     }
     crate::startup::replace(&entry_path(data), wanted.as_bytes())
+}
+
+/// Leaves `path` alone when it already holds `bytes`, so a start that changes nothing leaves the desktop no folder
+/// change to reread.
+#[cfg(target_os = "linux")]
+fn keep_file(path: &Path, bytes: &[u8]) -> Result<(), Unavailable> {
+    match std::fs::read(path) {
+        Ok(held) if held == bytes => Ok(()),
+        _ => crate::startup::replace(path, bytes),
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -238,6 +251,21 @@ mod tests {
         assert_ne!(std::fs::metadata(entry_path(&data)).unwrap().ino(), was, "rewritten in place");
         let parts = std::fs::read_dir(entry_path(&data).parent().unwrap()).unwrap().count();
         assert_eq!(parts, 1, "nothing left beside it");
+    }
+
+    /// An update replaces the image at the same path, so its entry reads the same while its icons may not.
+    #[test]
+    fn an_icon_another_build_left_is_replaced_and_one_already_kept_is_not_rewritten() {
+        use std::os::unix::fs::MetadataExt;
+        let data = Scratch::new("launcher-icons");
+        let image = Path::new("/home/x/Applications/Chatkord.AppImage");
+        keep_in(&data, image).unwrap();
+        std::fs::write(icon_path(&data, 48), b"an older build's icon").unwrap();
+        let kept = icon_path(&data, 64);
+        let was = std::fs::metadata(&kept).unwrap().ino();
+        keep_in(&data, image).unwrap();
+        assert!(ICONS.iter().all(|(side, png)| std::fs::read(icon_path(&data, *side)).unwrap() == *png));
+        assert_eq!(std::fs::metadata(&kept).unwrap().ino(), was, "rewritten though it was the same");
     }
 
     #[test]

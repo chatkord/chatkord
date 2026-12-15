@@ -60,9 +60,11 @@ jobs:
           version: "2026.12.9"
           install_args: aqua:EmbarkStudios/cargo-deny
           cache: false
+      # cargo metadata asks rustc for its version through the tree's wrapper, which this job does not install.
       - env:
           MANIFEST: ${{ matrix.manifest }}
           MISE_AUTO_INSTALL: "false"
+          RUSTC_WRAPPER: ""
         run: cargo deny --manifest-path "$MANIFEST" --config deny.toml check
 
   # A git pin whose retiring release is out: retiring it is then a deliberate commit. It reads

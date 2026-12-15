@@ -438,6 +438,16 @@ const SCREENS: &[Screen] = &[
     Screen { name: "dialog.profile.more", fixture: Fixture::OwlsGeneral, then: grace_profile_more, press: None },
     Screen { name: "sheet.profile.mobile", fixture: Fixture::OwlsGeneral, then: grace_card, press: None },
     Screen { name: "sheet.note.mobile", fixture: Fixture::OwlsGeneral, then: grace_note_sheet, press: None },
+    Screen { name: "sheet.channel.mobile", fixture: Fixture::OwlsGeneral, then: channel_sheet, press: None },
+    Screen { name: "sheet.channel.mobile.pins", fixture: Fixture::OwlsGeneral, then: channel_sheet_pins, press: None },
+    Screen { name: "sheet.conversation.mobile", fixture: Fixture::OwlsGeneral, then: conversation_sheet, press: None },
+    Screen { name: "sheet.search.mobile", fixture: Fixture::OwlsGeneral, then: search_sheet, press: None },
+    Screen {
+        name: "sheet.search.mobile.results",
+        fixture: Fixture::OwlsGeneral,
+        then: search_sheet_found,
+        press: None,
+    },
     Screen {
         name: "dialog.crop.avatar",
         fixture: Fixture::OwlsLounge,
@@ -2055,7 +2065,8 @@ struct Survey {
 }
 
 /// The components that lay a modal layer over what is under them, as a dialog does.
-const LAYERS: [&str; 6] = ["Dialog", "Picker", "Viewer", "StatsPopover", "PersonSheet", "NoteSheet"];
+const LAYERS: [&str; 8] =
+    ["Dialog", "Picker", "Viewer", "StatsPopover", "PersonSheet", "NoteSheet", "ChannelSheet", "SearchSheet"];
 
 /// The cards laid over a page that stays live under them, as the search suggestions: what they cover is not listed.
 const COVERS: [&str; 1] = ["SuggestLayer::card"];
@@ -2756,6 +2767,17 @@ fn search_found(window: &mut Window) {
     say(window, screens::SearchMessage::Answered { query: Box::new(query), before: None, page });
 }
 
+/// A phone's round search pressed: the search sheet, its field focused and its keys offered under it.
+fn search_sheet(window: &mut Window) {
+    window.update(WindowMessage::SearchSheet, moment());
+}
+
+/// The same sheet with [`SEARCH_FOUND`] asked in it and answered: "2 results" and the matches under its button.
+fn search_sheet_found(window: &mut Window) {
+    search_sheet(window);
+    search_found(window);
+}
+
 /// What the header's search field holds in its states: a filter, short enough for the field at its medium width.
 const SEARCH_TYPED: &str = "from:ada";
 
@@ -2805,6 +2827,37 @@ fn grace_card(window: &mut Window) {
 fn grace_note_sheet(window: &mut Window) {
     grace_card(window);
     window.update(WindowMessage::PersonCardPick(screens::PersonCardPick::Note), moment());
+}
+
+/// The words #general's topic says in its channel sheet.
+const SHEET_TOPIC: &str = "Say hello, share what you are building, and keep each thread on its subject so the channel \
+                           stays easy to read for everyone who joins later in the week.";
+
+/// #general's sheet on a phone, its title pressed: the channel's mark, topic, quick actions and its members.
+fn channel_sheet(window: &mut Window) {
+    topic(window, SHEET_TOPIC);
+    let owls = owls_of(window);
+    window.update(WindowMessage::Details(owls, screens::Pane::Content), moment());
+}
+
+/// Bo's conversation on a phone, its title pressed: Bo's picture, name and status, More, and the two of them listed.
+fn conversation_sheet(window: &mut Window) {
+    home_conversation(window, "bo", &["see you Saturday?"], true);
+    let owls = owls_of(window);
+    window.update(WindowMessage::Details(owls, screens::Pane::Home), moment());
+}
+
+/// The same sheet on its Pins tab, Bo's board game night pinned.
+fn channel_sheet_pins(window: &mut Window) {
+    channel_sheet(window);
+    let owls = owls_of(window);
+    let pins = screens::DetailsMessage::Tab(screens::DetailsTab::Pins);
+    window.update(WindowMessage::DetailsAct(pins), moment());
+    let mut pinned = screens::harness::said(2, 7, "bo", "the board game night moved to Friday");
+    pinned.pinned_at = Some(1_763_035_200);
+    let page = screens::chat::Page { messages: vec![pinned], older: false, newer: false, revision: 8 };
+    let told = screens::DiscussionMessage::Pins { timeline: screens::harness::general_timeline(), page: Ok(page) };
+    at(window, owls, PlaceMessage::Discussion(told));
 }
 
 /// Bo's card, with no banner: the header is his colour; they/them, a member since 2 June 2026.

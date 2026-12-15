@@ -341,7 +341,12 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
         super::rows(&kept.listed, std::iter::empty());
         return SearchView::default();
     };
-    let name = said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())));
+    let in_conversation = in_conversation(window);
+    let name = if in_conversation {
+        phrase(words, Phrase::SearchField)
+    } else {
+        said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())))
+    };
     let roamed = window.roamed();
     let (mut cards, mut messages) = (Vec::new(), Vec::new());
     let (mut listed, mut files) = (Vec::new(), Vec::new());
@@ -468,7 +473,6 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
     let count = |count: usize| said(words.count(u64::try_from(count).unwrap_or(u64::MAX)));
     let (suggest, caret_at) = suggest_view(window, (place, pane), held, kept);
     let (scope_label, scope_badge, scope_open) = scope_view(window, kept);
-    let in_conversation = in_conversation(window);
     SearchView {
         suggest,
         caret_placed: caret_at.is_some(),

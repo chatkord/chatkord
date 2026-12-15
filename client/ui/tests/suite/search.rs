@@ -199,6 +199,16 @@ fn typed_in(in_conversation: bool) -> (Window, screens::PlaceId) {
 }
 
 #[test]
+fn a_conversations_field_is_named_for_what_it_searches_not_for_the_server() {
+    let field = AccessibleRole::TextInput;
+    let (conversation, server) = (shown(typed_in(true).0), shown(typed_in(false).0));
+    let said = WORDS.phrase(Phrase::SearchField);
+    assert_eq!(all(&conversation, field, &said).len(), 1, "{:#?}", labels(&conversation));
+    assert!(all(&conversation, field, "Search Night Owls").is_empty(), "{:#?}", labels(&conversation));
+    assert_eq!(all(&server, field, "Search Night Owls").len(), 1, "{:#?}", labels(&server));
+}
+
+#[test]
 fn the_magnifier_opens_the_scopes_and_each_row_chooses_its_scope() {
     let mut drawn = shown(typed_in(false).0);
     let sent = pressed(&drawn, BUTTON, &scope_named("Current server"));

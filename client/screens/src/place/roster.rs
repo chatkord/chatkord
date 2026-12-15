@@ -207,6 +207,34 @@ impl Place {
         Roster { lines: built.collect() }
     }
 
+    /// The member the conversation `open` shows is with; none for a channel's or a thread's, or someone gone.
+    pub fn conversation_member(&self, open: &Discussion) -> Option<&MemberId> {
+        let Owner::Conversation(id) = &open.owner else { return None };
+        match &self.conversation(id)?.with {
+            With::Member(user_id) => Some(user_id),
+            With::Gone { .. } => None,
+        }
+    }
+
+    /// The people of the conversation `open` shows, as the members column lists them: the other member and the
+    /// account, online then offline, each group in the column's order and under its heading; one the directory does
+    /// not know is not listed.
+    pub fn conversation_roster(&self, open: &Discussion) -> Roster<'_> {
+        let people = [self.conversation_member(open), self.me()];
+        let listed = |user_id: &&MemberId| people.contains(&Some(*user_id));
+        let (online, offline) = self.directory.groups();
+        let mut lines = Vec::new();
+        for (group, members) in [(RosterGroup::Online, online), (RosterGroup::Offline, offline)] {
+            let rows: Vec<RosterRow<'_>> =
+                members.iter().filter(listed).filter_map(|user_id| self.roster_row(user_id)).collect();
+            if !rows.is_empty() {
+                lines.push(RosterLine::Heading(group, rows.len()));
+                lines.extend(rows.into_iter().map(RosterLine::Member));
+            }
+        }
+        Roster { lines }
+    }
+
     /// `user_id`'s row of the column, while the directory knows them.
     fn roster_row<'a>(&'a self, user_id: &'a MemberId) -> Option<RosterRow<'a>> {
         let named = self.directory.person(user_id)?;

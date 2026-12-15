@@ -16,10 +16,18 @@ pub struct SearchSheetView {
 }
 
 impl Window {
-    /// The search sheet asked for: it opens on a phone over the search the window shows, where its header holds one.
+    /// The sheet can hold the search of `pane`: on a phone, wherever the server offers one there, as the phone's
+    /// every search is the sheet's.
+    pub(super) fn sheet_searches(&self, id: PlaceId, pane: Pane) -> bool {
+        self.mobile()
+            && matches!(pane, Pane::Content | Pane::Home)
+            && self.place(id).is_some_and(|place| place.search_of(pane).is_some())
+    }
+
+    /// The search sheet asked for: it opens on a phone over the search the window shows.
     pub(super) fn open_search_sheet(&mut self) -> Vec<Ask> {
         let Some((place, pane)) = self.finding().map(|(place, pane)| (place.id(), pane)) else { return Vec::new() };
-        if !self.mobile() || !self.header_search(place, pane) {
+        if !self.sheet_searches(place, pane) {
             return Vec::new();
         }
         self.desk.search_sheet = Some((place, pane));
@@ -32,8 +40,11 @@ impl Window {
     pub fn search_sheet(&self) -> Option<SearchSheetView> {
         let (place, pane) = self.desk.search_sheet?;
         let (shown, searched) = self.finding()?;
-        (self.mobile() && shown.id() == place && searched == pane && self.header_search(place, pane))
-            .then(|| SearchSheetView { place, pane, results: self.results_open() })
+        (shown.id() == place && searched == pane && self.sheet_searches(place, pane)).then(|| SearchSheetView {
+            place,
+            pane,
+            results: self.results_open(),
+        })
     }
 
     /// The sheet goes, and the results it holds with it, the text staying.
@@ -117,6 +128,33 @@ mod tests {
         search(&mut window, owls, SearchMessage::OpenFound(crate::harness::message_id(1)), &clock);
         assert_eq!(window.search_sheet(), None, "the timeline it opened shows");
         assert!(!window.results_open());
+    }
+
+    #[test]
+    fn a_phones_call_header_opens_the_sheet_over_the_servers_search() {
+        let (mut window, owls, clock) = on_a_phone();
+        crate::harness::in_call(&mut window, &clock, owls);
+        window.update(Message::SearchSheet, clock.at());
+        let view = window.search_sheet().expect("a call's header opens the sheet as a channel's does");
+        assert_eq!((view.place, view.pane), (owls, Pane::Content));
+    }
+
+    #[test]
+    fn a_phones_conversation_searches_from_its_sheet() {
+        let (mut window, owls, clock) = on_a_phone();
+        crate::harness::people_listed(&mut window, &clock, owls);
+        let told = crate::harness::conversation_wire("c-bo", Some("bo"), true);
+        crate::harness::conversation_told(&mut window, &clock, owls, told);
+        window.update(Message::Home, clock.at());
+        let bo = terms::ConversationId::parse("c-bo").expect("an id");
+        window.update(Message::HomeOpen(owls, bo), clock.at());
+        assert!(!window.header_search(owls, Pane::Home), "a phone's conversation header holds no search");
+        window.update(Message::Details(owls, Pane::Home), clock.at());
+        assert!(window.details().is_some_and(|view| view.search), "its sheet offers the search");
+        window.update(Message::DetailsAct(DetailsMessage::Search), clock.at());
+        assert_eq!(window.details(), None);
+        let view = window.search_sheet().expect("the search sheet opens over the conversation's search");
+        assert_eq!((view.place, view.pane), (owls, Pane::Home));
     }
 
     #[test]

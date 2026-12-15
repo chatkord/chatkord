@@ -1826,3 +1826,4 @@ channel-details-sections = Sections des détails du salon
 expand-channel-topic = Développer le sujet du salon
 collapse-channel-topic = Réduire le sujet du salon
 text-channel = Salon textuel
+you-marked = (vous)

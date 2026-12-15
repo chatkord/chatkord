@@ -16,8 +16,8 @@ import { Face } from "../components/place/person_face.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
 import { PersonCardView, PersonFacts, ProfileLines } from "person_card.slint";
 
-/// A card on the sheet: the well the sheet's parts stand in.
-component Well inherits Rectangle {
+/// A card on a sheet: the well the sheet's parts stand in.
+export component Well inherits Rectangle {
     background: Colors.surface-well;
     border-radius: Size.profile-sheet-card-radius;
 }

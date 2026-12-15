@@ -576,6 +576,9 @@ fn the_panels_and_the_rails_type_is_the_designs() {
         (TypeStyle::ChannelSheetLine, 14.0, 20.0, Weight::Regular),
         (TypeStyle::QuickAction, 11.0, 16.0, Weight::Medium),
         (TypeStyle::SheetTab, 16.0, 24.0, Weight::Medium),
+        // A conversation's people in that sheet: a group's heading 14/20 600, a person's name 16/24 500.
+        (TypeStyle::SheetGroup, 14.0, 20.0, Weight::SemiBold),
+        (TypeStyle::SheetPerson, 16.0, 24.0, Weight::Medium),
         (TypeStyle::QuickHeading, 11.0, 16.0, Weight::SemiBold),
         // 0.55rem, 600; and 15, 600.
         (TypeStyle::AltBadge, 8.8, 12.0, Weight::SemiBold),

@@ -5286,7 +5286,7 @@ fn the_search_field_says_what_it_is_and_the_magnifier_whether_it_opened() {
     assert_eq!(control(&drawn, FIELD, &name).element.accessible_value().as_deref(), Some("dice"));
     let (window, _) = in_lounge_with_search();
     let mut drawn = drawn_in(window, Scheme::Dark, PhysicalSize::new(520, 600));
-    // A phone's round search is named for what it does, the field it opens alike.
+    // A phone's round search is named for what it does and opens the search sheet, saying it opened.
     let name = word(Phrase::SearchAction);
     let magnifier = control(&drawn, BUTTON, &name).element;
     assert_eq!((magnifier.accessible_expandable(), magnifier.accessible_expanded()), (Some(true), Some(false)));
@@ -5294,16 +5294,22 @@ fn the_search_field_says_what_it_is_and_the_magnifier_whether_it_opened() {
         go(&mut drawn, message);
     }
     settle(&mut drawn);
-    assert_eq!(control(&drawn, BUTTON, &name).element.accessible_expanded(), Some(true), "the field open");
-    assert!(focus_on(&drawn, FIELD, &name), "and focused");
-    // The list of keys the empty field offers goes first, then the field.
+    assert!(drawn.window.search_sheet().is_some(), "the sheet opens");
+    let opened = crate::common::all(&drawn, BUTTON, &name).into_iter().any(|found| {
+        found.element.accessible_expandable() == Some(true) && found.element.accessible_expanded() == Some(true)
+    });
+    assert!(opened, "the round search says what it opened is open");
     key(&drawn, Key::Escape);
     for message in said(&drawn) {
         go(&mut drawn, message);
     }
     key(&drawn, Key::Escape);
+    for message in said(&drawn) {
+        go(&mut drawn, message);
+    }
     settle(&mut drawn);
-    assert_eq!(control(&drawn, BUTTON, &name).element.accessible_expanded(), Some(false), "Escape leaves it");
+    assert_eq!(drawn.window.search_sheet(), None, "Escape puts the sheet away");
+    assert_eq!(control(&drawn, BUTTON, &name).element.accessible_expanded(), Some(false));
 }
 
 /// The share control of the call's bar opens the panel that picks a screen, and says whether it is open.

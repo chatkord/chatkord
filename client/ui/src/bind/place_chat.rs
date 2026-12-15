@@ -191,15 +191,6 @@ fn bytes_of(text: &str, chars: usize) -> i32 {
     i32::try_from(at).unwrap_or(i32::MAX)
 }
 
-/// The person a conversation is with.
-fn person_of(place: &Place, open: &Discussion) -> Option<terms::MemberId> {
-    let Owner::Conversation(conversation) = &open.owner else { return None };
-    match place.conversation(conversation).map(|conversation| &conversation.with) {
-        Some(screens::With::Member(user_id)) => Some(user_id.clone()),
-        Some(screens::With::Gone { .. }) | None => None,
-    }
-}
-
 /// The pane's header.
 fn header(
     window: &Window,
@@ -266,7 +257,6 @@ fn header(
         more: if window.offers_more(place.id(), pane) { text(Phrase::MoreOptions) } else { SharedString::default() },
         mobile: window.mobile(),
         details: SharedString::default(),
-        phone_title: false,
         more_open: window.more_menu().is_some_and(|menu| menu.menu.place == place.id() && menu.menu.pane == pane),
     };
     hold.back_closes_thread = false;
@@ -280,7 +270,7 @@ fn header(
         }
         (_, Title::Person(name)) => {
             let name = name.unwrap_or_else(|| words.phrase(Phrase::FormerMember).into_owned());
-            let user_id = person_of(place, open);
+            let user_id = place.conversation_member(open).cloned();
             let avatar = person_avatar(
                 &name,
                 user_id.as_ref().map_or(Colouring::Plain, |user_id| {
@@ -296,8 +286,9 @@ fn header(
             );
             header.kind = HeaderKind::Person;
             let phone = window.mobile() && matches!(pane, Pane::Content | Pane::Home);
-            // Until a conversation's sheet stands its title opens nothing, so it is no button.
-            header.phone_title = phone;
+            if phone {
+                header.details = said(words.say(&Sentence::DirectMessageDetails(name.clone())));
+            }
             let status = user_id
                 .as_ref()
                 .filter(|_| phone)
@@ -823,7 +814,7 @@ fn list_state(
         }
     };
     hold.timeline.show(window, place, open, pane, heads, held, &mut build);
-    let person = person_of(place, open);
+    let person = place.conversation_member(open).cloned();
     let palette = palette(held);
     let title = called(&place.title(open), words);
     let avatar = person_avatar(
@@ -1380,13 +1371,19 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
     // The conversation Home shows is the seat of the one server that holds it.
     let home_place =
         window.places().iter().find(|place| place.home_discussion().is_some()).filter(|_| window.seat_shown());
-    let (home, home_place_at) = match home_place {
+    let (mut home, home_place_at) = match home_place {
         Some(place) => pane_view(window, place, place.home_discussion(), Pane::Home, around, &mut kept.home, held),
         None => {
             kept.home.clear();
             (DiscussionView::default(), ListPlace::default())
         }
     };
+    // A phone's sheet lists its discussion's pins, so the popover over the list stands down.
+    let sheet = window.details().map(|shown| shown.open.pane);
+    let mut sheet_pins = (PinsView::default(), DiscussionSlot::Content);
+    if sheet == Some(Pane::Home) {
+        sheet_pins = (std::mem::take(&mut home.pins), DiscussionSlot::Home);
+    }
     super::update(&global.get_home(), home, |now| global.set_home(now));
     super::update(&global.get_home_place(), home_place_at, |now| global.set_home_place(now));
     let titles: Vec<SharedString> =
@@ -1404,7 +1401,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
         for slot in [DiscussionSlot::Content, DiscussionSlot::Thread, DiscussionSlot::CallChat] {
             kept.hold_mut(slot).clear();
         }
-        super::details::show(window, ui, PinsView::default());
+        super::details::show(window, ui, held, sheet_pins);
         super::update(&global.get_content(), DiscussionView::default(), |now| global.set_content(now));
         super::update(&global.get_thread(), DiscussionView::default(), |now| global.set_thread(now));
         super::update(&global.get_call_chat(), DiscussionView::default(), |now| global.set_call_chat(now));
@@ -1415,9 +1412,10 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
     };
     let (mut content, content_place) =
         pane_view(window, place, place.discussion(), Pane::Content, around, &mut kept.content, held);
-    // The channel sheet lists the pins, so the popover over the list stands down.
-    let sheet_pins = if window.details().is_some() { std::mem::take(&mut content.pins) } else { PinsView::default() };
-    super::details::show(window, ui, sheet_pins);
+    if sheet == Some(Pane::Content) {
+        sheet_pins = (std::mem::take(&mut content.pins), DiscussionSlot::Content);
+    }
+    super::details::show(window, ui, held, sheet_pins);
     let (thread, thread_place) = pane_view(window, place, place.thread(), Pane::Thread, around, &mut kept.thread, held);
     let (call_chat, call_chat_place) =
         pane_view(window, place, place.call_chat(), Pane::CallChat, around, &mut kept.call_chat, held);

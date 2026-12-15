@@ -1823,3 +1823,4 @@ channel-details-sections = Ενότητες λεπτομερειών καναλ�
 expand-channel-topic = Ανάπτυξη θέματος καναλιού
 collapse-channel-topic = Σύμπτυξη θέματος καναλιού
 text-channel = Κανάλι κειμένου
+you-marked = (εσείς)

@@ -1,31 +1,50 @@
-// A channel in the mobile shape: one sheet from the window's foot, opened by the header's title, with the channel's mark,
-// name and topic, quick actions, and the tabs of its members and its pins.
+// A channel or a conversation in the mobile shape: one sheet from the window's foot, opened by the header's title, with
+// the channel's mark, name and topic or the person's picture and name, quick actions, and the tabs of its members and
+// its pins.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { AvatarSize, RowKind } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
 import { BottomSheet } from "../components/bottom_sheet.slint";
 import { CloseButton, CloseKind } from "../components/close_button.slint";
 import { Icon } from "../components/icon.slint";
 import { FocusRing } from "../components/focus_ring.slint";
 import { Label } from "../components/label.slint";
+import { Divider } from "../components/divider.slint";
+import { PersonRow } from "../components/person_row.slint";
+import { Face, FaceView } from "../components/place/person_face.slint";
 import { ListView } from "../components/list_view.slint";
 import { DiscussionSlot, PinList, PinsView } from "place_chat.slint";
-import { MemberLine, Members } from "members.slint";
+import { MemberLine, MemberLineView, Members } from "members.slint";
+import { Well } from "person_sheet.slint";
 import { ServerSearch } from "search.slint";
 
-/// A tab of the channel sheet.
+/// A tab of the sheet.
 export enum DetailsTab {
-    /// The server's members.
+    /// The server's members, or a conversation's people.
     members,
     /// The channel's pinned messages.
     pins,
 }
 
-/// The channel sheet as Rust says it.
+/// One of a conversation's lines in the sheet: a heading or a person's line, and what follows the person's name.
+export struct SheetPersonView {
+    line: MemberLineView,
+    /// The account's mark on its own line; empty on another's.
+    after: string,
+}
+
+/// The sheet as Rust says it.
 export struct DetailsView {
     /// It is open.
     open: bool,
-    /// The channel's name; whether it is private, its mark then the lock; the line under the name, its kind.
+    /// It is a conversation's: the person's picture and status dot atop it, and its people in the Members tab.
+    person: bool,
+    face: FaceView,
+    /// A conversation's people, each a heading or a person's line.
+    people: [SheetPersonView],
+    /// The channel's or the person's name; whether the channel is private, its mark then the lock; the line under the
+    /// channel's name, its kind.
     name: string,
     private: bool,
     kind: string,
@@ -56,7 +75,7 @@ export struct DetailsView {
     slot: DiscussionSlot,
 }
 
-/// The channel sheet's view, and what a person does in it.
+/// The sheet's view, and what a person does in it.
 export global Details {
     /// What it shows now.
     in property <DetailsView> view;
@@ -72,6 +91,8 @@ export global Details {
     callback more();
     /// Closed by its close, Escape or a press outside.
     callback close();
+    /// A conversation's person pressed, by their line's place.
+    callback person(index: int);
 }
 
 /// A press over its children: the pointer's, Space's or Enter's, ringed while it holds the keyboard's focus.
@@ -283,7 +304,15 @@ component SheetHead inherits VerticalLayout {
             HorizontalLayout {
                 padding-right: Size.sheet-close + Size.sheet-close-inset - Size.channel-sheet-side;
                 spacing: Size.space-m;
-                Rectangle {
+                if Details.view.person: VerticalLayout {
+                    alignment: center;
+                    Face {
+                        view: Details.view.face;
+                        size: AvatarSize.l;
+                        ground: Colors.surface-toast;
+                    }
+                }
+                if !Details.view.person: Rectangle {
                     width: Size.channel-sheet-mark;
                     height: self.width;
                     border-radius: self.width / 2;
@@ -302,7 +331,7 @@ component SheetHead inherits VerticalLayout {
                     HorizontalLayout {
                         spacing: Size.channel-sheet-name-gap;
                         alignment: start;
-                        VerticalLayout {
+                        if !Details.view.person: VerticalLayout {
                             alignment: center;
                             Icon {
                                 source: Details.view.private ? Icons.hash-lock : Icons.hash-bold;
@@ -318,7 +347,7 @@ component SheetHead inherits VerticalLayout {
                             horizontal-stretch: 1;
                         }
                     }
-                    Label {
+                    if Details.view.kind != "": Label {
                         text: Details.view.kind;
                         look: Type.channel-sheet-line;
                         color: Colors.content-secondary;
@@ -351,19 +380,24 @@ component SheetHead inherits VerticalLayout {
                         }
                     }
                 }
-                Press {
+                // The fold's room stays where it does not show, so the words wrap alike folded or whole.
+                Rectangle {
                     width: Size.icon-s;
-                    height: Size.icon-s;
-                    label: Details.view.unfolded ? Details.view.collapse : Details.view.expand;
-                    expandable: true;
-                    expanded: Details.view.unfolded;
-                    clicked => {
-                        Details.fold();
-                    }
-                    Icon {
-                        source: Details.view.unfolded ? Icons.caret-up-bold : Icons.caret-down-bold;
-                        size: Size.icon-s;
-                        tint: Colors.content-tertiary;
+                    if topic.preferred-height > Size.channel-sheet-topic-folded: Press {
+                        y: 0;
+                        width: Size.icon-s;
+                        height: Size.icon-s;
+                        label: Details.view.unfolded ? Details.view.collapse : Details.view.expand;
+                        expandable: true;
+                        expanded: Details.view.unfolded;
+                        clicked => {
+                            Details.fold();
+                        }
+                        Icon {
+                            source: Details.view.unfolded ? Icons.caret-up-bold : Icons.caret-down-bold;
+                            size: Size.icon-s;
+                            tint: Colors.content-tertiary;
+                        }
                     }
                 }
             }
@@ -434,16 +468,79 @@ component SheetHead inherits VerticalLayout {
     }
 }
 
-/// The head and then the tab chosen, scrolling as one: row 0 is the head, the rows after it the members, or the one
-/// row of the pins.
+/// A line of a conversation's people: a group's heading, or a person in the group's card, which their lines make one
+/// by rounding its first and last alone; a rule between two in a group, a press opening their profile.
+component PersonLine inherits VerticalLayout {
+    /// Its place among the people.
+    in property <int> index;
+    property <SheetPersonView> person: Details.view.people[index];
+    property <MemberLineView> line: person.line;
+    property <bool> first: Details.view.people[index - 1].line.heading;
+    property <bool> last: index == Details.view.people.length - 1 || Details.view.people[index + 1].line.heading;
+    padding-left: Size.channel-sheet-side;
+    padding-right: Size.channel-sheet-side;
+    padding-top: index == 0 ? Size.channel-sheet-side : 0;
+    padding-bottom: index == Details.view.people.length - 1 ? Size.channel-sheet-side : 0;
+    if line.heading && index > 0: Rectangle {
+        height: Size.space-m;
+    }
+    if line.heading: HorizontalLayout {
+        padding-left: Size.channel-sheet-side;
+        padding-right: Size.channel-sheet-side;
+        padding-bottom: Size.space-s;
+        Label {
+            text: line.text;
+            look: Type.sheet-group;
+            color: Colors.content-muted;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+    if !line.heading: Well {
+        border-top-left-radius: root.first ? self.border-radius : 0;
+        border-top-right-radius: root.first ? self.border-radius : 0;
+        border-bottom-left-radius: root.last ? self.border-radius : 0;
+        border-bottom-right-radius: root.last ? self.border-radius : 0;
+        clip: true;
+        VerticalLayout {
+            PersonRow {
+                kind: RowKind.plain;
+                label: root.person.after == "" ? line.label : line.label + " " + root.person.after;
+                row-height: Size.sheet-person-row;
+                inset: Size.channel-sheet-side;
+                gap: Size.space-m;
+                radius: 0;
+                person: line.face;
+                picture: AvatarSize.author;
+                ground: Colors.surface-well;
+                name: line.text;
+                name-look: Type.sheet-person;
+                after: root.person.after;
+                clicked => {
+                    Details.person(root.index);
+                }
+            }
+            if !root.last: HorizontalLayout {
+                padding-left: Size.channel-sheet-side;
+                padding-right: Size.channel-sheet-side;
+                Divider { }
+            }
+        }
+    }
+}
+
+/// The head and then the tab chosen, scrolling as one: row 0 is the head, the rows after it the members (a
+/// conversation's people), or the one row of the pins.
 component SheetRows inherits Rectangle {
     property <bool> members: Details.view.tab == DetailsTab.members;
-    property <int> rows: 1 + (root.members ? Members.view.lines.length : 1);
+    property <bool> people: root.members && Details.view.person;
+    property <int> rows: 1 + (root.people ? Details.view.people.length
+        : root.members ? Members.view.lines.length : 1);
     // The head's height, so the members are told where their own lines are scrolled to.
     property <length> lead;
     property <length> offset: max(0px, -list.content-y - root.lead);
     function told() {
-        if root.members {
+        if root.members && !root.people {
             Members.scrolled(root.offset, list.visible-height);
         }
     }
@@ -466,7 +563,10 @@ component SheetRows inherits Rectangle {
                     root.lead = self.height;
                 }
             }
-            if index > 0 && root.members: MemberLine {
+            if index > 0 && root.people: PersonLine {
+                index: index - 1;
+            }
+            if index > 0 && root.members && !root.people: MemberLine {
                 line: Members.view.lines[index - 1];
                 index: index - 1;
             }

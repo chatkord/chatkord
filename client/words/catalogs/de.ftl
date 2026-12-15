@@ -1823,3 +1823,4 @@ channel-details-sections = Abschnitte der Kanaldetails
 expand-channel-topic = Kanalthema ausklappen
 collapse-channel-topic = Kanalthema einklappen
 text-channel = Textkanal
+you-marked = (du)

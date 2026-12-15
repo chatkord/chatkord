@@ -107,7 +107,7 @@ impl Kept {
 }
 
 /// `line`'s view, with the pictures it named.
-fn build(
+pub(super) fn build(
     line: &RosterLine<'_>,
     words: &words::Words,
     palette: &Palette,

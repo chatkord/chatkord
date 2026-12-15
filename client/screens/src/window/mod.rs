@@ -116,7 +116,7 @@ pub use conversation_menu::{
 };
 pub use crop::{CropFor, CropView};
 pub use debug_report::ReportDialog;
-pub use details::{DetailsMessage, DetailsOpen, DetailsTab, DetailsView};
+pub use details::{DetailsMessage, DetailsOpen, DetailsSubject, DetailsTab, DetailsView};
 pub use device_page::DevicePage;
 use dialog::Open;
 pub use dialog::{

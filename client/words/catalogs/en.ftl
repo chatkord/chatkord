@@ -2342,3 +2342,5 @@ channel-details-sections = Channel details sections
 expand-channel-topic = Expand channel topic
 collapse-channel-topic = Collapse channel topic
 text-channel = Text channel
+# A conversation sheet's people: after the account's own name.
+you-marked = (you)

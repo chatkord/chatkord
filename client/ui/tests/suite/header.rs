@@ -697,14 +697,30 @@ fn escape_or_the_close_puts_the_channel_sheet_away_and_the_focus_returns_to_the_
     }
 }
 
-/// The channel sheet open on a phone `size`, its channel holding members and a topic.
-fn sheet_open(size: PhysicalSize) -> (Drawn, PlaceId) {
+/// The channel sheet open on a phone `size`, its channel holding members and `topic`.
+fn sheet_with(size: PhysicalSize, topic: &str) -> (Drawn, PlaceId) {
     let (mut window, owls) = channel();
     harness::people_listed(&mut window, &clock(), owls);
-    harness::general_topic(&mut window, &clock(), owls, Some("Say hello and share what you are building."), 2);
+    harness::general_topic(&mut window, &clock(), owls, Some(topic), 2);
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, size);
     crate::common::go(&mut drawn, WindowMessage::Details(owls, Pane::Content));
     (drawn, owls)
+}
+
+/// The channel sheet open on a phone `size`, its channel holding members and a topic cut to its folded lines.
+fn sheet_open(size: PhysicalSize) -> (Drawn, PlaceId) {
+    sheet_with(size, LONG_TOPIC)
+}
+
+#[test]
+fn the_topics_fold_shows_only_where_the_folded_topic_is_cut() {
+    let expand = crate::fixtures::WORDS.phrase(words::Phrase::ExpandChannelTopic).to_string();
+    for (topic, cut) in [("Say hello and share what you are building.", false), (LONG_TOPIC, true)] {
+        let (drawn, _) = sheet_with(PHONE, topic);
+        control(&drawn, BUTTON, topic);
+        let folds = crate::common::all(&drawn, BUTTON, &expand);
+        assert_eq!(folds.len(), usize::from(cut), "cut {cut}: the fold shows only over words it hides");
+    }
 }
 
 fn announced(drawn: &Drawn) -> String {
@@ -715,7 +731,7 @@ fn announced(drawn: &Drawn) -> String {
 fn tab_walks_the_channel_sheet_in_order_and_enter_space_and_the_arrows_work_its_controls() {
     let (mut drawn, owls) = sheet_open(PHONE);
     let words = |phrase| crate::fixtures::WORDS.phrase(phrase);
-    let topic = "Say hello and share what you are building.".to_string();
+    let topic = LONG_TOPIC.to_string();
     let order = [
         "Close".to_string(),
         topic,
@@ -779,7 +795,7 @@ fn the_whole_channel_sheet_scrolls_as_one_its_close_and_tabs_with_it() {
 }
 
 #[test]
-fn a_phones_conversation_title_is_the_persons_picture_and_name_and_no_button_until_its_sheet_stands() {
+fn a_phones_conversation_title_is_one_button_of_the_persons_picture_and_name_that_opens_its_sheet() {
     let (mut drawn, owls) = conversing_in(PHONE);
     let header: Vec<String> = crate::common::every(&drawn, BUTTON)
         .into_iter()
@@ -790,18 +806,77 @@ fn a_phones_conversation_title_is_the_persons_picture_and_name_and_no_button_unt
         !header.iter().any(|name| name.starts_with("Search") || name == "More options"),
         "a phone's conversation has no search or More options: {header:?}"
     );
-    assert!(
-        !header.iter().any(|name| name.starts_with("Open direct message details") || name == "bo"),
-        "the title opens nothing yet, so it is no button: {header:?}"
-    );
-    let title = control(&drawn, AccessibleRole::Text, "bo");
+    let title = control(&drawn, BUTTON, "Open direct message details for bo");
     assert!(title.at.y + title.size.height <= design::PANE_HEADER_HEIGHT_MOBILE, "the header's: {:?}", title.at);
     assert!(title.size.height >= 32.0, "the picture is 32: {:?}", title.size);
     drop(said(&drawn));
     crate::common::click(&drawn, title.centre);
     let sent = said(&drawn);
-    assert!(!sent.iter().any(|said| matches!(said, WindowMessage::Details(id, _) if *id == owls)), "{sent:?}");
-    part_both(&mut drawn, &Part::control(AccessibleRole::Text, "bo"), "header-mobile-conversation");
+    assert!(sent.iter().any(|said| matches!(said, WindowMessage::Details(id, Pane::Home) if *id == owls)), "{sent:?}");
+    part_both(&mut drawn, &Part::control(BUTTON, "Open direct message details for bo"), "header-mobile-conversation");
+}
+
+#[test]
+fn a_conversations_sheet_holds_the_person_more_and_the_two_of_them_and_is_the_reference() {
+    let (mut window, owls) = channel();
+    harness::people_listed(&mut window, &clock(), owls);
+    let told = harness::conversation_wire("c-bo", Some("bo"), true);
+    harness::conversation_told(&mut window, &clock(), owls, told);
+    window.update(WindowMessage::Home, clock().at());
+    let bo = terms::ConversationId::parse("c-bo").expect("an id");
+    window.update(WindowMessage::HomeOpen(owls, bo), clock().at());
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PHONE);
+    let opens = |said: &WindowMessage| matches!(said, WindowMessage::Details(id, Pane::Home) if *id == owls);
+    assert!(crate::components::tab_until(&drawn, opens), "the title takes the focus and Enter opens the sheet");
+    crate::common::go(&mut drawn, WindowMessage::Details(owls, Pane::Home));
+    let sheet = control(&drawn, AccessibleRole::Groupbox, "Open direct message details for Bo");
+    for name in ["Close", "Search", "More"] {
+        crate::common::control_in(&drawn, &sheet, BUTTON, name);
+    }
+    for name in ["Mute", "Unmute"] {
+        assert!(crate::common::all(&drawn, BUTTON, name).is_empty(), "a phone's conversation has no {name} yet");
+    }
+    assert!(crate::common::all(&drawn, AccessibleRole::Text, "Text channel").is_empty(), "no channel's kind");
+    let members = control(&drawn, AccessibleRole::Tab, "Members");
+    assert_eq!(members.element.accessible_checked(), Some(true), "the people are the tab first chosen");
+    let me = control(&drawn, AccessibleRole::ListItem, "Ada (you)");
+    let other = control(&drawn, AccessibleRole::ListItem, "Bo");
+    assert!(me.at.y < other.at.y, "the column's order: {:?} {:?}", me.at, other.at);
+    assert_eq!(me.size.height, design::SHEET_PERSON_ROW, "{:?}", me.size);
+    part_both(
+        &mut drawn,
+        &Part::control(AccessibleRole::Groupbox, "Open direct message details for Bo"),
+        "header-mobile-dm-sheet",
+    );
+    drop(said(&drawn));
+    crate::common::click(&drawn, other.centre);
+    let sent = said(&drawn);
+    let bo = harness::member("bo");
+    assert!(
+        sent.iter().any(|said| matches!(said, WindowMessage::Person(id, who, _) if *id == owls && *who == bo)),
+        "a person pressed opens their profile: {sent:?}"
+    );
+    key(&drawn, Key::Escape);
+    assert!(said(&drawn).iter().any(|said| matches!(said, WindowMessage::CloseMenu)), "Escape closes it");
+}
+
+#[test]
+fn a_phones_call_header_searches_by_its_round_button_and_the_sheet_as_a_channels_does() {
+    let (mut window, owls) = channel();
+    harness::in_call(&mut window, &clock(), owls);
+    let drawn = crate::common::drawn_in(window, design::Scheme::Dark, PHONE);
+    let in_header = |found: &crate::common::Found| found.at.y + found.size.height <= design::PANE_HEADER_HEIGHT_MOBILE;
+    let named =
+        |found: &crate::common::Found| found.element.accessible_label().unwrap_or_default().starts_with("Search");
+    let fields: Vec<_> = crate::common::every(&drawn, FIELD).into_iter().filter(|found| named(found)).collect();
+    assert!(fields.is_empty(), "no field of its own at a phone: {:?}", fields.len());
+    let round = crate::common::every(&drawn, BUTTON).into_iter().find(|found| in_header(found) && named(found));
+    let round = round.expect("the call header's round search");
+    assert!(round.size.width >= design::ROUND_TOOL - 0.5, "a phone's 40 round button: {:?}", round.size);
+    drop(said(&drawn));
+    crate::common::click(&drawn, round.centre);
+    let sent = said(&drawn);
+    assert!(sent.iter().any(|said| matches!(said, WindowMessage::SearchSheet)), "it opens the sheet: {sent:?}");
 }
 
 #[test]

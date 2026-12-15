@@ -123,8 +123,6 @@ export struct HeaderView {
     mobile: bool,
     /// The title's name as one button that opens the details of what it names; empty where the title is no button.
     details: string,
-    /// A phone's title that is no button yet: the person's picture and name, without the caret.
-    phone-title: bool,
     /// The More options button's name, which stands where a button's room is given up; empty for none.
     more: string,
     /// Whether its menu is open.
@@ -628,7 +626,6 @@ component Header inherits PaneHeader {
     topic-ground: Colors.surface-base;
     mobile: header.mobile;
     details: header.details;
-    phone-title: header.phone-title;
     details-pressed => {
         Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
         Chat.tool(slot, ToolKind.details);

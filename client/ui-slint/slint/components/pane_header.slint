@@ -110,14 +110,13 @@ component HeaderTopic inherits HorizontalLayout {
     }
 }
 
-/// A phone header's title: the mark or the person's picture and the name, then a caret where the title opens something.
+/// A phone header's title: the mark or the person's picture and the name, then the caret that says it opens.
 component PhoneTitleLine inherits HorizontalLayout {
     in property <string> title;
     in property <image> glyph;
     in property <FaceView> face;
     in property <bool> pictured;
     in property <brush> tint;
-    in property <bool> opens;
 
     alignment: start;
     spacing: Size.space-m;
@@ -143,31 +142,12 @@ component PhoneTitleLine inherits HorizontalLayout {
             overflow: elide;
             accessible-role: none;
         }
-        if opens: Icon {
+        Icon {
             y: (parent.height - self.height) / 2;
             source: Icons.caret-right-bold;
             size: Size.icon-s;
             tint: Colors.content-muted;
         }
-    }
-}
-
-/// A phone header's title that opens nothing: the person's picture and name, read as the name.
-component PhoneTitle inherits Rectangle {
-    in property <string> title;
-    in property <FaceView> face;
-    in property <brush> tint;
-
-    horizontal-stretch: 1;
-    min-width: 0;
-    preferred-width: line.preferred-width;
-    accessible-role: text;
-    accessible-label: root.title;
-    line := PhoneTitleLine {
-        title: root.title;
-        face: root.face;
-        pictured: true;
-        tint: root.tint;
     }
 }
 
@@ -197,7 +177,6 @@ component DetailsTitle inherits Rectangle {
         face: root.face;
         pictured: root.pictured;
         tint: root.tint;
-        opens: true;
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -237,12 +216,10 @@ component PaneTitle inherits HorizontalLayout {
     in property <color> topic-ground;
     /// The name of a title that is one button, as a phone header has it; empty for a plain title.
     in property <string> details;
-    /// A phone's title that opens nothing: the person's picture and name, drawn as a phone's titles are.
-    in property <bool> phone-title;
     callback topic-pressed();
     callback details-pressed();
 
-    property <bool> plain: details == "" && !phone-title;
+    property <bool> plain: details == "";
 
     horizontal-stretch: 1;
     spacing: root.gap;
@@ -257,11 +234,6 @@ component PaneTitle inherits HorizontalLayout {
         pressed => {
             root.details-pressed();
         }
-    }
-    if details == "" && phone-title: PhoneTitle {
-        title: root.title;
-        face: root.face;
-        tint: root.tint;
     }
     if pictured && plain: Face {
         view: face;
@@ -382,8 +354,6 @@ export component PaneHeader inherits Rectangle {
     in property <string> details;
     /// Whether the window has the mobile shape: a taller box, its way back a larger glyph.
     in property <bool> mobile;
-    /// Whether the title, where `details` names no button, is a phone's that opens nothing: the person's picture and name.
-    in property <bool> phone-title;
     /// The topic pressed, or Enter or Space on it.
     callback topic-pressed();
     /// The title pressed where it is a button.
@@ -434,7 +404,6 @@ export component PaneHeader inherits Rectangle {
             topic: root.topic;
             topic-ground: root.topic-ground;
             details: root.details;
-            phone-title: root.phone-title;
             topic-pressed => {
                 root.topic-pressed();
             }

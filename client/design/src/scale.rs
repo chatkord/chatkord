@@ -639,6 +639,10 @@ listed! {
         QuickAction,
         /// A tab's words in that sheet: 16/24 500.
         SheetTab,
+        /// A group's heading over a conversation's people in that sheet: 14/20 600.
+        SheetGroup,
+        /// A person's name on a conversation's people in that sheet: 16/24 500.
+        SheetPerson,
         /// The ALT badge on a picture: 0.55rem (8.8) at 600, on a line of 12.
         AltBadge,
         /// The "Spoiler" pill on a tile in the composer: 15 at 600, on a line of 18.
@@ -665,7 +669,8 @@ impl TypeStyle {
             TypeStyle::ChannelSheetName => 18.0,
             TypeStyle::ChannelSheetLine => 14.0,
             TypeStyle::QuickAction => 11.0,
-            TypeStyle::SheetTab => 16.0,
+            TypeStyle::SheetTab | TypeStyle::SheetPerson => 16.0,
+            TypeStyle::SheetGroup => 14.0,
             TypeStyle::SpoilerPill => 15.0,
             TypeStyle::Badge => 10.0,
             TypeStyle::SeatName => 13.0,
@@ -781,7 +786,8 @@ impl TypeStyle {
             TypeStyle::ChannelSheetName => 28.0,
             TypeStyle::ChannelSheetLine => 20.0,
             TypeStyle::QuickAction => 16.0,
-            TypeStyle::SheetTab => 24.0,
+            TypeStyle::SheetTab | TypeStyle::SheetPerson => 24.0,
+            TypeStyle::SheetGroup => 20.0,
             TypeStyle::SpoilerPill => 18.0,
             TypeStyle::Badge => 10.0,
             TypeStyle::SeatName => 20.0,
@@ -889,6 +895,7 @@ impl TypeStyle {
             | TypeStyle::SuggestTitle
             | TypeStyle::QuickAction
             | TypeStyle::SheetTab
+            | TypeStyle::SheetPerson
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -928,6 +935,7 @@ impl TypeStyle {
             | TypeStyle::QuickHeading
             | TypeStyle::QuickSheetHeading
             | TypeStyle::ChannelSheetName
+            | TypeStyle::SheetGroup
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -1054,6 +1062,8 @@ impl TypeStyle {
             | TypeStyle::ChannelSheetLine
             | TypeStyle::QuickAction
             | TypeStyle::SheetTab
+            | TypeStyle::SheetGroup
+            | TypeStyle::SheetPerson
             | TypeStyle::ProfileInitials => Face::Sans,
         }
     }
@@ -2494,6 +2504,8 @@ crate::sized! {
     pub const SHEET_CLOSE_INSET: f32 = 12.0;
     /// The room each side of a channel sheet's tab's words.
     pub const CHANNEL_SHEET_TAB_SIDE: f32 = 16.0;
+    /// A person's row on a conversation's mobile sheet: their picture 40 and 16 above and under it.
+    pub const SHEET_PERSON_ROW: f32 = 72.0;
     /// The room above the note's sheet, which stands as tall as the window less this: 2.125rem.
     pub const NOTE_SHEET_TOP_GAP: f32 = 34.0;
     /// The room under and over a mobile sheet's title row.

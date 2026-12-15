@@ -5,6 +5,7 @@ import { Icons } from "@tokens/icons.slint";
 import { Opens } from "../components/opens.slint";
 import { ToolButton } from "../components/tool_button.slint";
 import { HeaderSearch } from "search.slint";
+import { Frame } from "frame.slint";
 
 /// The controls at a header's end as Rust says them.
 export struct ControlsView {
@@ -152,6 +153,7 @@ export component ServerTools inherits HorizontalLayout {
     in property <length> room;
     spacing: HeaderEnd.gap;
     HeaderSearch {
+        mobile: Frame.view.mobile;
         room: root.room;
         slots: HeaderControls.view.call ? 4 : 1;
     }

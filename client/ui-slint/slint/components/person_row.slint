@@ -32,6 +32,8 @@ export component PersonRow inherits ListRow {
     in property <bool> crowned;
     /// What the crown says while the pointer rests on it.
     in property <string> crown-tip;
+    /// Words after their name in the faint ink, such as that the row is the account's own; empty for none.
+    in property <string> after;
     /// How far the row's content is set in past the row's own room, which a person listed under a channel is.
     in property <length> indent: 0;
 
@@ -68,6 +70,14 @@ export component PersonRow inherits ListRow {
                 color: name-tone;
                 wrap: no-wrap;
                 overflow: elide;
+                horizontal-stretch: root.crowned || root.after != "" ? 0 : 1;
+                accessible-role: none;
+            }
+            if root.after != "": Label {
+                text: root.after;
+                look: Type.body;
+                color: Colors.content-tertiary;
+                wrap: no-wrap;
                 horizontal-stretch: root.crowned ? 0 : 1;
                 accessible-role: none;
             }

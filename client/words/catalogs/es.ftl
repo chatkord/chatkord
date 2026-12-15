@@ -1823,3 +1823,4 @@ channel-details-sections = Secciones de los detalles del canal
 expand-channel-topic = Expandir el tema del canal
 collapse-channel-topic = Contraer el tema del canal
 text-channel = Canal de texto
+you-marked = (tú)

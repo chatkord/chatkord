@@ -35,6 +35,8 @@ pub(super) struct Placed {
     pub(super) members: RefCell<super::members::Kept>,
     /// The menus.
     pub(super) menus: RefCell<super::menus::Kept>,
+    /// A phone's channel or conversation sheet.
+    pub(super) details: RefCell<super::details::Kept>,
 }
 
 impl Placed {
@@ -50,6 +52,7 @@ impl Placed {
             chat: RefCell::new(super::place_chat::Kept::new()),
             members: RefCell::new(super::members::Kept::new()),
             menus: RefCell::new(super::menus::Kept::new()),
+            details: RefCell::new(super::details::Kept::new()),
         }
     }
 }

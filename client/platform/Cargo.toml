@@ -105,5 +105,9 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# A session bus of the test's own, two ends of one socket, for what is told on it.
+zbus = { workspace = true, features = ["async-io", "p2p"] }
+
 [lints]
 workspace = true

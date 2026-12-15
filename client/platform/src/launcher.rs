@@ -4,7 +4,8 @@
 //! it. An entry something else made (a package, the tree's `scripts/desktop-entry.sh`) is left as it is; `forget` takes
 //! this one away. Its `TryExec` names the file too, so a launcher hides the entry once the file is gone, and the
 //! autostart entry the same file made follows it. Nothing is written under `DESKTOPINTEGRATION`, which an AppImage
-//! integration tool sets, as it makes the entries itself.
+//! integration tool sets, as it makes the entries itself. A start that replaced an icon tells the desktop's icon
+//! loader, which would show the one it read before until the session ends.
 //!
 //! On Windows the setup's Start Menu shortcut is the entry, and each start names the process by the id that shortcut
 //! carries, so the taskbar files the window under it and a toast is the program's.
@@ -16,6 +17,8 @@ use crate::Unavailable;
 #[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "linux")]
+mod icons;
 #[cfg(target_os = "linux")]
 mod unity;
 
@@ -45,7 +48,10 @@ pub fn keep(platform: &crate::Platform) -> Result<(), Unavailable> {
         let Some(image) = image(std::env::var_os("APPIMAGE"), std::env::var_os("DESKTOPINTEGRATION").as_deref()) else {
             return Ok(());
         };
-        keep_in(&data().ok_or(Unavailable)?, &image)?;
+        if keep_in(&data().ok_or(Unavailable)?, &image)? == IconFiles::Replaced {
+            // A desktop with no session bus has no icon loader to tell.
+            let _ = icons::changed();
+        }
         crate::startup::follow(platform.config().ok_or(Unavailable)?, &image)
     }
     #[cfg(windows)]
@@ -167,30 +173,43 @@ fn found(data: &Path) -> Result<Found, Unavailable> {
     }
 }
 
+/// What a start did to the icon files the desktop reads.
 #[cfg(target_os = "linux")]
-fn keep_in(data: &Path, image: &Path) -> Result<(), Unavailable> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IconFiles {
+    /// Each already held this build's icon.
+    Held,
+    /// At least one was written.
+    Replaced,
+}
+
+#[cfg(target_os = "linux")]
+fn keep_in(data: &Path, image: &Path) -> Result<IconFiles, Unavailable> {
     let wanted = crate::startup::entry(image, None) + crate::startup::MARK + "\n";
     let entry = match found(data)? {
-        Found::Another => return Ok(()),
+        Found::Another => return Ok(IconFiles::Held),
         Found::Ours(entry) => Some(entry),
         Found::None => None,
     };
+    let mut icons = IconFiles::Held;
     for (side, png) in ICONS {
-        keep_file(&icon_path(data, side), png)?;
+        if keep_file(&icon_path(data, side), png)? == IconFiles::Replaced {
+            icons = IconFiles::Replaced;
+        }
     }
-    if entry.as_deref() == Some(wanted.as_str()) {
-        return Ok(());
+    if entry.as_deref() != Some(wanted.as_str()) {
+        crate::startup::replace(&entry_path(data), wanted.as_bytes())?;
     }
-    crate::startup::replace(&entry_path(data), wanted.as_bytes())
+    Ok(icons)
 }
 
 /// Leaves `path` alone when it already holds `bytes`, so a start that changes nothing leaves the desktop no folder
 /// change to reread.
 #[cfg(target_os = "linux")]
-fn keep_file(path: &Path, bytes: &[u8]) -> Result<(), Unavailable> {
+fn keep_file(path: &Path, bytes: &[u8]) -> Result<IconFiles, Unavailable> {
     match std::fs::read(path) {
-        Ok(held) if held == bytes => Ok(()),
-        _ => crate::startup::replace(path, bytes),
+        Ok(held) if held == bytes => Ok(IconFiles::Held),
+        _ => crate::startup::replace(path, bytes).map(|()| IconFiles::Replaced),
     }
 }
 
@@ -259,11 +278,12 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let data = Scratch::new("launcher-icons");
         let image = Path::new("/home/x/Applications/Chatkord.AppImage");
-        keep_in(&data, image).unwrap();
+        assert_eq!(keep_in(&data, image).unwrap(), IconFiles::Replaced, "none were there");
+        assert_eq!(keep_in(&data, image).unwrap(), IconFiles::Held, "each was this build's");
         std::fs::write(icon_path(&data, 48), b"an older build's icon").unwrap();
         let kept = icon_path(&data, 64);
         let was = std::fs::metadata(&kept).unwrap().ino();
-        keep_in(&data, image).unwrap();
+        assert_eq!(keep_in(&data, image).unwrap(), IconFiles::Replaced);
         assert!(ICONS.iter().all(|(side, png)| std::fs::read(icon_path(&data, *side)).unwrap() == *png));
         assert_eq!(std::fs::metadata(&kept).unwrap().ino(), was, "rewritten though it was the same");
     }

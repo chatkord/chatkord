@@ -227,7 +227,7 @@ fn the_toolbar_is_the_reference_in_each_state_in_both_schemes() {
     let (window, owls) = channel();
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
     let at = |message| WindowMessage::At(owls, PlaceMessage::Search(message));
-    let magnifier = along(&drawn).pop().expect("the search");
+    let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     crate::common::click(&drawn, control(&drawn, BUTTON, &magnifier).centre);
     crate::common::go(&mut drawn, at(screens::SearchMessage::Type("from:ada dice".into())));
     check(&mut drawn, "header-toolbar-compact-open");
@@ -312,7 +312,7 @@ fn the_topic_opens_whole_in_a_dialog_titled_by_its_channel() {
 fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_focused_or_holds_text() {
     let (window, owls) = channel();
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
-    let magnifier = along(&drawn).pop().expect("the search");
+    let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     let field = |drawn: &Drawn| {
         crate::common::every(drawn, FIELD)
             .into_iter()
@@ -321,7 +321,8 @@ fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_foc
     };
     assert_eq!(field(&drawn), 0, "the magnifier alone");
     let button = control(&drawn, BUTTON, &magnifier);
-    assert!(pressed(&drawn, BUTTON, &magnifier).is_empty(), "the field opens in the header alone");
+    let sent = pressed(&drawn, BUTTON, &magnifier);
+    assert!(sent.is_empty(), "the field opens in the header alone: {sent:?}");
     crate::common::settle(&mut drawn);
     let field = control(&drawn, FIELD, &magnifier);
     assert!(focus_on(&drawn, FIELD, &magnifier));
@@ -352,7 +353,7 @@ fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_foc
 fn ctrl_f_where_no_field_is_shown_leaves_no_focus_for_a_field_shown_later() {
     let (window, owls) = channel();
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
-    let magnifier = along(&drawn).pop().expect("the search");
+    let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     let page = |message| WindowMessage::At(owls, PlaceMessage::Page(message));
     crate::common::go(&mut drawn, page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
     crate::common::chord(&drawn, Key::Control, "f");
@@ -379,7 +380,7 @@ fn suggesting_after(text: &str, size: PhysicalSize, searches: &[&str]) -> (Drawn
     let mut window = window.searching(std::collections::BTreeMap::from([(server, histories)]));
     harness::people_listed(&mut window, &clock(), owls);
     let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, size);
-    let label = along(&drawn).pop().expect("the search");
+    let label = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     if crate::common::all(&drawn, FIELD, &label).is_empty() {
         crate::common::click(&drawn, control(&drawn, BUTTON, &label).centre);
     } else {
@@ -541,19 +542,24 @@ fn a_press_on_a_recent_search_puts_it_in_the_field_and_asks_it_and_clear_forgets
 
 /// Ada's server with Home showing her conversation with Bo, wide.
 fn conversing() -> (Drawn, PlaceId) {
+    conversing_in(WIDE)
+}
+
+/// The same in a room `size`.
+fn conversing_in(size: PhysicalSize) -> (Drawn, PlaceId) {
     let (mut window, owls) = channel();
     let told = harness::conversation_wire("c-bo", Some("bo"), true);
     harness::conversation_told(&mut window, &clock(), owls, told);
     window.update(WindowMessage::Home, clock().at());
     let bo = terms::ConversationId::parse("c-bo").expect("an id");
     window.update(WindowMessage::HomeOpen(owls, bo), clock().at());
-    (crate::common::drawn_in(window, design::Scheme::Dark, WIDE), owls)
+    (crate::common::drawn_in(window, design::Scheme::Dark, size), owls)
 }
 
 #[test]
 fn a_conversations_header_has_the_search_field_and_enter_opens_the_results_column_beside_it() {
     let (mut drawn, owls) = conversing();
-    let label = along(&drawn).pop().expect("the search");
+    let label = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     assert_eq!(crate::common::all(&drawn, FIELD, &label).len(), 1, "the field stands in the conversation's header");
     let at = |message| WindowMessage::At(owls, PlaceMessage::HomeSearch(message));
     crate::common::go(&mut drawn, at(screens::SearchMessage::Type("dice".into())));
@@ -568,4 +574,67 @@ fn a_conversations_header_has_the_search_field_and_enter_opens_the_results_colum
     crate::common::go(&mut drawn, at(answered));
     crate::common::settle(&mut drawn);
     part_both(&mut drawn, &Part::component("SearchColumn"), "app-search-conversation");
+}
+
+/// A phone's room, where the header is the mobile one.
+const PHONE: PhysicalSize = PhysicalSize::new(390, 844);
+
+#[test]
+fn a_phones_header_is_a_64_box_with_the_title_as_one_button_and_40_round_buttons_and_is_the_reference() {
+    let (window, owls) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PHONE);
+    let title = control(&drawn, BUTTON, "Open channel details for general");
+    assert!(
+        title.at.y >= 0.0 && title.at.y + title.size.height <= design::PANE_HEADER_HEIGHT_MOBILE,
+        "{:?} {:?}",
+        title.at,
+        title.size
+    );
+    let names = along(&drawn);
+    for name in ["Add to favorites", "Threads"] {
+        assert!(names.iter().any(|found| found == name), "{name}: {names:?}");
+        let button = control(&drawn, BUTTON, name);
+        assert_eq!((button.size.width, button.size.height), (design::ROUND_TOOL, design::ROUND_TOOL), "{name}");
+        assert!((button.centre.y - design::PANE_HEADER_HEIGHT_MOBILE / 2.0).abs() < 1.0, "{name}: centred in the box");
+    }
+    let search = names.iter().find(|name| name.starts_with("Search")).expect("the search");
+    assert_eq!(control(&drawn, BUTTON, search).size.width, design::ROUND_TOOL, "the search is a round button too");
+    for gone in ["Notification settings", "Pinned messages", "Hide members", "Show members"] {
+        assert!(!names.iter().any(|found| found == gone), "{gone} is in the details, not the header");
+    }
+    let part = Part::control(BUTTON, "Open channel details for general").span(Part::control(BUTTON, search));
+    part_both(&mut drawn, &part, "header-mobile");
+    drop(said(&drawn));
+    crate::common::click(&drawn, title.centre);
+    let sent = said(&drawn);
+    assert!(
+        sent.iter().any(|said| matches!(said, WindowMessage::Details(id, Pane::Content) if *id == owls)),
+        "{sent:?}"
+    );
+    crate::common::go(&mut drawn, WindowMessage::Details(owls, Pane::Content));
+    let pins = control(&drawn, AccessibleRole::ListItem, &words_of(words::Phrase::PinnedMessages));
+    assert!(pins.at.y >= design::PANE_HEADER_HEIGHT_MOBILE, "the details hang under the header: {:?}", pins.at);
+    crate::common::go(&mut drawn, WindowMessage::MorePick(owls, Pane::Content, Slot::Pins));
+    let panel = crate::common::part(&drawn, "Pins");
+    assert!(panel.at.y >= design::PANE_HEADER_HEIGHT_MOBILE, "the pins open under the header: {:?}", panel.at);
+    let x = |name: &str| control(&drawn, BUTTON, name).at.x;
+    assert!(
+        x("Add to favorites") < x("Threads") && x("Threads") < x(search),
+        "the star, threads, the search: {names:?}"
+    );
+}
+
+#[test]
+fn a_phones_conversation_title_is_the_persons_picture_and_name_named_for_the_direct_message() {
+    let (mut drawn, owls) = conversing_in(PHONE);
+    let names = along(&drawn);
+    let title = names.iter().find(|name| name.starts_with("Open direct message details for ")).expect("the title");
+    assert!(!title.ends_with("for "), "it names the person: {title}");
+    let button = control(&drawn, BUTTON, title);
+    assert!(button.size.height >= 32.0, "the picture is 32: {:?}", button.size);
+    drop(said(&drawn));
+    crate::common::click(&drawn, button.centre);
+    let sent = said(&drawn);
+    assert!(sent.iter().any(|said| matches!(said, WindowMessage::Details(id, Pane::Home) if *id == owls)), "{sent:?}");
+    part_both(&mut drawn, &Part::control(BUTTON, title), "header-mobile-conversation");
 }

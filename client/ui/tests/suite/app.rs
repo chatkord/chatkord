@@ -3341,11 +3341,11 @@ fn a_folded_header_holds_the_same_buttons_with_the_search_as_its_magnifier() {
     let general = harness::channel_id(harness::GENERAL);
     say(&mut drawn, id, PlaceMessage::Discussion(screens::DiscussionMessage::Open(general)));
     let found = named_along_the_top(&drawn, folded);
-    assert!(searching(&found, 2), "{found:?}");
+    assert!(searching(&found, 3), "{found:?}");
     assert_eq!(
-        [&found[..2], &found[3..]].concat(),
-        [channels.as_str(), threads.as_str(), more.as_str()],
-        "a text channel: Channels, threads, the search, then More options for the pins, bell, members and star"
+        [&found[..3], &found[4..]].concat(),
+        [channels.as_str(), "Open channel details for general", threads.as_str(), more.as_str()],
+        "a text channel: Channels, the title, threads, the search, then More options for the pins, bell and members"
     );
     at_the_edges(&drawn, "a text channel");
     say(&mut drawn, id, PlaceMessage::Talk(screens::TalkMessage::Show(screens::Roll::Threads)));
@@ -3358,7 +3358,7 @@ fn a_folded_header_holds_the_same_buttons_with_the_search_as_its_magnifier() {
 #[test]
 fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
     let folded = PhysicalSize::new(360, 326);
-    let header = design::PANE_HEADER_HEIGHT;
+    let header = design::PANE_HEADER_HEIGHT_MOBILE;
     let (window, id) = in_lounge_with_search();
     let mut drawn = sized(window, folded, false);
     let general = harness::channel_id(harness::GENERAL);
@@ -3395,7 +3395,10 @@ fn folded_the_members_column_opens_under_the_header_which_stays_the_screens() {
         "More options, which holds the toggle here, live: {pressed:?}"
     );
     let pressed = sent_at(&drawn, LogicalPosition::new(folded.width as f32 / 3.0, header / 2.0));
-    assert!(pressed.is_empty(), "the header's name: nothing, the column stays: {pressed:?}");
+    assert!(
+        matches!(&pressed[..], [WindowMessage::Details(_, screens::Pane::Content)]),
+        "the header's title opens the details: {pressed:?}"
+    );
     let pressed = sent_at(&drawn, LogicalPosition::new(2.0, 120.0));
     assert!(matches!(&pressed[..], [WindowMessage::CloseMembers]), "the scrim: {pressed:?}");
 }

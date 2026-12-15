@@ -1591,6 +1591,10 @@ unmute-channel = Unmute channel
 use-server-default = Use server default
 # A channel's row in the list, for a reader of the screen.
 channel-unread = { $channel }, unread
+# The name of a channel's title button on a phone: it opens the channel's details.
+channel-details = Open channel details for { $channel }
+# The same for a conversation's title button.
+direct-message-details = Open direct message details for { $person }
 unread-count = { $line }, { $count ->
     [one] 1 unread
    *[other] { $count } unread

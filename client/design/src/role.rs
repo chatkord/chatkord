@@ -328,6 +328,9 @@ listed! {
         SwitcherBadge,
         /// The ground of the round button that opens the switcher at the mobile shape.
         SwitcherOpener,
+        /// The ground of a phone header's round button under a pointer or a finger: the tertiary surface with a tenth of
+        /// the primary text over it.
+        RoundToolHover,
         /// A category's heading in the channel list at rest: text-tertiary-muted in dark, text-primary in light.
         HeadingRest,
         /// The dimming atop a server's banner, under the header's name: black at 30 %.

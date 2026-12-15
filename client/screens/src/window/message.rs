@@ -164,6 +164,8 @@ pub enum Message {
     Tool(PlaceId, place::Pane, place::Slot),
     /// A header's More options pressed: the menu of the buttons it has no room for opens.
     MoreMenu(PlaceId, place::Pane),
+    /// A phone header's title pressed: the pane's, whose channel or conversation opens its details.
+    Details(PlaceId, place::Pane),
     /// An entry of the More options menu.
     MorePick(PlaceId, place::Pane, place::Slot),
     /// An item of a channel's or a category's menu.

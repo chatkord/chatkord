@@ -45,6 +45,8 @@ export enum ToolKind {
     pins,
     /// More options.
     more,
+    /// A phone header's title: the details of the channel or conversation it names.
+    details,
 }
 
 /// Which of a place's discussions a pane shows.
@@ -117,6 +119,10 @@ export struct HeaderView {
     members: string,
     /// Whether the members column shows.
     members-open: bool,
+    /// Whether the window has the mobile shape: round filled buttons, a taller box.
+    mobile: bool,
+    /// The title's name as one button that opens the details of what it names; empty where the title is no button.
+    details: string,
     /// The More options button's name, which stands where a button's room is given up; empty for none.
     more: string,
     /// Whether its menu is open.
@@ -618,6 +624,12 @@ component Header inherits PaneHeader {
     face: header.face;
     topic: header.topic;
     topic-ground: Colors.surface-base;
+    mobile: header.mobile;
+    details: header.details;
+    details-pressed => {
+        Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+        Chat.tool(slot, ToolKind.details);
+    }
     topic-pressed => {
         Chat.topic(slot);
     }
@@ -640,7 +652,18 @@ component Header inherits PaneHeader {
         + (header.star != "" ? 1 : 0) + (header.members != "" ? 1 : 0) + (header.more != "" ? 1 : 0);
     end: HeaderEnd.edge;
     tools-gap: HeaderEnd.gap;
+    // A phone's header leads with the star.
+    if header.star != "" && header.mobile: ToolButton {
+        filled: header.mobile;
+        text: header.star;
+        icon: header.star-set ? Icons.star-fill : Icons.star-bold;
+        selected: header.star-set;
+        clicked => {
+            Chat.tool(slot, ToolKind.star);
+        }
+    }
     if header.follow != "": ToolButton {
+        filled: header.mobile;
         text: header.follow;
         icon: header.following ? Icons.bell-slash : Icons.bell;
         selected: header.following;
@@ -649,6 +672,7 @@ component Header inherits PaneHeader {
         }
     }
     if header.bell != "": ToolButton {
+        filled: header.mobile;
         text: header.bell;
         icon: header.bell-muted ? Icons.bell-slash : Icons.bell;
         selected: header.bell-muted;
@@ -659,6 +683,7 @@ component Header inherits PaneHeader {
         }
     }
     if header.threads != "": ToolButton {
+        filled: header.mobile;
         text: header.threads;
         icon: Icons.chats;
         clicked => {
@@ -666,6 +691,7 @@ component Header inherits PaneHeader {
         }
     }
     if header.pins != "": ToolButton {
+        filled: header.mobile;
         text: header.pins;
         icon: Icons.push-pin;
         selected: header.pins-open;
@@ -674,7 +700,8 @@ component Header inherits PaneHeader {
             Chat.tool(slot, ToolKind.pins);
         }
     }
-    if header.star != "": ToolButton {
+    if header.star != "" && !header.mobile: ToolButton {
+        filled: header.mobile;
         text: header.star;
         icon: header.star-set ? Icons.star-fill : Icons.star-bold;
         selected: header.star-set;
@@ -683,6 +710,7 @@ component Header inherits PaneHeader {
         }
     }
     if header.members != "": ToolButton {
+        filled: header.mobile;
         text: header.members;
         icon: Icons.users;
         selected: header.members-open;
@@ -691,10 +719,12 @@ component Header inherits PaneHeader {
         }
     }
     if header.search: HeaderSearch {
+        mobile: header.mobile;
         room: root.width;
         slots: root.slots;
     }
     if header.more != "": ToolButton {
+        filled: header.mobile;
         text: header.more;
         icon: Icons.dots-three-bold;
         opens: header.more-open ? Opens.open : Opens.shut;
@@ -705,6 +735,7 @@ component Header inherits PaneHeader {
         }
     }
     if header.close != "": ToolButton {
+        filled: header.mobile;
         text: header.close;
         icon: Icons.x-bold;
         clicked => {
@@ -2114,7 +2145,7 @@ export component ChatPane inherits Rectangle {
         : slot == DiscussionSlot.home ? Chat.home-place : Chat.call-chat-place;
     background: Colors.surface-base;
     VerticalLayout {
-        Header {
+        header := Header {
             slot: root.slot;
             header: view.header;
             side: view.side;
@@ -2239,9 +2270,9 @@ export component ChatPane inherits Rectangle {
         }
         pins := PopupWindow {
             x: root.width - self.width - view.side;
-            y: Size.pane-header-height;
+            y: header.height;
             width: min(Size.panel-width, root.width - 2 * view.side);
-            height: min(Size.picker-grid-height, root.height - Size.pane-header-height - Size.space-l);
+            height: min(Size.picker-grid-height, root.height - header.height - Size.space-l);
             close-policy: close-on-click-outside;
             // Slint sizes a popup once, as it shows: the panel inside follows its pins, and a press below it is outside.
             TouchArea {

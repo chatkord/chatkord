@@ -498,6 +498,7 @@ impl Window {
             Message::BellMenu(id, channel) => self.open_bell_menu(id, channel),
             Message::Tool(id, pane, slot) => self.tool(id, pane, slot, at),
             Message::MoreMenu(id, pane) => self.open_more_menu(id, pane),
+            Message::Details(id, pane) => self.open_details(id, pane),
             Message::MorePick(id, pane, slot) => self.more_pick(id, pane, slot, at),
             Message::ListPick(id, key, pick) => self.list_pick(id, key, pick, at),
             Message::ListButton(id, key, button) => self.list_button(id, key, button, at),

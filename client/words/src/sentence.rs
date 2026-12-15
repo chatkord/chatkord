@@ -520,6 +520,10 @@ pub enum Sentence {
     UnmuteServer(String),
     /// A channel's row with unread messages, for a reader of the screen: its name.
     ChannelUnread(String),
+    /// A phone header's channel title, a button that opens the channel's details: the channel's name.
+    ChannelDetails(String),
+    /// A phone header's conversation title, a button that opens the conversation's details: the person's name.
+    DirectMessageDetails(String),
     /// The way back from an open conversation or thread to the list it came from: the list's name.
     BackTo(String),
     /// A server's part of Favourites that could not be loaded: the server's name.
@@ -1545,6 +1549,8 @@ impl Words {
                 self.two_typing(TwoTypingValues { first: first.as_str().into(), second: second.as_str().into() })
             }
             Sentence::ChannelUnread(channel) => self.channel_unread(channel.as_str()),
+            Sentence::ChannelDetails(channel) => self.channel_details(channel.as_str()),
+            Sentence::DirectMessageDetails(person) => self.direct_message_details(person.as_str()),
             Sentence::FavouritesUnreachable(server) => self.favourites_unreachable(server.as_str()),
             Sentence::BackTo(place) => self.back_to(place.as_str()),
             Sentence::UnreadCount(line, count) => {

@@ -829,6 +829,14 @@ fn the_composers_box_is_the_designs_58_and_48_on_mobile() {
 }
 
 #[test]
+fn a_phones_header_is_64_high_with_40_round_buttons_that_rise_to_the_tertiary_with_a_tenth_of_the_text() {
+    // The canvas's planned.header.mobile: the box, the buttons, and the pressed fill, 3E3C44 / CBCDD1.
+    assert_eq!((design::PANE_HEADER_HEIGHT_MOBILE, design::ROUND_TOOL), (64.0, 40.0));
+    assert_eq!(design::IconSize::M.px(), 20.0, "the glyph in a round button");
+    assert_eq!((design::IconSize::L.px(), design::IconSize::S.px()), (24.0, 16.0), "the mark, the caret");
+}
+
+#[test]
 fn the_status_popups_distances_the_key_cap_and_the_skeleton_are_the_designs() {
     // A menu margin of 1rem and an expiry popup of 0.375rem; the menu hangs 8 off the status row, which stands 0.75rem
     // inside the card.
@@ -849,6 +857,7 @@ fn the_status_popups_distances_the_key_cap_and_the_skeleton_are_the_designs() {
         (Role::Shell(ShellRole::SwitcherField), "0C0B0E", "EBECEF"),
         (Role::Shell(ShellRole::SwitcherBadge), "2A2730", "DEE0E4"),
         (Role::Shell(ShellRole::SwitcherOpener), "29262F", "DCDEE2"),
+        (Role::Shell(ShellRole::RoundToolHover), "3E3C44", "CBCDD1"),
         // The bar is the accent modifier.
         (Role::Border(Border::Subtle), "C9C5D3@15%", "5C6370@22%"),
     ]);

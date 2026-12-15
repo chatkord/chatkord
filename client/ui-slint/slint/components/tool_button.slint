@@ -20,13 +20,18 @@ export component ToolButton inherits Rectangle {
     in property <bool> enabled: true;
     /// What it opens over the window, and whether that is open now.
     in property <Opens> opens: Opens.none;
+    /// A phone header's button: `Size.round-tool` round on the tertiary surface, its glyph in the primary ink.
+    in property <bool> filled;
     /// Pressed.
     callback clicked();
 
     out property <bool> has-focus: scope.has-focus;
 
-    width: Size.hit-target;
-    height: Size.hit-target;
+    width: filled ? Size.round-tool : Size.hit-target;
+    height: self.width;
+    border-radius: self.height / 2;
+    background: !filled ? transparent
+        : enabled && (touch.has-hover || touch.pressed) ? Colors.shell-round-tool-hover : Colors.surface-tertiary;
     accessible-role: button;
     accessible-label: text;
     accessible-enabled: enabled;
@@ -47,8 +52,8 @@ export component ToolButton inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             source: root.icon;
-            size: Size.icon-l;
-            tint: enabled && (selected || touch.has-hover) ? Colors.content-primary : Colors.content-muted;
+            size: root.filled ? Size.icon-m : Size.icon-l;
+            tint: enabled && (selected || touch.has-hover || root.filled) ? Colors.content-primary : Colors.content-muted;
             animate tint {
                 duration: Motion.reduced ? 0ms : Time.tool-change;
                 easing: ease;

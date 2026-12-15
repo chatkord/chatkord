@@ -50,6 +50,13 @@ impl Window {
 
     /// The buttons of the header of `pane` that its width has no room for, in order.
     pub fn hidden_tools(&self, id: PlaceId, pane: Pane) -> Vec<Slot> {
+        if self.mobile() {
+            let (Some(place), true) = (self.place(id), matches!(pane, Pane::Content | Pane::Home)) else {
+                return Vec::new();
+            };
+            let Some(open) = place.in_pane(pane) else { return Vec::new() };
+            return place.toolbar(open, pane, self.wall()).folded();
+        }
         let (Some(width), Some(place)) = (self.header_width(id, pane), self.place(id)) else { return Vec::new() };
         let Some(open) = place.in_pane(pane) else { return Vec::new() };
         place.toolbar(open, pane, self.wall()).hidden(width)
@@ -84,6 +91,15 @@ impl Window {
             })
             .collect();
         (!items.is_empty()).then_some(MoreMenuView { menu: *menu, title: Phrase::MoreOptions, items })
+    }
+
+    /// A phone header's title pressed: the details of the channel or conversation it names open. Until the details
+    /// have a sheet of their own, they are the More options menu, which holds what the sheet will.
+    pub(super) fn open_details(&mut self, id: PlaceId, pane: Pane) -> Vec<Ask> {
+        if !self.mobile() || !matches!(pane, Pane::Content | Pane::Home) {
+            return Vec::new();
+        }
+        self.open_more_menu(id, pane)
     }
 
     /// The More options menu asked for from the header of `pane`; none opens where it hides nothing.
@@ -164,7 +180,7 @@ mod tests {
     #[test]
     fn the_menu_holds_the_buttons_the_header_gave_up_and_no_other() {
         let mut gave = std::collections::BTreeSet::new();
-        for width in (600..1600).step_by(5) {
+        for width in (640..1600).step_by(5) {
             let (mut window, owls, clock) = at(width as f32);
             let wide = window.header_width(owls, Pane::Content).expect("the content's width");
             let hidden = toolbar(&window).hidden(wide);
@@ -183,7 +199,7 @@ mod tests {
 
     /// A room in which the header hides exactly `count` buttons, the widest one.
     fn hiding(count: usize) -> f32 {
-        (200..2000)
+        (640..2000)
             .rev()
             .map(|width| width as f32)
             .find(|width| {
@@ -221,7 +237,23 @@ mod tests {
 
     #[test]
     fn every_entry_does_what_its_button_does() {
-        let narrow = hiding(5);
+        let all = [
+            (Slot::Threads, Phrase::Threads),
+            (Slot::Pins, Phrase::PinnedMessages),
+            (Slot::Bell, Phrase::NotificationSettings),
+            (Slot::Members, Phrase::ShowMembers),
+            (Slot::Star, Phrase::AddToFavourites),
+        ];
+        // The room that hides most at a desktop's shape, the narrowest the window has.
+        let (gave, narrow) = (640u16..1200)
+            .map(|width| {
+                let (window, owls, _) = at(f32::from(width));
+                (window.hidden_tools(owls, Pane::Content).len(), width)
+            })
+            .max_by_key(|(count, width)| (*count, std::cmp::Reverse(*width)))
+            .map(|(count, width)| (count, f32::from(width)))
+            .expect("rooms");
+        assert!(gave >= 1, "some desktop room hides a button");
         let said = |window: &mut Window, owls, clock: &Clock| {
             window.update(Message::MoreMenu(owls, Pane::Content), clock.at());
             window
@@ -233,17 +265,9 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let (mut window, owls, clock) = at(narrow);
-        assert_eq!(
-            said(&mut window, owls, &clock),
-            [
-                (Slot::Threads, Phrase::Threads),
-                (Slot::Pins, Phrase::PinnedMessages),
-                (Slot::Bell, Phrase::NotificationSettings),
-                (Slot::Members, Phrase::ShowMembers),
-                (Slot::Star, Phrase::AddToFavourites),
-            ]
-        );
-        for slot in [Slot::Pins, Slot::Members, Slot::Star, Slot::Threads, Slot::Bell] {
+        assert_eq!(said(&mut window, owls, &clock), all[5 - gave..]);
+        for (slot, _) in &all[5 - gave..] {
+            let slot = *slot;
             let (mut by_menu, owls, clock) = at(narrow);
             let (mut by_button, _, _) = at(narrow);
             by_menu.update(Message::MoreMenu(owls, Pane::Content), clock.at());
@@ -269,6 +293,33 @@ mod tests {
         assert!(window.open().and_then(|place| place.discussion()).is_some_and(|open| open.pins.is_some()));
         window.update(Message::Tool(owls, Pane::Content, Slot::Bell), clock.at());
         assert!(window.list_menu().is_some_and(|open| open.menu.bell), "the bell opens the notify items");
+    }
+
+    /// Ada in #general at a phone's width, where the header holds the star, threads and search alone.
+    fn on_a_phone() -> (Window, PlaceId, Clock) {
+        let (mut window, owls, clock) = at(390.0);
+        window.set_input(crate::viewport::Input::Touch);
+        window.update(Message::Input, clock.at());
+        (window, owls, clock)
+    }
+
+    #[test]
+    fn a_phones_header_holds_the_star_and_threads_and_gives_the_rest_to_the_details() {
+        let (window, owls, _) = on_a_phone();
+        assert!(window.mobile());
+        assert_eq!(window.hidden_tools(owls, Pane::Content), [Slot::Pins, Slot::Bell, Slot::Members]);
+    }
+
+    #[test]
+    fn a_phones_title_opens_the_details_which_are_the_menu_until_the_sheet_stands_and_a_desktops_does_nothing() {
+        let (mut window, owls, clock) = on_a_phone();
+        window.update(Message::Details(owls, Pane::Content), clock.at());
+        let menu = window.more_menu().expect("the details open");
+        let slots: Vec<Slot> = menu.items.iter().map(|item| item.slot).collect();
+        assert_eq!(slots, [Slot::Pins, Slot::Bell, Slot::Members]);
+        let (mut desk, owls, clock) = at(1200.0);
+        desk.update(Message::Details(owls, Pane::Content), clock.at());
+        assert_eq!(desk.more_menu(), None, "the title is a button on a phone only");
     }
 
     #[test]

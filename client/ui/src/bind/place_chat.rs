@@ -263,6 +263,8 @@ fn header(
         },
         members_open: around.members,
         more: if hidden.is_empty() { SharedString::default() } else { text(Phrase::MoreOptions) },
+        mobile: window.mobile(),
+        details: SharedString::default(),
         more_open: window.more_menu().is_some_and(|menu| menu.menu.place == place.id() && menu.menu.pane == pane),
     };
     hold.back_closes_thread = false;
@@ -291,8 +293,16 @@ fn header(
                 &mut held.pictures.borrow_mut(),
             );
             header.kind = HeaderKind::Person;
+            let phone = window.mobile() && matches!(pane, Pane::Content | Pane::Home);
+            if phone {
+                header.details = said(words.say(&Sentence::DirectMessageDetails(name.clone())));
+            }
+            let status = user_id
+                .as_ref()
+                .filter(|_| phone)
+                .map(|user_id| screens::StatusWord::of(place.directory().presence(user_id)));
             header.title = said(name);
-            header.face = face(avatar, None);
+            header.face = face(avatar, status);
             header.back = list_back;
         }
         (pane, Title::Thread { channel }) => {
@@ -318,12 +328,14 @@ fn header(
                 if matches!(pane, Pane::Content | Pane::Home) { channels } else { SharedString::default() };
         }
         (_, Title::Channel(name)) => {
-            header.title = said(name);
+            header.title = said(name.clone());
             let private = open.owner.channel().and_then(|channel| place.private_line(channel)).is_some();
             header.locked = private;
             header.locked_label = text(Phrase::PrivateMark);
             header.back = list_back;
-            if pane == Pane::Content {
+            if window.mobile() && pane == Pane::Content {
+                header.details = said(words.say(&Sentence::ChannelDetails(name.clone())));
+            } else if pane == Pane::Content {
                 header.topic = place.topic_line(open).map(SharedString::from).unwrap_or_default();
             }
         }
@@ -1474,6 +1486,7 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         let Some((id, pane)) = at(&kept, slot, |id, pane, _| Some((id, pane))) else { return };
         sent(match kind {
             ToolKind::More => WindowMessage::MoreMenu(id, pane),
+            ToolKind::Details => WindowMessage::Details(id, pane),
             ToolKind::Threads => WindowMessage::Tool(id, pane, Slot::Threads),
             ToolKind::Pins => WindowMessage::Tool(id, pane, Slot::Pins),
             ToolKind::Bell => WindowMessage::Tool(id, pane, Slot::Bell),

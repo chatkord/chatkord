@@ -1536,6 +1536,10 @@ crate::sized! {
     pub const SETTINGS_MOBILE_PAGE_MOST: f32 = 696.0;
     /// The pane's header (the server's name) and the content's header.
     pub const PANE_HEADER_HEIGHT: f32 = 56.0;
+    /// The content header's height at the mobile shape.
+    pub const PANE_HEADER_HEIGHT_MOBILE: f32 = 64.0;
+    /// A phone header's round filled button.
+    pub const ROUND_TOOL: f32 = 40.0;
     /// The height of a settings card's header, beside the page's list.
     pub const SETTINGS_HEADER_HEIGHT: f32 = 60.0;
     /// The same where the card is the whole window and the header is narrower.

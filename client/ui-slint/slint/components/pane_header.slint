@@ -14,6 +14,7 @@ import { Face, FaceView } from "place/person_face.slint";
 component PaneLead inherits HorizontalLayout {
     in property <string> channels-name;
     in property <string> back-name;
+    in property <bool> mobile;
     callback channels();
     callback back();
     spacing: Size.space-m - Size.space-xxs;
@@ -28,7 +29,7 @@ component PaneLead inherits HorizontalLayout {
     if back-name != "": IconButton {
         text: back-name;
         icon: Icons.arrow-left-bold;
-        glyph-size: Size.icon-bar;
+        glyph-size: root.mobile ? Size.icon-l : Size.icon-bar;
         clicked => {
             root.back();
         }
@@ -108,6 +109,81 @@ component HeaderTopic inherits HorizontalLayout {
     }
 }
 
+/// A phone header's title as one button: the mark or the person's picture, the name, and a caret that says it opens.
+component DetailsTitle inherits Rectangle {
+    in property <string> name;
+    in property <string> title;
+    in property <image> glyph;
+    in property <string> glyph-label;
+    in property <FaceView> face;
+    in property <bool> pictured;
+    in property <brush> tint;
+    callback pressed();
+
+    horizontal-stretch: 1;
+    min-width: 0;
+    preferred-width: line.preferred-width;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => {
+        root.pressed();
+    }
+    forward-focus: scope;
+    line := HorizontalLayout {
+        alignment: start;
+        spacing: Size.space-m;
+        if pictured: Face {
+            y: (parent.height - self.height) / 2;
+            view: face;
+            size: AvatarSize.m;
+            ground: Colors.surface-base;
+        }
+        if glyph.width > 0: Icon {
+            y: (parent.height - self.height) / 2;
+            source: glyph;
+            size: Size.icon-l;
+            tint: Colors.content-muted;
+        }
+        HorizontalLayout {
+            spacing: Size.space-xs;
+            Label {
+                text: title;
+                look: Type.header-title;
+                color: root.tint;
+                wrap: no-wrap;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: Icons.caret-right-bold;
+                size: Size.icon-s;
+                tint: Colors.content-muted;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.pressed();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.pressed();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: Size.radius-s;
+    }
+}
+
 /// A pane header's glyph or picture, and its title over its subtitle.
 component PaneTitle inherits HorizontalLayout {
     in property <string> title;
@@ -122,29 +198,43 @@ component PaneTitle inherits HorizontalLayout {
     in property <brush> shadow: transparent;
     in property <string> topic;
     in property <color> topic-ground;
+    /// The name of a title that is one button, as a phone header has it; empty for a plain title.
+    in property <string> details;
     callback topic-pressed();
+    callback details-pressed();
 
     horizontal-stretch: 1;
     spacing: root.gap;
     cross-axis-alignment: center;
-    if pictured: Face {
+    if details != "": DetailsTitle {
+        name: root.details;
+        title: root.title;
+        glyph: root.glyph;
+        face: root.face;
+        pictured: root.pictured;
+        tint: root.tint;
+        pressed => {
+            root.details-pressed();
+        }
+    }
+    if pictured && details == "": Face {
         view: face;
         size: AvatarSize.s;
         ground: Colors.surface-chrome;
     }
-    if glyph.width > 0 && glyph-label != "": Icon {
+    if glyph.width > 0 && glyph-label != "" && details == "": Icon {
         source: glyph;
         size: Size.icon-s;
         tint: Colors.content-muted;
         accessible-role: image;
         accessible-label: glyph-label;
     }
-    if glyph.width > 0 && glyph-label == "": Icon {
+    if glyph.width > 0 && glyph-label == "" && details == "": Icon {
         source: glyph;
         size: Size.icon-s;
         tint: Colors.content-muted;
     }
-    HorizontalLayout {
+    if details == "": HorizontalLayout {
     horizontal-stretch: 1;
     VerticalLayout {
         alignment: center;
@@ -241,8 +331,15 @@ export component PaneHeader inherits Rectangle {
     in property <string> topic;
     /// The ground the header stands on, which a cut topic fades into.
     in property <color> topic-ground: Colors.surface-base;
+    /// The name of a title that is one button, as a phone header has it, which opens the details of what it names;
+    /// empty for a plain title.
+    in property <string> details;
+    /// Whether the window has the mobile shape: a taller box, its way back a larger glyph.
+    in property <bool> mobile;
     /// The topic pressed, or Enter or Space on it.
     callback topic-pressed();
+    /// The title pressed where it is a button.
+    callback details-pressed();
     /// The folded pane's button pressed.
     callback channels();
     /// The way back pressed.
@@ -250,7 +347,7 @@ export component PaneHeader inherits Rectangle {
 
     property <bool> leads: channels-name != "" || back-name != "";
 
-    height: Size.pane-header-height;
+    height: mobile ? Size.pane-header-height-mobile : Size.pane-header-height;
     accessible-role: AccessibleRole.groupbox;
     accessible-label: title;
 
@@ -265,6 +362,7 @@ export component PaneHeader inherits Rectangle {
         // Its conditional parts live in components of their own: this one is copied into each use for its children,
         // and each condition in it with them.
         if leads: PaneLead {
+            mobile: root.mobile;
             channels-name: root.channels-name;
             back-name: root.back-name;
             channels => {
@@ -287,8 +385,12 @@ export component PaneHeader inherits Rectangle {
             shadow: root.title-shadow;
             topic: root.topic;
             topic-ground: root.topic-ground;
+            details: root.details;
             topic-pressed => {
                 root.topic-pressed();
+            }
+            details-pressed => {
+                root.details-pressed();
             }
         }
         HorizontalLayout {

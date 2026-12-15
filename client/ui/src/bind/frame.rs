@@ -86,6 +86,7 @@ fn view(window: &Window, room: Room, zoom: f32) -> FrameView {
         home,
         favourites: window.favourites_shown(),
         you: window.tabs().is_some_and(|tabs| tabs.chosen == Tab::You),
+        mobile: window.mobile(),
         bottom: frame.bottom.unwrap_or(0.0) * zoom,
         panel: panel.is_some(),
         panel_x: panel.map_or(0.0, |panel| panel.x) * zoom,

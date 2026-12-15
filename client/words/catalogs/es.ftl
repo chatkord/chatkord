@@ -1232,6 +1232,8 @@ mute-channel = Silenciar canal
 unmute-channel = Dejar de silenciar canal
 use-server-default = Usar el valor del servidor
 channel-unread = { $channel }, sin leer
+channel-details = Abrir los detalles del canal { $channel }
+direct-message-details = Abrir los detalles del mensaje directo con { $person }
 unread-count = { $line }, { $count ->
     [one] 1 sin leer
    *[other] { $count } sin leer

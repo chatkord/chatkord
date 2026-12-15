@@ -443,9 +443,11 @@ export component HeaderSearch inherits HorizontalLayout {
     in property <length> room;
     /// The buttons the toolbar holds before it.
     in property <int> slots;
+    /// Whether the window has the mobile shape: the search is a round filled button at any width.
+    in property <bool> mobile;
     property <length> wide-from: Size.toolbar-base + Size.toolbar-slot * (slots + 4);
     property <length> medium-from: Size.toolbar-base + Size.toolbar-slot * (slots + 1);
-    property <bool> field: room >= medium-from;
+    property <bool> field: !mobile && room >= medium-from;
     // The magnifier or Ctrl+F opened the compact field, or it has the focus.
     property <bool> opened;
     property <bool> holding: opened || ServerSearch.view.typed != "";
@@ -469,10 +471,11 @@ export component HeaderSearch inherits HorizontalLayout {
         }
     }
     if ServerSearch.view.offered && !field: Rectangle {
-        width: Size.hit-target;
+        width: root.mobile ? Size.round-tool : Size.hit-target;
         VerticalLayout {
             alignment: center;
             ToolButton {
+                filled: root.mobile;
                 text: ServerSearch.view.name;
                 icon: Icons.magnifying-glass-bold;
                 selected: root.holding;

@@ -1235,6 +1235,8 @@ mute-channel = Mettre le salon en sourdine
 unmute-channel = Réactiver le salon
 use-server-default = Utiliser le réglage du serveur
 channel-unread = { $channel }, non lu
+channel-details = Ouvrir les détails du canal { $channel }
+direct-message-details = Ouvrir les détails du message privé avec { $person }
 unread-count = { $line }, { $count ->
     [one] 1 non lu
    *[other] { $count } non lus

@@ -71,6 +71,12 @@ impl Toolbar {
         .collect()
     }
 
+    /// The buttons a phone's header does not hold: only the star, threads and search stand, the rest are in the
+    /// channel's details.
+    pub fn folded(&self) -> Vec<Slot> {
+        self.slots().into_iter().filter(|slot| !matches!(slot, Slot::Star | Slot::Threads)).collect()
+    }
+
     /// The buttons a header `width` wide has no room for, in order: the one at place `i` of [`Toolbar::slots`] stands
     /// from `TOOLBAR_BASE + TOOLBAR_SLOT * i`, so the last goes first.
     pub fn hidden(&self, width: f32) -> Vec<Slot> {
@@ -181,6 +187,12 @@ mod tests {
         assert_eq!(bar.hidden(399.0), [Slot::Pins, Slot::Bell, Slot::Members, Slot::Star]);
         assert_eq!(bar.hidden(359.0), bar.slots(), "none stands under 360");
         assert_eq!(bar.hidden(360.0), [Slot::Pins, Slot::Bell, Slot::Members, Slot::Star]);
+    }
+
+    #[test]
+    fn a_phones_toolbar_folds_everything_but_the_star_and_threads() {
+        assert_eq!(whole().folded(), [Slot::Pins, Slot::Bell, Slot::Members]);
+        assert_eq!(Toolbar { threads: false, ..whole() }.folded(), [Slot::Pins, Slot::Bell, Slot::Members]);
     }
 
     #[test]

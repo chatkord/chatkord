@@ -1232,6 +1232,8 @@ mute-channel = Kanal stummschalten
 unmute-channel = Kanal Stummschaltung aufheben
 use-server-default = Serverstandard verwenden
 channel-unread = { $channel }, ungelesen
+channel-details = Kanaldetails von { $channel } öffnen
+direct-message-details = Details der Direktnachricht mit { $person } öffnen
 unread-count = { $line }, { $count ->
     [one] 1 ungelesen
    *[other] { $count } ungelesen

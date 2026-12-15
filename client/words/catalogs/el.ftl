@@ -1232,6 +1232,8 @@ mute-channel = Σίγαση καναλιού
 unmute-channel = Άρση σίγασης καναλιού
 use-server-default = Χρήση προεπιλογής διακομιστή
 channel-unread = { $channel }, μη αναγνωσμένο
+channel-details = Άνοιγμα λεπτομερειών του καναλιού { $channel }
+direct-message-details = Άνοιγμα λεπτομερειών του προσωπικού μηνύματος με { $person }
 unread-count = { $line }, { $count ->
     [one] 1 μη αναγνωσμένο
    *[other] { $count } μη αναγνωσμένα

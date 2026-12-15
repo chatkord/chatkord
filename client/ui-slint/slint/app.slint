@@ -66,6 +66,8 @@ component Live inherits Rectangle {
     property <bool> settings: Frame.view.content == ContentShows.settings;
     // At the mobile shape the rail and the pane open as one page over the whole window, which the bottom bar is under.
     property <bool> navigation: Frame.view.shape == FrameShape.drawer && Frame.view.drawer;
+    // Where the content under its header starts: the header is taller at the mobile shape.
+    property <length> head: Frame.view.mobile ? Size.pane-header-height-mobile : Size.pane-header-height;
     background: Colors.surface-base;
 
     // Settings float over a still picture of the window, under the scrim: none of the live regions is built meanwhile.
@@ -224,8 +226,8 @@ component Live inherits Rectangle {
     // Where it cannot dock, the members column opens over the content at the window's other edge; so does a call's
     // chat, over the call.
     if !settings && Frame.view.members == Column.over: Scrim {
-        y: Size.pane-header-height;
-        height: parent.height - Size.pane-header-height;
+        y: head;
+        height: parent.height - head;
         pressed => {
             if Frame.view.results {
                 ServerSearch.search-close();
@@ -236,15 +238,15 @@ component Live inherits Rectangle {
     }
     if !settings && Frame.view.members == Column.over && !Frame.view.results: MembersColumn {
         x: parent.width - self.width;
-        y: Size.pane-header-height;
+        y: head;
         width: Frame.view.members-width;
-        height: parent.height - Size.pane-header-height;
+        height: parent.height - head;
     }
     if !settings && Frame.view.members == Column.over && Frame.view.results: SearchColumn {
         x: parent.width - self.width;
-        y: Size.pane-header-height;
+        y: head;
         width: Frame.view.members-width;
-        height: parent.height - Size.pane-header-height;
+        height: parent.height - head;
     }
     if !settings && Frame.view.call-chat == Column.over: Scrim {
         pressed => {

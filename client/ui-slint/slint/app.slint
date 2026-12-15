@@ -32,6 +32,7 @@ import { FullScreen, FullScreenContent } from "screens/full_screen.slint";
 import { Floating, FloatingCard } from "screens/floating.slint";
 import { Toast, ToastLayer } from "screens/toast.slint";
 import { Menus, MenuLayer } from "screens/menus.slint";
+import { ChannelSheet, Details } from "screens/channel_sheet.slint";
 import { Quick, QuickLayer } from "screens/quick.slint";
 import { TipLayer } from "screens/tips.slint";
 import { Tips } from "components/tip_view.slint";
@@ -43,7 +44,7 @@ import { Hang } from "components/menu.slint";
 
 export { Colors, Motion, Shadows, Size, Type, Zoom, Time, Icons, Pictures, AcronymFit, BodyFlows, Copying, DialogShape, Hang }
 export { ButtonLooks, InputLooks, RowLooks, PillLooks, SwitchLooks, SliderLooks, CardLooks, BadgeLooks, StatusLooks, CallLooks, AvatarLooks, FixedLooks }
-export { Frame, Door, Dialogs, Rail, Pane, Home, Favourites, UserPanel, BottomBar, You, ServerSearch, HeaderControls, Place, Chat, Members, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus, Quick, Tips }
+export { Frame, Door, Dialogs, Rail, Pane, Home, Favourites, UserPanel, BottomBar, You, ServerSearch, HeaderControls, Place, Chat, Members, Details, Call, CallChat, Settings, FullScreen, Floating, Toast, Menus, Quick, Tips }
 export { PopOutWindow, PopOut }
 export { CustomPicker }
 export { VoiceSheet, AccountSheet, OverviewSheet, RolesSheet, EmojiSheet, WebhooksSheet, InvitesSheet, MembersSheet, ServerAboutSheet, BansSheet, ChannelOverviewSheet, AccessSheet }
@@ -417,6 +418,7 @@ export component AppWindow inherits Window {
 
                 if Quick.view.open: QuickLayer { }
                 MenuLayer { }
+                if Details.view.open: ChannelSheet { }
                 SuggestLayer { }
                 CallLayer { }
                 ToastLayer { }

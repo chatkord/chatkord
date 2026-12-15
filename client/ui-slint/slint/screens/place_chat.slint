@@ -123,6 +123,8 @@ export struct HeaderView {
     mobile: bool,
     /// The title's name as one button that opens the details of what it names; empty where the title is no button.
     details: string,
+    /// A phone's title that is no button yet: the person's picture and name, without the caret.
+    phone-title: bool,
     /// The More options button's name, which stands where a button's room is given up; empty for none.
     more: string,
     /// Whether its menu is open.
@@ -626,6 +628,7 @@ component Header inherits PaneHeader {
     topic-ground: Colors.surface-base;
     mobile: header.mobile;
     details: header.details;
+    phone-title: header.phone-title;
     details-pressed => {
         Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
         Chat.tool(slot, ToolKind.details);
@@ -1928,17 +1931,12 @@ export component Picker inherits Surface {
     }
 }
 
-/// The pinned messages of a channel, over its list.
-component Pins inherits Popover {
+/// The pinned messages as cards, with what is said where there are none and the button for more; the pins popover's and
+/// the channel sheet's Pins tab are this one list.
+export component PinList inherits VerticalLayout {
     in property <DiscussionSlot> slot;
     in property <PinsView> pins;
-    title: pins.label;
-    bounded: true;
-    Label {
-        text: pins.label;
-        look: Type.panel-title;
-        accessible-role: none;
-    }
+    spacing: Size.space-m;
     if pins.note != "": Label {
         text: pins.note;
         look: Type.small;
@@ -2040,6 +2038,23 @@ component Pins inherits Popover {
                 }
             }
         }
+    }
+}
+
+/// The pinned messages of a channel, over its list.
+component Pins inherits Popover {
+    in property <DiscussionSlot> slot;
+    in property <PinsView> pins;
+    title: pins.label;
+    bounded: true;
+    Label {
+        text: pins.label;
+        look: Type.panel-title;
+        accessible-role: none;
+    }
+    PinList {
+        slot: root.slot;
+        pins: root.pins;
     }
 }
 

@@ -1,0 +1,93 @@
+// A sheet from the window's foot, as the mobile shape opens what a wide one hangs in a popover or a dialog.
+
+import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+import { Opening } from "opening.slint";
+
+/// A sheet over a scrim, standing as tall as the window less `top-gap`, its rounded top holding the notch and under it
+/// the children laid out top to bottom. It slides up as it opens; Escape or a press on the scrim is `dismissed`.
+export component BottomSheet inherits Rectangle {
+    /// The room left above the sheet.
+    in property <length> top-gap: Size.note-sheet-top-gap;
+    /// What a screen reader calls the sheet.
+    in property <string> label;
+    /// The children fill the sheet to its foot, a stretching child taking the room left; else they stand at its top.
+    in property <bool> filled;
+    /// Escape, or a press on the scrim.
+    callback dismissed();
+
+    property <bool> shown;
+    init => {
+        layer.show();
+        root.shown = true;
+    }
+
+    layer := PopupWindow {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        close-policy: no-auto-close;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                Opening.saw(event);
+                reject
+            }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.dismissed();
+                    return accept;
+                }
+                reject
+            }
+
+            Rectangle {
+                background: Colors.scrim;
+                TouchArea {
+                    clicked => {
+                        root.dismissed();
+                    }
+                }
+            }
+
+            Rectangle {
+                background: Colors.surface-toast;
+                border-top-left-radius: Size.profile-sheet-radius;
+                border-top-right-radius: Size.profile-sheet-radius;
+                clip: true;
+                width: parent.width;
+                height: parent.height - root.top-gap;
+                y: root.shown ? parent.height - self.height : parent.height;
+                animate y {
+                    duration: Motion.reduced ? 0ms : Time.dialog-open;
+                    easing: ease-out;
+                }
+                accessible-role: groupbox;
+                accessible-label: root.label;
+
+                // A press on the sheet is not a press outside it.
+                TouchArea { }
+
+                VerticalLayout {
+                    alignment: root.filled ? LayoutAlignment.stretch : LayoutAlignment.start;
+                    Rectangle {
+                        height: Size.profile-sheet-notch-above * 2 + Size.profile-sheet-notch-height;
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: Size.profile-sheet-notch-above;
+                            width: Size.profile-sheet-notch-width;
+                            height: Size.profile-sheet-notch-height;
+                            border-radius: self.height / 2;
+                            background: Colors.content-muted;
+                            opacity: 0.5;
+                        }
+                    }
+                    @children
+                }
+            }
+        }
+    }
+}

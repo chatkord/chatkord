@@ -76,19 +76,83 @@ export global Members {
     callback opened(index: int);
 }
 
+/// A line of the members, as Rust says it: a heading or a person's row, the room above the first and below the last.
+export component MemberLine inherits VerticalLayout {
+    /// The line.
+    in property <MemberLineView> line;
+    /// Its place among the lines, by which a press opens the member.
+    in property <int> index;
+    height: (line.heading ? Members.view.heading : Members.view.row) + self.padding-top + self.padding-bottom;
+    padding-top: index == 0 ? Members.view.top : 0;
+    padding-bottom: index == Members.view.lines.length - 1 ? Members.view.bottom : Members.view.gap;
+    padding-left: Members.view.side;
+    padding-right: Members.view.side;
+    VerticalLayout {
+        height: line.heading ? Members.view.heading : Members.view.row;
+        padding-top: line.heading ? Members.view.heading-above : 0;
+        padding-left: line.heading ? Size.space-s : 0;
+        alignment: start;
+        if line.heading: GroupHeading {
+            text: line.text;
+        }
+        // Their popover hangs from the row's top left, a gap out from it.
+        if !line.heading: Rectangle {
+            height: 0;
+            MenuHost {
+                origin: MenuOrigin.members;
+                who: line.who;
+                x: 0;
+                y: 0;
+            }
+        }
+        if !line.heading: PersonRow {
+            kind: line.offline ? RowKind.quiet : RowKind.plain;
+            label: line.label;
+            // Their popover or menu is open from this row.
+            opens: Menus.spot.origin == MenuOrigin.members && Menus.spot.who == line.who
+                && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
+            density: RowDensity.roomy;
+            person: line.face;
+            picture: AvatarSize.m;
+            name: line.text;
+            name-tone: line.coloured ? line.name-colour
+                : line.offline ? Colors.content-muted : Colors.content-primary;
+            crowned: line.owner;
+            crown-tip: line.crown-tip;
+            clicked => {
+                Members.opened(index);
+            }
+        }
+    }
+}
+
+/// The member lines of the column, as Rust says them, each a heading or a person's row, which Slint builds as they come
+/// into view.
+export component MemberLines inherits Rectangle {
+    property <length> offset: -rows.content-y;
+    changed offset => {
+        Members.scrolled(offset, rows.visible-height);
+    }
+    changed height => {
+        Members.scrolled(offset, rows.visible-height);
+    }
+    rows := ListView {
+        vertical-stretch: 1;
+        accessible-role: list;
+        accessible-label: Members.view.label;
+        for line[index] in Members.view.lines: MemberLine {
+            line: line;
+            index: index;
+        }
+    }
+}
+
 /// The members column: a region of the window, laid out where the frame puts it.
 export component MembersColumn inherits Rectangle {
     background: Colors.surface-raised;
     // The column is the group a screen reader names; its header's title would only say that name again.
     accessible-role: groupbox;
     accessible-label: Members.view.label;
-    property <length> offset: -lines.content-y;
-    changed offset => {
-        Members.scrolled(offset, lines.visible-height);
-    }
-    changed height => {
-        Members.scrolled(offset, lines.visible-height);
-    }
     VerticalLayout {
         PaneHeader {
             title: Members.view.label;
@@ -104,54 +168,8 @@ export component MembersColumn inherits Rectangle {
                 }
             }
         }
-        lines := ListView {
+        MemberLines {
             vertical-stretch: 1;
-            accessible-role: list;
-            accessible-label: Members.view.label;
-            for line[index] in Members.view.lines: VerticalLayout {
-                height: (line.heading ? Members.view.heading : Members.view.row) + self.padding-top + self.padding-bottom;
-                padding-top: index == 0 ? Members.view.top : 0;
-                padding-bottom: index == Members.view.lines.length - 1 ? Members.view.bottom : Members.view.gap;
-                padding-left: Members.view.side;
-                padding-right: Members.view.side;
-                VerticalLayout {
-                    height: line.heading ? Members.view.heading : Members.view.row;
-                    padding-top: line.heading ? Members.view.heading-above : 0;
-                    padding-left: line.heading ? Size.space-s : 0;
-                    alignment: start;
-                    if line.heading: GroupHeading {
-                        text: line.text;
-                    }
-                    // Their popover hangs from the row's top left, a gap out from it.
-                    if !line.heading: Rectangle {
-                        height: 0;
-                        MenuHost {
-                            origin: MenuOrigin.members;
-                            who: line.who;
-                            x: 0;
-                            y: 0;
-                        }
-                    }
-                    if !line.heading: PersonRow {
-                        kind: line.offline ? RowKind.quiet : RowKind.plain;
-                        label: line.label;
-                        // Their popover or menu is open from this row.
-                        opens: Menus.spot.origin == MenuOrigin.members && Menus.spot.who == line.who
-                            && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
-                        density: RowDensity.roomy;
-                        person: line.face;
-                        picture: AvatarSize.m;
-                        name: line.text;
-                        name-tone: line.coloured ? line.name-colour
-                            : line.offline ? Colors.content-muted : Colors.content-primary;
-                        crowned: line.owner;
-                        crown-tip: line.crown-tip;
-                        clicked => {
-                            Members.opened(index);
-                        }
-                    }
-                }
-            }
         }
     }
 }

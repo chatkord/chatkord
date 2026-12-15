@@ -100,6 +100,8 @@ pub(super) struct Desk {
     pub(super) folding: Vec<(choices::FolderId, Instant)>,
     /// What a tile held over the rail would do now, while one is held.
     pub(super) rail_over: Option<super::RailDrag>,
+    /// The place and pane whose pins the channel sheet opened, which go with it.
+    pub(super) sheet_pins: Option<(PlaceId, crate::Pane)>,
     /// The row the rail is to scroll to, until it reports a scroll.
     pub(super) reveal: Option<super::rail::RailKey>,
     /// The server being added, by the welcome steps or the add dialog.
@@ -534,6 +536,7 @@ impl Window {
             menu::Opened::Row(menu) => menu.place != id,
             menu::Opened::Conversation(menu) => menu.place != id,
             menu::Opened::More(menu) => menu.place != id,
+            menu::Opened::Details(open) => open.place != id,
             menu::Opened::Person(open) | menu::Opened::PersonMenu(open) => open.place != id,
             menu::Opened::App(open) => open.place != id,
             menu::Opened::Favourite(menu) => {

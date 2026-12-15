@@ -62,9 +62,25 @@ impl Window {
         place.toolbar(open, pane, self.wall()).hidden(width)
     }
 
-    /// The More options menu open, as drawn; none where its header no longer hides a button.
+    /// The header of `pane` offers More options: it hides a button, and the window is not a phone's, whose channel
+    /// sheet holds what the header does not.
+    pub fn offers_more(&self, id: PlaceId, pane: Pane) -> bool {
+        !self.mobile() && !self.hidden_tools(id, pane).is_empty()
+    }
+
+    /// The header of `pane` holds the search: wherever the server offers one, but on a phone in a channel alone.
+    pub fn header_search(&self, id: PlaceId, pane: Pane) -> bool {
+        let Some(place) = self.place(id) else { return false };
+        let Some(open) = place.in_pane(pane) else { return false };
+        place.toolbar(open, pane, self.wall()).search && (!self.mobile() || open.owner.channel().is_some())
+    }
+
+    /// The More options menu open, as drawn; none where its header no longer offers it.
     pub fn more_menu(&self) -> Option<MoreMenuView> {
         let Some(Opened::More(menu)) = self.desk.menu.as_ref() else { return None };
+        if !self.offers_more(menu.place, menu.pane) {
+            return None;
+        }
         let place = self.place(menu.place)?;
         let open = place.in_pane(menu.pane)?;
         let room = self.layout.room?;
@@ -91,15 +107,6 @@ impl Window {
             })
             .collect();
         (!items.is_empty()).then_some(MoreMenuView { menu: *menu, title: Phrase::MoreOptions, items })
-    }
-
-    /// A phone header's title pressed: the details of the channel or conversation it names open. Until the details
-    /// have a sheet of their own, they are the More options menu, which holds what the sheet will.
-    pub(super) fn open_details(&mut self, id: PlaceId, pane: Pane) -> Vec<Ask> {
-        if !self.mobile() || !matches!(pane, Pane::Content | Pane::Home) {
-            return Vec::new();
-        }
-        self.open_more_menu(id, pane)
     }
 
     /// The More options menu asked for from the header of `pane`; none opens where it hides nothing.
@@ -152,7 +159,7 @@ impl Window {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::frame::Room;
     use crate::harness::{Clock, chatting, every_switch_on, with_favourites};
@@ -163,7 +170,7 @@ mod tests {
     }
 
     /// Ada in #general at a server that offers every button, in a room `width` wide.
-    fn at(width: f32) -> (Window, PlaceId, Clock) {
+    pub(in crate::window) fn at(width: f32) -> (Window, PlaceId, Clock) {
         let clock = Clock(Instant::now());
         let (mut window, owls) = chatting(&clock);
         every_switch_on(&mut window, &clock, owls);
@@ -296,7 +303,7 @@ mod tests {
     }
 
     /// Ada in #general at a phone's width, where the header holds the star, threads and search alone.
-    fn on_a_phone() -> (Window, PlaceId, Clock) {
+    pub(in crate::window) fn on_a_phone() -> (Window, PlaceId, Clock) {
         let (mut window, owls, clock) = at(390.0);
         window.set_input(crate::viewport::Input::Touch);
         window.update(Message::Input, clock.at());
@@ -311,15 +318,14 @@ mod tests {
     }
 
     #[test]
-    fn a_phones_title_opens_the_details_which_are_the_menu_until_the_sheet_stands_and_a_desktops_does_nothing() {
+    fn a_phones_header_offers_no_more_options_as_the_channel_sheet_holds_its_entries() {
         let (mut window, owls, clock) = on_a_phone();
-        window.update(Message::Details(owls, Pane::Content), clock.at());
-        let menu = window.more_menu().expect("the details open");
-        let slots: Vec<Slot> = menu.items.iter().map(|item| item.slot).collect();
-        assert_eq!(slots, [Slot::Pins, Slot::Bell, Slot::Members]);
-        let (mut desk, owls, clock) = at(1200.0);
-        desk.update(Message::Details(owls, Pane::Content), clock.at());
-        assert_eq!(desk.more_menu(), None, "the title is a button on a phone only");
+        assert!(!window.offers_more(owls, Pane::Content));
+        assert!(window.header_search(owls, Pane::Content), "a channel's header keeps its search");
+        window.update(Message::MoreMenu(owls, Pane::Content), clock.at());
+        assert_eq!(window.more_menu(), None);
+        window.update(Message::MorePick(owls, Pane::Content, Slot::Pins), clock.at());
+        assert!(window.open().and_then(|place| place.discussion()).is_some_and(|open| open.pins.is_none()));
     }
 
     #[test]

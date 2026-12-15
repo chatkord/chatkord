@@ -331,6 +331,11 @@ listed! {
         /// The ground of a phone header's round button under a pointer or a finger: the tertiary surface with a tenth of
         /// the primary text over it.
         RoundToolHover,
+        /// The chosen tab of a mobile sheet, its words, glyph and the line under it: the brand's light step in dark, the
+        /// brand in light.
+        SheetTab,
+        /// A quick action's ground in a channel's mobile sheet: the well in dark, the hover modifier in light.
+        QuickAction,
         /// A category's heading in the channel list at rest: text-tertiary-muted in dark, text-primary in light.
         HeadingRest,
         /// The dimming atop a server's banner, under the header's name: black at 30 %.

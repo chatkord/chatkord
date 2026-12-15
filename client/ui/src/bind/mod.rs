@@ -9,6 +9,7 @@ mod call_chat;
 mod call_panels;
 mod channel_glyph;
 mod clipboard;
+mod details;
 mod dialogs;
 mod door;
 mod favourites;
@@ -174,6 +175,7 @@ pub(crate) fn wire(ui: &AppWindow, send: &Send, held: &std::rc::Rc<Held>) {
     place::wire(ui, send, held);
     place_chat::wire(ui, send, held);
     members::wire(ui, send, held);
+    details::wire(ui, send);
     menus::wire(ui, send, held);
     call::wire(ui, send, held);
     full_screen::wire(ui, send, held);

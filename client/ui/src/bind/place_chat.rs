@@ -213,9 +213,10 @@ fn header(
     let words = window.words();
     let text = |phrase_of: Phrase| phrase(words, phrase_of);
     let folded = around.folded && matches!(pane, Pane::Content | Pane::Home);
-    // The button that opens the folded pane: the server's channels, or at Home the conversations.
+    // The button that opens the folded pane: the server's channels, or at Home the conversations; a phone's goes Back.
     let channels = match (folded, pane) {
         (false, _) => SharedString::default(),
+        (true, _) if window.mobile() => text(Phrase::Back),
         (true, Pane::Home) => text(Phrase::DirectMessages),
         (true, _) => text(Phrase::ShowChannelsButton),
     };
@@ -255,16 +256,17 @@ fn header(
             text(if star.set { Phrase::RemoveFromFavourites } else { Phrase::AddToFavourites })
         }),
         star_set: bar.star.as_ref().is_some_and(|star| star.set),
-        search: bar.search,
+        search: window.header_search(place.id(), pane),
         members: if bar.members && stands(Slot::Members) {
             text(if around.members { Phrase::HideMembers } else { Phrase::ShowMembers })
         } else {
             SharedString::default()
         },
         members_open: around.members,
-        more: if hidden.is_empty() { SharedString::default() } else { text(Phrase::MoreOptions) },
+        more: if window.offers_more(place.id(), pane) { text(Phrase::MoreOptions) } else { SharedString::default() },
         mobile: window.mobile(),
         details: SharedString::default(),
+        phone_title: false,
         more_open: window.more_menu().is_some_and(|menu| menu.menu.place == place.id() && menu.menu.pane == pane),
     };
     hold.back_closes_thread = false;
@@ -294,9 +296,8 @@ fn header(
             );
             header.kind = HeaderKind::Person;
             let phone = window.mobile() && matches!(pane, Pane::Content | Pane::Home);
-            if phone {
-                header.details = said(words.say(&Sentence::DirectMessageDetails(name.clone())));
-            }
+            // Until a conversation's sheet stands its title opens nothing, so it is no button.
+            header.phone_title = phone;
             let status = user_id
                 .as_ref()
                 .filter(|_| phone)
@@ -1403,6 +1404,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
         for slot in [DiscussionSlot::Content, DiscussionSlot::Thread, DiscussionSlot::CallChat] {
             kept.hold_mut(slot).clear();
         }
+        super::details::show(window, ui, PinsView::default());
         super::update(&global.get_content(), DiscussionView::default(), |now| global.set_content(now));
         super::update(&global.get_thread(), DiscussionView::default(), |now| global.set_thread(now));
         super::update(&global.get_call_chat(), DiscussionView::default(), |now| global.set_call_chat(now));
@@ -1411,8 +1413,11 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held, around: Around)
         super::update(&global.get_call_chat_place(), ListPlace::default(), |now| global.set_call_chat_place(now));
         return;
     };
-    let (content, content_place) =
+    let (mut content, content_place) =
         pane_view(window, place, place.discussion(), Pane::Content, around, &mut kept.content, held);
+    // The channel sheet lists the pins, so the popover over the list stands down.
+    let sheet_pins = if window.details().is_some() { std::mem::take(&mut content.pins) } else { PinsView::default() };
+    super::details::show(window, ui, sheet_pins);
     let (thread, thread_place) = pane_view(window, place, place.thread(), Pane::Thread, around, &mut kept.thread, held);
     let (call_chat, call_chat_place) =
         pane_view(window, place, place.call_chat(), Pane::CallChat, around, &mut kept.call_chat, held);

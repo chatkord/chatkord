@@ -570,6 +570,12 @@ fn the_panels_and_the_rails_type_is_the_designs() {
         (TypeStyle::QuickSheetTitle, 15.0, 18.0, Weight::Medium),
         (TypeStyle::QuickSheetSecond, 13.0, 16.0, Weight::Regular),
         (TypeStyle::QuickSheetHeading, 12.0, 16.0, Weight::SemiBold),
+        // A channel's mobile sheet: its name 18/28 600, the line under it and the topic 14/20, a quick
+        // action's words 11/16 500, a tab's 16/24 500.
+        (TypeStyle::ChannelSheetName, 18.0, 28.0, Weight::SemiBold),
+        (TypeStyle::ChannelSheetLine, 14.0, 20.0, Weight::Regular),
+        (TypeStyle::QuickAction, 11.0, 16.0, Weight::Medium),
+        (TypeStyle::SheetTab, 16.0, 24.0, Weight::Medium),
         (TypeStyle::QuickHeading, 11.0, 16.0, Weight::SemiBold),
         // 0.55rem, 600; and 15, 600.
         (TypeStyle::AltBadge, 8.8, 12.0, Weight::SemiBold),
@@ -858,6 +864,10 @@ fn the_status_popups_distances_the_key_cap_and_the_skeleton_are_the_designs() {
         (Role::Shell(ShellRole::SwitcherBadge), "2A2730", "DEE0E4"),
         (Role::Shell(ShellRole::SwitcherOpener), "29262F", "DCDEE2"),
         (Role::Shell(ShellRole::RoundToolHover), "3E3C44", "CBCDD1"),
+        // A channel sheet's chosen tab, brand-primary-light in dark and brand-primary-foreground in light; its
+        // quick action on the secondary-alt ground in dark and the hover modifier in light.
+        (Role::Shell(ShellRole::SheetTab), "B0ADFF", "413CDD"),
+        (Role::Shell(ShellRole::QuickAction), "232028", "17191C@5%"),
         // The bar is the accent modifier.
         (Role::Border(Border::Subtle), "C9C5D3@15%", "5C6370@22%"),
     ]);

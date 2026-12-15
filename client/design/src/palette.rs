@@ -193,6 +193,8 @@ const fn shell_color(s: Scheme, part: ShellRole) -> Rgba {
         ShellRole::SwitcherBadge => per(s, solid(0x2A2730), solid(0xDEE0E4)),
         ShellRole::SwitcherOpener => per(s, solid(0x29262F), solid(0xDCDEE2)),
         ShellRole::RoundToolHover => per(s, solid(0x3E3C44), solid(0xCBCDD1)),
+        ShellRole::SheetTab => per(s, solid(0xB0ADFF), solid(0x413CDD)),
+        ShellRole::QuickAction => per(s, solid(0x232028), thin(0x17191C, 13)),
         ShellRole::HeadingRest => per(s, solid(0x9D97AA), solid(0x22252A)),
         ShellRole::BannerShade => thin(0x000000, 77),
         ShellRole::BannerShadow => thin(0x000000, 230),

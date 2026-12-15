@@ -166,6 +166,8 @@ pub enum Message {
     MoreMenu(PlaceId, place::Pane),
     /// A phone header's title pressed: the pane's, whose channel or conversation opens its details.
     Details(PlaceId, place::Pane),
+    /// A press in the channel sheet.
+    DetailsAct(super::DetailsMessage),
     /// An entry of the More options menu.
     MorePick(PlaceId, place::Pane, place::Slot),
     /// An item of a channel's or a category's menu.

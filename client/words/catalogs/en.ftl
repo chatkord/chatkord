@@ -2335,3 +2335,10 @@ mute-server-item = Mute server
 unmute-server-item = Unmute server
 mark-all-servers-read = Mark all servers as read
 mark-folder-as-read = Mark folder as read
+# The phone's channel sheet: its quick action and tabs, its sections' name and the topic's fold.
+search-action = Search
+pins = Pins
+channel-details-sections = Channel details sections
+expand-channel-topic = Expand channel topic
+collapse-channel-topic = Collapse channel topic
+text-channel = Text channel

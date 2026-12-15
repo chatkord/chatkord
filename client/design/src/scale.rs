@@ -631,6 +631,14 @@ listed! {
         QuickSheetSecond,
         /// A section's heading in that sheet: 12/16 600.
         QuickSheetHeading,
+        /// A channel's name atop its mobile sheet: 18/28 600.
+        ChannelSheetName,
+        /// The line under that name and the channel's topic in that sheet: 14/20.
+        ChannelSheetLine,
+        /// A quick action's words in that sheet: 11/16 500.
+        QuickAction,
+        /// A tab's words in that sheet: 16/24 500.
+        SheetTab,
         /// The ALT badge on a picture: 0.55rem (8.8) at 600, on a line of 12.
         AltBadge,
         /// The "Spoiler" pill on a tile in the composer: 15 at 600, on a line of 18.
@@ -654,6 +662,10 @@ impl TypeStyle {
             TypeStyle::QuickSheetSecond => 13.0,
             TypeStyle::QuickCategory => 9.0,
             TypeStyle::AltBadge => 8.8,
+            TypeStyle::ChannelSheetName => 18.0,
+            TypeStyle::ChannelSheetLine => 14.0,
+            TypeStyle::QuickAction => 11.0,
+            TypeStyle::SheetTab => 16.0,
             TypeStyle::SpoilerPill => 15.0,
             TypeStyle::Badge => 10.0,
             TypeStyle::SeatName => 13.0,
@@ -766,6 +778,10 @@ impl TypeStyle {
             TypeStyle::MentionBadge => 16.5,
             TypeStyle::KeyCap => 11.0,
             TypeStyle::AltBadge => 12.0,
+            TypeStyle::ChannelSheetName => 28.0,
+            TypeStyle::ChannelSheetLine => 20.0,
+            TypeStyle::QuickAction => 16.0,
+            TypeStyle::SheetTab => 24.0,
             TypeStyle::SpoilerPill => 18.0,
             TypeStyle::Badge => 10.0,
             TypeStyle::SeatName => 20.0,
@@ -845,6 +861,7 @@ impl TypeStyle {
             | TypeStyle::EditedMark
             | TypeStyle::Rule
             | TypeStyle::QuickSheetSecond
+            | TypeStyle::ChannelSheetLine
             | TypeStyle::Footnote => Weight::Regular,
             TypeStyle::Muted | TypeStyle::QuickSecond => Weight::Light,
             TypeStyle::Label
@@ -870,6 +887,8 @@ impl TypeStyle {
             | TypeStyle::SeatName
             | TypeStyle::QuickSheetTitle
             | TypeStyle::SuggestTitle
+            | TypeStyle::QuickAction
+            | TypeStyle::SheetTab
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -908,6 +927,7 @@ impl TypeStyle {
             | TypeStyle::QuickCategory
             | TypeStyle::QuickHeading
             | TypeStyle::QuickSheetHeading
+            | TypeStyle::ChannelSheetName
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -1030,6 +1050,10 @@ impl TypeStyle {
             | TypeStyle::SuggestTitle
             | TypeStyle::Display
             | TypeStyle::DisplayLarge
+            | TypeStyle::ChannelSheetName
+            | TypeStyle::ChannelSheetLine
+            | TypeStyle::QuickAction
+            | TypeStyle::SheetTab
             | TypeStyle::ProfileInitials => Face::Sans,
         }
     }
@@ -2444,6 +2468,32 @@ crate::sized! {
     pub const PROFILE_SHEET_EDIT: f32 = 44.0;
     /// The room round a button in a profile's mobile sheet.
     pub const PROFILE_SHEET_BUTTON_INSET: f32 = 16.0;
+    /// The room each side of a channel's mobile sheet's parts, and above and under them.
+    pub const CHANNEL_SHEET_SIDE: f32 = 16.0;
+    /// The round that holds a channel's mark atop its mobile sheet.
+    pub const CHANNEL_SHEET_MARK: f32 = 48.0;
+    /// The room between a channel sheet's quick actions.
+    pub const CHANNEL_SHEET_ACTION_GAP: f32 = 8.0;
+    /// The room over and under a quick action's glyph and words.
+    pub const CHANNEL_SHEET_ACTION_PAD: f32 = 10.0;
+    /// The corners of a quick action.
+    pub const CHANNEL_SHEET_ACTION_RADIUS: f32 = 12.0;
+    /// The line under the chosen tab of a channel sheet, and under all of them.
+    pub const CHANNEL_SHEET_TAB_EDGE: f32 = 2.0;
+    /// The room over and under a channel sheet's tab.
+    pub const CHANNEL_SHEET_TAB_PAD: f32 = 12.0;
+    /// The height of a channel sheet's topic folded to its three lines.
+    pub const CHANNEL_SHEET_TOPIC_FOLDED: f32 = 60.0;
+    /// The room between a channel sheet's name and its topic.
+    pub const CHANNEL_SHEET_TOPIC_GAP: f32 = 12.0;
+    /// The room between a channel sheet's glyph before its name and the name.
+    pub const CHANNEL_SHEET_NAME_GAP: f32 = 6.0;
+    /// The round close of a mobile sheet, and its room from the sheet's top and end.
+    pub const SHEET_CLOSE: f32 = 36.0;
+    /// See `SHEET_CLOSE`.
+    pub const SHEET_CLOSE_INSET: f32 = 12.0;
+    /// The room each side of a channel sheet's tab's words.
+    pub const CHANNEL_SHEET_TAB_SIDE: f32 = 16.0;
     /// The room above the note's sheet, which stands as tall as the window less this: 2.125rem.
     pub const NOTE_SHEET_TOP_GAP: f32 = 34.0;
     /// The room under and over the note sheet's title row.

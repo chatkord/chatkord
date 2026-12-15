@@ -11,6 +11,9 @@ export enum CloseKind {
     dialog,
     /// Settings': a 34 square with rounder corners and a smaller ✕ in the tertiary words' colour.
     settings,
+    /// A mobile sheet's: a 36 round, its ✕ 20 in the primary words' colour, the hover modifier under a pointer and the
+    /// pressed one under a finger.
+    sheet,
 }
 
 /// A close: a quiet square holding a bold ✕, filled under the pointer.
@@ -23,9 +26,10 @@ export component CloseButton {
     callback clicked();
 
     property <bool> dialog: kind == CloseKind.dialog;
-    property <length> corner: dialog ? Size.radius-s : Size.radius-l;
+    property <bool> sheet: kind == CloseKind.sheet;
+    property <length> corner: sheet ? self.width / 2 : dialog ? Size.radius-s : Size.radius-l;
 
-    width: dialog ? Size.close-size : Size.settings-close-size;
+    width: sheet ? Size.sheet-close : dialog ? Size.close-size : Size.settings-close-size;
     height: self.width;
     forward-focus: scope;
     accessible-role: button;
@@ -36,11 +40,11 @@ export component CloseButton {
 
     Rectangle {
         border-radius: root.corner;
-        background: touch.has-hover ? Colors.surface-hover : transparent;
+        background: sheet && touch.pressed ? Colors.surface-pressed : touch.has-hover ? Colors.surface-hover : transparent;
         Icon {
             source: Icons.x-bold;
-            size: dialog ? Size.icon-l : Size.settings-nav-icon;
-            tint: touch.has-hover ? Colors.content-primary : dialog ? Colors.content-muted : Colors.content-tertiary;
+            size: sheet ? Size.icon-m : dialog ? Size.icon-l : Size.settings-nav-icon;
+            tint: touch.has-hover || sheet ? Colors.content-primary : dialog ? Colors.content-muted : Colors.content-tertiary;
             opacity: !dialog ? 1 : touch.pressed ? Size.close-pressed-dim : touch.has-hover ? 1 : Size.close-dim;
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;

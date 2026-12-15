@@ -342,7 +342,9 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
         return SearchView::default();
     };
     let in_conversation = in_conversation(window);
-    let name = if in_conversation {
+    let name = if window.mobile() {
+        phrase(words, Phrase::SearchAction)
+    } else if in_conversation {
         phrase(words, Phrase::SearchField)
     } else {
         said(words.say(&Sentence::SearchMessages(place.server().shown().to_string())))

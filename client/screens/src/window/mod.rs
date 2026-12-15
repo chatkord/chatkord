@@ -56,6 +56,7 @@ mod clock;
 mod conversation_menu;
 mod crop;
 mod debug_report;
+mod details;
 mod device_page;
 mod devices;
 mod dialog;
@@ -114,6 +115,7 @@ pub use conversation_menu::{
 };
 pub use crop::{CropFor, CropView};
 pub use debug_report::ReportDialog;
+pub use details::{DetailsMessage, DetailsOpen, DetailsTab, DetailsView};
 pub use device_page::DevicePage;
 use dialog::Open;
 pub use dialog::{
@@ -499,6 +501,7 @@ impl Window {
             Message::Tool(id, pane, slot) => self.tool(id, pane, slot, at),
             Message::MoreMenu(id, pane) => self.open_more_menu(id, pane),
             Message::Details(id, pane) => self.open_details(id, pane),
+            Message::DetailsAct(message) => self.on_details(message, at),
             Message::MorePick(id, pane, slot) => self.more_pick(id, pane, slot, at),
             Message::ListPick(id, key, pick) => self.list_pick(id, key, pick, at),
             Message::ListButton(id, key, button) => self.list_button(id, key, button, at),
@@ -771,6 +774,7 @@ impl Window {
         self.settle_more_menu();
         self.settle_conversation_menu();
         self.settle_rail();
+        todo.extend(self.settle_details(at));
         todo.extend(self.settle_home(at));
         todo.extend(self.follow_places(at));
         todo.extend(self.settle_roam());

@@ -1,0 +1,497 @@
+// A channel in the mobile shape: one sheet from the window's foot, opened by the header's title, with the channel's mark,
+// name and topic, quick actions, and the tabs of its members and its pins.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { BottomSheet } from "../components/bottom_sheet.slint";
+import { CloseButton, CloseKind } from "../components/close_button.slint";
+import { Icon } from "../components/icon.slint";
+import { FocusRing } from "../components/focus_ring.slint";
+import { Label } from "../components/label.slint";
+import { ListView } from "../components/list_view.slint";
+import { DiscussionSlot, PinList, PinsView } from "place_chat.slint";
+import { MemberLine, Members } from "members.slint";
+import { ServerSearch } from "search.slint";
+
+/// A tab of the channel sheet.
+export enum DetailsTab {
+    /// The server's members.
+    members,
+    /// The channel's pinned messages.
+    pins,
+}
+
+/// The channel sheet as Rust says it.
+export struct DetailsView {
+    /// It is open.
+    open: bool,
+    /// The channel's name; whether it is private, its mark then the lock; the line under the name, its kind.
+    name: string,
+    private: bool,
+    kind: string,
+    /// What a screen reader calls the sheet, and its close.
+    title: string,
+    close: string,
+    /// The topic, as one run; empty for none, with the words of its fold.
+    topic: string,
+    unfolded: bool,
+    expand: string,
+    collapse: string,
+    /// The bell is offered, whether it says Unmute, and its words.
+    bell: bool,
+    muted: bool,
+    mute: string,
+    /// The search is offered, and its words.
+    search: bool,
+    search-label: string,
+    /// More's words.
+    more: string,
+    /// The tab chosen; the tabs' words and the group's.
+    tab: DetailsTab,
+    members: string,
+    pins-label: string,
+    sections: string,
+    /// The pane's pins, which the Pins tab lists, and the slot they act in.
+    pins: PinsView,
+    slot: DiscussionSlot,
+}
+
+/// The channel sheet's view, and what a person does in it.
+export global Details {
+    /// What it shows now.
+    in property <DetailsView> view;
+    /// A tab chosen.
+    callback tab(tab: DetailsTab);
+    /// The topic's fold pressed.
+    callback fold();
+    /// The topic pressed: it opens whole.
+    callback topic();
+    /// The quick actions.
+    callback bell();
+    callback search();
+    callback more();
+    /// Closed by its close, Escape or a press outside.
+    callback close();
+}
+
+/// A press over its children: the pointer's, Space's or Enter's, ringed while it holds the keyboard's focus.
+component Press inherits Rectangle {
+    /// What a screen reader calls it.
+    in property <string> label;
+    /// It opens and folds what it governs, and whether that is open.
+    in property <bool> expandable;
+    in property <bool> expanded;
+    /// The corners of its ring.
+    in property <length> radius;
+    callback clicked();
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
+    @children
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.radius;
+    }
+}
+
+/// A quick action: a glyph over its words on a well, lit while what it sets is on.
+component QuickAction inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> active;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+    horizontal-stretch: 1;
+    border-radius: Size.channel-sheet-action-radius;
+    background: active ? Colors.accent-fill : touch.pressed ? Colors.surface-pressed : Colors.shell-quick-action;
+    forward-focus: scope;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    VerticalLayout {
+        padding-top: Size.channel-sheet-action-pad;
+        padding-bottom: Size.channel-sheet-action-pad;
+        padding-left: Size.space-s;
+        padding-right: Size.space-s;
+        spacing: Size.space-xs;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                size: Size.icon-m;
+                tint: root.active ? Colors.accent-on-fill : Colors.content-primary;
+            }
+        }
+        Label {
+            text: root.text;
+            look: Type.quick-action;
+            color: root.active ? Colors.accent-on-fill : Colors.content-primary;
+            horizontal-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+    }
+}
+
+/// A tab of the sheet: its glyph and words, the chosen one's in the accent over a line of it.
+component SheetTab inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> chosen;
+    /// Pressed, by a click, Space or Enter.
+    callback clicked();
+    /// Left or Right: a step back or on from this tab.
+    callback moved(step: int);
+    horizontal-stretch: 1;
+    forward-focus: scope;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        padding-top: Size.channel-sheet-tab-pad;
+        padding-bottom: Size.channel-sheet-tab-pad + Size.channel-sheet-tab-edge;
+        padding-left: Size.channel-sheet-tab-side;
+        padding-right: Size.channel-sheet-tab-side;
+        spacing: Size.space-s;
+        alignment: center;
+        Icon {
+            source: root.icon;
+            size: Size.icon-m;
+            tint: root.chosen ? Colors.shell-sheet-tab : touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
+        }
+        Label {
+            text: root.text;
+            look: Type.sheet-tab;
+            color: root.chosen ? Colors.shell-sheet-tab : touch.has-hover ? Colors.content-primary : Colors.content-tertiary;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+    Rectangle {
+        y: parent.height - self.height;
+        height: Size.channel-sheet-tab-edge;
+        background: root.chosen ? Colors.shell-sheet-tab : transparent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            if event.text == Key.LeftArrow {
+                root.moved(-1);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.moved(1);
+                return accept;
+            }
+            reject
+        }
+    }
+    // Inside the tab: the tabs span the sheet, which clips what lies past its sides.
+    FocusRing {
+        x: Size.focus-ring;
+        y: Size.focus-ring;
+        width: parent.width - 2 * Size.focus-ring;
+        height: parent.height - 2 * Size.focus-ring - Size.channel-sheet-tab-edge;
+        shown: scope.has-focus;
+        radius: 0;
+    }
+}
+
+/// The head of the sheet, which scrolls with what the tab lists: its close, the channel's mark, name, kind and topic,
+/// the quick actions and the tabs. Left and Right on a tab choose the next one round, the focus going with the choice.
+component SheetHead inherits VerticalLayout {
+    function choose(tab: DetailsTab) {
+        Details.tab(tab);
+        if tab == DetailsTab.members {
+            members-tab.focus();
+        } else {
+            pins-tab.focus();
+        }
+    }
+    Rectangle {
+        // First, so Tab comes to it first, as it stands first in the reading order.
+        CloseButton {
+            x: parent.width - self.width - Size.sheet-close-inset;
+            y: Size.sheet-close-inset;
+            kind: CloseKind.sheet;
+            label: Details.view.close;
+            clicked => {
+                Details.close();
+            }
+        }
+        VerticalLayout {
+            padding: Size.channel-sheet-side;
+            spacing: Size.channel-sheet-topic-gap;
+            HorizontalLayout {
+                padding-right: Size.sheet-close + Size.sheet-close-inset - Size.channel-sheet-side;
+                spacing: Size.space-m;
+                Rectangle {
+                    width: Size.channel-sheet-mark;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: Colors.surface-tertiary;
+                    Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: Details.view.private ? Icons.hash-lock : Icons.hash-bold;
+                        size: Size.icon-l;
+                        tint: Colors.content-tertiary;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: Size.channel-sheet-name-gap;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                source: Details.view.private ? Icons.hash-lock : Icons.hash-bold;
+                                size: Size.icon-m;
+                                tint: Colors.content-tertiary;
+                            }
+                        }
+                        Label {
+                            text: Details.view.name;
+                            look: Type.channel-sheet-name;
+                            wrap: no-wrap;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Label {
+                        text: Details.view.kind;
+                        look: Type.channel-sheet-line;
+                        color: Colors.content-secondary;
+                        wrap: no-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+            if Details.view.topic != "": HorizontalLayout {
+                spacing: Size.space-s;
+                Press {
+                    horizontal-stretch: 1;
+                    height: Details.view.unfolded ? topic.preferred-height
+                        : min(topic.preferred-height, Size.channel-sheet-topic-folded);
+                    label: Details.view.topic;
+                    clicked => {
+                        Details.topic();
+                    }
+                    // The clip is the words', not the press's, whose ring stands outside it.
+                    Rectangle {
+                        clip: true;
+                        topic := Label {
+                            width: parent.width;
+                            y: 0;
+                            text: Details.view.topic;
+                            look: Type.channel-sheet-line;
+                            color: Colors.content-secondary;
+                            vertical-alignment: top;
+                            accessible-role: none;
+                        }
+                    }
+                }
+                Press {
+                    width: Size.icon-s;
+                    height: Size.icon-s;
+                    label: Details.view.unfolded ? Details.view.collapse : Details.view.expand;
+                    expandable: true;
+                    expanded: Details.view.unfolded;
+                    clicked => {
+                        Details.fold();
+                    }
+                    Icon {
+                        source: Details.view.unfolded ? Icons.caret-up-bold : Icons.caret-down-bold;
+                        size: Size.icon-s;
+                        tint: Colors.content-tertiary;
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Size.channel-sheet-side;
+        padding-right: Size.channel-sheet-side;
+        padding-bottom: Size.channel-sheet-topic-gap;
+        spacing: Size.channel-sheet-action-gap;
+        if Details.view.bell: QuickAction {
+            icon: Icons.bell-slash-fill;
+            text: Details.view.mute;
+            active: Details.view.muted;
+            clicked => {
+                Details.bell();
+            }
+        }
+        if Details.view.search: QuickAction {
+            icon: Icons.magnifying-glass-bold;
+            text: Details.view.search-label;
+            clicked => {
+                Details.search();
+                ServerSearch.search-focus();
+            }
+        }
+        QuickAction {
+            icon: Icons.dots-three-vertical-bold;
+            text: Details.view.more;
+            clicked => {
+                Details.more();
+            }
+        }
+    }
+    Rectangle {
+        height: tabrow.preferred-height;
+        accessible-role: tab-list;
+        accessible-label: Details.view.sections;
+        Rectangle {
+            y: parent.height - self.height;
+            height: Size.channel-sheet-tab-edge;
+            background: Colors.border-subtle;
+        }
+        tabrow := HorizontalLayout {
+            members-tab := SheetTab {
+                icon: Icons.users-fill;
+                text: Details.view.members;
+                chosen: Details.view.tab == DetailsTab.members;
+                clicked => {
+                    Details.tab(DetailsTab.members);
+                }
+                moved => {
+                    root.choose(DetailsTab.pins);
+                }
+            }
+            pins-tab := SheetTab {
+                icon: Icons.push-pin-fill;
+                text: Details.view.pins-label;
+                chosen: Details.view.tab == DetailsTab.pins;
+                clicked => {
+                    Details.tab(DetailsTab.pins);
+                }
+                moved => {
+                    root.choose(DetailsTab.members);
+                }
+            }
+        }
+    }
+}
+
+/// The head and then the tab chosen, scrolling as one: row 0 is the head, the rows after it the members, or the one
+/// row of the pins.
+component SheetRows inherits Rectangle {
+    property <bool> members: Details.view.tab == DetailsTab.members;
+    property <int> rows: 1 + (root.members ? Members.view.lines.length : 1);
+    // The head's height, so the members are told where their own lines are scrolled to.
+    property <length> lead;
+    property <length> offset: max(0px, -list.content-y - root.lead);
+    function told() {
+        if root.members {
+            Members.scrolled(root.offset, list.visible-height);
+        }
+    }
+    changed offset => {
+        root.told();
+    }
+    changed height => {
+        root.told();
+    }
+    changed members => {
+        root.told();
+    }
+    list := ListView {
+        for _[index] in root.rows: VerticalLayout {
+            if index == 0: SheetHead {
+                init => {
+                    root.lead = self.height;
+                }
+                changed height => {
+                    root.lead = self.height;
+                }
+            }
+            if index > 0 && root.members: MemberLine {
+                line: Members.view.lines[index - 1];
+                index: index - 1;
+            }
+            if index > 0 && !root.members: VerticalLayout {
+                padding: Size.channel-sheet-side;
+                PinList {
+                    slot: Details.view.slot;
+                    pins: Details.view.pins;
+                }
+            }
+        }
+    }
+}
+
+/// The sheet: from the window's foot, its head and then the tab chosen, which scroll as one. Its close, Escape and a
+/// press on the scrim close it.
+export component ChannelSheet inherits Rectangle {
+    BottomSheet {
+        label: Details.view.title;
+        filled: true;
+        dismissed => {
+            Details.close();
+        }
+        SheetRows {
+            vertical-stretch: 1;
+        }
+    }
+}

@@ -70,6 +70,8 @@ pub(crate) enum Opened {
     Folder(choices::FolderId),
     /// A channel header's More options.
     More(super::more_menu::MoreMenu),
+    /// A phone's channel sheet.
+    Details(super::details::DetailsOpen),
     /// The header search's scope.
     SearchScope,
 }

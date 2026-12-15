@@ -890,10 +890,9 @@ fn the_mobile_settings_fade_and_the_note_sheet_are_the_designs() {
         (design::SETTINGS_HEADER_FADE, design::SETTINGS_CONTENT_FADE),
         (Duration::from_millis(80), Duration::from_millis(150))
     );
-    assert_eq!(
-        (design::NOTE_SHEET_TOP_GAP, design::NOTE_SHEET_HEADER_PAD, design::NOTE_SHEET_SLOT),
-        (34.0, 12.0, 44.0)
-    );
+    assert_eq!((design::NOTE_SHEET_TOP_GAP, design::SHEET_HEADER_PAD, design::SHEET_HEADER_SLOT), (34.0, 12.0, 44.0));
+    // A phone's search sheet: its field 2.75rem tall, its magnifier 0.875rem in.
+    assert_eq!((design::SEARCH_SHEET_FIELD, design::SEARCH_SHEET_FIELD_PAD), (44.0, 14.0));
     assert_eq!(
         (design::NOTE_SHEET_LEAST_ROWS, design::NOTE_SHEET_MOST_ROWS, design::NOTE_SHEET_PAD, design::NOTE_SHEET_LINE),
         (6.0, 12.0, 12.0, 20.0)

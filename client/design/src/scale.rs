@@ -2496,10 +2496,14 @@ crate::sized! {
     pub const CHANNEL_SHEET_TAB_SIDE: f32 = 16.0;
     /// The room above the note's sheet, which stands as tall as the window less this: 2.125rem.
     pub const NOTE_SHEET_TOP_GAP: f32 = 34.0;
-    /// The room under and over the note sheet's title row.
-    pub const NOTE_SHEET_HEADER_PAD: f32 = 12.0;
-    /// The least width of each end of the note sheet's title row, which Back and Save stand in: 2.75rem.
-    pub const NOTE_SHEET_SLOT: f32 = 44.0;
+    /// The room under and over a mobile sheet's title row.
+    pub const SHEET_HEADER_PAD: f32 = 12.0;
+    /// The least width of each end of a mobile sheet's title row, which its Back, Save or close stand in: 2.75rem.
+    pub const SHEET_HEADER_SLOT: f32 = 44.0;
+    /// The search field atop a phone's search sheet: 2.75rem tall.
+    pub const SEARCH_SHEET_FIELD: f32 = 44.0;
+    /// The room between that field's edge and its magnifier: 0.875rem.
+    pub const SEARCH_SHEET_FIELD_PAD: f32 = 14.0;
     /// How tall one line of the note sheet's text is: the field keeps the browser's `line-height: normal`, which
     /// for 16 px IBM Plex Sans is its ascent and descent rounded, 16 and 4.
     pub const NOTE_SHEET_LINE: f32 = 20.0;

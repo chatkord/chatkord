@@ -1,6 +1,7 @@
 // A sheet from the window's foot, as the mobile shape opens what a wide one hangs in a popover or a dialog.
 
-import { Colors, Motion, Size, Time } from "@tokens/tokens.slint";
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { Label } from "label.slint";
 import { Opening } from "opening.slint";
 
 /// A sheet over a scrim, standing as tall as the window less `top-gap`, its rounded top holding the notch and under it
@@ -88,6 +89,39 @@ export component BottomSheet inherits Rectangle {
                     @children
                 }
             }
+        }
+    }
+}
+
+/// A sheet's title row: the title in its middle, between an empty start and the children at its end, each end at least
+/// [`Size.sheet-header-slot`] wide.
+export component SheetHeader inherits HorizontalLayout {
+    /// The title.
+    in property <string> title;
+    padding-top: Size.sheet-header-pad;
+    padding-bottom: Size.sheet-header-pad;
+    padding-left: Size.profile-sheet-side;
+    padding-right: Size.profile-sheet-side;
+    spacing: Size.space-m;
+    Rectangle {
+        min-width: Size.sheet-header-slot;
+        horizontal-stretch: 0;
+    }
+    Label {
+        horizontal-stretch: 1;
+        text: root.title;
+        look: Type.dialog-title;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: no-wrap;
+        overflow: elide;
+    }
+    Rectangle {
+        min-width: Size.sheet-header-slot;
+        horizontal-stretch: 0;
+        HorizontalLayout {
+            alignment: end;
+            @children
         }
     }
 }

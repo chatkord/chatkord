@@ -1,4 +1,5 @@
-//! The search of the open server: the field in each header's toolbar and the results column it opens.
+//! The search of the open server: the field in each header's toolbar and the results column it opens, or on a phone
+//! the sheet that holds both.
 
 use super::Held;
 use super::marked::{marked, plain};
@@ -475,7 +476,11 @@ fn search_view(window: &Window, (place, pane): (&Place, Pane), held: &Held, kept
     let count = |count: usize| said(words.count(u64::try_from(count).unwrap_or(u64::MAX)));
     let (suggest, caret_at) = suggest_view(window, (place, pane), held, kept);
     let (scope_label, scope_badge, scope_open) = scope_view(window, kept);
+    let sheet = window.search_sheet();
     SearchView {
+        sheet: sheet.is_some(),
+        sheet_results: sheet.is_some_and(|open| open.results),
+        run: phrase(words, Phrase::SearchAction),
         suggest,
         caret_placed: caret_at.is_some(),
         caret_at: caret_at.unwrap_or_default(),
@@ -566,6 +571,10 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             sent(message);
         }
     });
+    let sent = send.clone();
+    global.on_sheet_open(move || sent(WindowMessage::SearchSheet));
+    let sent = send.clone();
+    global.on_sheet_close(move || sent(WindowMessage::CloseSearchSheet));
     let (sent, kept) = (send.clone(), held.clone());
     global.on_search_typed(move |text| {
         if let Some(message) = at(&kept, SearchMessage::Type(text.to_string())) {

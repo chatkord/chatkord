@@ -222,6 +222,10 @@ pub enum Message {
     SearchScopeMenu,
     /// What is done with the results of a search of more than one place.
     Roam(super::RoamMessage),
+    /// A phone header's round Search, or Ctrl+F there: the search opens as a sheet from the window's foot.
+    SearchSheet,
+    /// The search sheet's close, Escape in its empty field or a press on its scrim: it goes, its results with it.
+    CloseSearchSheet,
     /// What is done in the sheet the mobile card's note is written in.
     NoteSheet(super::person::NoteSheetMessage),
     /// The mobile list of settings pages scrolled: how far, at zoom 1.

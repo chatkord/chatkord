@@ -286,3 +286,69 @@ fn a_search_of_every_server_names_the_one_that_failed_and_the_one_that_cannot_na
     assert!(texts.iter().any(|text| *text == format!("{failed}\n{unnarrowed}")), "{texts:#?}");
     crate::common::part_both(&mut drawn, &ui::headless::Part::component("SearchColumn"), "app-search-servers");
 }
+
+/// A phone's room, where the search is a sheet.
+const PHONE: slint::PhysicalSize = slint::PhysicalSize::new(390, 844);
+
+/// [`asked`] drawn at a phone's size with the search sheet opened.
+fn in_the_sheet(typed: &str, page: Option<Result<Results, terms::LinkError>>) -> ui::headless::Drawn {
+    let mut drawn = crate::common::drawn_in(asked(typed, page), design::Scheme::Dark, PHONE);
+    crate::common::go(&mut drawn, WindowMessage::SearchSheet);
+    drawn
+}
+
+#[test]
+fn a_phones_search_sheet_holds_the_field_its_button_and_the_matches_and_is_the_reference() {
+    let mut drawn = in_the_sheet("dice", Some(Ok(three(true))));
+    let name = WORDS.phrase(Phrase::SearchAction).into_owned();
+    let sheet = crate::common::control(&drawn, AccessibleRole::Groupbox, &name);
+    assert_eq!(sheet.at.y, design::NOTE_SHEET_TOP_GAP, "the sheet stands from the foot to under the top");
+    let field = crate::common::control_in(&drawn, &sheet, AccessibleRole::TextInput, &name);
+    assert_eq!(field.size.height, design::SEARCH_SHEET_FIELD);
+    for button in [name.as_str(), "Close"] {
+        crate::common::control_in(&drawn, &sheet, BUTTON, button);
+    }
+    let count = WORDS.say(&Sentence::SearchCount(3));
+    crate::common::control_in(&drawn, &sheet, AccessibleRole::Text, &count);
+    let jumps = all(&drawn, BUTTON, &WORDS.phrase(Phrase::Jump));
+    assert!(jumps.iter().all(|jump| jump.inside(&sheet)) && !jumps.is_empty(), "the matches stand in the sheet");
+    let column = ui::headless::shown_elements(&drawn)
+        .into_iter()
+        .any(|found| ui::headless::is_a(&found.element, "SearchColumn"));
+    assert!(!column, "and never in a column");
+    crate::common::part_both(&mut drawn, &ui::headless::Part::control(AccessibleRole::Groupbox, &name), "search-sheet");
+}
+
+#[test]
+fn the_sheets_field_hangs_its_suggestions_inside_the_sheet_and_is_the_reference() {
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::every_switch_on(&mut window, &clock, owls);
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PHONE);
+    crate::common::go(&mut drawn, WindowMessage::SearchSheet);
+    let name = WORDS.phrase(Phrase::SearchAction).into_owned();
+    assert!(crate::common::focus_on(&drawn, AccessibleRole::TextInput, &name), "the field takes the focus");
+    let sheet = crate::common::control(&drawn, AccessibleRole::Groupbox, &name);
+    let keys = crate::common::control(&drawn, AccessibleRole::Groupbox, "Search filters");
+    let field = crate::common::control(&drawn, AccessibleRole::TextInput, &name);
+    assert!(keys.inside(&sheet), "over the sheet, not under it: {:?}", keys.at);
+    assert!((keys.at.y - (field.at.y + field.size.height) - design::SUGGEST_GAP).abs() < 1.0, "under the field");
+    crate::common::part_both(
+        &mut drawn,
+        &ui::headless::Part::control(AccessibleRole::Groupbox, &name),
+        "search-sheet-suggest",
+    );
+}
+
+#[test]
+fn the_sheets_button_asks_the_search_and_a_match_jumped_to_sends_its_message() {
+    let drawn = in_the_sheet("dice", Some(Ok(three(true))));
+    let name = WORDS.phrase(Phrase::SearchAction).into_owned();
+    let sheet = crate::common::control(&drawn, AccessibleRole::Groupbox, &name);
+    click(&drawn, crate::common::control_in(&drawn, &sheet, BUTTON, &name).centre);
+    let sent = said(&drawn);
+    assert!(matches!(searching(&sent)[..], [SearchMessage::Run]), "{sent:?}");
+    click(&drawn, all(&drawn, BUTTON, &WORDS.phrase(Phrase::Jump))[0].centre);
+    let sent = said(&drawn);
+    assert!(matches!(searching(&sent)[..], [SearchMessage::OpenFound(_)]), "{sent:?}");
+}

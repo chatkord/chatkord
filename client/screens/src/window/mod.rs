@@ -86,6 +86,7 @@ mod rail_folders;
 mod remembered;
 mod roam;
 mod row_menu;
+mod search_sheet;
 mod seen;
 mod servers_read;
 mod settings_list;
@@ -160,6 +161,7 @@ pub use rail::{
 pub use rail_folders::{RailDrag, RailPart, rail_drop};
 pub use roam::{Hit, RoamMessage, Roamed};
 pub use row_menu::{RowItem, RowMenu, RowMenuView, RowPick, SettingsRow};
+pub use search_sheet::SearchSheetView;
 pub use seen::{FullView, PoppedOut};
 pub use settings_list::{
     LinkItem, OverrideList, Overrides, ProfileCard, ProjectLink, Searching, SectionItem, SectionTree, SettingsFoot,
@@ -454,6 +456,8 @@ impl Window {
             Message::SearchScope(scope) => self.on_search_scope(scope),
             Message::SearchScopeMenu => self.on_search_scope_menu(),
             Message::Roam(roam) => self.on_roam(roam, at),
+            Message::SearchSheet => self.open_search_sheet(),
+            Message::CloseSearchSheet => self.close_search_sheet(at),
             Message::At(id, place::Message::Search(crate::SearchMessage::Roamed { query, before, page })) => {
                 self.on_roamed(id, &query, before, page)
             }
@@ -775,6 +779,7 @@ impl Window {
         self.settle_conversation_menu();
         self.settle_rail();
         todo.extend(self.settle_details(at));
+        todo.extend(self.settle_search_sheet(at));
         todo.extend(self.settle_home(at));
         todo.extend(self.follow_places(at));
         todo.extend(self.settle_roam());

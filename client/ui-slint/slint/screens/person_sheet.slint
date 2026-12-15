@@ -416,12 +416,12 @@ export component NoteSheet inherits Rectangle {
             root.back();
         }
         HorizontalLayout {
-            padding: Size.note-sheet-header-pad;
+            padding: Size.sheet-header-pad;
             padding-left: Size.profile-sheet-side;
             padding-right: Size.profile-sheet-side;
             spacing: Size.space-m;
             Rectangle {
-                min-width: Size.note-sheet-slot;
+                min-width: Size.sheet-header-slot;
                 horizontal-stretch: 0;
                 HorizontalLayout {
                     alignment: start;
@@ -453,7 +453,7 @@ export component NoteSheet inherits Rectangle {
                 overflow: elide;
             }
             Rectangle {
-                min-width: Size.note-sheet-slot;
+                min-width: Size.sheet-header-slot;
                 horizontal-stretch: 0;
                 HorizontalLayout {
                     alignment: end;

@@ -282,7 +282,8 @@ impl Window {
                 todo
             }
             RoamMessage::Open(id, found) => {
-                let mut todo = if self.open_id() == Some(id) { Vec::new() } else { self.open_place(id) };
+                let mut todo = self.close_search_sheet(at);
+                todo.extend(if self.open_id() == Some(id) { Vec::new() } else { self.open_place(id) });
                 todo.extend(self.at(id, place::Message::Search(crate::SearchMessage::Open(found)), at));
                 todo
             }

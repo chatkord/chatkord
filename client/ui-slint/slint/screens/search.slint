@@ -20,6 +20,8 @@ import { ListRow } from "../components/list_row.slint";
 import { Popover } from "../components/popover.slint";
 import { Hang, MenuChoice, MenuEntryRow, PopupMenu, ShowsWhenBuiltOpen } from "../components/menu.slint";
 import { PaneHeader } from "../components/pane_header.slint";
+import { BottomSheet, SheetHeader } from "../components/bottom_sheet.slint";
+import { CloseButton, CloseKind } from "../components/close_button.slint";
 
 /// What the body of the results column says.
 export enum SearchBody {
@@ -166,6 +168,11 @@ export struct SearchView {
     /// Whether a suggestion taken puts the caret at `caret-at`, in bytes; Slint has no optional value.
     caret-placed: bool,
     caret-at: int,
+    /// Whether a phone's search sheet is open, and whether it holds the results of a search run.
+    sheet: bool,
+    sheet-results: bool,
+    /// The sheet's button that asks the search.
+    run: string,
 }
 
 /// The search's view, and what a person does in it.
@@ -183,6 +190,10 @@ export global ServerSearch {
     callback search-run();
     /// The search closed.
     callback search-close();
+    /// A phone header's round Search, or Ctrl+F there: the search sheet opens.
+    callback sheet-open();
+    /// The search sheet's close, Escape in its empty field or a press on its scrim.
+    callback sheet-close();
     /// Whether a header's search field has the focus: the suggestions show only then.
     in-out property <bool> field-focused;
     /// Where the focused field stands in the window, which the suggestions hang from.
@@ -232,7 +243,10 @@ global ScopeIcons {
 /// The magnifier at a search field's start, which is the scope's button: its menu lists what the search looks
 /// through, and a badge at its corner says the scope is not the current one.
 component ScopeButton inherits Rectangle {
-    width: Size.search-field-pad + Size.icon-s + Size.space-xs;
+    /// The room before the magnifier, and its size.
+    in property <length> pad: Size.search-field-pad;
+    in property <length> glyph: Size.icon-s;
+    width: pad + glyph + Size.space-xs;
     accessible-role: button;
     accessible-label: ServerSearch.view.scope-label;
     accessible-action-default => {
@@ -260,15 +274,15 @@ component ScopeButton inherits Rectangle {
         }
     }
     Icon {
-        x: Size.search-field-pad;
+        x: root.pad;
         y: (parent.height - self.height) / 2;
         source: Icons.magnifying-glass-bold;
-        size: Size.icon-s;
+        size: root.glyph;
         tint: root.lit ? Colors.content-primary : Colors.content-tertiary;
     }
     if ServerSearch.view.scope-badge: Rectangle {
-        x: Size.search-field-pad - Size.search-scope-badge-out;
-        y: (parent.height - Size.icon-s) / 2 + Size.icon-s - Size.search-scope-badge + Size.search-scope-badge-out;
+        x: root.pad - Size.search-scope-badge-out;
+        y: (parent.height - root.glyph) / 2 + root.glyph - Size.search-scope-badge + Size.search-scope-badge-out;
         width: Size.search-scope-badge;
         height: Size.search-scope-badge;
         border-radius: Size.radius-s;
@@ -318,6 +332,9 @@ component ScopeButton inherits Rectangle {
 component SearchBox inherits Rectangle {
     in property <bool> grab;
     in property <color> ground: Colors.surface-inset;
+    /// It stands atop a phone's search sheet: taller, its words larger, and Escape with nothing to put away closes the
+    /// sheet.
+    in property <bool> sheet;
     callback focused(has: bool);
     property <int> asks: ServerSearch.focus-asks;
     // Where it stands, for the suggestions hung under it.
@@ -337,9 +354,9 @@ component SearchBox inherits Rectangle {
             root.anchor();
         }
     }
-    height: Size.search-field-height;
+    height: sheet ? Size.search-sheet-field : Size.search-field-height;
     background: ground;
-    border-radius: Size.search-radius;
+    border-radius: sheet ? Size.radius-xl : Size.search-radius;
     border-width: Size.border-width;
     border-color: field.has-focus ? Colors.border-focus : Colors.border-subtle;
     animate border-color {
@@ -377,6 +394,10 @@ component SearchBox inherits Rectangle {
                 ServerSearch.search-clear();
                 return accept;
             }
+            if event.text == Key.Escape && root.sheet {
+                ServerSearch.sheet-close();
+                return accept;
+            }
             if event.text == Key.Escape {
                 field.release();
                 return accept;
@@ -387,9 +408,9 @@ component SearchBox inherits Rectangle {
             width: parent.width;
             height: parent.height;
             bare: true;
-            look: Type.small;
-            leading-room: Size.icon-s + Size.space-xs-plus;
-            inset: Size.search-field-pad;
+            look: root.sheet ? Type.body : Type.small;
+            leading-room: root.sheet ? Size.icon-m + Size.space-s : Size.icon-s + Size.space-xs-plus;
+            inset: root.sheet ? Size.search-sheet-field-pad : Size.search-field-pad;
             trailing-room: ServerSearch.view.typed != "" ? Size.field-height : 0;
             text: ServerSearch.view.typed;
             label: ServerSearch.view.name;
@@ -420,6 +441,8 @@ component SearchBox inherits Rectangle {
         x: 0;
         y: 0;
         height: parent.height;
+        pad: root.sheet ? Size.search-sheet-field-pad : Size.search-field-pad;
+        glyph: root.sheet ? Size.icon-m : Size.icon-s;
     }
     if ServerSearch.view.typed != "": IconButton {
         x: parent.width - self.width - Size.space-xs;
@@ -448,12 +471,17 @@ export component HeaderSearch inherits HorizontalLayout {
     property <length> wide-from: Size.toolbar-base + Size.toolbar-slot * (slots + 4);
     property <length> medium-from: Size.toolbar-base + Size.toolbar-slot * (slots + 1);
     property <bool> field: !mobile && room >= medium-from;
-    // The magnifier or Ctrl+F opened the compact field, or it has the focus.
+    // The magnifier or Ctrl+F opened the compact field, or it has the focus; a phone's opens the search sheet.
     property <bool> opened;
-    property <bool> holding: opened || ServerSearch.view.typed != "";
+    property <bool> holding: !mobile && (opened || ServerSearch.view.typed != "");
+    property <bool> open: mobile ? ServerSearch.view.sheet : holding;
     property <int> asks: ServerSearch.focus-asks;
     changed asks => {
-        opened = ServerSearch.view.offered && !field;
+        if mobile && ServerSearch.view.offered {
+            ServerSearch.sheet-open();
+        } else {
+            opened = ServerSearch.view.offered && !field;
+        }
     }
     // Whether one of its boxes has the focus.
     property <bool> focus-here;
@@ -478,10 +506,14 @@ export component HeaderSearch inherits HorizontalLayout {
                 filled: root.mobile;
                 text: ServerSearch.view.name;
                 icon: Icons.magnifying-glass-bold;
-                selected: root.holding;
-                opens: root.holding ? Opens.open : Opens.shut;
+                selected: root.open;
+                opens: root.open ? Opens.open : Opens.shut;
                 clicked => {
-                    root.opened = true;
+                    if root.mobile {
+                        ServerSearch.sheet-open();
+                    } else {
+                        root.opened = true;
+                    }
                 }
             }
         }
@@ -658,6 +690,36 @@ component FoundFiles inherits VerticalLayout {
     }
 }
 
+/// What the search found, scrolling: the servers it could not reach, its state where it lists nothing, else the matches
+/// and the files under them. `pad` is the room round them.
+component SearchFound inherits ScrollArea {
+    in property <length> pad: Size.space-m;
+    fill-height: true;
+    VerticalLayout {
+        padding: root.pad;
+        spacing: Size.space-s;
+        if ServerSearch.view.notes != "": Label {
+            text: ServerSearch.view.notes;
+            look: Type.small;
+            color: Colors.content-muted;
+            max-height: self.preferred-height;
+        }
+        if ServerSearch.view.body != SearchBody.found: StatusSlate {
+            view: ServerSearch.view.state;
+            offered(index) => {
+                ServerSearch.search-retry();
+            }
+        }
+        // Few matches stand at the top, never spread down the column.
+        if ServerSearch.view.body == SearchBody.found: VerticalLayout {
+            alignment: start;
+            spacing: Size.space-xl;
+            FoundMessages { }
+            FoundFiles { }
+        }
+    }
+}
+
 /// The search's results: a column in the members column's place, under the header's field that asked them, with the
 /// matches as cards and the files found under them.
 export component SearchColumn inherits Rectangle {
@@ -678,32 +740,7 @@ export component SearchColumn inherits Rectangle {
                 }
             }
         }
-        ScrollArea {
-            fill-height: true;
-            VerticalLayout {
-                padding: Size.space-m;
-                spacing: Size.space-s;
-                if ServerSearch.view.notes != "": Label {
-                    text: ServerSearch.view.notes;
-                    look: Type.small;
-                    color: Colors.content-muted;
-                    max-height: self.preferred-height;
-                }
-                if ServerSearch.view.body != SearchBody.found: StatusSlate {
-                    view: ServerSearch.view.state;
-                    offered(index) => {
-                        ServerSearch.search-retry();
-                    }
-                }
-                // Few matches stand at the top, never spread down the column.
-                if ServerSearch.view.body == SearchBody.found: VerticalLayout {
-                    alignment: start;
-                    spacing: Size.space-xl;
-                    FoundMessages { }
-                    FoundFiles { }
-                }
-            }
-        }
+        SearchFound { }
     }
 }
 
@@ -851,8 +888,9 @@ export component SuggestLayer inherits Rectangle {
         inset: Size.space-xs;
         gap: 0px;
         width: root.wide;
-        x: Math.max(Size.suggest-edge, Math.min(ServerSearch.anchor-x, root.width - Size.suggest-edge - self.width));
-        y: ServerSearch.anchor-y + ServerSearch.anchor-height + Size.suggest-gap;
+        x: Math.max(Size.suggest-edge,
+            Math.min(ServerSearch.anchor-x - root.absolute-position.x, root.width - Size.suggest-edge - self.width));
+        y: ServerSearch.anchor-y - root.absolute-position.y + ServerSearch.anchor-height + Size.suggest-gap;
         HorizontalLayout {
             spacing: Size.space-s;
             padding-left: Size.space-s;
@@ -910,6 +948,79 @@ export component SuggestLayer inherits Rectangle {
                 taken(at) => {
                     ServerSearch.search-take(at);
                 }
+            }
+        }
+    }
+}
+
+/// A phone's search: a sheet from the window's foot titled as the button that opened it, its close at the end, the
+/// field, the button that asks the search, and once it is asked what it is doing or how many it found and the matches.
+/// The suggestions hang under the field inside it. Its close, Escape in the empty field and a press on the scrim close it.
+export component SearchSheet inherits Rectangle {
+    BottomSheet {
+        label: ServerSearch.view.name;
+        filled: true;
+        dismissed => {
+            ServerSearch.sheet-close();
+        }
+        SheetHeader {
+            title: ServerSearch.view.name;
+            CloseButton {
+                kind: CloseKind.sheet;
+                label: ServerSearch.view.close;
+                clicked => {
+                    ServerSearch.sheet-close();
+                }
+            }
+        }
+        VerticalLayout {
+            vertical-stretch: 0;
+            padding-top: Size.space-m;
+            padding-bottom: Size.space-m;
+            padding-left: Size.space-l;
+            padding-right: Size.space-l;
+            SearchBox {
+                sheet: true;
+                grab: true;
+                ground: Colors.surface-tertiary;
+            }
+            VerticalLayout {
+                padding-top: Size.space-m;
+                Button {
+                    text: ServerSearch.view.run;
+                    variant: ButtonVariant.primary;
+                    enabled: ServerSearch.view.typed != "";
+                    clicked => {
+                        ServerSearch.search-run();
+                    }
+                }
+            }
+            if ServerSearch.view.sheet-results: VerticalLayout {
+                padding-top: Size.space-s;
+                Label {
+                    text: ServerSearch.view.results-title;
+                    look: Type.section-note;
+                    color: Colors.content-secondary;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+        if ServerSearch.view.sheet-results: SearchFound {
+            vertical-stretch: 1;
+            pad: Size.space-l;
+        }
+        if !ServerSearch.view.sheet-results: Rectangle {
+            vertical-stretch: 1;
+        }
+        // Over what is above, so the suggestions hang over the results.
+        Rectangle {
+            height: 0;
+            vertical-stretch: 0;
+            SuggestLayer {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: 0;
             }
         }
     }

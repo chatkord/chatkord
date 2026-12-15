@@ -102,6 +102,8 @@ pub(super) struct Desk {
     pub(super) rail_over: Option<super::RailDrag>,
     /// The place and pane whose pins the channel sheet opened, which go with it.
     pub(super) sheet_pins: Option<(PlaceId, crate::Pane)>,
+    /// The place and pane whose search a phone's search sheet holds, while it is open.
+    pub(super) search_sheet: Option<(PlaceId, crate::Pane)>,
     /// The row the rail is to scroll to, until it reports a scroll.
     pub(super) reveal: Option<super::rail::RailKey>,
     /// The server being added, by the welcome steps or the add dialog.
@@ -307,13 +309,18 @@ impl Window {
     /// A message for one server, and what its change means for the window.
     pub(super) fn at(&mut self, id: PlaceId, message: place::Message, at: Moment) -> Vec<Ask> {
         let next = self.voice.next_call;
-        // A match opened from results laid over the content puts them away, as they would hide it; docked, they stay.
+        // A match opened from results laid over the content, or from a phone's search sheet, puts them away, as they
+        // would hide it; docked, they stay.
         let opened = match &message {
             place::Message::Search(crate::SearchMessage::OpenFound(_)) => Some(crate::Pane::Content),
             place::Message::HomeSearch(crate::SearchMessage::OpenFound(_)) => Some(crate::Pane::Home),
             _ => None,
         };
-        let uncover = opened.filter(|_| self.layout.room.is_some_and(|room| self.results_over(room)));
+        let sheet = opened.is_some() && self.search_sheet().is_some();
+        if sheet {
+            self.desk.search_sheet = None;
+        }
+        let uncover = opened.filter(|_| sheet || self.layout.room.is_some_and(|room| self.results_over(room)));
         let Some(place) = self.places.iter_mut().find(|place| place.id() == id) else { return Vec::new() };
         // A call that ends leaves the next one as it was, as one state in and out of a call.
         let left = matches!(message, place::Message::Call(place::CallMessage::CallOver(_)))

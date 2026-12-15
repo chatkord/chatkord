@@ -19,7 +19,7 @@ import { Home, HomeRegion } from "screens/home.slint";
 import { UserPanel, UserPanelRegion } from "screens/user_panel.slint";
 import { BottomBar, BottomBarRegion } from "screens/bottom_bar.slint";
 import { You, YouPage } from "screens/you_page.slint";
-import { ServerSearch, SearchColumn, SuggestLayer } from "screens/search.slint";
+import { ServerSearch, SearchColumn, SearchSheet, SuggestLayer } from "screens/search.slint";
 import { HeaderControls } from "screens/header_end.slint";
 import { Place, PlaceContent } from "screens/place.slint";
 import { Chat, ChatPane, DiscussionSlot } from "screens/place_chat.slint";
@@ -419,7 +419,8 @@ export component AppWindow inherits Window {
                 if Quick.view.open: QuickLayer { }
                 MenuLayer { }
                 if Details.view.open: ChannelSheet { }
-                SuggestLayer { }
+                if ServerSearch.view.sheet: SearchSheet { }
+                if !ServerSearch.view.sheet: SuggestLayer { }
                 CallLayer { }
                 ToastLayer { }
                 DialogLayer { }

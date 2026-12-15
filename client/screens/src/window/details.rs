@@ -26,7 +26,7 @@ pub enum DetailsMessage {
     Topic,
     /// The bell: the menu of the channel's notifications.
     Bell,
-    /// The search: the sheet goes and the header's field takes the focus.
+    /// The search: the sheet goes and the search sheet opens.
     Search,
     /// More: the sheet goes and the channel's menu opens.
     More,
@@ -129,7 +129,7 @@ impl Window {
             }
             DetailsMessage::Search => {
                 self.desk.menu = None;
-                Vec::new()
+                self.open_search_sheet()
             }
             DetailsMessage::More => {
                 self.desk.menu = None;

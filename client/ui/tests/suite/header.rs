@@ -18,6 +18,9 @@ const FIELD: AccessibleRole = AccessibleRole::TextInput;
 /// A header wide enough for every button and the search field at its widest.
 const WIDE: PhysicalSize = PhysicalSize::new(1280, 800);
 
+/// A desktop window whose header has room for no search field: its magnifier opens one over the buttons.
+const COMPACT: PhysicalSize = PhysicalSize::new(660, 600);
+
 fn clock() -> Clock {
     Clock(Instant::now())
 }
@@ -226,10 +229,10 @@ fn the_toolbar_is_the_reference_in_each_state_in_both_schemes() {
     check(&mut drawn, "header-toolbar-set");
 
     let (window, _) = channel();
-    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, COMPACT);
     check(&mut drawn, "header-toolbar-compact");
     let (window, owls) = channel();
-    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, COMPACT);
     let at = |message| WindowMessage::At(owls, PlaceMessage::Search(message));
     let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     crate::common::click(&drawn, control(&drawn, BUTTON, &magnifier).centre);
@@ -315,7 +318,7 @@ fn the_topic_opens_whole_in_a_dialog_titled_by_its_channel() {
 #[test]
 fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_focused_or_holds_text() {
     let (window, owls) = channel();
-    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, COMPACT);
     let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     let field = |drawn: &Drawn| {
         crate::common::every(drawn, FIELD)
@@ -356,7 +359,7 @@ fn a_compact_header_opens_the_field_over_the_buttons_to_its_left_while_it_is_foc
 #[test]
 fn ctrl_f_where_no_field_is_shown_leaves_no_focus_for_a_field_shown_later() {
     let (window, owls) = channel();
-    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PhysicalSize::new(520, 600));
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, COMPACT);
     let magnifier = along(&drawn).into_iter().rev().find(|name| name.starts_with("Search")).expect("the search");
     let page = |message| WindowMessage::At(owls, PlaceMessage::Page(message));
     crate::common::go(&mut drawn, page(screens::PageMessage::OpenAccount(screens::AccountPage::Account)));
@@ -425,7 +428,7 @@ fn the_suggestions_are_the_reference_in_each_section_in_both_schemes() {
 
 #[test]
 fn a_compact_header_hangs_the_suggestions_under_the_opened_field() {
-    let (mut drawn, _, label) = suggesting("from:", PhysicalSize::new(520, 600));
+    let (mut drawn, _, label) = suggesting("from:", COMPACT);
     let part = Part::control(FIELD, &label).span(Part::control(AccessibleRole::Groupbox, "Users"));
     part_both(&mut drawn, &part, "header-suggest-compact");
 }
@@ -493,7 +496,7 @@ fn the_suggestions_follow_the_field_as_the_window_narrows() {
 fn a_field_that_goes_while_it_has_the_focus_takes_its_suggestions_with_it() {
     let (mut drawn, _, label) = suggesting("from:", WIDE);
     assert_eq!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").len(), 1);
-    drawn.shown.component().window().set_size(PhysicalSize::new(520, 600));
+    drawn.shown.component().window().set_size(COMPACT);
     crate::common::settle(&mut drawn);
     assert!(!focus_on(&drawn, FIELD, &label), "the compact field that took its place has no focus");
     assert!(crate::common::all(&drawn, AccessibleRole::Groupbox, "Users").is_empty(), "and no suggestions");
@@ -799,4 +802,43 @@ fn a_phones_conversation_title_is_the_persons_picture_and_name_and_no_button_unt
     let sent = said(&drawn);
     assert!(!sent.iter().any(|said| matches!(said, WindowMessage::Details(id, _) if *id == owls)), "{sent:?}");
     part_both(&mut drawn, &Part::control(AccessibleRole::Text, "bo"), "header-mobile-conversation");
+}
+
+#[test]
+fn a_phones_round_search_or_ctrl_f_opens_the_search_sheet_and_escape_or_its_close_give_the_focus_back() {
+    let (window, _) = channel();
+    let mut drawn = crate::common::drawn_in(window, design::Scheme::Dark, PHONE);
+    let opens = |said: &WindowMessage| matches!(said, WindowMessage::SearchSheet);
+    let name = words_of(words::Phrase::SearchAction);
+    assert!(crate::components::tab_until(&drawn, opens), "the round search takes the focus and Enter opens the sheet");
+    crate::common::chord(&drawn, Key::Control, "f");
+    assert!(said(&drawn).iter().any(opens), "Ctrl+F opens it too");
+    for by_escape in [true, false] {
+        crate::common::go(&mut drawn, WindowMessage::SearchSheet);
+        let sheet = control(&drawn, AccessibleRole::Groupbox, &name);
+        let round = crate::common::all(&drawn, BUTTON, &name).into_iter().find(|found| !found.inside(&sheet));
+        let round = round.expect("the header's round search");
+        assert_eq!(round.element.accessible_expanded(), Some(true), "it says what it opened is open");
+        assert!(focus_on(&drawn, FIELD, &name), "the sheet's field takes the focus");
+        if by_escape {
+            key(&drawn, Key::Escape);
+            for message in said(&drawn) {
+                crate::common::go(&mut drawn, message);
+            }
+            assert!(drawn.window.search_sheet().is_some(), "the first Escape puts the field's suggestions away");
+            key(&drawn, Key::Escape);
+        } else {
+            crate::common::click(&drawn, crate::common::control_in(&drawn, &sheet, BUTTON, "Close").centre);
+        }
+        let sent = said(&drawn);
+        assert!(
+            sent.iter().any(|said| matches!(said, WindowMessage::CloseSearchSheet)),
+            "escape {by_escape}: {sent:?}"
+        );
+        crate::common::go(&mut drawn, WindowMessage::CloseSearchSheet);
+        assert_eq!(drawn.window.search_sheet(), None);
+        assert!(crate::common::all(&drawn, AccessibleRole::Groupbox, &name).is_empty());
+        key(&drawn, Key::Return);
+        assert!(said(&drawn).iter().any(opens), "escape {by_escape}: the focus is back on the round search");
+    }
 }

@@ -208,9 +208,9 @@ pub use window::{
     NoteSheetMessage, NoteSheetView, Origin, PanelLine, PersonCard, PersonCardPick, PersonFrom, PersonMenu,
     PersonMenuPick, PersonOpen, Pick, Pill, PoppedOut, ProfileFocus, ProfileMessage as ProfileDialogMessage,
     ProfileView, Profiling, RailDrag, RailModel, RailPart, RailRow, RailSaid, RailTile, RailTip, ReportDialog,
-    Revision, RoamMessage, Roamed, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SettingsRow, Showing,
-    SkeletonCategory, Stated, Tab, Tabs, TileLook, TileShape, TileState, TipFace, TipKind, UserPanelView,
-    VoiceActivity, VoiceTip, Window, favourites_skeleton, rail_drop, whole_seconds,
+    Revision, RoamMessage, Roamed, RoleBadge, RoleShown, RowItem, RowMenu, RowMenuView, RowPick, SearchSheetView,
+    SettingsRow, Showing, SkeletonCategory, Stated, Tab, Tabs, TileLook, TileShape, TileState, TipFace, TipKind,
+    UserPanelView, VoiceActivity, VoiceTip, Window, favourites_skeleton, rail_drop, whole_seconds,
 };
 pub use window::{
     Awake, Badge, BadgeShown, IDLE_AFTER, IdleRun, IdleWatch, POPUP_BODY_MAX, POPUP_ID_MAX, POPUP_TITLE_MAX, PopupId,

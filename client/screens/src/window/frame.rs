@@ -362,7 +362,8 @@ impl Window {
             | Panel::Settings
             | Panel::Account => return None,
         };
-        let results = self.results_open();
+        // Results the search sheet holds stand in it alone.
+        let results = self.results_open() && self.search_sheet().is_none();
         Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call, results })
     }
 
@@ -373,7 +374,7 @@ impl Window {
             return None;
         }
         let (place, _) = self.finding()?;
-        if !place.signed_in() || !self.results_open() {
+        if !place.signed_in() || !self.results_open() || self.search_sheet().is_some() {
             return None;
         }
         Some(MembersAsk { kept: self.voice.look.members, over: self.layout.members_over, call: None, results: true })

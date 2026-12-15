@@ -84,7 +84,7 @@ export component ShowsWhenBuiltOpen {
     }
 }
 
-/// An item of a menu: its words, a note, and a check where it is the choice taken.
+/// An item of a menu: its words, a note, and a check where it is the choice taken, a check row's box at its end.
 export component MenuRow inherits ListRow {
     /// What it shows.
     in property <MenuChoice> choice;
@@ -114,12 +114,9 @@ export component MenuRow inherits ListRow {
     HorizontalLayout {
         spacing: Size.space-s;
         cross-axis-alignment: center;
-        if choice.boxed || choice.dotted || ticks-first: HorizontalLayout {
+        if choice.dotted || ticks-first: HorizontalLayout {
             spacing: Size.space-s + Size.space-xxs;
             cross-axis-alignment: center;
-            if choice.boxed: CheckBox {
-                on: choice.chosen;
-            }
             if ticks-first && !choice.boxed: Rectangle {
                 width: Size.icon-s;
                 height: Size.icon-s;
@@ -160,6 +157,9 @@ export component MenuRow inherits ListRow {
             color: Colors.content-muted;
             wrap: no-wrap;
             accessible-role: none;
+        }
+        if choice.boxed: CheckBox {
+            on: choice.chosen;
         }
         if choice.radio: Rectangle {
             width: Size.menu-radio;
@@ -354,12 +354,8 @@ export component Submenu inherits Surface {
 }
 
 /// The card of a menu: the overlay surface with a menu's corners, `inset` of room round what `@children` lays out
-/// down it and, where `headed`, `title` quiet and small over it. A press on it is not a press outside it.
+/// down it. A press on it is not a press outside it.
 export component MenuCard inherits Surface {
-    /// Its name, and its heading where `headed`.
-    in property <string> title;
-    /// Whether `title` is also shown over the items.
-    in property <bool> headed;
     /// The space round its rows.
     in property <length> inset: Size.menu-inset;
     /// The space between its rows.
@@ -376,20 +372,6 @@ export component MenuCard inherits Surface {
     body := VerticalLayout {
         padding: root.inset;
         spacing: root.gap;
-        if root.headed: HorizontalLayout {
-            padding-top: Size.space-xs + Size.space-xxs;
-            padding-bottom: Size.space-s;
-            padding-left: Size.space-s + Size.space-xxs;
-            padding-right: Size.space-s + Size.space-xxs;
-            Label {
-                text: root.title;
-                look: Type.caption-strong;
-                color: Colors.content-tertiary;
-                wrap: no-wrap;
-                overflow: elide;
-                accessible-role: none;
-            }
-        }
         @children
     }
 }
@@ -402,8 +384,6 @@ export component MenuCard inherits Surface {
 export component PopupMenu inherits PopupWindow {
     /// What a screen reader names it.
     in property <string> title;
-    /// Whether the title is also shown, quiet and small, over the items.
-    in property <bool> headed;
     /// How many rows its arrows walk.
     in property <int> count;
     /// The space round its rows and between them.
@@ -478,8 +458,6 @@ export component PopupMenu inherits PopupWindow {
             card := MenuCard {
                 width: root.width - (root.flies ? Flyout.room : 0);
                 height: self.content-height;
-                title: root.title;
-                headed: root.headed;
                 inset: root.inset;
                 gap: root.gap;
                 @children

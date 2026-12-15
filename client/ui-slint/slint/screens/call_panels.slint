@@ -26,7 +26,6 @@ export component DevicesPanel inherits MenuCard {
     /// The most room it has, across and down; past that it is narrower, and its rows scroll.
     in property <length> room-width;
     in property <length> room-height;
-    title: Call.devices.title;
     width: min(Size.menu-wide-width, root.room-width);
     height: min(self.content-height, root.room-height);
     accessible-role: list;

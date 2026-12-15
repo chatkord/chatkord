@@ -142,7 +142,6 @@ component MemberRow inherits Rectangle {
                     icon-after: Icons.caret-down-bold;
                     size: ButtonHeight.compact;
                     end-aligned: true;
-                    headed: true;
                     choices: MembersSheet.view.menu-choices;
                     open: MembersSheet.view.menu == MemberMenuShows.roles && MembersSheet.view.menu-row == root.at;
                     toggle => {
@@ -165,7 +164,6 @@ component MemberRow inherits Rectangle {
                     glyph-size: Size.icon-bar;
                     round: true;
                     end-aligned: true;
-                    headed: true;
                     choices: MembersSheet.view.menu-choices;
                     open: MembersSheet.view.menu == MemberMenuShows.more && MembersSheet.view.menu-row == root.at;
                     toggle => {

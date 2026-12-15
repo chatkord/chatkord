@@ -21,8 +21,6 @@ export component MenuButton inherits Rectangle {
     in property <bool> icon-only;
     /// Whether the menu's end is at the button's end, not its start.
     in property <bool> end-aligned;
-    /// Whether the menu's title is also shown over its items.
-    in property <bool> headed;
     /// How tall the button is.
     in property <ButtonHeight> size: ButtonHeight.control;
     /// What the button is for, which sets its colours.
@@ -96,7 +94,6 @@ export component MenuButton inherits Rectangle {
         title: root.menu-title;
         x: root.end-aligned ? root.width - self.width : 0;
         y: Hang.y(root.absolute-position.y, root.height, Size.space-xs, self.preferred-height);
-        headed: root.headed;
         count: root.choices.length;
         activated(index) => {
             root.chose(index);

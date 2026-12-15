@@ -139,8 +139,6 @@ export struct SheetView {
     open: bool,
     /// Its name, for a screen reader.
     title: string,
-    /// Whether the name also shows, quiet and small, over the items.
-    headed: bool,
     /// Its items.
     items: [SheetItemView],
     /// How many places the arrow keys walk: its items and the items of its open submenu.
@@ -437,7 +435,6 @@ component SheetPopup inherits Rectangle {
         x: Menus.across(root.side, self.width, root.absolute-position.x);
         y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.sheet.title;
-        headed: Menus.sheet.headed;
         least: Menus.sheet.popout ? Size.header-popout-width : Size.menu-least;
         inset: Menus.sheet.popout ? Size.header-popout-inset : Size.menu-inset;
         gap: Menus.sheet.popout ? Size.header-popout-gap : 0;
@@ -953,7 +950,6 @@ component PersonMenuPopup inherits Rectangle {
         x: Menus.across(root.side, self.width, root.absolute-position.x);
         y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.person-menu.name;
-        headed: true;
         // Profile, Mute for me while heard, Copy user ID: the slider takes the arrows left and right, not up and down.
         count: root.heard ? 3 : 2;
         activated(index) => {

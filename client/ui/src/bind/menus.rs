@@ -170,9 +170,7 @@ struct Sheet {
     closes: Closes,
     /// It is the mobile form, a sheet from the window's foot.
     mobile: bool,
-    /// Its name shows over its items.
-    headed: bool,
-    /// It is a server header's popout: wider, roomier, its name not shown.
+    /// It is a server header's popout: wider and roomier.
     popout: bool,
 }
 
@@ -188,7 +186,6 @@ impl Sheet {
             does: Vec::new(),
             closes: Closes::Nothing,
             mobile: false,
-            headed: true,
             popout: false,
         }
     }
@@ -257,7 +254,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
-            headed: menu.from != MenuFrom::Popout,
             popout: menu.from == MenuFrom::Popout,
         };
     }
@@ -280,7 +276,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
-            headed: false,
             popout: false,
         };
     }
@@ -314,7 +309,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
-            headed: true,
             popout: false,
         };
     }
@@ -352,7 +346,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
-            headed: true,
             popout: false,
         };
     }
@@ -379,7 +372,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
-            headed: true,
             popout: false,
         };
     }
@@ -402,7 +394,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
-            headed: true,
             popout: false,
         };
     }
@@ -423,7 +414,6 @@ fn sheet(window: &Window) -> Sheet {
                 does: vec![Does::Message(place.id(), pane, edit)],
                 closes: Closes::Message(place.id(), pane),
                 mobile: window.mobile(),
-                headed: true,
                 popout: false,
             };
         }
@@ -478,7 +468,6 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Message(place.id(), pane),
             mobile: false,
-            headed: true,
             popout: false,
         };
     }
@@ -793,7 +782,6 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         title: shown.title,
         items: ModelRc::from(kept.sheet.clone()),
         places,
-        headed: shown.headed,
         popout: shown.popout,
         mobile: shown.mobile,
     };

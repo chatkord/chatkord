@@ -607,9 +607,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 name: said(place.server().shown()),
                 bannered: banner.is_some(),
                 banner: banner.unwrap_or_default(),
-                header_open: window
-                    .menu()
-                    .is_some_and(|(menu, _)| menu.place == place.id() && menu.from == MenuFrom::Header),
+                header_open: window.menu().is_some_and(|(menu, _)| {
+                    menu.place == place.id() && matches!(menu.from, MenuFrom::Header | MenuFrom::Popout)
+                }),
                 rows: ModelRc::from(kept.model.clone()),
                 list_label: phrase(words, Phrase::ChannelsInOrder),
                 note,
@@ -670,6 +670,12 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let global = ui.global::<Pane<'_>>();
     let (sent, kept) = (send.clone(), held.clone());
     global.on_header(move || {
+        if let Some(id) = kept.placed.pane.borrow().place {
+            sent(WindowMessage::Menu(id, MenuFrom::Popout));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_header_menu(move || {
         if let Some(id) = kept.placed.pane.borrow().place {
             sent(WindowMessage::Menu(id, MenuFrom::Header));
         }

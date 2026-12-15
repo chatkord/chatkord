@@ -11,10 +11,10 @@ use crate::{
 };
 use proto::status::Choice;
 use screens::{
-    CardForm, Clicked, ConversationFrom, ConversationPick, CustomRow, DiscussionMessage, FavouriteOn, FavouritePick,
-    FolderPick, HomePick, ListGlyph, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage, Owner, Pane,
-    PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage, RowPick,
-    SettingsRow, Slot, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
+    CardForm, Clicked, ConversationFrom, ConversationPick, CustomRow, DiscussionMessage, EntryIcon, FavouriteOn,
+    FavouritePick, FolderPick, HomePick, ListGlyph, ListKey, ListPick, MenuFrom, MenuOf, Moderation, NoteSheetMessage,
+    Owner, Pane, PersonCardPick, PersonFrom, PersonMenuPick, Pick, PickFor, PickerMessage, PlaceId, PlaceMessage,
+    RowPick, SettingsRow, Slot, StatusFor, StatusMessage, TalkMessage, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -116,6 +116,18 @@ impl Kept {
     }
 }
 
+/// The glyph at the end of a popout's item.
+fn entry_glyph(icon: EntryIcon) -> SheetGlyph {
+    match icon {
+        EntryIcon::Invite => SheetGlyph::UserPlus,
+        EntryIcon::Settings => SheetGlyph::Gear,
+        EntryIcon::CreateChannel => SheetGlyph::PlusCircle,
+        EntryIcon::CreateCategory => SheetGlyph::FolderPlus,
+        EntryIcon::Notifications => SheetGlyph::Notifications,
+        EntryIcon::Leave => SheetGlyph::SignOut,
+    }
+}
+
 /// An item of a sheet with nothing but its words.
 fn item(label: SharedString) -> SheetItemView {
     SheetItemView {
@@ -160,6 +172,8 @@ struct Sheet {
     mobile: bool,
     /// Its name shows over its items.
     headed: bool,
+    /// It is a server header's popout: wider, roomier, its name not shown.
+    popout: bool,
 }
 
 impl Sheet {
@@ -175,6 +189,7 @@ impl Sheet {
             closes: Closes::Nothing,
             mobile: false,
             headed: true,
+            popout: false,
         }
     }
 }
@@ -218,6 +233,7 @@ fn sheet(window: &Window) -> Sheet {
                 rule_before: entry.rule_before,
                 opens: entry.opens,
                 boxed: entry.checked.is_some(),
+                glyph: entry.icon.map_or(SheetGlyph::None, entry_glyph),
                 chosen: entry.checked == Some(true),
                 hint: entry.hint.as_ref().map(|hint| said(words.say(hint))).unwrap_or_default(),
                 place: i32::try_from(does.len()).unwrap_or(i32::MAX),
@@ -241,7 +257,8 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: false,
-            headed: true,
+            headed: menu.from != MenuFrom::Popout,
+            popout: menu.from == MenuFrom::Popout,
         };
     }
     if let Some(open) = window.more_menu() {
@@ -264,6 +281,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Window,
             mobile: false,
             headed: false,
+            popout: false,
         };
     }
     if let Some(open) = window.favourites_menu() {
@@ -297,6 +315,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Window,
             mobile: window.mobile(),
             headed: true,
+            popout: false,
         };
     }
     if let Some(open) = window.list_menu() {
@@ -334,6 +353,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Window,
             mobile: window.mobile(),
             headed: true,
+            popout: false,
         };
     }
     if let Some(open) = window.conversation_menu() {
@@ -360,6 +380,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Window,
             mobile: window.mobile(),
             headed: true,
+            popout: false,
         };
     }
     if let Some(open) = window.row_menu() {
@@ -382,6 +403,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Window,
             mobile: false,
             headed: true,
+            popout: false,
         };
     }
     let Some(place) = window.open() else { return Sheet::none() };
@@ -402,6 +424,7 @@ fn sheet(window: &Window) -> Sheet {
                 closes: Closes::Message(place.id(), pane),
                 mobile: window.mobile(),
                 headed: true,
+                popout: false,
             };
         }
         let id = &message.id;
@@ -456,6 +479,7 @@ fn sheet(window: &Window) -> Sheet {
             closes: Closes::Message(place.id(), pane),
             mobile: false,
             headed: true,
+            popout: false,
         };
     }
     Sheet::none()
@@ -691,7 +715,7 @@ fn spot(window: &Window, held: &Held) -> MenuSpot {
     if let Some((menu, _)) = window.menu() {
         let place = window.places().iter().position(|place| place.id() == menu.place);
         return match menu.from {
-            MenuFrom::Header => at(MenuOrigin::Header),
+            MenuFrom::Header | MenuFrom::Popout => at(MenuOrigin::Header),
             MenuFrom::Rail => MenuSpot {
                 index: place.and_then(|place| i32::try_from(place).ok()).unwrap_or_default(),
                 ..at(MenuOrigin::Rail)
@@ -770,6 +794,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         items: ModelRc::from(kept.sheet.clone()),
         places,
         headed: shown.headed,
+        popout: shown.popout,
         mobile: shown.mobile,
     };
     let global = ui.global::<Menus<'_>>();

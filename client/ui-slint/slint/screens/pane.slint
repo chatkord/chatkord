@@ -218,8 +218,10 @@ export struct PaneView {
 export global Pane {
     /// What it shows now.
     in property <PaneView> view;
-    /// The header pressed: the server's menu.
+    /// The header pressed: the server's popout.
     callback header();
+    /// The header pressed with the secondary button: the server's menu.
+    callback header-menu();
     /// A row pressed, by its place: a channel opens, a heading folds.
     callback pressed(index: int);
     /// A row's menu asked for; `Menus.anchor` is where it hangs.
@@ -750,6 +752,8 @@ component Header inherits Rectangle {
     in property <bool> folded;
     /// Pressed.
     callback clicked();
+    /// Pressed with the secondary button.
+    callback menu();
     /// How much of the scrolled look is in: the ground fades in over the first part of the scroll.
     out property <float> faded: bannered ? clamp(scrolled / Size.banner-fade, 0, 1) : 1;
     property <color> ink: bannered
@@ -775,9 +779,9 @@ component Header inherits Rectangle {
         clicked => {
             root.clicked();
         }
-        // A right press opens the same menu, hanging from the header.
+        // A right press opens the server's menu, hanging from the header.
         menu(x, y) => {
-            root.clicked();
+            root.menu();
         }
     }
     Rectangle {
@@ -900,6 +904,9 @@ export component PaneRegion inherits Rectangle {
             folded: root.banner-up >= root.banner-height - Size.pane-header-height;
             clicked => {
                 Pane.header();
+            }
+            menu => {
+                Pane.header-menu();
             }
         }
         // Under the header hangs the server's menu, in from its start.

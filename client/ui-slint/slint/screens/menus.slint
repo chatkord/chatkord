@@ -101,6 +101,12 @@ export enum SheetGlyph {
     star,
     caret-down,
     caret-in,
+    user-plus,
+    gear,
+    plus-circle,
+    folder-plus,
+    notifications,
+    sign-out,
 }
 
 /// One item of a list menu, as Rust says it.
@@ -141,6 +147,8 @@ export struct SheetView {
     places: int,
     /// It is the mobile form: a sheet from the window's foot.
     mobile: bool,
+    /// It is a server header's popout: wider and roomier, its rows with an icon at their end.
+    popout: bool,
 }
 
 /// A row of the status menu on the account's own popover.
@@ -430,6 +438,9 @@ component SheetPopup inherits Rectangle {
         y: Menus.down(root.side, self.height, root.absolute-position.y);
         title: Menus.sheet.title;
         headed: Menus.sheet.headed;
+        least: Menus.sheet.popout ? Size.header-popout-width : Size.menu-least;
+        inset: Menus.sheet.popout ? Size.header-popout-inset : Size.menu-inset;
+        gap: Menus.sheet.popout ? Size.header-popout-gap : 0;
         count: Menus.sheet.places;
         flies: root.flown > 0;
         fly-rows: root.flown;
@@ -444,7 +455,13 @@ component SheetPopup inherits Rectangle {
                 icon: item.glyph == SheetGlyph.threads ? Icons.chats : item.glyph == SheetGlyph.pins ? Icons.push-pin-fill
                     : item.glyph == SheetGlyph.bell ? Icons.bell-fill : item.glyph == SheetGlyph.members ? Icons.users-fill
                     : item.glyph == SheetGlyph.star ? Icons.star-fill : item.glyph == SheetGlyph.caret-down ? Icons.caret-down-bold
-                    : item.glyph == SheetGlyph.caret-in ? Icons.caret-right-bold : @image-url("");
+                    : item.glyph == SheetGlyph.caret-in ? Icons.caret-right-bold
+                    : item.glyph == SheetGlyph.user-plus ? Icons.user-plus : item.glyph == SheetGlyph.gear ? Icons.gear
+                    : item.glyph == SheetGlyph.plus-circle ? Icons.plus-circle : item.glyph == SheetGlyph.folder-plus ? Icons.folder-plus
+                    : item.glyph == SheetGlyph.notifications ? Icons.bell : item.glyph == SheetGlyph.sign-out ? Icons.sign-out
+                    : @image-url("");
+                icon-size: Menus.sheet.popout ? Size.icon-m : Size.icon-bar;
+                icon-inked: Menus.sheet.popout;
                 highlighted: menu.current == item.place;
                 place: item.place;
                 changed hovered => {

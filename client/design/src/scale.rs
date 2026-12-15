@@ -1304,6 +1304,12 @@ crate::sized! {
     pub const MENU_LEAST: f32 = 208.0;
     /// A menu's widest.
     pub const MENU_MOST: f32 = 344.0;
+    /// A server header's popout's least width.
+    pub const HEADER_POPOUT_WIDTH: f32 = 288.0;
+    /// The room inside a server header's popout's card.
+    pub const HEADER_POPOUT_INSET: f32 = 8.0;
+    /// The room between a server header's popout's rows.
+    pub const HEADER_POPOUT_GAP: f32 = 2.0;
     /// The room inside a menu's card.
     pub const MENU_INSET: f32 = 6.0;
     /// The room each side of a menu item's words.

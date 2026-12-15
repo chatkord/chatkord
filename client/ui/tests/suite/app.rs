@@ -930,20 +930,35 @@ fn a_toast_is_said_as_a_status() {
     assert_eq!(toast.element.accessible_live_region(), Some(AccessibleLiveness::Polite));
 }
 
-/// The pane's header opens the server's menu under it, and an item is the model's to carry out.
+/// A press on the pane's header opens the server's popout under it, a right press its menu, the caret turned while
+/// either is open; an item is the model's to carry out.
 #[test]
-fn the_header_opens_the_servers_menu_and_its_items_say_what_they_do() {
+fn the_header_opens_the_popout_on_a_press_and_the_servers_menu_on_a_right_press() {
     let mut drawn = shown(listed(voices()));
     let id = first(&drawn.window);
     let header = control(&drawn, BUTTON, "Night Owls");
     assert_eq!(header.element.accessible_expanded(), Some(false), "the header opens a menu, closed");
     let opened = pressed(&drawn, BUTTON, "Night Owls");
-    assert!(matches!(&opened[..], [WindowMessage::Menu(at, MenuFrom::Header)] if *at == id), "{opened:?}");
+    assert!(matches!(&opened[..], [WindowMessage::Menu(at, MenuFrom::Popout)] if *at == id), "{opened:?}");
     for message in opened {
         go(&mut drawn, message);
     }
     assert_eq!(control(&drawn, BUTTON, "Night Owls").element.accessible_expanded(), Some(true));
     assert!(shows(&drawn, MENU, "Night Owls"), "{:?}", labels(&drawn));
+    for item in ["Notification settings", "Leave Night Owls"] {
+        assert!(shows(&drawn, ITEM, item), "{item}: {:?}", labels(&drawn));
+    }
+    assert!(!shows(&drawn, ITEM, "Copy server address"), "what is this device's is the menu's alone");
+    let picked = pressed(&drawn, ITEM, "Notification settings");
+    assert!(matches!(&picked[..], [WindowMessage::Pick(at, Pick::Notify)] if *at == id), "{picked:?}");
+    go(&mut drawn, WindowMessage::CloseMenu);
+    right_press(&drawn, control(&drawn, BUTTON, "Night Owls").centre);
+    let opened = said(&drawn);
+    assert!(matches!(&opened[..], [WindowMessage::Menu(at, MenuFrom::Header)] if *at == id), "{opened:?}");
+    for message in opened {
+        go(&mut drawn, message);
+    }
+    assert_eq!(control(&drawn, BUTTON, "Night Owls").element.accessible_expanded(), Some(true));
     for item in [
         "Notification settings",
         "Copy server address",
@@ -953,8 +968,6 @@ fn the_header_opens_the_servers_menu_and_its_items_say_what_they_do() {
     ] {
         assert!(shows(&drawn, ITEM, item), "{item}: {:?}", labels(&drawn));
     }
-    let picked = pressed(&drawn, ITEM, "Notification settings");
-    assert!(matches!(&picked[..], [WindowMessage::Pick(at, Pick::Notify)] if *at == id), "{picked:?}");
 }
 
 fn asked(pick: Pick) -> Window {
@@ -2430,6 +2443,13 @@ fn owner_menu() -> Window {
     window
 }
 
+/// The owner's popout: everything the words held offer, with no leaving.
+fn owner_popout() -> Window {
+    let (mut window, id) = owner();
+    window.update(WindowMessage::Menu(id, MenuFrom::Popout), now());
+    window
+}
+
 /// The owner's menu at a server that keeps the list's view, with unread channels: Mark as read first, the list's check
 /// after the mute.
 fn owner_menu_unread() -> Window {
@@ -2778,6 +2798,14 @@ fn menu_open() -> Window {
     let mut window = listed(voices());
     let id = first(&window);
     window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+    window
+}
+
+/// A member's popout: its notification settings and leaving.
+fn popout_open() -> Window {
+    let mut window = listed(voices());
+    let id = first(&window);
+    window.update(WindowMessage::Menu(id, MenuFrom::Popout), now());
     window
 }
 
@@ -3835,6 +3863,7 @@ fn states() -> Vec<State> {
         ("signed-out-reset", None, || signed_out(CloseReason::PasswordReset)),
         ("signed-out-deleted", Some(Part::component("DoorSteps")), || signed_out(CloseReason::AccountDeleted)),
         ("menu-open", Some(Part::component("MenuCard").layered()), menu_open),
+        ("header-popout", Some(Part::component("MenuCard").layered()), popout_open),
         ("asked-sign-out", Some(panel()), || asked(Pick::SignOut)),
         ("asked-remove", Some(panel()), || asked(Pick::Remove)),
         ("left-wrong", Some(panel()), left_wrong),
@@ -3842,6 +3871,7 @@ fn states() -> Vec<State> {
         ("adding", Some(panel()), || adding(None)),
         ("adding-typed", Some(panel()), || adding(Some("chat.example.invalid"))),
         ("owner-menu", Some(Part::component("MenuCard").layered()), owner_menu),
+        ("owner-popout", Some(Part::component("MenuCard").layered()), owner_popout),
         ("owner-menu-unread", Some(Part::component("MenuCard").layered()), owner_menu_unread),
         ("owner-menu-settings", Some(menu_and_sub()), || owner_menu_sub(screens::ServerSub::Settings)),
         ("owner-menu-mute", Some(menu_and_sub()), || owner_menu_sub(screens::ServerSub::Mute)),

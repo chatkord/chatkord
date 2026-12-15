@@ -92,6 +92,10 @@ export component MenuRow inherits ListRow {
     in property <image> icon;
     /// The colour of that icon.
     in property <color> icon-tone: Colors.content-muted;
+    /// The side of that icon.
+    in property <length> icon-size: Size.icon-bar;
+    /// That icon is the colour of its words, not `icon-tone`.
+    in property <bool> icon-inked;
     /// The check of the choice taken stands before its words, its room kept on the others, as a menu of choices has it;
     /// else it is at the row's end.
     in property <bool> ticks-first;
@@ -180,8 +184,8 @@ export component MenuRow inherits ListRow {
         }
         if icon.width > 0: Icon {
             source: icon;
-            size: Size.icon-bar;
-            tint: icon-tone;
+            size: icon-size;
+            tint: icon-inked ? root.look.text : icon-tone;
         }
         if choice.opens: Icon {
             source: Icons.caret-right-bold;
@@ -281,6 +285,10 @@ export component MenuEntryRow inherits VerticalLayout {
     in property <bool> ticks-first;
     /// As `MenuRow`'s.
     in property <image> icon;
+    /// As `MenuRow`'s.
+    in property <length> icon-size: Size.icon-bar;
+    /// As `MenuRow`'s.
+    in property <bool> icon-inked;
     /// As `ListRow`'s.
     in property <bool> highlighted;
     /// As `ListRow`'s.
@@ -300,6 +308,8 @@ export component MenuEntryRow inherits VerticalLayout {
     row := MenuRow {
         choice: root.choice;
         icon: root.icon;
+        icon-size: root.icon-size;
+        icon-inked: root.icon-inked;
         ticks-first: root.ticks-first;
         highlighted: root.highlighted;
         enabled: root.enabled;
@@ -399,6 +409,8 @@ export component PopupMenu inherits PopupWindow {
     /// The space round its rows and between them.
     in property <length> inset: Size.menu-inset;
     in property <length> gap: 0;
+    /// Its least width.
+    in property <length> least: Size.menu-least;
     /// Whether a `Submenu` stands beside it, of `fly-rows` rows, in room the popup keeps for it.
     in property <bool> flies;
     in property <int> fly-rows;
@@ -407,7 +419,7 @@ export component PopupMenu inherits PopupWindow {
     /// Enter or Space on the row at `index`.
     callback activated(index: int);
     close-policy: close-on-click-outside;
-    width: clamp(card.content-width, Size.menu-least, Size.menu-most) + (flies ? Flyout.room : 0);
+    width: clamp(card.content-width, least, Size.menu-most) + (flies ? Flyout.room : 0);
     // Tall enough for a submenu taller than the menu, which stays inside the popup.
     height: max(card.content-height, flies ? Flyout.height(fly-rows) : 0);
     forward-focus: keys;

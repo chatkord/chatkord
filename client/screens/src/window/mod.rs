@@ -137,7 +137,8 @@ pub use home::{HomeEntry, HomePick, HomeRow, HomeView};
 pub use language::LanguageSaid;
 pub use links::{Clicked, RoleShown};
 pub use menu::{
-    Entry, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick, ServerSub,
+    Entry, EntryIcon, ListButton, ListGlyph, ListItem, ListMenu, ListMenuView, ListPick, ListSub, Menu, MenuFrom, Pick,
+    ServerSub,
 };
 pub use message::{Ask, Message, NotCopied};
 pub use more_menu::{MoreItem, MoreMenu, MoreMenuView};

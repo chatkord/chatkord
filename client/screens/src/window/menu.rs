@@ -7,8 +7,11 @@ use super::*;
 /// Where a server's menu was opened from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuFrom {
-    /// The pane's header, under the server's name.
+    /// A right press on the pane's header: the server's menu, under the server's name.
     Header,
+    /// A press on the pane's header: the server's popout, under its name, with what is done to the server's channels
+    /// and people and its own settings, each by its grant.
+    Popout,
     /// A right press on the server in the rail.
     Rail,
     /// A right press on a row of the quick switcher: it hangs from the press.
@@ -237,6 +240,25 @@ pub struct Entry {
     pub opens: bool,
     /// A quieter line under its words: how long a mute stays.
     pub hint: Option<Sentence>,
+    /// The icon at its end, in a popout.
+    pub icon: Option<EntryIcon>,
+}
+
+/// The icon at the end of an item of a server's popout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EntryIcon {
+    /// Invite people.
+    Invite,
+    /// Server settings.
+    Settings,
+    /// Create channel.
+    CreateChannel,
+    /// Create category.
+    CreateCategory,
+    /// Notification settings.
+    Notifications,
+    /// Leave the server.
+    Leave,
 }
 
 impl Window {
@@ -584,7 +606,7 @@ impl Window {
             Some((_, entries)) => sub_offered || entries.iter().any(|entry| entry.pick == pick),
             None => {
                 let from = |from| Menu { place: id, from, sub: None, unread: place.has_unread() };
-                let own = [MenuFrom::Header, MenuFrom::Pane]
+                let own = [MenuFrom::Header, MenuFrom::Popout, MenuFrom::Pane]
                     .into_iter()
                     .any(|at| entries(place, &from(at), None).iter().any(|entry| entry.pick == pick));
                 own || [ServerSub::Mute, ServerSub::Settings]
@@ -746,8 +768,9 @@ fn server_sub_items(place: &Place, open: ServerSub) -> Vec<SubItem<Pick>> {
 }
 
 /// The items of a server's menu `menu`, by what the server can answer now: sign out and leave need it to answer.
-/// From the pane's list, what is made there, and nothing for who does not manage the channels. Groups, each set off
-/// by a rule: what is done to the server's channels and people, its notification settings, its mute and the list's
+/// From the pane's list, what is made there, and nothing for who does not manage the channels. From the header's
+/// popout, while signed in, each with its icon and no rule: what the menu's first groups hold, the settings opening
+/// at their first page, then leaving for who does not own the server. Groups, each set off by a rule: what is done to the server's channels and people, its notification settings, its mute and the list's
 /// check, then what is this device's.
 fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
     let name = place.server().shown().to_string();
@@ -759,6 +782,7 @@ fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
         checked: None,
         opens: false,
         hint: None,
+        icon: None,
     };
     let phrase = |pick, said| entry(pick, Sentence::Phrase(said), false, false);
     let hide = place
@@ -784,6 +808,39 @@ fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
         }
         items
     };
+    let settings = (!place.pages().is_empty())
+        .then(|| Entry { opens: true, ..phrase(Pick::Open(ServerSub::Settings), Phrase::ServerSettings) });
+    let notify = phrase(Pick::Notify, Phrase::NotificationSettings);
+    if menu.from == MenuFrom::Popout {
+        match place.panel() {
+            Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Call | Panel::Settings | Panel::Account => {}
+            Panel::Connecting
+            | Panel::Lost
+            | Panel::NotAnswering { .. }
+            | Panel::Deleted
+            | Panel::KeyChanged
+            | Panel::SignedOut
+            | Panel::NewPassword => return Vec::new(),
+        }
+        let icon = |icon| move |entry: Entry| Entry { icon: Some(icon), ..entry };
+        let [channel, category] = make.map_or([None, None], |[channel, category]| [Some(channel), Some(category)]);
+        let leave = (!place.role_place().is_owner()).then(|| entry(Pick::Leave, Sentence::Leave(name), true, false));
+        return [
+            invite.map(icon(EntryIcon::Invite)),
+            place
+                .pages()
+                .first()
+                .map(|page| icon(EntryIcon::Settings)(phrase(Pick::Page(*page), Phrase::ServerSettings))),
+            channel.map(icon(EntryIcon::CreateChannel)),
+            category.map(icon(EntryIcon::CreateCategory)),
+            Some(icon(EntryIcon::Notifications)(notify)),
+            hide,
+            leave.map(icon(EntryIcon::Leave)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+    }
     if menu.from == MenuFrom::Pane {
         if place.panel() == Panel::Lost {
             return Vec::new();
@@ -798,8 +855,6 @@ fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
     match place.panel() {
         Panel::Channels | Panel::Discussion | Panel::Threads | Panel::Call | Panel::Settings | Panel::Account => {
             let read = (menu.unread && place.marks_server_read()).then(|| phrase(Pick::MarkRead, Phrase::MarkAsRead));
-            let settings = (!place.pages().is_empty())
-                .then(|| Entry { opens: true, ..phrase(Pick::Open(ServerSub::Settings), Phrase::ServerSettings) });
             let mute = if muted.is_some() {
                 Entry { hint: muted, ..phrase(Pick::Unmute, Phrase::UnmuteServerItem) }
             } else {
@@ -807,7 +862,7 @@ fn entries(place: &Place, menu: &Menu, muted: Option<Sentence>) -> Vec<Entry> {
             };
             ruled(vec![
                 read.into_iter().chain(invite).chain(settings).chain(make.into_iter().flatten()).collect(),
-                vec![phrase(Pick::Notify, Phrase::NotificationSettings)],
+                vec![notify],
                 std::iter::once(mute).chain(hide).collect(),
                 vec![
                     copy,
@@ -1045,6 +1100,56 @@ mod tests {
                 assert!(matches!(window.dialog().map(Dialog::asking), Some(Asking::Name(_))), "its name is asked");
             }
         }
+    }
+
+    #[test]
+    fn the_headers_popout_offers_by_the_words_held_each_with_its_icon_and_no_rule_and_leaving_to_all_but_the_owner() {
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let shown = |window: &Window| -> Vec<(Pick, Option<EntryIcon>)> {
+            let (menu, entries) = window.menu().unwrap();
+            assert_eq!(menu.from, MenuFrom::Popout);
+            assert!(entries.iter().all(|entry| !entry.rule_before), "no rule between its rows");
+            entries.into_iter().map(|entry| (entry.pick, entry.icon)).collect()
+        };
+        let notify = (Pick::Notify, Some(EntryIcon::Notifications));
+        let leave = (Pick::Leave, Some(EntryIcon::Leave));
+        let (mut member, owls_id) = holding(&clock, Grants::default());
+        member.update(Message::Menu(owls_id, MenuFrom::Popout), clock.at());
+        assert_eq!(shown(&member), [notify, leave]);
+        assert!(member.menu().unwrap().1.last().is_some_and(|entry| entry.danger), "leaving is danger");
+        let all: Grants = Grant::ALL.into_iter().collect();
+        let granted = [
+            (Pick::Invite, Some(EntryIcon::Invite)),
+            (Pick::Page(Page::Overview), Some(EntryIcon::Settings)),
+            (Pick::CreateChannel, Some(EntryIcon::CreateChannel)),
+            (Pick::CreateCategory, Some(EntryIcon::CreateCategory)),
+            notify,
+        ];
+        let (mut admin, owls_id) = holding(&clock, all);
+        crate::harness::offering(&mut admin, &clock, owls_id, &[Feature::ChannelListView]);
+        admin.update(Message::Menu(owls_id, MenuFrom::Popout), clock.at());
+        let hide = (Pick::HideMuted, None);
+        assert_eq!(shown(&admin), granted.into_iter().chain([hide, leave]).collect::<Vec<_>>());
+        admin.update(Message::Pick(owls_id, Pick::Page(Page::Overview)), clock.at());
+        let page = admin.open().unwrap().settings().map(crate::ServerSettings::page);
+        assert_eq!(page, Some(Page::Overview), "the settings open at their first page, with no submenu");
+        let (mut owner, owls_id) = crate::harness::placed_holding(&clock, proto::rules::Place::OWNER, all);
+        owner.update(Message::Menu(owls_id, MenuFrom::Popout), clock.at());
+        assert_eq!(shown(&owner), granted, "the owner is not offered leaving");
+        owner.update(Message::Pick(owls_id, Pick::CreateCategory), clock.at());
+        assert!(matches!(owner.dialog().map(Dialog::asking), Some(Asking::Name(_))), "a pick is carried out");
+    }
+
+    #[test]
+    fn a_popout_is_not_opened_while_the_server_is_not_signed_in() {
+        let clock = Clock(Instant::now());
+        let (mut window, _) = Window::launch(vec![crate::door::Opening::Account(owls(), ADA.into())], None, clock.0);
+        let owls_id = id(&window, 0);
+        window.update(Message::Menu(owls_id, MenuFrom::Popout), clock.at());
+        assert!(window.menu().is_none(), "{:?}", window.open().map(Place::panel));
+        window.update(Message::Menu(owls_id, MenuFrom::Header), clock.at());
+        assert!(picks(&window).contains(&Pick::Remove), "its menu still opens");
     }
 
     #[test]

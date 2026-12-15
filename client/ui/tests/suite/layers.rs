@@ -287,7 +287,7 @@ fn a_popover_rises_from_its_left_and_bottom_edges_and_stays_inside_the_window() 
 
 #[test]
 fn a_menu_is_read_over_the_screen_opened_by_the_keyboard_on_its_first_item_and_gives_the_focus_back_to_its_trigger() {
-    let opens = |message: &WindowMessage| matches!(message, WindowMessage::Menu(_, MenuFrom::Header));
+    let opens = |message: &WindowMessage| matches!(message, WindowMessage::Menu(_, MenuFrom::Popout));
     // Opened by the keyboard its first item is highlighted, so Enter picks it; opened by the pointer none is. A press
     // leaves no focus on the trigger, so only the keyboard's comes back to it.
     for keyboard in [true, false] {
@@ -300,7 +300,7 @@ fn a_menu_is_read_over_the_screen_opened_by_the_keyboard_on_its_first_item_and_g
             assert!(said(&drawn).iter().any(opens), "a press on the server's name opens it");
         }
         let id = first(&drawn.window);
-        let _ = drawn.window.update(WindowMessage::Menu(id, MenuFrom::Header), now());
+        let _ = drawn.window.update(WindowMessage::Menu(id, MenuFrom::Popout), now());
         show_again(&mut drawn);
         let (_, entries) = drawn.window.menu().expect("the menu is open");
         assert!(shows(&drawn, AccessibleRole::List, &title), "{:#?}", labels(&drawn));

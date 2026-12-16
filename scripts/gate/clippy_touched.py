@@ -21,7 +21,7 @@ import sys
 sys.dont_write_bytecode = True
 root = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(root, "scripts", "ci"))
-from changes import WORKSPACES, build_graph, changed, graph, members, reached  # noqa: E402  (CI's own rule of what a change reaches)
+from changes import WORKSPACES, build_graph, changed, graph, members, outside_repository, reached  # noqa: E402  (CI's own rule of what a change reaches)
 
 WHOLE = "--workspace"
 SOURCES = {".rs", ".toml", ".proto", ".slint"}
@@ -118,7 +118,7 @@ def stack_cases():
     import tempfile
 
     wrong = []
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, outside_repository():
         def run(*args):
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=tmp,
                            check=True, capture_output=True)

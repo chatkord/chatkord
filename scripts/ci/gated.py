@@ -17,6 +17,8 @@ import sys
 import tempfile
 
 root = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(root, "scripts", "ci"))
+from changes import outside_repository  # noqa: E402
 # How far down main it looks for a gated tree before it gives up.
 DEPTH = 50
 
@@ -111,7 +113,7 @@ def self_test():
         cases = {"a `**` crosses folders": glob("**.md").fullmatch("a/b.md") is not None,
                  "a `*` does not": glob("*.md").fullmatch("a/b.md") is None,
                  "a `?` is one character": glob("a?").fullmatch("ab") is not None and glob("a?").fullmatch("a/") is None}
-        with tempfile.TemporaryDirectory() as scratch:
+        with tempfile.TemporaryDirectory() as scratch, outside_repository():
             root = scratch
             git("init", "-q", "-b", "main")
             git("config", "user.email", "ada@example.invalid")

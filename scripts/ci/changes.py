@@ -10,6 +10,7 @@ empty.
 
 Usage: changes.py BASE | --all | --self-test
 """
+import contextlib
 import json
 import os
 import posixpath
@@ -18,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 root = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WORKSPACES = ["client", "fuzz"]
@@ -145,6 +147,17 @@ def changed(base, root="."):
     return (git("diff", "--name-only", "--no-renames", fork) + git("ls-files", "--others", "--exclude-standard")).split()
 
 
+@contextlib.contextmanager
+def outside_repository():
+    """Runs git as if started outside any repository: the variables a hook sets to point at one are cleared."""
+    local = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True).stdout.split()
+    kept = {name: os.environ.pop(name) for name in local if name in os.environ}
+    try:
+        yield
+    finally:
+        os.environ.update(kept)
+
+
 def self_test():
     fixture = {
         "client": [
@@ -184,7 +197,12 @@ def self_test():
                  'Path::new(env!("CARGO_MANIFEST_DIR"))\n    .join(\n        "../../fuzz/wrapped",\n    )', "client/terms/src", crate)
     if read != {"fuzz/seeds", "fuzz/wrapped", "client/desktop/assets/icon.png"}:
         wrong.append(f"a file a source reads outside its crate, got {sorted(read)}")
-    with tempfile.TemporaryDirectory() as scratch:
+    outer = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=root, check=True, capture_output=True,
+                           text=True).stdout.strip()
+    index = Path(outer, "index")
+    before = index.read_bytes() if index.exists() else None
+    hook = {"GIT_DIR": outer, "GIT_INDEX_FILE": str(index)}
+    with tempfile.TemporaryDirectory() as scratch, mock.patch.dict(os.environ, hook), outside_repository():
         subprocess.run(["git", "init", "--quiet", scratch], check=True)
         Path(scratch, "staged.md").write_text("staged\n", encoding="utf-8")
         subprocess.run(["git", "add", "staged.md"], cwd=scratch, check=True)
@@ -199,6 +217,8 @@ def self_test():
         subprocess.run(["git", "mv", "staged.md", "moved.md"], cwd=scratch, check=True)
         if sorted(changed("HEAD", scratch)) != ["moved.md", "staged.md"]:
             wrong.append("a rename counted as the deletion and the addition it is")
+    if (index.read_bytes() if index.exists() else None) != before:
+        wrong.append("a hook's own index, left as it was")
     for name in wrong:
         print(f"changes self-test: wrong answer for {name}", file=sys.stderr)
     if not wrong:

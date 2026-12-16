@@ -45,3 +45,8 @@ run = "bash scripts/release/dev-windows.sh"
 ["test:rows"]
 description = "The tests of CRATE..., on the gate's own selection (--workspace): `mise run test:rows chat ui`"
 run = "bash scripts/gate/test-rows.sh"
+
+# Not a stage: a rebuilt FFmpeg relinks ffmpeg-sys-next without a cargo clean, in a target of the test's own.
+["test:relink"]
+description = "The FFmpeg build's stamp is an input ffmpeg-sys-next's build reruns on, so a rebuild relinks it"
+run = "bash scripts/deps/relink-test.sh"

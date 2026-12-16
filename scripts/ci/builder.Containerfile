@@ -86,6 +86,14 @@ COPY tools/find-python.sh tools/
 COPY patches/webrtc patches/webrtc
 RUN OUT=/opt/chatkord/deps-src/webrtc scripts/deps/webrtc.sh
 
+# The pinned ffmpeg-sys-next with its patches, which the client's [patch] points at (scripts/deps/ffmpeg-sys.sh).
+FROM tools AS ffmpeg-sys
+COPY scripts/deps/ffmpeg-sys.sh scripts/deps/
+COPY scripts/download.sh scripts/
+COPY tools/find-python.sh tools/
+COPY patches/ffmpeg-sys-next patches/ffmpeg-sys-next
+RUN OUT=/opt/chatkord/deps-src/ffmpeg-sys-next scripts/deps/ffmpeg-sys.sh
+
 # Where the gate's Linux stages and CI run: the tools mise.lock pins and the stages'
 # results above, which scripts/ci/builder.sh links into the tree. The compilers are trixie's own: the pinned engine
 # needs clang 21 or later, and trixie carries 22.
@@ -108,6 +116,7 @@ COPY --from=mesa /opt/chatkord /opt/chatkord
 COPY --from=glslang /opt/chatkord /opt/chatkord
 COPY --from=dxc /opt/chatkord /opt/chatkord
 COPY --from=webrtc /opt/chatkord /opt/chatkord
+COPY --from=ffmpeg-sys /opt/chatkord /opt/chatkord
 # The pinned engine's C++ needs clang 21 or later; trixie carries 22. bindgen reads the same LLVM.
 ENV CC=clang-22 CXX=clang++-22 LIBCLANG_PATH=/usr/lib/llvm-22/lib PATH=/usr/lib/llvm-22/bin:$PATH
 COPY scripts/ci/builder-entry.sh /usr/local/bin/builder-entry

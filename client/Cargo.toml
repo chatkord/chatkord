@@ -52,11 +52,13 @@ i-slint-core = "=1.19.1"
 # Each git pin and the published release that retires it; scripts/deps/released.py fails once that release is out.
 [workspace.metadata.retired-by]
 
-# The pinned engine crates plus patches/webrtc: scripts/deps/webrtc.sh unpacks them against the checksums it states,
+# The pinned engine crates plus patches/webrtc, ffmpeg-sys-next plus patches/ffmpeg-sys-next (the FFmpeg build's stamp
+# an input its build reruns on): scripts/deps/webrtc.sh and ffmpeg-sys.sh unpack them against the checksums they state,
 # since the patched lock entries carry none.
 [patch.crates-io]
 libwebrtc = { path = "../build/deps-src/webrtc/patched/libwebrtc" }
 webrtc-sys = { path = "../build/deps-src/webrtc/patched/webrtc-sys" }
+ffmpeg-sys-next = { path = "../build/deps-src/ffmpeg-sys-next/patched" }
 
 [workspace.lints.rust]
 missing_docs = "warn"

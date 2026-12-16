@@ -91,8 +91,9 @@ EOF
   cp "$channel_env" scripts/package/channel.sh scripts/package/linux.sh scripts/package/linux.env \
     scripts/package/va-system-drivers.txt scripts/package/budget.sh scripts/deps/ffmpeg.sh scripts/deps/libs.sh \
     scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/mesa.sh scripts/deps/source.sh \
-    scripts/deps/webrtc.sh "$recipe/"
+    scripts/deps/webrtc.sh scripts/deps/ffmpeg-sys.sh "$recipe/"
   cp -R patches/webrtc "$recipe/webrtc-patches"
+  cp -R patches/ffmpeg-sys-next "$recipe/ffmpeg-sys-next-patches"
   cp -R patches/ffmpeg "$recipe/ffmpeg-patches"
 
   desktop-file-validate "$dir/$CHANNEL_ID.desktop"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # What a cargo call in client/ needs first, made only when its recipe changed: the pinned engine crates with
-# patches/webrtc applied (the client's [patch] points at the result), FFmpeg, and on Windows Skia. Run by the gate,
-# `mise run test:rows` and the pre-commit clippy before each calls cargo; what a cargo run then needs of it on PATH
-# is mise's [env].
+# patches/webrtc applied and the patched ffmpeg-sys-next (the client's [patch] points at both), FFmpeg, and on Windows
+# Skia. Run by the gate, `mise run test:rows` and the pre-commit clippy before each calls cargo; what a cargo run then
+# needs of it on PATH is mise's [env].
 #
 # Usage: scripts/deps/native.sh
 set -euo pipefail
@@ -27,19 +27,14 @@ MINGW* | MSYS*)
   ;;
 esac
 scripts/deps/webrtc.sh > /dev/null
+scripts/deps/ffmpeg-sys.sh > /dev/null
 mkdir -p build/deps
 # Trees share one build/deps by a link: one builds it while the others wait, then find it current. The lock is the
 # kernel's, which Git Bash has no flock for.
 $PYTHON -I scripts/deps/locked.py build/deps/.lock bash -c \
   '[[ "$(cat build/deps/.recipe 2> /dev/null)" == "$("$1" --recipe)" ]] || "$1" > /dev/null' locked "$ffmpeg"
-# FFmpeg's static libraries are bundled into ffmpeg-sys-next's rlib, which cargo does not rebuild when they change,
-# so each tree's client drops it once after any build of them. `clean -p` drops one profile: the release window keeps
-# its own.
-mkdir -p client/target
-if ! cmp -s build/deps/.recipe client/target/.ffmpeg-linked; then
-  (cd client && cargo clean -p ffmpeg-sys-next && cargo clean --release -p ffmpeg-sys-next)
-  cp build/deps/.recipe client/target/.ffmpeg-linked
-fi
+# A rebuilt FFmpeg relinks by itself: the stamp written above is an input ffmpeg-sys-next's patched build script
+# watches (FFMPEG_STAMP, named by client/.cargo/config.toml), in whichever target the run uses.
 # Skia, made once per machine in the store, is what build/skia names (scripts/deps/native-env.sh). An entry the tree had
 # not taken may hold other bytes under the same key, so the tree's skia-bindings unpacks it again.
 case "$(uname -s)" in

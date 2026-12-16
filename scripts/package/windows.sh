@@ -46,6 +46,7 @@ fi
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
 version="${CHATKORD_VERSION:-$($PYTHON -I scripts/release/next.py --build)}"
 scripts/deps/webrtc.sh > /dev/null
+scripts/deps/ffmpeg-sys.sh > /dev/null
 # The window and its resources say the version the setup is named by (terms::BUILD).
 (cd client && CHATKORD_VERSION="$version" cargo build --locked --release -p desktop)
 within_budget client/target/release/chatkord.exe windows

@@ -31,7 +31,7 @@ recipes_self_test() {
   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
   check() { if [[ "$2" != "$3" ]]; then echo "stamp self-test: wrong answer for $1" >&2; fail=1; fi; }
   # Every recipe's own answer is the digest of what it says it is made of.
-  for recipe in libs ffmpeg glslang dxc webrtc; do
+  for recipe in libs ffmpeg ffmpeg-sys glslang dxc webrtc; do
     files="$(cd "$root" && "scripts/deps/$recipe.sh" --files)"
     words="$(cd "$root" && "scripts/deps/$recipe.sh" --words)"
     mapfile -t f <<< "$files"

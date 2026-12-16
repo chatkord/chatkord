@@ -3,6 +3,10 @@
 [env]
 # Forced: a shell's own PKG_CONFIG_PATH (Git Bash exports one) would otherwise win.
 PKG_CONFIG_PATH = { value = "../build/deps/lib/pkgconfig", relative = true, force = true }
+# The FFmpeg build's stamp, which scripts/deps/ffmpeg.sh writes last: ffmpeg-sys-next's patched build script watches
+# it, so a rebuilt FFmpeg re-runs that script and relinks every binary. Not forced, so a run that names its own stamp
+# overrides it.
+FFMPEG_STAMP = { value = "../build/deps/.recipe", relative = true }
 # The carried video driver alone for what cargo runs, tests included: libva is linked in, so they open the driver the
 # tree ships, not the distribution's. Its build reads it too: a tree's window run by hand names it first itself.
 LIBVA_DRIVERS_PATH = { value = "../build/deps/lib/dri", relative = true, force = true }

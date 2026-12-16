@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chatkord <noreply@example.invalid>
+Date: Thu, 1 Jan 2026 00:00:00 +0000
+Subject: [PATCH] stamp: the FFmpeg build's stamp is an input
+
+Nothing fingerprints the libraries ffmpeg-sys-next links: a rebuilt
+FFmpeg left every binary holding the one before it, and native.sh
+dropped the crate from a target by hand (`cargo clean -p
+ffmpeg-sys-next`) after each rebuild -- which left the other target's
+stale, its marker naming only client/target. The stamp ffmpeg.sh
+writes last is the one signal of a rebuild, so the build script watches
+it (FFMPEG_STAMP, which client/.cargo/config.toml names): a rebuild
+re-runs the script, recompiles the crate and relinks every binary, in
+whichever target the run uses. Measured (scripts/deps/relink-test.sh):
+with the watch, changing the stamp recompiles the crate and relinks;
+without it, cargo answers Fresh.
+
+diff --git a/build.rs b/build.rs
+index c08fd29..0d53761 100644
+--- a/build.rs
++++ b/build.rs
+@@ -1089,6 +1089,11 @@ fn link_to_libraries(statik: bool, target_os: &str) {
+ 
+ fn main() {
+     println!("cargo:rerun-if-env-changed=FFMPEG_DIR");
++    // Chatkord: the stamp scripts/deps/ffmpeg.sh writes last is an input, so a rebuilt FFmpeg re-runs this script,
++    // recompiles this crate and relinks the binaries that hold it, none of which fingerprints the libraries.
++    if let Ok(stamp) = env::var("FFMPEG_STAMP") {
++        println!("cargo:rerun-if-changed={stamp}");
++    }
+ 
+     let statik = env::var("CARGO_FEATURE_STATIC").is_ok();
+     let ffmpeg_major_version: u32 = env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap();

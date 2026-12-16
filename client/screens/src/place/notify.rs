@@ -3,7 +3,7 @@
 //! change is refused. A mute is until a time the wall clock gives, or until turned off.
 
 use super::*;
-use proto::notify::{ChannelSettings, Level, Mute, ServerSettings};
+use proto::notify::{CategorySettings, ChannelSettings, Level, Mark, Mentions, Mute, ServerSettings};
 
 /// The account's settings at the server, whole.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -12,11 +12,13 @@ pub struct Notifying {
     pub server: ServerSettings,
     /// Each channel's that has one; a channel left out follows the server.
     pub channels: std::collections::HashMap<ChannelId, ChannelSettings>,
+    /// Each category that is muted; a category left out is not.
+    pub categories: std::collections::HashMap<CategoryId, CategorySettings>,
 }
 
 impl Notifying {
-    /// The settings the wire states; a channel's out of shape, or with no id, is passed over, and a server's out of
-    /// shape reads as the default, a server not keeping the protocol.
+    /// The settings the wire states; a channel's or category's out of shape, or with no id, is passed over, and a
+    /// server's out of shape reads as the default, a server not keeping the protocol.
     pub fn read(told: &proto::chatkord_v1::NotifySettings) -> Notifying {
         let server = ServerSettings::of_wire(told.server.as_ref()).unwrap_or_default();
         let channels = told
@@ -26,7 +28,24 @@ impl Notifying {
                 Some((ChannelId::parse(&channel.channel_id)?, ChannelSettings::of_wire(channel).ok()?))
             })
             .collect();
-        Notifying { server, channels }
+        let categories = told
+            .categories
+            .iter()
+            .filter_map(|category| {
+                Some((CategoryId::parse(&category.category_id)?, CategorySettings::of_wire(category).ok()?))
+            })
+            .collect();
+        Notifying { server, channels, categories }
+    }
+
+    /// `category`'s own settings: none set reads as not muted.
+    pub fn category(&self, category: &CategoryId) -> CategorySettings {
+        self.categories.get(category).copied().unwrap_or_default()
+    }
+
+    /// Whether `category` is muted at `now`.
+    pub fn category_muted(&self, category: &CategoryId, now: i64) -> bool {
+        self.category(category).mute.is_some_and(|mute| mute.holds_at(now))
     }
 
     /// `channel`'s own settings: none set reads as following the server.
@@ -34,10 +53,12 @@ impl Notifying {
         self.channels.get(channel).copied().unwrap_or_default()
     }
 
-    /// Whether `channel` is muted at `now`, by its own mute or the server's.
-    pub fn muted(&self, channel: &ChannelId, now: i64) -> bool {
-        let holds = |mute: Option<Mute>| mute.is_some_and(|mute| mute.holds_at(now));
-        holds(self.server.mute) || holds(self.channel(channel).mute)
+    /// Whether `channel`, in `category` if it is in one, is muted at `now`: by its own mute, its category's or the
+    /// server's.
+    pub fn muted(&self, channel: &ChannelId, category: Option<&CategoryId>, now: i64) -> bool {
+        let category = category.map_or_else(CategorySettings::default, |category| self.category(category));
+        let told = proto::notify::tell(self.server, category, self.channel(channel), Mentions::default(), now);
+        matches!(told, Mark::Muted { .. })
     }
 
     /// The level that holds in `channel`: its own, else the server's.
@@ -148,6 +169,10 @@ pub enum NotifyMessage {
     UnmuteChannel(ChannelId),
     /// A channel's menu: its level picked.
     ChannelLevel(ChannelId, ChannelLevel),
+    /// A category's menu: muted for a while.
+    MuteCategory(CategoryId, MuteFor),
+    /// A category's menu: its mute turned off.
+    UnmuteCategory(CategoryId),
 }
 
 impl Place {
@@ -171,7 +196,32 @@ impl Place {
 
     /// Whether `channel` is muted at `now` (seconds since the epoch): the list greys it and its unread mark goes.
     pub fn channel_muted(&self, channel: &ChannelId, now: i64) -> bool {
-        self.notify.as_ref().is_some_and(|notify| notify.muted(channel, now))
+        let category = match self.lobby() {
+            Some(Lobby::Ready(listed)) => listed.category_of(channel).flatten(),
+            _ => None,
+        };
+        self.notify.as_ref().is_some_and(|notify| notify.muted(channel, category.as_ref(), now))
+    }
+
+    /// Whether `channel`'s own mute holds at `now`: what its Mute or Unmute item says, since only its own is turned off
+    /// there; its category's or the server's is turned off where it was set.
+    pub fn channel_muted_itself(&self, channel: &ChannelId, now: i64) -> bool {
+        self.notify.as_ref().and_then(|notify| notify.channel(channel).mute).is_some_and(|mute| mute.holds_at(now))
+    }
+
+    /// Whether `category` is muted at `now`: its menu's Mute turns it off.
+    pub fn category_muted(&self, category: &CategoryId, now: i64) -> bool {
+        self.notify.as_ref().is_some_and(|notify| notify.category_muted(category, now))
+    }
+
+    /// What `category`'s mute lasts until at `now`, if it is muted.
+    pub fn category_mute(&self, category: &CategoryId, now: i64) -> Option<Mute> {
+        self.notify.as_ref().and_then(|notify| notify.category(category).mute).filter(|mute| mute.holds_at(now))
+    }
+
+    /// Whether this server keeps a category's mute, as its greeting said.
+    pub fn mutes_categories(&self) -> bool {
+        self.served.offers(proto::chatkord_v1::Feature::CategoryNotify)
     }
 
     /// The account's notification settings: read, told, or changed by the person.
@@ -235,6 +285,10 @@ impl Place {
                 self.change_channel(&channel, |settings| settings.mute = Some(span.from(at.wall)))
             }
             NotifyMessage::UnmuteChannel(channel) => self.change_channel(&channel, |settings| settings.mute = None),
+            NotifyMessage::MuteCategory(category, span) => {
+                self.change_category(&category, |settings| settings.mute = Some(span.from(at.wall)))
+            }
+            NotifyMessage::UnmuteCategory(category) => self.change_category(&category, |settings| settings.mute = None),
             NotifyMessage::ChannelLevel(channel, level) => self.change_channel(&channel, |settings| {
                 settings.level = match level {
                     ChannelLevel::ServerDefault => None,
@@ -268,5 +322,51 @@ impl Place {
             notify.channels.insert(channel.clone(), settings);
         }
         vec![ops::set_channel_notify(channel, settings)]
+    }
+
+    /// Changes `category`'s mute where this server keeps one: shown at once, and read again when refused.
+    fn change_category(&mut self, category: &CategoryId, change: impl FnOnce(&mut CategorySettings)) -> Vec<Ask> {
+        if !self.mutes_categories() {
+            return Vec::new();
+        }
+        let Some(notify) = self.notify.as_mut() else { return Vec::new() };
+        let before = notify.category(category);
+        let mut settings = before;
+        change(&mut settings);
+        if settings == before {
+            return Vec::new();
+        }
+        if settings.follows() {
+            notify.categories.remove(category);
+        } else {
+            notify.categories.insert(category.clone(), settings);
+        }
+        vec![ops::set_category_notify(category, settings)]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proto::chatkord_v1 as wire;
+
+    #[test]
+    fn the_settings_hold_each_muted_category_and_pass_over_one_with_no_id_or_an_empty_mute() {
+        let chat = CategoryId::parse("chat").unwrap();
+        let muted = CategorySettings { mute: Some(Mute::Until(100)) };
+        let told = wire::NotifySettings {
+            categories: vec![
+                muted.wire("chat".into()),
+                muted.wire(String::new()),
+                wire::CategoryNotify { category_id: "odd".into(), mute: Some(wire::Mute { span: None }) },
+            ],
+            ..Default::default()
+        };
+        let read = Notifying::read(&told);
+        assert_eq!(read.categories.len(), 1, "{:?}", read.categories);
+        assert!(read.category_muted(&chat, 99) && !read.category_muted(&chat, 100), "until its end");
+        let general = ChannelId::parse("general").unwrap();
+        assert!(read.muted(&general, Some(&chat), 99), "a channel in it follows");
+        assert!(!read.muted(&general, None, 99), "one in no category does not");
     }
 }

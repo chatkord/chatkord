@@ -290,7 +290,7 @@ impl Window {
     /// A channel favourite's menu groups after its own: the channel's mute and notifications, then what whoever
     /// manages the channels does.
     fn channel_groups(&self, place: &Place, channel: &ChannelId) -> Vec<Vec<FavouriteMenuItem>> {
-        let muted = self.times.wall.is_some_and(|now| place.channel_muted(channel, now));
+        let muted = self.times.wall.is_some_and(|now| place.channel_muted_itself(channel, now));
         let mute = if muted {
             action(FavouritePick::Channel(ListPick::Unmute), Phrase::UnmuteChannel)
         } else {

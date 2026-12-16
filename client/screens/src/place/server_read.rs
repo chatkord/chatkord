@@ -6,7 +6,7 @@ use super::*;
 /// What the server says of a whole-server read.
 #[derive(Clone, Debug)]
 pub enum ReadMessage {
-    /// The server's answer to "Mark as read": done, or why not.
+    /// The server's answer to "Mark as read", of the server or of a category: done, or why not.
     Marked(Result<(), LinkError>),
 }
 
@@ -20,6 +20,25 @@ impl Place {
             _ => false,
         };
         channels || signed.talk.standings.values().any(|standing| standing.followed && standing.unread > 0)
+    }
+
+    /// Whether any channel in `category` is unread, in one muted or not: what its "Mark as read" is on for.
+    pub fn category_has_unread(&self, category: &CategoryId) -> bool {
+        let Some(Lobby::Ready(listed)) = self.lobby() else { return false };
+        listed
+            .in_category(category)
+            .iter()
+            .any(|id| listed.standings.get(id).is_some_and(|standing| standing.unread > 0))
+    }
+
+    /// Whether this server can read a category's channels at once: it offers the op, and an account is signed in.
+    pub fn marks_category_read(&self) -> bool {
+        self.served.offers(proto::chatkord_v1::Feature::CategoryRead) && self.signed_in()
+    }
+
+    /// The ask that marks `category` read, where it can.
+    pub(crate) fn mark_category_read(&self, category: &CategoryId) -> Vec<Ask> {
+        if self.marks_category_read() { vec![ops::mark_category_read(category)] } else { Vec::new() }
     }
 
     /// Whether this server can read every channel and thread at once: it offers the op, and an account is signed in.

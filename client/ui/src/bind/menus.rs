@@ -65,6 +65,9 @@ pub(super) struct Kept {
     sheet: Rc<VecModel<SheetItemView>>,
     /// The items of the sheet's open submenu.
     sub: Rc<VecModel<SheetSubView>>,
+    /// Where the sheet's Down and Up go from each of its places.
+    down: Rc<VecModel<i32>>,
+    up: Rc<VecModel<i32>>,
     /// The server the popover's person is at, where a link in their bio opens.
     person: Option<PlaceId>,
     /// The member menu's person, and what each of its items does, in the order its arrows walk them.
@@ -99,6 +102,8 @@ impl Kept {
             closes: Closes::Nothing,
             sheet: Rc::new(VecModel::default()),
             sub: Rc::new(VecModel::default()),
+            down: Rc::new(VecModel::default()),
+            up: Rc::new(VecModel::default()),
             person: None,
             menu: None,
             picks: Vec::new(),
@@ -141,6 +146,7 @@ fn item(label: SharedString) -> SheetItemView {
         glyph: SheetGlyph::None,
         sub: ModelRc::default(),
         hint: SharedString::default(),
+        disabled: false,
     }
 }
 
@@ -325,6 +331,8 @@ fn sheet(window: &Window) -> Sheet {
                     Some(ListGlyph::CaretIn) => SheetGlyph::CaretIn,
                     None => SheetGlyph::None,
                 },
+                disabled: listed.disabled,
+                hint: listed.hint.as_ref().map(|hint| said(words.say(hint))).unwrap_or_default(),
                 place: i32::try_from(does.len()).unwrap_or(i32::MAX),
                 ..item(phrase(words, listed.said))
             });
@@ -765,7 +773,13 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         shown.closes
     };
     kept.items = shown.does;
-    let places = i32::try_from(shown.items.len() + shown.sub.len()).unwrap_or(i32::MAX);
+    let count = shown.items.len() + shown.sub.len();
+    let places = i32::try_from(count).unwrap_or(i32::MAX);
+    let off: Vec<usize> =
+        shown.items.iter().filter(|item| item.disabled).filter_map(|item| usize::try_from(item.place).ok()).collect();
+    let (down, up) = arrows(count, &off);
+    super::rows(&kept.down, down);
+    super::rows(&kept.up, up);
     let items: Vec<_> = shown
         .items
         .into_iter()
@@ -782,6 +796,8 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         title: shown.title,
         items: ModelRc::from(kept.sheet.clone()),
         places,
+        down: ModelRc::from(kept.down.clone()),
+        up: ModelRc::from(kept.up.clone()),
         popout: shown.popout,
         mobile: shown.mobile,
     };
@@ -794,6 +810,22 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
     super::update(&global.get_role(), role, |now| global.set_role(now));
     super::update(&global.get_app(), app, |now| global.set_app(now));
     super::update(&global.get_spot(), spot(window, held), |now| global.set_spot(now));
+}
+
+/// Where Down and Up go from each of `count` places, passing over each place in `off`, staying put where none is left;
+/// empty while none is off, the menu then stepping one place.
+fn arrows(count: usize, off: &[usize]) -> (Vec<i32>, Vec<i32>) {
+    if off.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let reach = |from: usize, forward: bool| {
+        let to = (1..=count)
+            .map(|by| if forward { (from + by) % count } else { (from + count - by) % count })
+            .find(|at| !off.contains(at))
+            .unwrap_or(from);
+        i32::try_from(to).unwrap_or(i32::MAX)
+    };
+    ((0..count).map(|from| reach(from, true)).collect(), (0..count).map(|from| reach(from, false)).collect())
 }
 
 /// The sheet the mobile card's note is written in.

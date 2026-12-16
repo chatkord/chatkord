@@ -245,18 +245,7 @@ impl ChannelList {
 
     /// The channels of the category `id` in their order.
     pub fn in_category(&self, id: &CategoryId) -> Vec<ChannelId> {
-        let mut inside = false;
-        let mut found = Vec::new();
-        for entry in self.in_order() {
-            match entry {
-                ListEntry::Category(category) => inside = category.id == *id,
-                ListEntry::Text(channel) if inside => found.push(channel.id.clone()),
-                ListEntry::Voice(channel) if inside => found.push(channel.id.clone()),
-                ListEntry::Link(channel) if inside => found.push(channel.id.clone()),
-                ListEntry::Text(_) | ListEntry::Voice(_) | ListEntry::Link(_) => {}
-            }
-        }
-        found
+        self.group(&Some(id.clone()))
     }
 
     /// The list in its order, both kinds together, as a pane draws it: the channels in no category, then each category

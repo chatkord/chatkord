@@ -131,6 +131,8 @@ export struct SheetItemView {
     sub: [SheetSubView],
     /// A quieter line under its words: how long a mute stays; empty for none.
     hint: string,
+    /// It does nothing now: drawn dimmed, passed over by the arrows, and a press on it is let go.
+    disabled: bool,
 }
 
 /// A menu of actions as Rust says it: a server's, a channel's or category's, or a message's.
@@ -143,6 +145,9 @@ export struct SheetView {
     items: [SheetItemView],
     /// How many places the arrow keys walk: its items and the items of its open submenu.
     places: int,
+    /// Where Down and Up go from each place, passing over an item that is off; empty while none is.
+    down: [int],
+    up: [int],
     /// It is the mobile form: a sheet from the window's foot.
     mobile: bool,
     /// It is a server header's popout: wider and roomier, its rows with an icon at their end.
@@ -439,6 +444,8 @@ component SheetPopup inherits Rectangle {
         inset: Menus.sheet.popout ? Size.header-popout-inset : Size.menu-inset;
         gap: Menus.sheet.popout ? Size.header-popout-gap : 0;
         count: Menus.sheet.places;
+        down: Menus.sheet.down;
+        up: Menus.sheet.up;
         flies: root.flown > 0;
         fly-rows: root.flown;
         activated(index) => {
@@ -459,10 +466,11 @@ component SheetPopup inherits Rectangle {
                     : @image-url("");
                 icon-size: Menus.sheet.popout ? Size.icon-m : Size.icon-bar;
                 icon-inked: Menus.sheet.popout;
+                enabled: !item.disabled;
                 highlighted: menu.current == item.place;
                 place: item.place;
                 changed hovered => {
-                    menu.hovered(item.place, self.hovered);
+                    menu.hovered(item.place, self.hovered && !item.disabled);
                 }
                 clicked => {
                     Menus.picked(item.place);
@@ -1329,6 +1337,7 @@ component ActionSheet inherits Rectangle {
                             kind: item.danger ? RowKind.danger : RowKind.plain;
                             row-height: Size.hit-target;
                             label: item.label;
+                            enabled: !item.disabled;
                             accessible-checkable: item.boxed;
                             accessible-checked: item.chosen;
                             opens: item.opens ? (item.sub.length > 0 ? Opens.open : Opens.shut) : Opens.none;

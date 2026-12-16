@@ -6,7 +6,7 @@
 use super::*;
 use crate::loaded::Loaded;
 use crate::place::ops;
-use proto::notify::{ChannelSettings, Here, Level, Mark, Mentions, Reader, Said, ServerSettings};
+use proto::notify::{CategorySettings, ChannelSettings, Here, Level, Mark, Mentions, Reader, Said, ServerSettings};
 use proto::rules::TYPING_LAPSE;
 
 /// The least time between two read marks of one timeline.
@@ -212,7 +212,8 @@ impl Place {
         }
         // The rule the server counts mentions by: what alerts at the level of mentions, with nothing muted.
         let counting = ServerSettings { level: Level::Mentions, mute: None, ..notify.server };
-        let mark = proto::notify::tell(counting, ChannelSettings::default(), mentions, wall);
+        let mark =
+            proto::notify::tell(counting, CategorySettings::default(), ChannelSettings::default(), mentions, wall);
         own.count(mark == Mark::Counted);
         // A followed thread's reply counts on its channel too, as the server counts it.
         if matches!(counted, Owner::Thread { .. })
@@ -226,6 +227,13 @@ impl Place {
             return Vec::new();
         }
         let settings = channel.as_ref().map_or_else(ChannelSettings::default, |id| notify.channel(id));
+        let category = match (&channel, &signed.lobby) {
+            (Some(id), Lobby::Ready(listed)) => {
+                listed.category_of(id).flatten().map(|category| notify.category(&category))
+            }
+            _ => None,
+        }
+        .unwrap_or_default();
         let here = Here {
             now: wall,
             alerts_here: self.device.is_none_or(|device| device.alerts_here),
@@ -233,7 +241,7 @@ impl Place {
         };
         // A followed thread calls its reader by itself, as a mention does: following is asking to hear.
         let mentions = Mentions { reader: mentions.reader || matches!(counted, Owner::Thread { .. }), ..mentions };
-        let told = proto::notify::tell(notify.server, settings, mentions, wall);
+        let told = proto::notify::tell(notify.server, category, settings, mentions, wall);
         if !proto::notify::alerts(told, proto::notify::Loudness::Alerting, here) {
             return Vec::new();
         }
@@ -437,7 +445,7 @@ impl Place {
         };
         if let Lobby::Ready(listed) = &signed.lobby {
             for (id, standing) in &listed.standings {
-                if !notify.muted(id, wall) {
+                if !notify.muted(id, listed.category_of(id).flatten().as_ref(), wall) {
                     add(&mut sum, standing.unread, standing.mentions, notify.level(id));
                 }
             }

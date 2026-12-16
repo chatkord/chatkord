@@ -380,12 +380,16 @@ export component MenuCard inherits Surface {
 /// a press outside it or Escape; the opener tells the model so, by watching `is-open`. It keeps the focus: its arrows
 /// move `current` over its `count` rows, which each draw it with `highlighted: menu.current == index` and are told
 /// `place: index`, so a screen reader follows it; Enter or Space is `activated` with it, and a row the pointer is over
-/// becomes it.
+/// becomes it. A row that does nothing now is passed over as `down` and `up` say.
 export component PopupMenu inherits PopupWindow {
     /// What a screen reader names it.
     in property <string> title;
     /// How many rows its arrows walk.
     in property <int> count;
+    /// Where Down and Up go from each row, passing over each row that does nothing now, staying put where none is
+    /// left; empty while every row does something, the arrows then stepping one row, round from the end.
+    in property <[int]> down;
+    in property <[int]> up;
     /// The space round its rows and between them.
     in property <length> inset: Size.menu-inset;
     in property <length> gap: 0;
@@ -413,9 +417,17 @@ export component PopupMenu inherits PopupWindow {
         }
     }
 
+    function first() -> int {
+        down.length == 0 ? 0 : down[count - 1]
+    }
+    function last() -> int {
+        up.length == 0 ? count - 1 : up[0]
+    }
+
     // It is built as it is shown, so this is how the key that opened it starts it.
     init => {
-        current = Opening.take(count);
+        let row = Opening.take(count);
+        current = row < 0 ? -1 : row == 0 ? first() : last();
     }
 
     // The focus stays here, so a screen reader is told the highlighted row from here.
@@ -430,19 +442,21 @@ export component PopupMenu inherits PopupWindow {
                 return reject;
             }
             if event.text == Key.DownArrow {
-                root.current = root.current < 0 || root.current >= root.count - 1 ? 0 : root.current + 1;
+                root.current = root.current < 0 ? first() : root.down.length > 0 ? root.down[root.current]
+                    : root.current >= root.count - 1 ? 0 : root.current + 1;
                 return accept;
             }
             if event.text == Key.UpArrow {
-                root.current = root.current <= 0 ? root.count - 1 : root.current - 1;
+                root.current = root.current < 0 ? last() : root.up.length > 0 ? root.up[root.current]
+                    : root.current == 0 ? root.count - 1 : root.current - 1;
                 return accept;
             }
             if event.text == Key.Home {
-                root.current = 0;
+                root.current = first();
                 return accept;
             }
             if event.text == Key.End {
-                root.current = root.count - 1;
+                root.current = last();
                 return accept;
             }
             if (event.text == Key.Return || event.text == " ") && root.current >= 0 {

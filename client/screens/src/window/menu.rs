@@ -101,6 +101,8 @@ pub enum ListSub {
 /// What an item of a channel's or a category's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListPick {
+    /// Mark as read, on a category: every channel in it is read.
+    MarkRead,
     /// Invite people: the invite dialog opens for this channel.
     Invite,
     /// Edit channel: its settings window opens.
@@ -161,7 +163,7 @@ pub enum ListGlyph {
 }
 
 /// An item of a channel's or a category's menu, as it is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListItem {
     /// What choosing it does.
     pub pick: ListPick,
@@ -175,6 +177,10 @@ pub struct ListItem {
     pub opens: bool,
     /// The mark drawn at its end, if it has one.
     pub glyph: Option<ListGlyph>,
+    /// It does nothing now: drawn dimmed.
+    pub disabled: bool,
+    /// A quieter line under its words: how long a mute stays.
+    pub hint: Option<Sentence>,
 }
 
 /// A channel's or a category's menu as drawn: what it is open on, its title and its items.
@@ -306,13 +312,18 @@ impl Window {
     /// While `place` is muted, until when, as its menu says it; none while it is not.
     fn mute_hint(&self, place: &Place) -> Option<Sentence> {
         let mute = super::rail::mute_of(place, self.times.wall?)?;
-        Some(match mute {
+        Some(self.mute_until(mute))
+    }
+
+    /// How a menu says a mute lasts: until a time, or until turned off.
+    fn mute_until(&self, mute: proto::notify::Mute) -> Sentence {
+        match mute {
             proto::notify::Mute::Until(at) => match chat::local(at, &self.times.zone) {
                 Some(at) => Sentence::MutedUntil { at, today: self.times.today },
                 None => Sentence::Phrase(Phrase::MutedTip),
             },
             proto::notify::Mute::Forever => Sentence::Phrase(Phrase::MutedTip),
-        })
+        }
     }
 
     /// The channel's or category's menu open, as drawn; none where its row is no longer listed. Every member mutes a
@@ -322,8 +333,16 @@ impl Window {
         let place = self.place(menu.place)?;
         let Some(Lobby::Ready(listed)) = place.lobby() else { return None };
         let manages = place.manages_channels();
-        let item =
-            |pick, said, danger, rule_before, opens| ListItem { pick, said, danger, rule_before, opens, glyph: None };
+        let item = |pick, said, danger, rule_before, opens| ListItem {
+            pick,
+            said,
+            danger,
+            rule_before,
+            opens,
+            glyph: None,
+            disabled: false,
+            hint: None,
+        };
         let (title, items, sub) = match &menu.key {
             place::ListKey::Channel(id) => {
                 let title = match listed.find(id)? {
@@ -333,7 +352,7 @@ impl Window {
                     place::ListEntry::Category(_) => return None,
                 };
                 let link = matches!(listed.find(id), Some(place::ListEntry::Link(_)));
-                let muted = self.times.wall.is_some_and(|now| place.channel_muted(id, now));
+                let muted = self.times.wall.is_some_and(|now| place.channel_muted_itself(id, now));
                 let bell = menu.bell;
                 let mute = if muted {
                     item(ListPick::Unmute, Phrase::UnmuteChannel, false, !bell, false)
@@ -427,9 +446,33 @@ impl Window {
                         item(ListPick::DeleteCategory, Phrase::DeleteCategory, true, true, false),
                     ]
                 });
-                let items: Vec<ListItem> =
-                    [fold, fold_all].into_iter().chain(star).chain(editing.into_iter().flatten()).collect();
-                (category.name.clone(), items, None)
+                let read = place.marks_category_read().then(|| ListItem {
+                    disabled: !place.category_has_unread(id),
+                    ..item(ListPick::MarkRead, Phrase::MarkAsRead, false, false, false)
+                });
+                let mute = place.mutes_categories().then(|| {
+                    let until = self.times.wall.and_then(|now| place.category_mute(id, now));
+                    match until {
+                        Some(mute) => ListItem {
+                            hint: Some(self.mute_until(mute)),
+                            ..item(ListPick::Unmute, Phrase::UnmuteCategory, false, true, false)
+                        },
+                        None => item(ListPick::Open(ListSub::Mute), Phrase::MuteCategory, false, true, true),
+                    }
+                });
+                let fold = ListItem { rule_before: read.is_some(), ..fold };
+                let items: Vec<ListItem> = read
+                    .into_iter()
+                    .chain([fold, fold_all])
+                    .chain(mute)
+                    .chain(star)
+                    .chain(editing.into_iter().flatten())
+                    .collect();
+                let sub = menu.sub.and_then(|open| {
+                    let from = items.iter().position(|item| item.pick == ListPick::Open(open))?;
+                    Some(SubMenu { from, items: category_sub_items(open) })
+                });
+                (category.name.clone(), items, sub)
             }
         };
         Some(ListMenuView { menu: menu.clone(), title, items, sub })
@@ -496,12 +539,14 @@ impl Window {
     }
 
     /// An item of a channel's or a category's menu, or of a channel's submenu: what its menu no longer offers does
-    /// nothing; one that opens a submenu leaves the menu open.
+    /// nothing; one drawn off, or one that opens a submenu, leaves the menu open.
     pub(super) fn list_pick(&mut self, id: PlaceId, key: place::ListKey, pick: ListPick, at: Moment) -> Vec<Ask> {
-        let offered = self.list_menu().is_some_and(|open| {
-            open.menu.place == id
-                && open.menu.key == key
-                && (open.items.iter().any(|item| item.pick == pick) || open.sub.is_some_and(|sub| sub.offers(&pick)))
+        let open = self.list_menu().filter(|open| open.menu.place == id && open.menu.key == key);
+        if open.as_ref().is_some_and(|open| open.items.iter().any(|item| item.pick == pick && item.disabled)) {
+            return Vec::new();
+        }
+        let offered = open.is_some_and(|open| {
+            open.items.iter().any(|item| item.pick == pick) || open.sub.is_some_and(|sub| sub.offers(&pick))
         });
         if let (true, ListPick::Open(sub), Some(Opened::List(open))) = (offered, pick, self.desk.menu.as_mut()) {
             open.sub = (open.sub != Some(sub)).then_some(sub);
@@ -524,6 +569,13 @@ impl Window {
             (place::ListKey::Channel(channel), ListPick::MuteFor(span)) => {
                 self.at(id, notify(crate::NotifyMessage::MuteChannel(channel, span)), at)
             }
+            (place::ListKey::Category(category), ListPick::Unmute) => {
+                self.at(id, notify(crate::NotifyMessage::UnmuteCategory(category)), at)
+            }
+            (place::ListKey::Category(category), ListPick::MuteFor(span)) => {
+                self.at(id, notify(crate::NotifyMessage::MuteCategory(category, span)), at)
+            }
+            (place::ListKey::Category(category), ListPick::MarkRead) => self.mark_category_read(id, &category),
             (place::ListKey::Channel(channel), ListPick::Level(level)) => {
                 self.at(id, notify(crate::NotifyMessage::ChannelLevel(channel, level)), at)
             }
@@ -561,7 +613,8 @@ impl Window {
             (_, ListPick::Open(_))
             | (
                 place::ListKey::Channel(_),
-                ListPick::CreateChannel
+                ListPick::MarkRead
+                | ListPick::CreateChannel
                 | ListPick::RenameCategory
                 | ListPick::DeleteCategory
                 | ListPick::EditCategory
@@ -578,11 +631,16 @@ impl Window {
                 | ListPick::RenameChannel
                 | ListPick::DeleteChannel
                 | ListPick::Duplicate
-                | ListPick::Unmute
-                | ListPick::MuteFor(_)
                 | ListPick::Level(_),
             ) => Vec::new(),
         }
+    }
+
+    /// "Mark as read" on a category: its channels are asked read where the server can, and the unread marks go as the
+    /// server tells each standing.
+    fn mark_category_read(&self, id: PlaceId, category: &terms::CategoryId) -> Vec<Ask> {
+        let asks = self.place(id).map(|place| place.mark_category_read(category)).unwrap_or_default();
+        asks.into_iter().map(|ask| Ask::At(id, ask)).collect()
     }
 
     /// An item of a channel's menu done for `channel`, however its menu was opened.
@@ -728,13 +786,23 @@ impl Window {
     }
 }
 
+/// The durations of a mute, as a channel's menu and a category's offer them.
+fn mute_durations() -> Vec<SubItem<ListPick>> {
+    crate::MuteFor::ALL.into_iter().map(|span| SubItem::action(ListPick::MuteFor(span), span.phrase())).collect()
+}
+
+/// A category's submenu: the durations of its mute; it has no levels.
+fn category_sub_items(open: ListSub) -> Vec<SubItem<ListPick>> {
+    match open {
+        ListSub::Mute => mute_durations(),
+        ListSub::Notify => Vec::new(),
+    }
+}
+
 /// A channel's submenu: the durations of a mute, or its levels with the server's beside "Use server default".
 pub(super) fn sub_items(place: &Place, channel: &ChannelId, open: ListSub) -> Vec<SubItem<ListPick>> {
     match open {
-        ListSub::Mute => crate::MuteFor::ALL
-            .into_iter()
-            .map(|span| SubItem::action(ListPick::MuteFor(span), span.phrase()))
-            .collect(),
+        ListSub::Mute => mute_durations(),
         ListSub::Notify => {
             let notifying = place.notifying().cloned().unwrap_or_default();
             let own = notifying.channel(channel).level;
@@ -1487,6 +1555,143 @@ mod tests {
             place::Message::Read(crate::ReadMessage::Marked(Err(crate::harness::refused(ErrorCode::Internal))));
         tell(&mut window, &clock, owls_id, answer);
         assert!(window.toast().is_some(), "the refusal is told in a line");
+    }
+
+    #[test]
+    fn a_categorys_mark_as_read_leads_off_while_nothing_in_it_is_unread_and_asks_it_alone() {
+        use crate::harness::sends;
+        use proto::chatkord_v1::{Feature, MarkCategoryRead};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting_read(&clock, 0, 3);
+        let chat_id = terms::CategoryId::parse("chat").unwrap();
+        let chat = place::ListKey::Category(chat_id.clone());
+        let first = |window: &Window| window.list_menu().expect("open").items.first().cloned().expect("an item");
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        assert_ne!(first(&window).pick, ListPick::MarkRead, "a server that cannot read a category has no such item");
+        window.update(Message::CloseMenu, clock.at());
+
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::CategoryRead]);
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        let item = first(&window);
+        assert_eq!(
+            (item.pick, item.said.in_english(), item.disabled),
+            (ListPick::MarkRead, "Mark as read".into(), false)
+        );
+        let fold = window.list_menu().unwrap().items[1].clone();
+        assert!(fold.pick == ListPick::Fold && fold.rule_before, "its own group, a rule before the folds");
+        let todo = window.update(Message::ListPick(owls_id, chat.clone(), ListPick::MarkRead), clock.at());
+        let asked = MarkCategoryRead { category_id: chat_id.as_str().into() };
+        assert!(matches!(&todo[..], [Ask::At(at, ask)] if *at == owls_id && sends(ask, asked.clone())), "{todo:?}");
+        assert!(window.list_menu().is_none(), "the menu closes");
+
+        let (mut read, owls_id) = crate::harness::chatting(&clock);
+        crate::harness::offering(&mut read, &clock, owls_id, &[Feature::CategoryRead]);
+        read.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        assert!(first(&read).disabled, "off while nothing in it is unread");
+        let todo = read.update(Message::ListPick(owls_id, chat, ListPick::MarkRead), clock.at());
+        assert!(todo.is_empty(), "an item that is off does nothing: {todo:?}");
+        assert!(read.list_menu().is_some(), "and its menu stays open");
+    }
+
+    #[test]
+    fn a_categorys_mute_opens_its_durations_mutes_every_channel_in_it_and_unmute_says_how_long() {
+        use crate::harness::{GENERAL, Op, channel_id, is};
+        use proto::chatkord_v1::Feature;
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting(&clock);
+        tell(
+            &mut window,
+            &clock,
+            owls_id,
+            place::Message::Notify(crate::NotifyMessage::Read(Ok(crate::Notifying::default()))),
+        );
+        let chat_id = terms::CategoryId::parse("chat").unwrap();
+        let chat = place::ListKey::Category(chat_id.clone());
+        let picks = |window: &Window| -> Vec<ListPick> {
+            window.list_menu().expect("open").items.iter().map(|item| item.pick).collect()
+        };
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        assert!(!picks(&window).contains(&ListPick::Open(ListSub::Mute)), "no mute where the server keeps none");
+        window.update(Message::CloseMenu, clock.at());
+
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::CategoryNotify]);
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        let open = ListPick::Open(ListSub::Mute);
+        assert_eq!(picks(&window), [ListPick::Fold, ListPick::FoldAll, open], "its group after the folds");
+        let mute = window.list_menu().unwrap().items[2].clone();
+        assert_eq!((mute.said.in_english(), mute.opens, mute.rule_before), ("Mute category".into(), true, true));
+        window.update(Message::ListPick(owls_id, chat.clone(), open), clock.at());
+        let sub = window.list_menu().unwrap().sub.expect("its durations");
+        let durations: Vec<ListPick> = sub.items.iter().map(|item| item.pick).collect();
+        assert_eq!(durations, crate::MuteFor::ALL.map(ListPick::MuteFor), "the durations a channel's mute has");
+        let todo = window
+            .update(Message::ListPick(owls_id, chat.clone(), ListPick::MuteFor(crate::MuteFor::Hour)), clock.at());
+        assert!(
+            matches!(&todo[..], [Ask::At(at, ask)] if *at == owls_id && is(ask, Op::SetCategoryNotify)),
+            "{todo:?}"
+        );
+        let held = window.place(owls_id).unwrap();
+        assert!(held.category_muted(&chat_id, crate::harness::WALL), "shown at once");
+        assert!(held.channel_muted(&channel_id(GENERAL), crate::harness::WALL), "a channel in it is muted with it");
+        window.update(Message::ListMenu(owls_id, place::ListKey::Channel(channel_id(GENERAL))), clock.at());
+        assert!(picks(&window).contains(&open), "a channel's own menu mutes it alone, never unmuting its category");
+        window.update(Message::CloseMenu, clock.at());
+
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        let item = window.list_menu().unwrap().items[2].clone();
+        assert_eq!((item.pick, item.said.in_english()), (ListPick::Unmute, "Unmute category".into()));
+        assert!(item.hint.is_some_and(|hint| hint.in_english().starts_with("Muted until")), "how long it stays");
+        let todo = window.update(Message::ListPick(owls_id, chat, ListPick::Unmute), clock.at());
+        assert!(matches!(&todo[..], [Ask::At(_, ask)] if is(ask, Op::SetCategoryNotify)), "{todo:?}");
+        assert!(!window.place(owls_id).unwrap().channel_muted(&channel_id(GENERAL), crate::harness::WALL));
+    }
+
+    #[test]
+    fn a_categorys_mute_refused_is_read_again_from_the_server_and_what_it_keeps_is_shown() {
+        use crate::harness::{GENERAL, Op, channel_id, is, refused};
+        use proto::chatkord_v1::{ErrorCode, Feature};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting(&clock);
+        let kept = || place::Message::Notify(crate::NotifyMessage::Read(Ok(crate::Notifying::default())));
+        tell(&mut window, &clock, owls_id, kept());
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::CategoryNotify]);
+        let chat_id = terms::CategoryId::parse("chat").unwrap();
+        let chat = place::ListKey::Category(chat_id.clone());
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        window.update(Message::ListPick(owls_id, chat.clone(), ListPick::Open(ListSub::Mute)), clock.at());
+        let mut todo =
+            window.update(Message::ListPick(owls_id, chat, ListPick::MuteFor(crate::MuteFor::Hour)), clock.at());
+        let Some(Ask::At(_, place::Ask::Op(asked))) = todo.pop() else { panic!("one ask: {todo:?}") };
+        let refusal = asked.answered(Err(refused(ErrorCode::Internal))).expect("its answer is heard");
+        let again = tell(&mut window, &clock, owls_id, refusal);
+        assert!(
+            matches!(&again[..], [Ask::At(_, ask)] if is(ask, Op::GetNotify)),
+            "what the server keeps is asked: {again:?}"
+        );
+        tell(&mut window, &clock, owls_id, kept());
+        let held = window.place(owls_id).unwrap();
+        assert!(!held.category_muted(&chat_id, crate::harness::WALL), "the mute shown at once is gone");
+        assert!(!held.channel_muted(&channel_id(GENERAL), crate::harness::WALL));
+    }
+
+    #[test]
+    fn a_categorys_mark_as_read_refused_says_one_line_for_its_code_and_leaves_it_unread() {
+        use crate::harness::refused;
+        use proto::chatkord_v1::{ErrorCode, Feature};
+        let clock = Clock(Instant::now());
+        let (mut window, owls_id) = crate::harness::chatting_read(&clock, 0, 3);
+        crate::harness::offering(&mut window, &clock, owls_id, &[Feature::CategoryRead]);
+        let chat_id = terms::CategoryId::parse("chat").unwrap();
+        let chat = place::ListKey::Category(chat_id.clone());
+        window.update(Message::ListMenu(owls_id, chat.clone()), clock.at());
+        let mut todo = window.update(Message::ListPick(owls_id, chat, ListPick::MarkRead), clock.at());
+        let Some(Ask::At(_, place::Ask::Op(asked))) = todo.pop() else { panic!("one ask: {todo:?}") };
+        let why = refused(ErrorCode::NotFound);
+        let refusal = asked.answered(Err(why.clone())).expect("its answer is heard");
+        tell(&mut window, &clock, owls_id, refusal);
+        let toast = window.toast().expect("the refusal is told in a line");
+        assert_eq!(toast.telling.said, words::failure::said(&why), "in the client's words for the wire's code");
+        assert!(window.place(owls_id).unwrap().category_has_unread(&chat_id), "nothing is marked read");
     }
 
     #[test]

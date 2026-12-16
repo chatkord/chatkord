@@ -61,6 +61,12 @@ pub(crate) fn set_channel_notify(channel: &ChannelId, settings: proto::notify::C
     op(wire::SetChannelNotify { settings }, |answer| NotifyMessage::Set(done(answer)))
 }
 
+/// Sets the account's settings for `category`, whole.
+pub(crate) fn set_category_notify(category: &CategoryId, settings: proto::notify::CategorySettings) -> Ask {
+    let settings = Some(settings.wire(category.as_str().to_owned()));
+    op(wire::SetCategoryNotify { settings }, |answer| NotifyMessage::Set(done(answer)))
+}
+
 /// The account's Favourites here.
 pub(crate) fn get_favourites() -> Ask {
     op(wire::GetFavourites {}, |read| FavouritesMessage::Read(read.and_then(held_of)))
@@ -94,6 +100,11 @@ pub(crate) fn set_view(fold: &[CategoryId], unfold: &[CategoryId], hide_muted: O
 /// Marks every channel and followed thread of the server read.
 pub(crate) fn mark_server_read() -> Ask {
     op(wire::MarkServerRead {}, |answer| ReadMessage::Marked(done(answer)))
+}
+
+/// Marks every channel of `category` read.
+pub(crate) fn mark_category_read(category: &CategoryId) -> Ask {
+    op(wire::MarkCategoryRead { category_id: category.as_str().to_owned() }, |answer| ReadMessage::Marked(done(answer)))
 }
 
 /// This account's conversations.

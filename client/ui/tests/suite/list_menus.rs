@@ -5,12 +5,13 @@ use i_slint_backend_testing::AccessibleRole;
 use proto::chatkord_v1::Feature;
 use screens::harness::{self, Clock};
 use screens::{DialogMessage, ListKey, ListPick, MenuFrom, Pick, PlaceId, PlaceMessage, Window, WindowMessage};
+use slint::platform::Key;
 use slint::{ComponentHandle, Model};
 use std::time::Instant;
 use ui::headless::Part;
 use words::{Phrase, Sentence};
 
-use crate::common::{go, pointer_gone};
+use crate::common::{go, key, pointer_gone};
 use crate::components::drawn_in;
 use crate::fixtures::{WORDS, first, listed, tell, voices};
 
@@ -50,6 +51,84 @@ fn a_categorys_menu_is_the_reference_with_its_folds_first() {
             "{said:?}"
         );
         drawn.matches_part(&Part::component("MenuCard").layered(), &format!("category-menu-{scheme:?}").to_lowercase());
+    }
+}
+
+/// [`owner`] at a server that also reads and mutes a category.
+fn owner_muting() -> (Window, PlaceId) {
+    let (mut window, id) = owner();
+    harness::offering(&mut window, &Clock(Instant::now()), id, &[Feature::CategoryRead, Feature::CategoryNotify]);
+    let read = screens::NotifyMessage::Read(Ok(screens::Notifying::default()));
+    tell(&mut window, id, PlaceMessage::Notify(read));
+    (window, id)
+}
+
+#[test]
+fn a_categorys_menu_is_the_reference_with_mark_as_read_off_and_its_mute_group() {
+    for scheme in Scheme::ALL {
+        let (window, id) = owner_muting();
+        let mut drawn = drawn_in(window, scheme);
+        go(&mut drawn, WindowMessage::ListMenu(id, chat()));
+        pointer_gone(&mut drawn);
+        let said: Vec<String> = entries(&drawn).into_iter().map(|(label, ..)| label).collect();
+        assert_eq!(
+            &said[..4],
+            [
+                WORDS.phrase(Phrase::MarkAsRead),
+                WORDS.phrase(Phrase::CollapseCategory),
+                WORDS.phrase(Phrase::CollapseAllCategories),
+                WORDS.phrase(Phrase::MuteCategory),
+            ],
+            "{said:?}"
+        );
+        let menu = drawn.shown.component().global::<ui::Menus<'_>>().get_sheet();
+        let off: Vec<bool> = menu.items.iter().map(|item| item.disabled).take(2).collect();
+        assert_eq!(off, [true, false], "off while nothing in it is unread");
+        drawn.matches_part(
+            &Part::component("MenuCard").layered(),
+            &format!("category-menu-mute-{scheme:?}").to_lowercase(),
+        );
+    }
+}
+
+#[test]
+fn the_arrows_pass_over_an_item_that_is_off_each_way_and_from_either_end() {
+    let picked = |keys: &[Key]| {
+        let (window, id) = owner_muting();
+        let mut drawn = drawn_in(window, Scheme::Dark);
+        go(&mut drawn, WindowMessage::ListMenu(id, chat()));
+        pointer_gone(&mut drawn);
+        for pressed in keys {
+            key(&drawn, *pressed);
+        }
+        key(&drawn, Key::Return);
+        match &crate::common::said(&drawn)[..] {
+            [WindowMessage::ListPick(_, _, pick)] => *pick,
+            said => panic!("{keys:?} picked {said:?}"),
+        }
+    };
+    assert_eq!(picked(&[Key::DownArrow]), ListPick::Fold, "Mark as read, off, is passed over");
+    assert_eq!(picked(&[Key::DownArrow, Key::UpArrow]), ListPick::DeleteCategory, "and Up goes round past it");
+    assert_eq!(picked(&[Key::End, Key::Home]), ListPick::Fold, "Home is the first that does something");
+}
+
+#[test]
+fn a_muted_categorys_menu_is_the_reference_with_unmute_and_how_long_it_stays() {
+    for scheme in Scheme::ALL {
+        let (mut window, id) = owner_muting();
+        let mute =
+            screens::NotifyMessage::MuteCategory(terms::CategoryId::parse("chat").unwrap(), screens::MuteFor::Hour);
+        tell(&mut window, id, PlaceMessage::Notify(mute));
+        let mut drawn = drawn_in(window, scheme);
+        go(&mut drawn, WindowMessage::ListMenu(id, chat()));
+        pointer_gone(&mut drawn);
+        let menu = drawn.shown.component().global::<ui::Menus<'_>>().get_sheet();
+        let unmute = menu.items.iter().find(|item| item.label == WORDS.phrase(Phrase::UnmuteCategory)).expect("Unmute");
+        assert!(unmute.hint.starts_with("Muted until"), "{}", unmute.hint);
+        drawn.matches_part(
+            &Part::component("MenuCard").layered(),
+            &format!("category-menu-muted-{scheme:?}").to_lowercase(),
+        );
     }
 }
 

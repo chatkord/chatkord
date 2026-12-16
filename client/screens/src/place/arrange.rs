@@ -152,14 +152,15 @@ impl ListEntry<'_> {
 impl ChannelList {
     /// The category the channel `id` is in as listed, none inside when it is in none; none for a channel not listed, or
     /// one whose category the list does not hold.
-    fn category_of(&self, id: &ChannelId) -> Option<Option<CategoryId>> {
+    pub(crate) fn category_of(&self, id: &ChannelId) -> Option<Option<CategoryId>> {
         self.find(id)?;
         let Some(category) = &self.placed.get(id)?.category else { return Some(None) };
         self.categories.iter().any(|listed| listed.id == *category).then(|| Some(category.clone()))
     }
 
-    /// The channels of one category, or of those in none, in their order.
-    fn group(&self, category: &Option<CategoryId>) -> Vec<ChannelId> {
+    /// The channels of one category, or of those in none, in their order: each as [`ChannelList::category_of`] places
+    /// it.
+    pub(super) fn group(&self, category: &Option<CategoryId>) -> Vec<ChannelId> {
         self.in_order()
             .into_iter()
             .filter_map(|entry| match entry {
@@ -589,6 +590,27 @@ mod tests {
             category: Some(category_id(category)),
             before: before.map(channel_id),
         })
+    }
+
+    #[test]
+    fn a_categorys_channels_are_those_its_channels_are_placed_in_moved_or_not_and_none_whose_category_is_gone() {
+        let mut list = listed(&summary(7));
+        let rooms = std::collections::HashMap::new();
+        let placed = Placement { category: Some(category_id("projects")), position: 5 };
+        assert!(list.apply(ChannelChange::Moved { id: channel_id("general"), placed }, 8, &rooms));
+        let lost = Placement { category: Some(category_id("gone")), position: 0 };
+        list.placed.insert(channel_id("staff"), lost);
+        for category in ["chat", "hangouts", "projects", "archive"] {
+            let inside: Vec<ChannelId> = list.in_category(&category_id(category));
+            let placed: Vec<ChannelId> = ["general", "clips", "lounge", "game-night", "staff"]
+                .map(channel_id)
+                .into_iter()
+                .filter(|id| list.category_of(id) == Some(Some(category_id(category))))
+                .collect();
+            assert_eq!(inside.len(), placed.len(), "{category}: {inside:?}");
+            assert!(placed.iter().all(|id| inside.contains(id)), "{category}: {inside:?} against {placed:?}");
+        }
+        assert_eq!(list.in_category(&category_id("projects")), [channel_id("game-night"), channel_id("general")]);
     }
 
     #[test]

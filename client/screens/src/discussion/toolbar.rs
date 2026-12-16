@@ -18,7 +18,7 @@ pub struct ToolbarStar {
 pub struct ToolbarBell {
     /// The channel the menu is of.
     pub channel: ChannelId,
-    /// Whether the channel is muted now.
+    /// Whether the channel is muted now by its own mute, which its menu turns off.
     pub muted: bool,
 }
 
@@ -100,7 +100,7 @@ impl Place {
         };
         Toolbar {
             bell: channel.map(|channel| ToolbarBell {
-                muted: wall.is_some_and(|now| self.channel_muted(channel, now)),
+                muted: wall.is_some_and(|now| self.channel_muted_itself(channel, now)),
                 channel: channel.clone(),
             }),
             threads: channel.is_some() && self.offers_threads(),

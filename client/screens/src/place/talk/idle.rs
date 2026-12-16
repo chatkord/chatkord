@@ -384,6 +384,24 @@ mod tests {
         }
 
         #[test]
+        fn a_message_in_a_muted_category_does_not_sound_until_its_mute_ends() {
+            use proto::notify::CategorySettings;
+            let clock = Clock(Instant::now());
+            let (mut window, owls) = away(&clock);
+            let chat = terms::CategoryId::parse("chat").unwrap();
+            let muted = |mute| {
+                let server = ServerSettings { level: Level::All, ..ServerSettings::default() };
+                let categories = [(chat.clone(), CategorySettings { mute })].into_iter().collect();
+                Notifying { server, categories, ..Notifying::default() }
+            };
+            tell(&mut window, &clock, owls, place::Message::Notify(NotifyMessage::Changed(muted(Some(Mute::Forever)))));
+            assert_eq!(sounds(&tell(&mut window, &clock, owls, told(said(6, 6, "bo", "muted")))), 0, "its category");
+            let past = Some(Mute::Until(crate::harness::WALL - 1));
+            tell(&mut window, &clock, owls, place::Message::Notify(NotifyMessage::Changed(muted(past))));
+            assert_eq!(sounds(&tell(&mut window, &clock, owls, told(said(7, 7, "bo", "over")))), 1, "a time passed");
+        }
+
+        #[test]
         fn under_mentions_only_a_conversation_message_sounds_and_a_plain_channel_one_does_not() {
             let clock = Clock(Instant::now());
             let (mut window, owls) = away(&clock);

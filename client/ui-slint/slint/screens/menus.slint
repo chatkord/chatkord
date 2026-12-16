@@ -5,6 +5,7 @@
 import { Colors, Size, Time, Type } from "@tokens/tokens.slint";
 import { AvatarSize, RowKind, StatusMark } from "@tokens/looks.slint";
 import { Icons } from "@tokens/icons.slint";
+import { CheckBox } from "../components/check_row.slint";
 import { Icon } from "../components/icon.slint";
 import { Label } from "../components/label.slint";
 import { Opens } from "../components/opens.slint";
@@ -1352,7 +1353,10 @@ component ActionSheet inherits Rectangle {
                                 overflow: elide;
                                 accessible-role: none;
                             }
-                            if item.chosen: Icon {
+                            if item.boxed: CheckBox {
+                                on: item.chosen;
+                            }
+                            if item.chosen && !item.boxed: Icon {
                                 source: Icons.check-bold;
                                 size: Size.icon-s;
                                 tint: Colors.accent-text;

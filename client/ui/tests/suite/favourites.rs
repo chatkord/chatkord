@@ -158,6 +158,19 @@ fn hide_muted_channels_is_a_check_in_the_lists_menu_and_in_the_headers_popout() 
 }
 
 #[test]
+fn the_headers_popout_is_the_server_headers_popout_wider_than_the_lists_menu() {
+    let (window, _) = offering();
+    let mut drawn = shown(window);
+    let room = design::HEADER_POPOUT_WIDTH - 2.0 * design::HEADER_POPOUT_INSET;
+    let width = |drawn: &Drawn| control(drawn, AccessibleRole::ListItem, &word(Phrase::AddChannel)).size.width;
+    go(&mut drawn, WindowMessage::FavouritesMenu(FavouriteOn::Header));
+    assert!(width(&drawn) >= room - 1.0, "the popout's rows fill its least width");
+    go(&mut drawn, WindowMessage::CloseMenu);
+    go(&mut drawn, WindowMessage::FavouritesMenu(FavouriteOn::List));
+    assert!(width(&drawn) < room - 1.0, "the list's own menu stays narrower");
+}
+
+#[test]
 fn the_nickname_and_category_dialogs_take_a_name_and_confirm_it() {
     let (window, owls) = offering();
     let mut drawn = shown(window);
@@ -592,6 +605,17 @@ fn the_empty_list_skeleton_the_mobile_list_and_its_sheets_are_the_reference() {
             &crate::common::named_in("favourites-channel-sheet", scheme),
         );
     }
+}
+
+#[test]
+fn a_check_item_of_a_phones_sheet_draws_its_box() {
+    let (mut drawn, _) = touched_in(Kept::default(), Scheme::Light);
+    go(&mut drawn, WindowMessage::FavouritesMenu(FavouriteOn::Header));
+    let boxes = ui::headless::laid(drawn.shown.component())
+        .into_iter()
+        .filter(|(element, _)| element.type_name().is_some_and(|name| name == "CheckBox"))
+        .count();
+    assert_eq!(boxes, 1, "Hide muted channels draws the shared box");
 }
 
 /// The one whole-window reference of a bottom sheet: what it proves is the scrim over the screen behind, which its

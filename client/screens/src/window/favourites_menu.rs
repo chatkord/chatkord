@@ -1,7 +1,7 @@
 //! The menus over the Favourites place: a favourite's, a category's, the list's own and the header's popout, and what
 //! each item does. Every change is made on the server that keeps the entry; a category is every server's of its name.
 
-use super::menu::{ListPick, ListSub, Opened};
+use super::menu::{EntryIcon, ListPick, ListSub, Opened};
 use super::submenu::{SubItem, SubMenu};
 use super::*;
 use crate::place::{Edit, Target};
@@ -83,6 +83,8 @@ pub struct FavouriteMenuItem {
     pub opens: bool,
     /// A checkbox's state, for an item that is one; none for an action.
     pub checked: Option<bool>,
+    /// The icon at its end, in the header's popout.
+    pub icon: Option<EntryIcon>,
 }
 
 /// A Favourites menu as drawn: what it is open on, its title and its items.
@@ -106,6 +108,7 @@ fn action(pick: FavouritePick, said: Phrase) -> FavouriteMenuItem {
         rule_before: false,
         opens: false,
         checked: None,
+        icon: None,
     }
 }
 
@@ -120,6 +123,10 @@ impl FavouriteMenuItem {
 
     fn opening(self) -> FavouriteMenuItem {
         FavouriteMenuItem { opens: true, ..self }
+    }
+
+    fn with_icon(self, icon: EntryIcon) -> FavouriteMenuItem {
+        FavouriteMenuItem { icon: Some(icon), ..self }
     }
 }
 
@@ -168,8 +175,8 @@ impl Window {
             FavouriteOn::Header => (
                 self.words().phrase(Phrase::Favourites).into_owned(),
                 vec![
-                    action(FavouritePick::AddChannel, Phrase::AddChannel),
-                    action(FavouritePick::CreateCategory, Phrase::CreateCategory),
+                    action(FavouritePick::AddChannel, Phrase::AddChannel).with_icon(EntryIcon::CreateChannel),
+                    action(FavouritePick::CreateCategory, Phrase::CreateCategory).with_icon(EntryIcon::CreateCategory),
                     hide(),
                 ],
                 None,
@@ -579,6 +586,19 @@ mod tests {
         assert!(window.favourites_menu().is_some_and(|menu| menu.items[2].checked == Some(true)));
         window.update(Message::FavouritesMenu(FavouriteOn::Header), clock.at());
         assert!(window.favourites_menu().is_none(), "the caret again puts the popout away");
+    }
+
+    #[test]
+    fn the_headers_popout_gives_add_channel_and_create_category_their_icons_and_the_check_none() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls, books) = offering(&clock);
+        shown(&mut window, &clock, owls, books);
+        window.update(Message::FavouritesMenu(FavouriteOn::Header), clock.at());
+        let icons: Vec<_> = window.favourites_menu().expect("open").items.iter().map(|item| item.icon).collect();
+        assert_eq!(icons, [Some(EntryIcon::CreateChannel), Some(EntryIcon::CreateCategory), None]);
+        window.update(Message::FavouritesMenu(FavouriteOn::Header), clock.at());
+        window.update(Message::FavouritesMenu(FavouriteOn::List), clock.at());
+        assert!(window.favourites_menu().expect("open").items.iter().all(|item| item.icon.is_none()));
     }
 
     #[test]

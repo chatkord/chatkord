@@ -293,6 +293,7 @@ fn sheet(window: &Window) -> Sheet {
                 rule_before: listed.rule_before,
                 opens: listed.opens,
                 boxed: listed.checked.is_some(),
+                glyph: listed.icon.map_or(SheetGlyph::None, entry_glyph),
                 chosen: listed.checked == Some(true),
                 place: i32::try_from(does.len()).unwrap_or(i32::MAX),
                 ..item(said(words.say(&listed.said)))
@@ -315,7 +316,7 @@ fn sheet(window: &Window) -> Sheet {
             does,
             closes: Closes::Window,
             mobile: window.mobile(),
-            popout: false,
+            popout: open.menu.on == FavouriteOn::Header,
         };
     }
     if let Some(open) = window.list_menu() {

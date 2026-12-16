@@ -231,6 +231,20 @@ fn the_volume_menu_of_a_call_card_holds_profile_volume_mute_and_id() {
 }
 
 #[test]
+fn a_voice_members_menu_is_the_reference_in_both_schemes() {
+    for scheme in design::Scheme::ALL {
+        let (mut window, owls) =
+            harness::moderator_in_call(&clock(), harness::ADMIN_PLACE, proto::rules::Grants::default());
+        every_switch_on(&mut window, &clock(), owls);
+        let mut drawn = drawn_in(window, scheme, crate::common::SIZE);
+        go(&mut drawn, WindowMessage::PersonMenu(owls, harness::member("bo")));
+        let menu = Part::component("MenuCard").layered();
+        crate::common::pointer_gone(&mut drawn);
+        drawn.matches_part(&menu, &crate::common::named_in("person-menu-voice", scheme));
+    }
+}
+
+#[test]
 fn the_mobile_sheet_stands_the_names_under_the_picture_and_each_card_round_what_it_holds() {
     let (window, owls) = populated();
     let mut drawn = drawn_in(window, design::Scheme::Dark, PHONE);

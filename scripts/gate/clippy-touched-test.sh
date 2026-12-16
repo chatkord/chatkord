@@ -4,6 +4,9 @@
 set -euo pipefail
 real="$(cd "$(dirname "$0")/../.." && pwd)"
 scratch="$(mktemp -d)"
+# The Python stand-ins name the scratch tree as a native Python on Windows reads it; bash keeps its own form for PATH.
+py_scratch="$scratch"
+if command -v cygpath > /dev/null; then py_scratch="$(cygpath -m "$scratch")"; fi
 trap 'rm -rf "$scratch"' EXIT
 fail=0
 # The run under test keeps to its own environment: the caller's lefthook and CLIPPY_SINCE variables are cleared.
@@ -27,11 +30,11 @@ printf 'print("fuzz --workspace")\n' > "$scratch/scripts/gate/clippy_touched.py"
 printf '#!/usr/bin/env bash\ncase "$1" in exists) [[ -n "${IMAGE:-}" ]] ;; *) %s ;; esac\n' "$(ran builder)" > "$scratch/scripts/ci/builder.sh"
 printf '#!/usr/bin/env bash\n:\n' > "$scratch/scripts/gate/fuzz-lint.sh"
 # The lines are listed through the stand-in script: it leaves its own mark when it runs.
-printf 'open(%s, "w").write("x")\nprint("fuzz --workspace")\n' "'$scratch/ran/lines'" > "$scratch/scripts/gate/clippy_touched.py"
+printf 'open(%s, "w").write("x")\nprint("fuzz --workspace")\n' "'$py_scratch/ran/lines'" > "$scratch/scripts/gate/clippy_touched.py"
 chmod +x "$scratch"/scripts/ci/builder.sh "$scratch"/scripts/gate/*.sh "$scratch"/tools/gate/* "$scratch"/tools/privacy/run.sh
 
 # A stand-in for record.py is read by `$PYTHON -I`, so it is Python too.
-printf 'import pathlib, sys\npathlib.Path(%s).write_text(" ".join(sys.argv[1:]))\n' "'$scratch/ran/note'" > "$scratch/tools/gate/record.py"
+printf 'import pathlib, sys\npathlib.Path(%s).write_text(" ".join(sys.argv[1:]))\n' "'$py_scratch/ran/note'" > "$scratch/tools/gate/record.py"
 
 attempt() { # env..., prints "status marks"
   rm -f "$scratch"/ran/*

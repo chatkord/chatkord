@@ -69,9 +69,6 @@ elif (( keep )); then step mise run --continue-on-error gate:fast; else mise run
 
 # The native dependencies whose recipes changed, before any cargo call in client/.
 scripts/deps/native.sh
-# Windows finds the FFmpeg DLLs on PATH (cargo adds only directories inside target/), named /d/... as a drive's colon
-# would split it.
-(( windows )) && PATH="$(cygpath -u "$PWD")/build/deps/bin:$PATH"
 
 # Every workspace, or those CI's change reaches (GATE_WORKSPACES, scripts/ci/changes.py).
 workspaces=" ${GATE_WORKSPACES-$($PYTHON -I scripts/ci/changes.py --all)} "

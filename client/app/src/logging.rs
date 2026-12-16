@@ -2,7 +2,7 @@
 //! file ([`platform::logs`]), the notes alone that the debug report's ring keeps, so a dependency's line (an address in
 //! hyper's, a device in wgpu's) never reaches a file.
 
-use platform::logs::{FaultMark, Late, LogFile};
+use platform::logs::{Crash, EndMark, Late, LogFile};
 use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 use tracing_subscriber::Layer;
@@ -15,8 +15,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 /// This run's log, once [`keep_this_run`] opens it.
 static LOG: Late = Late::new();
 
-/// What a thread that panicked writes beside this run's log, once [`keep_this_run`] has its path.
-static FAULT: OnceLock<FaultMark> = OnceLock::new();
+/// Where a thread that panicked says this run crashed, once [`keep_this_run`] has it.
+static END: OnceLock<EndMark> = OnceLock::new();
 
 /// The variable naming targets stderr takes below INFO, as `app::frames=debug,call=trace`.
 const ASK: report::Word = report::word!("CHATKORD_LOG");
@@ -91,19 +91,19 @@ fn panicked(location: Option<&std::panic::Location<'_>>) {
     report::note!(error, "a thread panicked", file = file, folder = folder, line = line, column = column);
 }
 
-/// What a panic does on its thread: notes where it happened, marks the run faulted so the next start offers its
-/// report even if this one exits cleanly, and, when `loud` (a debug build), writes the panic and its backtrace to
+/// What a panic does on its thread: notes where it happened, marks the run crashed so the next start offers its
+/// report even if this one closes after, and, when `loud` (a debug build), writes the panic and its backtrace to
 /// `stderr`. A release build writes nothing there, since a panic's message may hold what a person typed.
 fn hook<W: Write + Send + 'static>(
     stderr: W,
     loud: bool,
-    fault: &'static OnceLock<FaultMark>,
+    end: &'static OnceLock<EndMark>,
 ) -> impl Fn(&std::panic::PanicHookInfo<'_>) + Send + Sync + 'static {
     let stderr = Mutex::new(stderr);
     move |info| {
         panicked(info.location());
-        if let Some(fault) = fault.get() {
-            fault.mark();
+        if let Some(end) = end.get() {
+            end.crashed(Crash::Panic);
         }
         if loud && let Ok(mut stderr) = stderr.lock() {
             let _ = writeln!(stderr, "thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
@@ -117,14 +117,19 @@ fn hook<W: Write + Send + 'static>(
 
 /// From now on a panic is handled by [`hook`], over this process's stderr.
 fn note_panics() {
-    std::panic::set_hook(Box::new(hook(std::io::stderr(), cfg!(debug_assertions), &FAULT)));
+    std::panic::set_hook(Box::new(hook(std::io::stderr(), cfg!(debug_assertions), &END)));
 }
 
-/// From now on, lines go to `log` too, and a panic marks `fault`: the window's instance holds, so a launch that only
-/// knocks keeps nothing.
-pub fn keep_this_run(log: LogFile, fault: FaultMark) {
+/// From now on, lines go to `log` too, and a panic or a fatal fault marks `end` crashed while the returned watch is
+/// held: the window's instance holds, so a launch that only knocks keeps nothing.
+pub fn keep_this_run(log: LogFile, end: EndMark) -> Option<platform::crash::Watch> {
     LOG.start(log);
-    let _ = FAULT.set(fault);
+    let watch = platform::crash::watch(end.clone());
+    if watch.is_err() {
+        report::note!(warn, "a fatal fault of this run would not be marked");
+    }
+    let _ = END.set(end);
+    watch.ok()
 }
 
 #[cfg(test)]
@@ -211,8 +216,9 @@ mod tests {
             report::note!(debug, "a note below INFO");
         });
         let folder = folder_holding_a_log(&root).expect("the log file of this run");
+        let mut logs = std::fs::read_dir(&folder).unwrap().flatten().map(|entry| entry.path());
         let text =
-            std::fs::read_to_string(std::fs::read_dir(&folder).unwrap().flatten().next().unwrap().path()).unwrap();
+            std::fs::read_to_string(logs.find(|path| path.extension().is_some_and(|e| e == "log")).unwrap()).unwrap();
         assert!(text.contains("sound::voice") && text.contains("a device was lost"), "{text}");
         assert!(!text.contains("hyper") && !text.contains("below INFO"), "{text}");
     }
@@ -234,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_release_hook_writes_nothing_to_stderr() {
-        static NONE: OnceLock<FaultMark> = OnceLock::new();
+        static NONE: OnceLock<EndMark> = OnceLock::new();
         let (quiet, loud) = (Said::default(), Said::default());
         std::panic::set_hook(Box::new(hook(quiet.clone(), false, &NONE)));
         let _ = std::panic::catch_unwind(|| panic!("what a person typed"));

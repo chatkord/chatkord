@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The gate's own rules answer their self-tests: what a change reaches (CI's too); how a package's notices reflow a
 # licence's text; what the weekly dependency check finds; what the next release is; what a commit's clippy lints; that
-# every nextest run compiles one selection; and that the builder image's stages hold every file their scripts source.
+# every nextest run compiles one selection, after the native dependencies, which it finds; and that the builder image's
+# stages hold every file their scripts source.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=../../tools/find-python.sh

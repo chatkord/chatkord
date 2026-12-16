@@ -6,7 +6,7 @@
 #
 # Usage: scripts/gate/nextest.sh DIR [PACKAGE...] [NEXTEST_ARGS...]
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 dir="${1:?usage: nextest.sh DIR [PACKAGE...] [NEXTEST_ARGS...]}"; shift
 packages=()
 while (( $# )) && [[ "$1" != -* ]]; do packages+=("$1"); shift; done

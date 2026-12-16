@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What a cargo call in client/ needs first, made only when its recipe changed: the pinned engine crates with
-# patches/webrtc applied (the client's [patch] points at the result), FFmpeg, and on Windows Skia. Run by the gate and
-# by the pre-commit clippy before either calls cargo.
+# patches/webrtc applied (the client's [patch] points at the result), FFmpeg, and on Windows Skia. Run by the gate,
+# `mise run test:rows` and the pre-commit clippy before each calls cargo; what a cargo run then needs of it on PATH
+# is mise's [env].
 #
 # Usage: scripts/deps/native.sh
 set -euo pipefail

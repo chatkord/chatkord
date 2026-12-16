@@ -49,8 +49,8 @@ pub struct Start {
     pub log: report::Ring,
     /// The earlier run's log, where one was kept.
     pub earlier: Option<platform::logs::Earlier>,
-    /// What marks this run's end as clean.
-    pub exit: Option<platform::logs::CleanExit>,
+    /// Where this run says it closed.
+    pub end: Option<platform::logs::EndMark>,
     /// The desktop started this run at sign-in, where it may start in the tray.
     pub at_sign_in: bool,
     /// Where an update leaves the package a restart starts.

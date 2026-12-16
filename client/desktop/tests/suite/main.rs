@@ -15,5 +15,6 @@ mod common;
 mod placement;
 #[cfg(windows)]
 mod restart_manager;
+mod run_end;
 #[cfg(windows)]
 mod shown;

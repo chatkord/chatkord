@@ -43,9 +43,9 @@ pub struct Runner<H> {
     pub(crate) platform: platform::Platform,
     /// Said once every server's connection is parted, which the desktop's end of session waits for.
     parted: platform::session::Parted,
-    /// This run's mark that it ended cleanly, written once it has parted: a system that ends the process at once after
-    /// (Windows' end of session) would leave a mark written later unwritten.
-    exit: Option<platform::logs::CleanExit>,
+    /// Where this run says it closed, once it has parted: a system that ends the process at once after (Windows' end of
+    /// session) would leave a mark written later unwritten.
+    end: Option<platform::logs::EndMark>,
     pub(crate) runtime: Runtime,
     pub(crate) trust: Trust,
     pub(crate) mailbox: Mailbox,
@@ -144,7 +144,7 @@ impl<H: Host> Runner<H> {
         Runner {
             platform,
             parted: platform::session::Parted::default(),
-            exit: None,
+            end: None,
             runtime,
             trust: Trust::system(),
             mailbox,
@@ -176,14 +176,15 @@ impl<H: Host> Runner<H> {
         self.earlier = earlier;
     }
 
-    /// Marks this run as ended cleanly once it has parted at the window's close.
-    pub fn mark_exit(&mut self, exit: platform::logs::CleanExit) {
-        self.exit = Some(exit);
+    /// Marks this run closed once it has parted at the window's close.
+    pub fn mark_end(&mut self, end: platform::logs::EndMark) {
+        self.end = Some(end);
     }
 
-    /// Whether the run before this one left a log and did not end cleanly, which the window offers its report for.
-    pub fn earlier_run_ended_badly(&self) -> bool {
-        self.earlier.as_ref().is_some_and(|earlier| !earlier.ended_cleanly())
+    /// Whether the run before this one crashed, which the window offers its report for: a run killed or ended with the
+    /// session is offered nothing.
+    pub fn earlier_run_crashed(&self) -> bool {
+        self.earlier.as_ref().is_some_and(|earlier| matches!(earlier.ended(), platform::logs::Ended::Crashed(_)))
     }
 
     /// The host it carries errands out for.
@@ -214,7 +215,7 @@ impl<H: Host> Runner<H> {
 
     /// Every server's connection parted as the window closes, together and each within `link::PARTING`: the process
     /// that ends next would drop their goodbyes unwritten, and a call's place goes with its socket. Then the run is
-    /// marked as ended cleanly, and an end of session waiting on the parting is let go.
+    /// marked closed, and an end of session waiting on the parting is let go.
     pub fn part(&mut self) {
         let parting: Vec<_> = self
             .slots
@@ -229,8 +230,8 @@ impl<H: Host> Runner<H> {
                 let _ = parted.await;
             }
         });
-        if let Some(exit) = self.exit.take() {
-            exit.mark();
+        if let Some(end) = self.end.take() {
+            end.closed();
         }
         self.parted.done();
         self.end_runtime();
@@ -776,26 +777,30 @@ mod tests {
     }
 
     #[test]
-    fn a_run_after_one_that_left_no_mark_says_it_ended_badly() {
+    fn a_run_after_one_that_crashed_offers_its_report_and_after_one_killed_or_closed_none() {
         let folder = tier::Scratch::new("errands-exit");
         let platform = platform::Platform::default().logs_in(folder.to_path_buf());
         let at = |seconds| std::time::UNIX_EPOCH + Duration::from_secs(seconds);
         let open = |seconds, pid| platform::logs::open(&platform, at(seconds), pid).unwrap();
-        open(1, 1).exit.mark();
-        let after_clean = open(2, 2);
-        let after_crash = open(3, 3);
+        open(1, 1).end.closed();
+        let after_closed = open(2, 2);
+        let after_killed = open(3, 3);
+        after_killed.end.crashed(platform::logs::Crash::Fault);
+        let after_crash = open(4, 4);
         let ring = || report::Ring::new(std::time::SystemTime::now);
         let (mut runner, _inbox) =
             runner(Builder::new_current_thread().enable_all().build().unwrap(), platform.clone());
-        assert!(!runner.earlier_run_ended_badly(), "no earlier log is no offer");
-        runner.keep_log(ring(), after_clean.earlier);
-        assert!(!runner.earlier_run_ended_badly(), "the run before it marked its exit");
+        assert!(!runner.earlier_run_crashed(), "no earlier log is no offer");
+        runner.keep_log(ring(), after_closed.earlier);
+        assert!(!runner.earlier_run_crashed(), "the run before it closed");
+        runner.keep_log(ring(), after_killed.earlier);
+        assert!(!runner.earlier_run_crashed(), "the run before it ended without a word");
         runner.keep_log(ring(), after_crash.earlier);
-        assert!(runner.earlier_run_ended_badly(), "the run before it left no mark");
-        runner.mark_exit(after_crash.exit);
+        assert!(runner.earlier_run_crashed(), "the run before it crashed");
+        runner.mark_end(after_crash.end);
         runner.part();
-        let next = open(4, 4);
-        assert!(next.earlier.is_some_and(|earlier| earlier.ended_cleanly()), "a run that parted is marked clean");
+        let next = open(5, 5);
+        assert_eq!(next.earlier.map(|earlier| earlier.ended()), Some(platform::logs::Ended::Closed), "it parted");
     }
 
     #[test]

@@ -257,8 +257,8 @@ pub enum Message {
     TogglePopups,
     /// A desktop popup was clicked: the window shows and the place it is for opens.
     PopupClicked(PopupId),
-    /// The run before this one did not end cleanly: a popup offers the debug report with its log.
-    EarlierRunEnded,
+    /// The run before this one crashed: a popup offers the debug report with its log.
+    EarlierRunCrashed,
     /// The host's watch found the person idle, or back at the machine.
     IdleChanged(IdleRun, place::Idleness),
     /// The host's watch ended or found no source: the person's input to this window stands in, [`IDLE_AFTER`] with

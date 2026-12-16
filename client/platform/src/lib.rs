@@ -8,6 +8,7 @@ pub mod auto_update;
 pub mod awake;
 pub mod cache;
 pub mod camera;
+pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod descriptors;
 mod device;

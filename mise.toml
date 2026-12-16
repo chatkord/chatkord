@@ -39,6 +39,8 @@ SCCACHE_CACHE_SIZE = "20G"
 LLVM_HOME = { value = "{% if tools['github:llvm/llvm-project'] is defined %}{{ tools['github:llvm/llvm-project'].path }}{% endif %}", tools = true }
 # What scripts/deps/native.sh made that a cargo call in client/ must be told of; a script, since only Windows has any.
 _.source = "scripts/deps/native-env.sh"
+# The DLLs scripts/deps/native.sh built, which a test binary on Windows loads by PATH (cargo adds only target/'s).
+_.path = ["build/deps/bin"]
 
 # chatkord-tools' path from this root, which its shared tasks (tools/gate/tasks.toml) read.
 [vars]

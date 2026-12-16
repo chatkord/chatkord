@@ -139,15 +139,17 @@ fn main() -> ExitCode {
     // One window per person on this device: a later launch asks this one to come forward and ends. Held until
     // the process ends.
     let mut earlier = None;
-    let mut exit = None;
+    let mut end = None;
+    // Held to the end of the process, as the instance is.
+    let mut _crashes = None;
     let started = std::time::SystemTime::now();
     let mut instance = match platform::instance::claim(&platform, launched.as_ref()) {
         Ok(held) => {
             match platform::logs::open(&platform, started, std::process::id()) {
                 Ok(opened) => {
-                    app::logging::keep_this_run(opened.log, opened.fault);
+                    _crashes = app::logging::keep_this_run(opened.log, opened.end.clone());
                     earlier = opened.earlier;
-                    exit = Some(opened.exit);
+                    end = Some(opened.end);
                 }
                 Err(_) => report::note!(warn, "this run's log could not be kept"),
             }
@@ -189,7 +191,7 @@ fn main() -> ExitCode {
         platform: platform.clone(),
         log,
         earlier,
-        exit,
+        end,
         at_sign_in: run == Run::AtSignIn,
         handover: handover.clone(),
         starting,

@@ -68,16 +68,15 @@ impl Product {
     /// run learned is read before the first picture, on the errands' own runtime, and `screens` alone decides what
     /// is worth starting.
     pub(crate) fn launch(start: Start, gpu: &Gpu, waker: &Waker, appearance: Appearance) -> Result<Product, Unhosted> {
-        let Start { platform, log, earlier, exit, at_sign_in, handover, starting, exiting, end_run, backend: _ } =
-            start;
+        let Start { platform, log, earlier, end, at_sign_in, handover, starting, exiting, end_run, backend: _ } = start;
         let (mailbox, inbox) = errands::mailbox::mailbox(waker.told());
         let held = Held::new(&waker.pictured(), gpu.painting.clone(), waker.clone());
         let mut runner = Runner::new(platform.clone(), mailbox, held).map_err(|_| Unhosted::Scene)?;
         runner.warm();
         // The notes of this run, which a debug report holds.
         runner.keep_log(log, earlier);
-        if let Some(exit) = exit {
-            runner.mark_exit(exit);
+        if let Some(end) = end {
+            runner.mark_end(end);
         }
         let (window, mut todo, startup) = remembered(&runner, &platform);
         let mut window = window.searching(runner.block_on(platform::searches::kept(&platform)));
@@ -108,8 +107,8 @@ impl Product {
         let icon = startup.map(|startup| startup.tray_icon).unwrap_or_default();
         let tray = runner.show_tray(window.tray_menu(), icon);
         window.update(WindowMessage::TrayShown(tray), errands::moment(Instant::now()));
-        if runner.earlier_run_ended_badly() {
-            todo.extend(window.update(WindowMessage::EarlierRunEnded, errands::moment(Instant::now())));
+        if runner.earlier_run_crashed() {
+            todo.extend(window.update(WindowMessage::EarlierRunCrashed, errands::moment(Instant::now())));
         }
         let zone = platform::zone::local();
         window.update(WindowMessage::Zone(zone.clone()), errands::moment(Instant::now()));

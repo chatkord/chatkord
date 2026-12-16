@@ -204,9 +204,9 @@ presence-reconnecting = Reconnecting
 # The side pane's notice of a new version of Chatkord, which About Chatkord says too while it downloads.
 update-downloading = Downloading the new version.
 update-ready = The new version is ready. Restart to use it.
-# The desktop popup that offers the debug report after a run that did not end cleanly.
-earlier-run-ended-title = Chatkord did not close properly last time
-earlier-run-ended-body = Click to save a debug report with the log of that run.
+# The desktop popup that offers the debug report after a run that crashed.
+earlier-run-crashed-title = Chatkord did not close properly last time
+earlier-run-crashed-body = Click to save a debug report with the log of that run.
 update-failed = The update could not be downloaded. It will be tried again later.
 update-waits-for-call = The new version is ready. It waits until you leave the call.
 # The notice's and About Chatkord's button that starts the new version.

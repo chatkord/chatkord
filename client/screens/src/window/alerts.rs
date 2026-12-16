@@ -139,7 +139,7 @@ pub(super) struct Alerts {
     pub(super) popups: Vec<(PopupId, PlaceId, terms::TimelineId)>,
     /// The popups issued, so the next has a new id.
     pub(super) next_popup: u64,
-    /// The popup that offers the debug report after a run that did not end cleanly, while it is offered.
+    /// The popup that offers the debug report after a run that crashed, while it is offered.
     pub(super) earlier_run: Option<PopupId>,
     /// When a message's sound was last asked for, so a burst of messages sounds once.
     pub(super) message_chimed: Option<Instant>,
@@ -228,17 +228,17 @@ impl Window {
         }
     }
 
-    /// The popup that offers the debug report, once the host says the run before this one did not end cleanly; its
+    /// The popup that offers the debug report, once the host says the run before this one crashed; its
     /// click shows the window and opens the report. With this device's popups off, none shows.
-    pub(super) fn earlier_run_ended(&mut self) -> Vec<Ask> {
+    pub(super) fn earlier_run_crashed(&mut self) -> Vec<Ask> {
         if self.voice.popups == Popups::Off {
             return Vec::new();
         }
         self.alerts.next_popup += 1;
         let id = PopupId(self.alerts.next_popup);
         self.alerts.earlier_run = Some(id);
-        let title = self.speech.words.said(&Sentence::Phrase(Phrase::EarlierRunEndedTitle));
-        let body = self.speech.words.said(&Sentence::Phrase(Phrase::EarlierRunEndedBody));
+        let title = self.speech.words.said(&Sentence::Phrase(Phrase::EarlierRunCrashedTitle));
+        let body = self.speech.words.said(&Sentence::Phrase(Phrase::EarlierRunCrashedBody));
         vec![Ask::Popup { id, title: shortened(&title, POPUP_TITLE_MAX), body: shortened(&body, POPUP_BODY_MAX) }]
     }
 
@@ -361,10 +361,10 @@ mod tests {
     use crate::harness::Clock;
 
     #[test]
-    fn a_run_that_did_not_end_cleanly_is_offered_the_debug_report_by_a_popup_clicked_once() {
+    fn a_run_that_crashed_is_offered_the_debug_report_by_a_popup_clicked_once() {
         let clock = Clock(Instant::now());
         let (mut window, _) = Window::launch(Vec::new(), None, clock.0);
-        let todo = window.update(Message::EarlierRunEnded, clock.at());
+        let todo = window.update(Message::EarlierRunCrashed, clock.at());
         let [Ask::Popup { id, title, body }] = &todo[..] else { panic!("one popup: {todo:?}") };
         assert!(!title.is_empty() && !body.is_empty());
 
@@ -382,7 +382,7 @@ mod tests {
         let (mut window, _) = Window::launch(Vec::new(), None, clock.0);
         window.toggle_popups();
         assert_eq!(window.popups(), Popups::Off);
-        let todo = window.update(Message::EarlierRunEnded, clock.at());
+        let todo = window.update(Message::EarlierRunCrashed, clock.at());
         assert!(todo.is_empty(), "{todo:?}");
     }
 }

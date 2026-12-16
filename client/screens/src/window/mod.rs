@@ -756,7 +756,7 @@ impl Window {
             Message::Zone(zone) => self.on_zone(zone),
             Message::TogglePopups => self.toggle_popups(),
             Message::PopupClicked(id) => self.popup_clicked(id, at),
-            Message::EarlierRunEnded => self.earlier_run_ended(),
+            Message::EarlierRunCrashed => self.earlier_run_crashed(),
             Message::IdleChanged(run, idleness) => self.idleness_changed(run, idleness),
             Message::IdleSourceLost(run) => self.idle_source_lost(run),
             Message::Input => Vec::new(),

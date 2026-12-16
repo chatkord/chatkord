@@ -8,17 +8,16 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::state::FOLDER;
 use crate::{Platform, Unavailable};
 const LOGS: &str = "logs";
 const EXTENSION: &str = "log";
-/// What a run's mark that it ended cleanly is named by: its log's name with this extension.
-const CLEAN: &str = "clean";
-/// What a run's mark that a thread of it panicked is named by: its log's name with this extension.
-const FAULT: &str = "fault";
+/// What a run's end is marked in: its log's name with this extension, made empty at start, written once the run
+/// closes or crashes.
+const END: &str = "end";
 
 /// How many runs' logs are kept, this one's included.
 pub const KEEP: usize = 5;
@@ -61,45 +60,86 @@ pub struct LogFile {
     full: bool,
 }
 
-/// The log of the newest run before this one, found before this run's file was made.
+/// The log of the newest run before this one and how that run ended, found before this run's files were made.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Earlier(PathBuf);
+pub struct Earlier {
+    log: PathBuf,
+    ended: Ended,
+}
+
+/// How a run ended, as its end's mark says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It closed: its window closed and its connections parted.
+    Closed,
+    /// It crashed, which outweighs a close after it.
+    Crashed(Crash),
+    /// It ended without a word: killed, or ended with the session or the machine, which no handler is told of.
+    Silently,
+}
+
+/// What crashed a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Crash {
+    /// A thread of it panicked.
+    Panic,
+    /// The system ended it for a fatal fault: a bad access, an illegal instruction, an abort.
+    Fault,
+}
+
+/// What an end's mark holds, one word a line: the first is the one read.
+const CLOSED: &[u8] = b"closed\n";
+const PANIC: &[u8] = b"panic\n";
+const FAULT: &[u8] = b"fault\n";
+
+impl Ended {
+    /// The end a mark holding `marked` says.
+    fn read(marked: &[u8]) -> Ended {
+        if marked.starts_with(PANIC) {
+            Ended::Crashed(Crash::Panic)
+        } else if marked.starts_with(FAULT) {
+            Ended::Crashed(Crash::Fault)
+        } else if marked.starts_with(CLOSED) {
+            Ended::Closed
+        } else {
+            Ended::Silently
+        }
+    }
+}
 
 /// A run's log started, and the earlier run's log if one was left.
 #[derive(Debug)]
 pub struct Opened {
     /// This run's log, to hand to the logger.
     pub log: LogFile,
-    /// The newest earlier run's log, for a debug report to read.
+    /// The newest earlier run's log and how it ended, for the window's offer and a debug report.
     pub earlier: Option<Earlier>,
-    /// What this run writes when it ends cleanly, so the next run can tell it did.
-    pub exit: CleanExit,
-    /// What the panic hook writes when a thread of this run panics, so the next run offers its report though this one
-    /// went on to end cleanly.
-    pub fault: FaultMark,
+    /// Where this run says how it ended, so the next run can tell.
+    pub end: EndMark,
 }
 
-/// The mark that this run ended cleanly, written beside its log at a clean exit and never at a crash or a kill.
-#[derive(Debug)]
-pub struct CleanExit(PathBuf);
+/// Where this run says how it ended: a file opened at start, so marking it is one write, which a signal handler may
+/// make. Unwritten, it says the run ended without a word.
+#[derive(Clone, Debug)]
+pub struct EndMark(Arc<File>);
 
-impl CleanExit {
-    /// Writes the mark; a folder that cannot take it only costs the next run a report offered for nothing.
-    pub fn mark(self) {
-        if fs::write(&self.0, b"").is_err() {
-            report::note!(warn, "this run's clean exit could not be marked");
-        }
+impl EndMark {
+    /// Says this run crashed: what the panic hook and the crash handler write.
+    pub fn crashed(&self, crash: Crash) {
+        self.write(match crash {
+            Crash::Panic => PANIC,
+            Crash::Fault => FAULT,
+        });
     }
-}
 
-/// The mark that a thread of this run panicked, its path made at start so the panic hook only writes.
-#[derive(Debug)]
-pub struct FaultMark(PathBuf);
+    /// Says this run closed; a crash marked before it still counts.
+    pub fn closed(&self) {
+        self.write(CLOSED);
+    }
 
-impl FaultMark {
-    /// Writes the mark, once or again; a folder that cannot take it only costs the next run a report not offered.
-    pub fn mark(&self) {
-        let _ = fs::write(&self.0, b"");
+    /// One system call, no allocation: a disk that cannot take it only costs the next run a report not offered.
+    fn write(&self, word: &[u8]) {
+        let _ = (&*self.0).write(word);
     }
 }
 
@@ -111,10 +151,9 @@ pub fn open(platform: &Platform, now: SystemTime, pid: u32) -> Result<Opened, Un
 }
 
 impl Earlier {
-    /// Whether the run that made this log ended cleanly, marked as [`CleanExit::mark`] does, and no thread of it
-    /// panicked, which [`FaultMark::mark`] says.
-    pub fn ended_cleanly(&self) -> bool {
-        self.0.with_extension(CLEAN).exists() && !self.0.with_extension(FAULT).exists()
+    /// How the run that made this log ended, as its [`EndMark`] said.
+    pub fn ended(&self) -> Ended {
+        self.ended
     }
 
     /// The notes of this log, read back strictly and bounded; none when it cannot be read. On the blocking pool: the
@@ -123,20 +162,19 @@ impl Earlier {
         tokio::task::spawn_blocking(move || self.read_now()).await.ok()?
     }
 
-    /// The newest log in `folder`, whose names sort by start.
+    /// The newest log in `folder`, whose names sort by start, and its end's mark read. Blocking.
     fn newest_in(folder: &Path) -> Option<Self> {
-        let newest = fs::read_dir(folder)
-            .ok()?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| path.extension().is_some_and(|extension| extension == EXTENSION))
-            .max()?;
-        Some(Self(newest))
+        let log = logs_in(folder).ok()?.into_iter().max()?;
+        let mut marked = [0; 8];
+        let read = File::open(log.with_extension(END)).and_then(|mut mark| mark.read(&mut marked)).unwrap_or(0);
+        let ended = Ended::read(marked.get(..read).unwrap_or_default());
+        Some(Self { log, ended })
     }
 
     /// Read from the log's last [`report::READ_BACK`] bytes. Blocking.
     fn read_now(&self) -> Option<report::Previous> {
         let back = u64::try_from(report::READ_BACK).unwrap_or(u64::MAX);
-        let mut file = File::open(&self.0).ok()?;
+        let mut file = File::open(&self.log).ok()?;
         let length = file.metadata().ok()?.len();
         let start = length.saturating_sub(back);
         file.seek(SeekFrom::Start(start)).ok()?;
@@ -167,25 +205,30 @@ fn open_in(folder: &Path, now: SystemTime, pid: u32) -> Result<Opened, Unavailab
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let path = folder.join(format!("{seconds:020}-{pid}.{EXTENSION}"));
     let file = options.open(&path).map_err(|_| Unavailable)?;
-    let exit = CleanExit(path.with_extension(CLEAN));
-    let fault = FaultMark(path.with_extension(FAULT));
-    Ok(Opened { log: LogFile { file, written: 0, full: false }, earlier, exit, fault })
+    let end = EndMark(Arc::new(options.open(path.with_extension(END)).map_err(|_| Unavailable)?));
+    Ok(Opened { log: LogFile { file, written: 0, full: false }, earlier, end })
 }
 
-/// Takes away all but the newest `kept` logs in `folder`: their names start with the second they began, padded, so
-/// the newest sort last.
-fn prune(folder: &Path, kept: usize) -> Result<(), Unavailable> {
-    let mut logs: Vec<PathBuf> = fs::read_dir(folder)
-        .map_err(|_| Unavailable)?
+/// The logs in `folder`.
+fn logs_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    Ok(fs::read_dir(folder)?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
         .filter(|path| path.extension().is_some_and(|extension| extension == EXTENSION))
-        .collect();
+        .collect())
+}
+
+/// Takes away all but the newest `kept` logs in `folder`, and every file named as one of them, whatever it marks:
+/// their names start with the second they began, padded, so the newest sort last.
+fn prune(folder: &Path, kept: usize) -> Result<(), Unavailable> {
+    let mut logs = logs_in(folder).map_err(|_| Unavailable)?;
     logs.sort();
     let excess = logs.len().saturating_sub(kept);
-    for old in &logs[..excess] {
-        fs::remove_file(old).map_err(|_| Unavailable)?;
-        let _ = fs::remove_file(old.with_extension(CLEAN));
-        let _ = fs::remove_file(old.with_extension(FAULT));
+    let gone: Vec<_> = logs[..excess].iter().filter_map(|old| old.file_stem()).collect();
+    for entry in fs::read_dir(folder).map_err(|_| Unavailable)?.flatten() {
+        let path = entry.path();
+        if path.file_stem().is_some_and(|stem| gone.contains(&stem)) {
+            fs::remove_file(&path).map_err(|_| Unavailable)?;
+        }
     }
     Ok(())
 }
@@ -285,57 +328,47 @@ mod tests {
         let mut left: Vec<String> =
             fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
         left.sort();
+        left.retain(|name| name.ends_with(".log"));
         assert_eq!(left.len(), KEEP);
         assert!(left[0].ends_with("-2.log") && left[4].ends_with("-6.log"), "the oldest two went: {left:?}");
     }
 
-    #[test]
-    fn a_run_that_ended_cleanly_is_told_from_one_that_did_not_by_its_mark() {
-        let folder = Scratch::new("logs-clean");
-        open_in(&folder, at(10), 1).unwrap().exit.mark();
-        let crashed = open_in(&folder, at(20), 2).unwrap();
-        assert!(crashed.earlier.as_ref().is_some_and(Earlier::ended_cleanly), "the run before it marked its exit");
-        drop(crashed);
-        let after = open_in(&folder, at(30), 3).unwrap();
-        assert!(after.earlier.as_ref().is_some_and(|earlier| !earlier.ended_cleanly()), "the unmarked run crashed");
-        assert!(
-            open_in(&Scratch::new("logs-first"), at(1), 1).unwrap().earlier.is_none(),
-            "a first run has none to offer"
-        );
+    fn ended(opened: &Opened) -> Option<Ended> {
+        opened.earlier.as_ref().map(Earlier::ended)
     }
 
     #[test]
-    fn a_run_that_panicked_is_offered_its_report_though_it_exited_cleanly() {
-        let folder = Scratch::new("logs-fault");
-        let panicked = open_in(&folder, at(10), 1).unwrap();
-        panicked.fault.mark();
-        panicked.exit.mark();
-        let next = open_in(&folder, at(20), 2).unwrap();
-        assert!(next.earlier.as_ref().is_some_and(|earlier| !earlier.ended_cleanly()), "a fault outweighs the exit");
-        next.exit.mark();
-        let after = open_in(&folder, at(30), 3).unwrap();
-        assert!(after.earlier.as_ref().is_some_and(Earlier::ended_cleanly), "a run without a fault is clean");
+    fn a_run_is_told_closed_crashed_or_ended_without_a_word_by_its_mark() {
+        let folder = Scratch::new("logs-ended");
+        assert_eq!(ended(&open_in(&folder, at(10), 1).unwrap()), None, "a first run has none to offer");
+        open_in(&folder, at(20), 2).unwrap().end.closed();
+        let killed = open_in(&folder, at(30), 3).unwrap();
+        assert_eq!(ended(&killed), Some(Ended::Closed), "the run before it closed");
+        drop(killed);
+        let crashing = open_in(&folder, at(40), 4).unwrap();
+        assert_eq!(ended(&crashing), Some(Ended::Silently), "the unmarked run was killed");
+        crashing.end.crashed(Crash::Panic);
+        crashing.end.crashed(Crash::Fault);
+        crashing.end.closed();
+        let faulted = open_in(&folder, at(50), 5).unwrap();
+        assert_eq!(ended(&faulted), Some(Ended::Crashed(Crash::Panic)), "the first crash, outweighing the close");
+        faulted.end.crashed(Crash::Fault);
+        assert_eq!(ended(&open_in(&folder, at(60), 6).unwrap()), Some(Ended::Crashed(Crash::Fault)));
     }
 
     #[test]
-    fn a_log_pruned_takes_its_mark_with_it() {
+    fn a_log_pruned_takes_every_file_named_as_it_with_it() {
         let folder = Scratch::new("logs-marks");
         for run in 0..7u32 {
             let opened = open_in(&folder, at(1_000 + u64::from(run)), run).unwrap();
-            opened.exit.mark();
-            opened.fault.mark();
+            opened.end.closed();
+            fs::write(folder.join(format!("{:020}-{run}.clean", 1_000 + u64::from(run))), b"").unwrap();
         }
-        let with = |wanted: &str| {
-            fs::read_dir(&folder)
-                .unwrap()
-                .filter(|entry| entry.as_ref().unwrap().path().extension().is_some_and(|found| found == wanted))
-                .count()
-        };
-        assert_eq!(
-            (with(EXTENSION), with(CLEAN), with(FAULT)),
-            (KEEP, KEEP, KEEP),
-            "a mark for each log kept, none for one gone"
-        );
+        let mut left: Vec<String> =
+            fs::read_dir(&folder).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left.len(), 3 * KEEP, "a log, its end and its old mark for each run kept");
+        assert!(left.iter().all(|name| !name.ends_with("-0.clean") && !name.ends_with("-1.end")), "{left:?}");
     }
 
     #[test]

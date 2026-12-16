@@ -12,7 +12,8 @@ const MONO: &[u8] = include_bytes!("../assets/fonts/IBMPlexMono-Regular.ttf");
 
 /// Puts the bundled fonts ahead of the system's in every family a screen reaches: what a text names and its
 /// fallbacks (`SystemUi`, `SansSerif`) end with Twemoji, since a system's may draw an emoji in one colour, then IBM
-/// Plex Mono, before any system font; an emoji is looked up in `Emoji` alone too. Called once before the first window.
+/// Plex Mono, before any system font; an emoji is looked up in `Emoji` alone too, and a markdown code span, which Slint
+/// sets in `Monospace`, leads with IBM Plex Mono. Called once before the first window.
 pub fn install() {
     let mut fonts = slint::fontique_012::shared_collection();
     let mut register = |bytes: &'static [u8]| -> Vec<_> {
@@ -20,6 +21,9 @@ pub fn install() {
     };
     let (sans, emoji, mono) = (register(SANS), register(EMOJI), register(MONO));
     fonts.set_generic_families(GenericFamily::Emoji, emoji.iter().copied());
+    let theirs: Vec<_> =
+        fonts.generic_families(GenericFamily::Monospace).filter(|family| !mono.contains(family)).collect();
+    fonts.set_generic_families(GenericFamily::Monospace, mono.iter().copied().chain(theirs));
     let ours: Vec<_> = sans.iter().chain(&emoji).chain(&mono).copied().collect();
     for generic in [GenericFamily::SystemUi, GenericFamily::SansSerif] {
         let theirs: Vec<_> = fonts.generic_families(generic).filter(|family| !ours.contains(family)).collect();
@@ -102,6 +106,19 @@ mod tests {
             assert_eq!(faces(&shaped(&mut fonts, words, sans, 400.0)), [sans], "{words}");
         }
         assert_eq!(faces(&shaped(&mut fonts, "example.invalid:8443", mono, 400.0)), [mono]);
+    }
+
+    /// Slint sets a markdown code span in the generic monospace family: the bundled face leads it, never this
+    /// machine's own.
+    #[test]
+    fn a_code_span_is_set_in_the_bundled_monospace_face() {
+        let mut fonts = fonts();
+        let mut layouts = LayoutContext::<()>::new();
+        let mut builder = layouts.ranged_builder(&mut fonts, "d20", 1.0, false);
+        builder.push_default(FontFamily::Single(FontFamilyName::Generic(GenericFamily::Monospace)));
+        let mut layout: Layout<()> = builder.build("d20");
+        layout.break_all_lines(None);
+        assert_eq!(faces(&layout), [Face::Mono.family()]);
     }
 
     /// A mark Plex Sans lacks, a box-drawing line, is drawn from a bundled face, so it looks the same on every system:

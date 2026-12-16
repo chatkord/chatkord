@@ -46,6 +46,8 @@ export component ListRow {
         : density == RowDensity.roomy ? Size.row-roomy : Size.row-standard;
     /// The room between the row's edge and what it holds, each side.
     in property <length> inset: kind == RowKind.inline ? Size.space-xxs : Size.space-s;
+    /// The room between the row's end and what it holds, where that is not `inset`.
+    in property <length> inset-end: inset;
     /// The room between what the row holds.
     in property <length> gap: Size.space-s;
     /// The row's corners: none where it runs edge to edge.
@@ -174,7 +176,7 @@ export component ListRow {
         // Laid out at their own height, centred: a box layout puts a child shorter than its row at the row's top.
         HorizontalLayout {
             padding-left: inset;
-            padding-right: inset;
+            padding-right: inset-end;
             spacing: root.gap;
             cross-axis-alignment: center;
             @children

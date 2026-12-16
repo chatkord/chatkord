@@ -383,7 +383,7 @@ component HeadingButton inherits ListRow {
 
 /// A category's heading: a chevron and its name, which fold it, and a plus that makes a channel in it; or, where there
 /// is no category, the plus and the words that make the first.
-component CategoryHeading inherits Rectangle {
+component CategoryHeading inherits HorizontalLayout {
     /// What it shows.
     in property <PaneRowView> item;
     /// The heading pressed.
@@ -394,75 +394,80 @@ component CategoryHeading inherits Rectangle {
     callback edit();
     /// Its menu asked for.
     callback menu();
-    // The pointer or the focus on the heading, or on its gear, which keeps the gear shown.
+    // The pointer or the focus on the row, or on a button of it: the gear shows while any holds.
     property <bool> on-heading;
+    property <bool> on-plus;
     property <bool> on-glyph;
-    HorizontalLayout {
-        padding-right: Size.space-xs;
-        spacing: Size.space-xs;
-        if item.kind == PaneKind.create-category: HeadingButton {
-            kind: RowKind.quiet;
-            label: item.label;
-            row-height: Size.small-target;
-            inset: Size.space-m;
-            horizontal-stretch: 1;
-            clicked => {
-                root.pressed();
-            }
-            HeadingFace {
-                item: root.item;
-            }
+    if item.kind == PaneKind.create-category: HeadingButton {
+        kind: RowKind.quiet;
+        label: item.label;
+        row-height: Size.small-target;
+        inset: Size.space-m;
+        horizontal-stretch: 1;
+        clicked => {
+            root.pressed();
         }
-        if item.kind != PaneKind.create-category: ListRow {
-            kind: RowKind.quiet;
-            label: item.label;
-            row-height: Size.small-target;
-            inset: Size.space-m;
-            horizontal-stretch: 1;
-            clicked => {
-                root.pressed();
-            }
-            menu(x, y) => {
-                Menus.anchor-at(x, y);
-                root.menu();
-            }
-            changed hovered => {
-                root.on-heading = self.hovered || self.has-focus;
-            }
-            changed has-focus => {
-                root.on-heading = self.hovered || self.has-focus;
-            }
-            HeadingFace {
-                item: root.item;
-                hot: root.on-heading;
-            }
+        HeadingFace {
+            item: root.item;
+        }
+    }
+    if item.kind != PaneKind.create-category: ListRow {
+        kind: RowKind.quiet;
+        label: item.label;
+        row-height: Size.small-target;
+        inset: Size.space-m;
+        inset-end: Size.space-xs;
+        horizontal-stretch: 1;
+        gap: Size.space-xs;
+        clicked => {
+            root.pressed();
+        }
+        menu(x, y) => {
+            Menus.anchor-at(x, y);
+            root.menu();
+        }
+        changed hovered => {
+            root.on-heading = self.hovered || self.has-focus;
+        }
+        changed has-focus => {
+            root.on-heading = self.hovered || self.has-focus;
+        }
+        HeadingFace {
+            item: root.item;
+            hot: root.on-heading || root.on-plus || root.on-glyph;
         }
         if item.can-create: IconButton {
             text: item.create-label;
             icon: Icons.plus-bold;
             glyph-size: Size.icon-s;
             size: ButtonHeight.small;
+            init => {
+                root.on-plus = false;
+            }
+            changed has-hover => {
+                root.on-plus = self.has-hover || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-plus = self.has-hover || self.has-focus;
+            }
             clicked => {
                 root.create();
             }
         }
-        if item.can-edit && (item.menu-open || on-heading || on-glyph): VerticalLayout {
-            alignment: center;
-            RowGlyph {
-                text: item.edit-label;
-                icon: Icons.gear;
-                init => {
-                    root.on-glyph = false;
-                }
-                changed hovered => {
-                    root.on-glyph = self.hovered || self.has-focus;
-                }
-                changed has-focus => {
-                    root.on-glyph = self.hovered || self.has-focus;
-                }
-                clicked => {
-                    root.edit();
-                }
+        if item.can-edit && (item.menu-open || root.on-heading || root.on-plus || root.on-glyph): RowGlyph {
+            text: item.edit-label;
+            icon: Icons.gear;
+            init => {
+                root.on-glyph = false;
+            }
+            changed hovered => {
+                root.on-glyph = self.hovered || self.has-focus;
+            }
+            changed has-focus => {
+                root.on-glyph = self.hovered || self.has-focus;
+            }
+            clicked => {
+                root.edit();
             }
         }
     }

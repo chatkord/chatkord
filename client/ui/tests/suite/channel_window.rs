@@ -155,6 +155,24 @@ fn a_categorys_gear_shows_under_the_pointer_or_with_its_menu_open_and_opens_its_
 }
 
 #[test]
+fn a_categorys_gear_stays_while_the_pointer_goes_from_its_name_over_its_plus_to_it() {
+    let mut drawn = tall(owner().0);
+    let gear = word(Phrase::EditCategory);
+    crate::common::hover(&drawn, control(&drawn, ITEM, "Chat").centre);
+    settle(&mut drawn);
+    assert!(shows(&drawn, BUTTON, &gear), "under the name");
+    crate::common::hover(&drawn, control(&drawn, BUTTON, "Create a channel in Chat").centre);
+    settle(&mut drawn);
+    assert!(shows(&drawn, BUTTON, &gear), "over the plus, which lies between the name and the gear");
+    crate::common::hover(&drawn, control(&drawn, BUTTON, &gear).centre);
+    settle(&mut drawn);
+    assert!(shows(&drawn, BUTTON, &gear), "over the gear");
+    crate::common::press(&mut drawn, BUTTON, &gear);
+    replay(&mut drawn);
+    assert_eq!(page_of(&drawn), Some(ChannelPage::Overview));
+}
+
+#[test]
 fn a_text_channels_overview_shows_its_name_and_topic() {
     let drawn = text_edited();
     assert_eq!(value_of(&control(&drawn, FIELD, &word(Phrase::ChannelName))), PLANS);

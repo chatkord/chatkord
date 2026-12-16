@@ -22,6 +22,8 @@ export struct SubView {
 
 /// A section: its heading, the words under it and its subs.
 export struct SectionView {
+    /// Which section it is: a repeated row that stands for another one tells where it starts again.
+    key: int,
     /// The heading; empty for none.
     heading: string,
     /// The words under the heading; empty for none.
@@ -88,6 +90,10 @@ export component SettingsBody inherits VerticalLayout {
             root.section-top(at, self.y);
         }
         changed y => {
+            root.section-top(at, self.y);
+        }
+        key: section.key;
+        changed key => {
             root.section-top(at, self.y);
         }
         heading: section.heading;

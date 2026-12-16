@@ -38,7 +38,7 @@ mod rail;
 mod said;
 mod search;
 mod secret;
-mod settings;
+pub(crate) mod settings;
 mod tip;
 mod toast;
 mod user_panel;

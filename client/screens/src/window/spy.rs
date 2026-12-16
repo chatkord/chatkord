@@ -10,7 +10,7 @@ pub(crate) const OFFSET: f32 = 24.0;
 /// The slack, in logical pixels, within which a scroll equals a position.
 pub(crate) const EPSILON: f32 = 2.0;
 
-/// A scroll the front end carries out at once: to `offset`, the `serial`th asked.
+/// A scroll the front end glides to, or jumps to where less movement is asked for: to `offset`, the `serial`th asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollTo {
     /// How far down the page, in logical pixels at zoom 1.
@@ -47,9 +47,25 @@ pub(crate) struct Spy {
     scrolled: f32,
     reach: f32,
     height: f32,
-    pinned: Option<(SectionId, f32)>,
+    pinned: Option<Pinned>,
     folded: bool,
     scroll: Option<ScrollTo>,
+}
+
+/// A section pressed in the tree, held as the one in view while the page glides from `from` to `at` and then stays there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pinned {
+    id: SectionId,
+    from: f32,
+    at: f32,
+}
+
+impl Pinned {
+    /// Whether a page scrolled `by` is still on the glide's way, or where it ended, within [`EPSILON`].
+    fn holds(&self, by: f32) -> bool {
+        let (low, high) = if self.from <= self.at { (self.from, self.at) } else { (self.at, self.from) };
+        (low - EPSILON..=high + EPSILON).contains(&by)
+    }
 }
 
 /// The scroll at which each section is in view: its top less [`OFFSET`], except that the sections the scroll cannot
@@ -111,15 +127,15 @@ impl Spy {
                 self.scrolled = by;
                 self.reach = reach;
                 self.height = height;
-                if self.pinned.is_some_and(|(_, at)| (by - at).abs() > EPSILON) {
-                    self.pinned = None;
-                }
+                self.pinned = self.pinned.filter(|pinned| pinned.holds(by)).map(|pinned| {
+                    // Arrived: from here on only a scroll within the slack keeps it.
+                    if (by - pinned.at).abs() <= EPSILON { Pinned { from: pinned.at, ..pinned } } else { pinned }
+                });
             }
             SpyMessage::Section(id) => {
                 let Some((_, top)) = self.tops.iter().find(|(held, _)| *held == id) else { return };
                 let offset = (top - OFFSET).clamp(0.0, self.reach.max(0.0));
-                self.pinned = Some((id, offset));
-                self.scrolled = offset;
+                self.pinned = Some(Pinned { id, from: self.scrolled, at: offset });
                 let serial = self.scroll.map_or(0, |asked| asked.serial) + 1;
                 self.scroll = Some(ScrollTo { offset, serial });
             }
@@ -127,10 +143,10 @@ impl Spy {
         }
     }
 
-    /// The section in view: a pressed one while the scroll stays where its press put it, else the one the scroll is in.
+    /// The section in view: a pressed one while the page glides to it and stays there, else the one the scroll is in.
     pub(crate) fn current(&self) -> Option<SectionId> {
         match self.pinned {
-            Some((id, at)) if (self.scrolled - at).abs() <= EPSILON => Some(id),
+            Some(pinned) if pinned.holds(self.scrolled) => Some(pinned.id),
             Some(_) | None => active(&self.tops, self.scrolled, self.reach, self.height),
         }
     }
@@ -239,6 +255,25 @@ mod tests {
         assert_eq!(spy.current(), Some(A), "farther, the pin is dropped");
         spy.update(SpyMessage::Scrolled { by: 600.0, reach: 600.0, height: 400.0 });
         assert_eq!(spy.current(), Some(D), "and does not come back");
+    }
+
+    #[test]
+    fn a_pressed_section_holds_through_the_glide_past_the_sections_between() {
+        let mut spy = Spy::default();
+        for (id, top) in tops() {
+            spy.update(SpyMessage::Top(id, top));
+        }
+        spy.update(SpyMessage::Scrolled { by: 600.0, reach: 600.0, height: 400.0 });
+        spy.update(SpyMessage::Section(A));
+        for by in [500.0, 300.0, 100.0, 0.0] {
+            spy.update(SpyMessage::Scrolled { by, reach: 600.0, height: 400.0 });
+            assert_eq!(spy.current(), Some(A), "gliding up past {by}");
+        }
+        spy.update(SpyMessage::Scrolled { by: 480.0, reach: 600.0, height: 400.0 });
+        assert_eq!(spy.current(), Some(B), "arrived, a scroll back down is a person's own");
+        spy.update(SpyMessage::Section(C));
+        spy.update(SpyMessage::Scrolled { by: 300.0, reach: 600.0, height: 400.0 });
+        assert_eq!(spy.current(), Some(A), "a scroll off the glide's way drops the pin before it arrives");
     }
 
     #[test]

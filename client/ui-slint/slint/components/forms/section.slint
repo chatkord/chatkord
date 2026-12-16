@@ -24,6 +24,8 @@ export component PageStack inherits VerticalLayout {
 /// A heading with what `@children` lays out under it, a description under the heading and a note under the rows. A
 /// page's section after the first stands under a rule and the room above it, and keeps room below.
 export component Section inherits VerticalLayout {
+    /// Which section of its page this is, for what tells where sections start.
+    in property <int> key;
     /// The heading; empty for none.
     in property <string> heading;
     /// The page's first section: no rule and no room above it.

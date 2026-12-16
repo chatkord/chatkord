@@ -20,8 +20,6 @@ pub(crate) enum Woke {
     Appearance(Appearance),
     /// The GPU device the window paints with was lost.
     Lost,
-    /// The loop's own thread queued what the window or its host said.
-    Queued,
 }
 
 /// What wakes the loop from any thread.

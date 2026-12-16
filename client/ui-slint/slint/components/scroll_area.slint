@@ -113,16 +113,48 @@ export component ScrollArea inherits Rectangle {
     changed scrolled => {
         if own-move {
             own-move = false;
-        } else {
+        } else if !gliding {
             root.moved();
+        }
+    }
+    // A glide runs `glide` from where it stood to the far end of 0..1, eased, and the content follows its share of the way.
+    property <bool> gliding;
+    property <float> glide;
+    property <float> glide-start;
+    property <length> glide-from;
+    property <length> glide-end;
+    animate glide {
+        duration: Time.section-mark-slide;
+        easing: ease-in-out;
+    }
+    changed glide => {
+        if gliding {
+            let share = clamp((glide - glide-start) / (glide-start >= 0.5 ? -glide-start : 1 - glide-start), 0, 1);
+            view.content-y = -(glide-from + (glide-end - glide-from) * share);
+            gliding = share < 1;
         }
     }
 
     /// Scrolls the content so `offset` is at the top of the area, as far as the content reaches.
     public function scroll-to(offset: length) {
         let to = clamp(offset, 0px, max(0px, view.content-height - view.height));
+        gliding = false;
         own-move = to != scrolled;
         view.content-y = -to;
+    }
+    /// Glides the content so `offset` is at the top of the area, as far as the content reaches, as the section tree's
+    /// mark slides; at once where less movement is asked for. A person's scroll on the way ends the glide where it is.
+    public function glide-to(offset: length) {
+        let to = clamp(offset, 0px, max(0px, view.content-height - view.height));
+        if Motion.reduced || to == scrolled {
+            scroll-to(to);
+        } else {
+            glide-from = scrolled;
+            glide-end = to;
+            glide-start = glide;
+            gliding = true;
+            glide = glide-start >= 0.5 ? 0 : 1;
+        }
     }
     /// Scrolls the least that shows the content from `top`, `height` tall, whole.
     public function reveal(top: length, height: length) {
@@ -168,6 +200,9 @@ export component ScrollArea inherits Rectangle {
             content-width: self.width;
             // A pointer's drag is a row's or a selection's, as on every desktop; a finger's still scrolls.
             mouse-drag-pan-enabled: false;
+            flicked => {
+                root.gliding = false;
+            }
             content := VerticalLayout {
                 width: parent.width;
                 height: parent.content-height;

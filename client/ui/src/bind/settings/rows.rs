@@ -264,6 +264,7 @@ pub(super) fn body(
         crate::bind::rows(&model, subs);
         order.push(section.heading.and(Some(section.id)));
         sections.push(SectionView {
+            key: section.id as i32,
             heading: section.heading.map(|heading| phrase(words, heading)).unwrap_or_default(),
             description: noted(section.description, window.section_note(section.id).as_ref(), words),
             subs: ModelRc::from(model),

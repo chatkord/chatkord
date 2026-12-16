@@ -357,6 +357,14 @@ pub(super) fn behind(window: &Window, ui: &AppWindow, held: &Held) {
     ui.global::<Settings<'_>>().set_behind(image);
 }
 
+/// Puts away the picture behind the settings card once the window's look changed: it shows the window in the look it
+/// had, and the live regions are not built to take it again, so the scrim stands over the ground until settings close.
+pub(crate) fn look_changed(ui: &AppWindow, held: &Held) {
+    if held.settings.behind.get() {
+        ui.global::<Settings<'_>>().set_behind(slint::Image::default());
+    }
+}
+
 /// The unsaved changes bar for `window`, said in its language; `page` while the page is shown alone.
 fn unsaved(window: &Window, page: bool) -> UnsavedView {
     let words = window.words();

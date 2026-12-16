@@ -308,7 +308,7 @@ component PageBody inherits VerticalLayout {
     }
     property <int> scroll-serial: Settings.view.scroll-serial;
     changed scroll-serial => {
-        area.scroll-to(Settings.view.scroll-to);
+        area.glide-to(Settings.view.scroll-to);
     }
     // What the scroll-spy reads: how far the page is scrolled, how far it can be, and how tall its view is.
     property <length> told: area.scrolled;

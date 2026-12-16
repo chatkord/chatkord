@@ -2641,7 +2641,7 @@ crate::sized! {
     pub const UNSAVED_FADE: std::time::Duration = std::time::Duration::from_millis(250);
     /// How long a page's section rows take to open or close in the tree.
     pub const SECTION_TREE_OPEN: std::time::Duration = std::time::Duration::from_millis(250);
-    /// How long the tree's mark takes to slide to the section in view.
+    /// How long the tree's mark takes to slide to the section in view, and the page to glide to a section pressed there.
     pub const SECTION_MARK_SLIDE: std::time::Duration = std::time::Duration::from_millis(250);
     /// How long the word Copied stays in place of Copy.
     pub const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(3);

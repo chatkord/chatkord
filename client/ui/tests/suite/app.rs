@@ -5271,6 +5271,148 @@ fn the_settings_list_shows_the_open_pages_sections_and_marks_the_one_in_view() {
     }
 }
 
+/// What the window said, given to the model and the window shown again, until it says no more.
+fn feed(drawn: &mut Drawn) {
+    for _ in 0..4 {
+        let sent = said(drawn);
+        if sent.is_empty() {
+            return;
+        }
+        for message in sent {
+            drop(drawn.window.update(message, now()));
+        }
+        drawn.shown.show(&drawn.window);
+        settle(drawn);
+    }
+}
+
+/// A section pressed in the open page's tree scrolls the page to it every time, not only the first: Voice & video's
+/// last section, then its first, then its last again.
+#[test]
+fn a_section_pressed_in_the_tree_scrolls_the_page_there_every_time() {
+    let size = PhysicalSize::new(1280, 500);
+    let mut drawn = sized(startup_page(), size, false);
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo));
+    feed(&mut drawn);
+    let target = drawn.window.settings_target().expect("a page is open");
+    let tree = drawn.window.section_tree(target).expect("the page unfolds its sections");
+    let (first, last) = (tree.sections[0].heading, tree.sections[tree.sections.len() - 1].heading);
+    let (first, last) = (word(first), word(last));
+    let heading_at = |drawn: &Drawn, name: &str| {
+        reachable(drawn, size)
+            .into_iter()
+            .find(|found| named(found) == name && found.element.accessible_role() != Some(BUTTON))
+            .map(|found| found.at.y)
+    };
+    let mut y = Vec::new();
+    for name in [&last, &first, &last] {
+        for message in pressed(&drawn, BUTTON, name) {
+            drop(drawn.window.update(message, now()));
+        }
+        drawn.shown.show(&drawn.window);
+        settle(&mut drawn);
+        feed(&mut drawn);
+        ui::headless::wait(std::time::Duration::from_millis(600));
+        settle(&mut drawn);
+        y.push((name.clone(), heading_at(&drawn, name)));
+    }
+    let top = |at: Option<f32>| at.is_some_and(|y| y < 200.0);
+    assert!(top(y[0].1), "the last section is at the top after the first press: {y:?}");
+    assert!(top(y[1].1), "the first section is at the top after the second press: {y:?}");
+    assert!(top(y[2].1), "the last section is at the top after the third press: {y:?}");
+}
+
+/// A theme picked with settings open recolours what stands behind them at once: the still picture of the window in
+/// the look it had is put away, and the scrim stands over the ground in the new one.
+#[test]
+fn a_look_changed_with_settings_open_puts_the_picture_behind_them_away() {
+    let mut drawn = sized(listed(voices()), PhysicalSize::new(1280, 720), false);
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Appearance));
+    let behind = |drawn: &Drawn| drawn.shown.component().global::<ui::Settings<'_>>().get_behind().size();
+    assert!(behind(&drawn).width > 0, "settings open over a picture of the window");
+    drawn.shown.look(ui::theme::Look {
+        scheme: Scheme::Light,
+        zoom: design::Zoom::DEFAULT,
+        motion: design::MotionPreference::Reduced,
+    });
+    settle(&mut drawn);
+    assert_eq!(behind(&drawn).width, 0, "the picture in the old look is put away");
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::Themes));
+    assert_eq!(behind(&drawn).width, 0, "and not taken again while settings stay open");
+}
+
+/// A section pressed in the tree glides there over the tree mark's slide, the pressed one marked all the way through the
+/// sections it passes; where less movement is asked for it is there at once.
+#[test]
+fn a_section_pressed_in_the_tree_glides_there_unless_motion_is_reduced() {
+    let size = PhysicalSize::new(1280, 500);
+    for motion in [design::MotionPreference::Full, design::MotionPreference::Reduced] {
+        let mut drawn = sized(startup_page(), size, false);
+        drawn.shown.look(ui::theme::Look { scheme: Scheme::Dark, zoom: design::Zoom::DEFAULT, motion });
+        go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo));
+        feed(&mut drawn);
+        ui::headless::wait(design::SECTION_TREE_OPEN * 2);
+        settle(&mut drawn);
+        let target = drawn.window.settings_target().expect("a page is open");
+        let tree = drawn.window.section_tree(target).expect("the page unfolds its sections");
+        let last = tree.sections[tree.sections.len() - 1].id;
+        let name = word(tree.sections[tree.sections.len() - 1].heading);
+        let heading_at = |drawn: &Drawn| {
+            reachable(drawn, size)
+                .into_iter()
+                .find(|found| named(found) == name && found.element.accessible_role() != Some(BUTTON))
+                .map(|found| found.at.y)
+        };
+        for message in pressed(&drawn, BUTTON, &name) {
+            drop(drawn.window.update(message, now()));
+        }
+        drawn.shown.show(&drawn.window);
+        settle(&mut drawn);
+        let mut marked = Vec::new();
+        let mut steps = Vec::new();
+        for _ in 0..6 {
+            ui::headless::wait(design::SECTION_MARK_SLIDE / 5);
+            settle(&mut drawn);
+            feed(&mut drawn);
+            marked.push(drawn.window.current_section());
+            steps.push(heading_at(&drawn));
+        }
+        let top = |at: Option<f32>| at.is_some_and(|y| y < 200.0);
+        assert!(top(steps[steps.len() - 1]), "{motion:?}: the section is at the top in the end: {steps:?}");
+        assert!(marked.iter().all(|at| *at == Some(last)), "{motion:?}: the pressed one marked throughout: {marked:?}");
+        let glided = steps.iter().any(|at| !top(*at));
+        assert_eq!(glided, motion == design::MotionPreference::Full, "{motion:?}: on the way at first: {steps:?}");
+    }
+}
+
+/// A wheel turned over a settings page that keeps the same section in view draws nothing again: the page's scroll is
+/// told to the window every frame, and only a section changing hands is a change of what is drawn.
+#[test]
+fn a_settings_page_scrolled_within_a_section_draws_nothing_again() {
+    let size = PhysicalSize::new(1280, 500);
+    let mut drawn = sized(startup_page(), size, false);
+    go(&mut drawn, WindowMessage::OpenDevice(screens::DevicePage::VoiceAndVideo));
+    feed(&mut drawn);
+    let at = slint::LogicalPosition::new(size.width as f32 * 0.6, size.height as f32 * 0.7);
+    drawn.shown.component().window().dispatch_event(slint::platform::WindowEvent::PointerMoved { position: at });
+    let mut seen = None;
+    let _ = drawn.window.moved_since(&mut seen);
+    let (mut told, mut moves, mut sections) = (0, 0, std::collections::BTreeSet::new());
+    for _ in 0..12 {
+        ui::headless::wheeled(drawn.shown.component(), at, -20.0);
+        ui::headless::wait(std::time::Duration::from_millis(60));
+        let sent = said(&drawn);
+        told += sent.len();
+        for message in sent {
+            drop(drawn.window.update(message, now()));
+        }
+        moves += usize::from(drawn.window.moved_since(&mut seen));
+        sections.insert(drawn.window.current_section());
+    }
+    assert!(told > 0, "the page's scroll was told");
+    assert!(moves <= sections.len(), "drawn again {moves} times for {} sections in view", sections.len());
+}
+
 /// The header's search is a field a screen reader names for the server, with its placeholder and what is typed; the
 /// compact header's magnifier says whether the field it opens is open.
 #[test]

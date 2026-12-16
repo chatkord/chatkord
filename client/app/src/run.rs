@@ -1,13 +1,14 @@
 //! A run on Slint's loop: the window made on the GPU chosen here, what its host, the window and other threads say
 //! queued and carried into the product one turn at a time, and what the product then wants of its host's windows.
 //!
-//! Everything reaches the product through one queue, emptied by one task on Slint's executor, so nothing Slint or a
-//! host calls synchronously ever finds the product already in use.
+//! Everything reaches the product through one queue, emptied on the loop's thread (by a timer for what that thread said,
+//! by one task on Slint's executor for other threads), so nothing Slint or a host calls synchronously ever finds the
+//! product already in use.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -106,19 +107,27 @@ enum Input {
     Rendered(Duration),
 }
 
-/// What waits for the product's next turn, and what wakes the task that gives it to the product.
+/// What the loop's own thread said, waiting for the product's next turn, and the timer that gives the turn.
 struct Queue {
     inputs: RefCell<VecDeque<Input>>,
-    waker: crate::Waker,
-    /// Whether the task was woken for what is queued and has not taken it yet.
-    nudged: Cell<bool>,
+    // Not the loop's channel: its wake is a message Windows ranks above painting, and a scroll told at each step of its
+    // animation woke the loop again before it drew, so no frame came until the scroll ended.
+    turn: slint::Timer,
+    /// The run the turn is given to, once it is made.
+    run: OnceCell<Weak<Shared>>,
 }
 
 impl Queue {
     fn push(&self, input: Input) {
         self.inputs.borrow_mut().push_back(input);
-        if !self.nudged.replace(true) {
-            self.waker.send(Woke::Queued);
+        if !self.turn.running()
+            && let Some(run) = self.run.get().cloned()
+        {
+            self.turn.start(slint::TimerMode::SingleShot, Duration::ZERO, move || {
+                if let Some(shared) = run.upgrade() {
+                    Run(shared).pump();
+                }
+            });
         }
     }
 
@@ -253,7 +262,6 @@ impl Inner {
             }
             Input::Woke(Woke::Appearance(appearance)) => product.appearance(appearance),
             Input::Woke(Woke::Lost) => self.fail(run, Unhosted::DeviceLost),
-            Input::Woke(Woke::Queued) => {}
             Input::Shown(shown) => product.shown(shown),
             Input::Focused(focused) => product.focused(focused),
             Input::Typed => product.typed(),
@@ -357,7 +365,7 @@ pub fn run(start: Start, wakes: Wakes, mut hosting: Box<dyn Hosting>) -> Result<
     gpu.select(start.backend, |selector| hosting.select(selector))?;
     // The typefaces every screen is drawn in, and the emoji: bundled, so a screen looks the same on every system.
     ui::fonts::install();
-    let queue = Rc::new(Queue { inputs: RefCell::default(), waker: waker.clone(), nudged: Cell::new(false) });
+    let queue = Rc::new(Queue { inputs: RefCell::default(), turn: slint::Timer::default(), run: OnceCell::new() });
     let send: ui::Send = {
         let queue = Rc::clone(&queue);
         Rc::new(move |message| queue.push(Input::Message(message)))
@@ -372,6 +380,7 @@ pub fn run(start: Start, wakes: Wakes, mut hosting: Box<dyn Hosting>) -> Result<
     };
     let product = Product::launch(start, &gpu, &waker, appearance)?;
     let shared = Rc::new(Shared { shown, queue, inner: RefCell::new(None) });
+    let _ = shared.queue.run.set(Rc::downgrade(&shared));
     let run = Run(Rc::clone(&shared));
     hook(&run);
     hosting.hosted(&run);
@@ -424,10 +433,7 @@ pub fn run(start: Start, wakes: Wakes, mut hosting: Box<dyn Hosting>) -> Result<
 
 /// What another thread said, queued for the product's next turn.
 fn take(run: &Run, woke: Woke) {
-    match woke {
-        Woke::Queued => run.0.queue.nudged.set(false),
-        woke => run.0.queue.inputs.borrow_mut().push_back(Input::Woke(woke)),
-    }
+    run.0.queue.inputs.borrow_mut().push_back(Input::Woke(woke));
 }
 
 /// What the window itself says, queued: the room it gives its frame, a close asked of it or of the screen's own window,

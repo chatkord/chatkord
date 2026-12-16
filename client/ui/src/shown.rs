@@ -45,6 +45,7 @@ impl Shown {
             self.held.zoom.set(look.zoom.factor());
             theme::apply(&self.ui, look);
             theme::apply(&self.out, look);
+            bind::settings::look_changed(&self.ui, &self.held);
         }
     }
 

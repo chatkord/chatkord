@@ -30,8 +30,10 @@ mod timing {
             use windows_sys::Win32::System::Threading::{GetCurrentThread, GetThreadTimes};
             let (mut made, mut left, mut kernel, mut user) =
                 (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
-            // SAFETY: the pseudo-handle is always valid and the four pointers are to live locals.
-            let read = unsafe { GetThreadTimes(GetCurrentThread(), &mut made, &mut left, &mut kernel, &mut user) };
+            // SAFETY: the call takes nothing and returns a pseudo-handle that is always valid.
+            let thread = unsafe { GetCurrentThread() };
+            // SAFETY: the four pointers are to live locals.
+            let read = unsafe { GetThreadTimes(thread, &raw mut made, &raw mut left, &raw mut kernel, &raw mut user) };
             assert_ne!(read, 0, "the thread's times are readable");
             let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)) * 100;
             Duration::from_nanos(ticks(kernel) + ticks(user))

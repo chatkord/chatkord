@@ -32,7 +32,10 @@ store_ensure() {
   entry="$(store_root)/$name-$digest"
   if [[ ! -f "$entry/.complete" ]]; then
     mkdir -p "$(store_root)"
-    "$PYTHON" -I "$STORE_DIR/locked.py" "$entry.lock" bash "$STORE_DIR/store.sh" build "$entry" "$@" || true
+    # The scratch is named by the digest's head: Windows' build tools cap a path at 260 characters, and a source tree's
+    # own paths, climbed from its build folder, take most of them.
+    "$PYTHON" -I "$STORE_DIR/locked.py" "$entry.lock" bash "$STORE_DIR/store.sh" build "$entry" \
+      "$(store_root)/$name-${digest:0:16}.src" "$@" || true
     [[ -f "$entry/.complete" ]] || return 1
   fi
   echo "$entry"
@@ -40,13 +43,13 @@ store_ensure() {
 
 # Under the lock: the entry is built unless another asker made it whole while this one waited.
 store_build() {
-  local entry="$1" made=0
-  shift
+  local entry="$1" src="$2" made=0
+  shift 2
   [[ -f "$entry/.complete" ]] && return 0
-  rm -rf "$entry" "$entry.src"
-  mkdir -p "$entry" "$entry.src"
-  if PREFIX="$entry" SRC="$entry.src" "$@" >&2; then made=1; fi
-  rm -rf "$entry.src"
+  rm -rf "$entry" "$src"
+  mkdir -p "$entry" "$src"
+  if PREFIX="$entry" SRC="$src" "$@" >&2; then made=1; fi
+  rm -rf "$src"
   if (( made )); then : > "$entry/.complete"; else rm -rf "$entry"; return 1; fi
 }
 
@@ -61,7 +64,7 @@ self_test() {
   cat > "$scratch/build.sh" <<'BUILD'
 #!/usr/bin/env bash
 echo run >> "$PREFIX/../runs"
-printf '%s|%s|%s|%s\n' "$MAKEFLAGS" "${CMAKE_BUILD_PARALLEL_LEVEL-unset}" "$#" "$PREFIX" > "$PREFIX/seen"
+printf '%s|%s|%s|%s|%s\n' "$MAKEFLAGS" "${CMAKE_BUILD_PARALLEL_LEVEL-unset}" "$#" "$PREFIX" "$SRC" > "$PREFIX/seen"
 BUILD
   mkdir -p "$scratch/store"
   export MAKEFLAGS="--jobserver-auth=fifo:$scratch/fifo"
@@ -69,8 +72,8 @@ BUILD
   second="$(store_ensure demo abc -- bash "$scratch/build.sh")"
   check "an entry is built once" "$(wc -l < "$scratch/store/runs")" 1
   check "the same entry is named again" "$second" "$first"
-  check "the build sees the jobserver untouched, no job count of its own and no arguments added" \
-    "$(cat "$first/seen")" "--jobserver-auth=fifo:$scratch/fifo|unset|0|$first"
+  check "the build sees the jobserver untouched, no job count of its own, no arguments added and a short scratch" \
+    "$(cat "$first/seen")" "--jobserver-auth=fifo:$scratch/fifo|unset|0|$first|$(store_root)/demo-abc.src"
   check "another digest is another entry" "$(store_ensure demo def -- bash "$scratch/build.sh" | xargs basename)" "demo-def"
 
   # Two trees asking at once build it once.

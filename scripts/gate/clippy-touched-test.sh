@@ -8,6 +8,8 @@ scratch="$(mktemp -d)"
 py_scratch="$scratch"
 if command -v cygpath > /dev/null; then py_scratch="$(cygpath -m "$scratch")"; fi
 trap 'rm -rf "$scratch"' EXIT
+# A hook runs with the committing repository's variables set; the scratch repositories below must not inherit them.
+while read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
 fail=0
 # The run under test keeps to its own environment: the caller's lefthook and CLIPPY_SINCE variables are cleared.
 clean_env() { # sets the array `clean` from the environment at the call

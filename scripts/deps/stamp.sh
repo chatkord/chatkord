@@ -10,12 +10,17 @@
 
 # What a recipe script defines: `recipe_files` (its files, relative to the tree's root, one a line) and `recipe_words`
 # (what else it depends on, a line each), and then `ROOT` set and this sourced, the digest is `recipe`, and
-# `recipe_flag "$@"` answers --recipe, --files and --words.
+# `recipe_flag "$@"` answers --recipe, --files and --words. A recipe whose files or words fail to be said has no
+# digest: `recipe` answers non-zero rather than for what it is not made of.
 recipe() {
-  local f w
-  mapfile -t f < <(cd "$ROOT" && recipe_files)
-  mapfile -t w < <(recipe_words)
-  (cd "$ROOT" && recipe_digest "${f[@]}" -- "${w[@]}")
+  local f w fa=() wa=()
+  # The producers' failures are not lost to a process substitution, which would leave the digest of what the recipe
+  # said before it failed -- a stamp of what it is not made of.
+  f=$(cd "$ROOT" && recipe_files) || { echo "stamp: recipe_files failed; no digest" >&2; return 1; }
+  w=$(recipe_words) || { echo "stamp: recipe_words failed; no digest" >&2; return 1; }
+  if [[ -n $f ]]; then mapfile -t fa <<< "$f"; fi
+  if [[ -n $w ]]; then mapfile -t wa <<< "$w"; fi
+  (cd "$ROOT" && recipe_digest "${fa[@]}" -- "${wa[@]}")
 }
 
 recipe_flag() {

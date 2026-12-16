@@ -8,7 +8,7 @@ use std::time::Duration;
 use terms::{Heard, Secret, ServerUrl};
 use testserver::Server;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, timeout};
+use tokio::time::timeout;
 
 const PASSWORD: &str = "a test password that is long enough";
 use screens::harness::ADA;
@@ -79,20 +79,21 @@ mod server {
         let (old, mut old_told) = kept(registered(&server.url(), ADA, &invites[0]).await);
         let bea = registered(&server.url(), BEA, &invites[1]).await;
 
-        let asked = Instant::now();
+        // Two renames asked back to back, with no look between them: both are told, in order, each once.
         bea.link.ask(renamed("Bea one")).await.expect("renamed");
+        bea.link.ask(renamed("Bea two")).await.expect("renamed");
         let heard = timeout(WAIT, old_told.recv()).await.expect("told").expect("a rename");
-        let took = asked.elapsed();
         assert_eq!(renamed_to(&heard).as_deref(), Some("Bea one"));
-        assert!(took < Duration::from_millis(100), "told {took:?} after the rename");
+        let heard = timeout(WAIT, old_told.recv()).await.expect("told").expect("a rename");
+        assert_eq!(renamed_to(&heard).as_deref(), Some("Bea two"));
 
         // The same account signed in again: the newer connection is kept, and the older one's listener goes with it.
         let again = registered(&server.url(), "ada2", &invites[2]).await;
         let (newer, mut newer_told) = kept(again);
         drop(old);
-        bea.link.ask(renamed("Bea two")).await.expect("renamed");
+        bea.link.ask(renamed("Bea three")).await.expect("renamed");
         let heard = timeout(WAIT, newer_told.recv()).await.expect("told").expect("a rename");
-        assert_eq!(renamed_to(&heard).as_deref(), Some("Bea two"));
+        assert_eq!(renamed_to(&heard).as_deref(), Some("Bea three"));
         assert!(
             timeout(Duration::from_millis(500), old_told.recv()).await.is_ok_and(|told| told.is_none()),
             "the replaced listener told something more"

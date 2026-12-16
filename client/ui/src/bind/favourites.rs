@@ -96,7 +96,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         list_label: phrase(words, Phrase::Favourites),
         empty: favourites.empty(),
         empty_label: phrase(words, Phrase::FavouritesEmptyLabel),
-        skeleton: if favourites.empty() { skeleton() } else { ModelRc::default() },
+        skeleton: if favourites.skeleton_shown() { skeleton() } else { ModelRc::default() },
         mobile: favourites.mobile,
         long_press_ms: favourites.long_press.map_or(0, |press| millis(press.hold)),
         long_press_slop: favourites.long_press.map_or(0.0, |press| press.slop),

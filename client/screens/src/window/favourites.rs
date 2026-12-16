@@ -74,6 +74,11 @@ impl FavouritesView<'_> {
     pub fn empty(&self) -> bool {
         self.loose.is_empty() && self.sections.iter().all(|section| section.rows.is_empty()) && !self.loading
     }
+
+    /// The list draws its loading skeleton: no favourite, no category (even one with no channel) and nothing being read.
+    pub fn skeleton_shown(&self) -> bool {
+        self.loose.is_empty() && self.sections.is_empty() && !self.loading
+    }
 }
 
 /// Favourites' seat: the favourite open in it, and the last one, which the tile opens again.
@@ -626,6 +631,18 @@ pub(in crate::window) mod tests {
             window.quick().and_then(|view| view.rows().position(|row| row.title == "Favorites")).expect("listed");
         window.update(Message::Quick(crate::quick::QuickMessage::Pick(index)), clock.at());
         assert!(window.favourites_shown());
+    }
+
+    #[test]
+    fn a_category_with_no_channel_keeps_the_skeleton_off_while_the_welcome_stands() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls, books) = offering(&clock);
+        read(&mut window, &clock, owls, place_of(&[], &[("Games", &[])]));
+        read(&mut window, &clock, books, place_of(&[], &[]));
+        window.update(Message::Favourites, clock.at());
+        let view = window.favourites().expect("shown");
+        assert!(view.empty(), "the welcome stands");
+        assert!(!view.skeleton_shown(), "a category is listed below: no skeleton");
     }
 
     #[test]

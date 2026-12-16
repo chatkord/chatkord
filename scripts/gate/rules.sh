@@ -16,6 +16,7 @@ $PYTHON -I scripts/release/next.py --self-test
 $PYTHON -I scripts/gate/clippy_touched.py --self-test
 bash scripts/gate/clippy-touched-test.sh
 bash scripts/gate/nextest-test.sh
+bash scripts/download-test.sh
 bash scripts/deps/stamp.sh --self-test
 bash scripts/deps/store.sh --self-test
 scripts/ci/builder.sh --self-test

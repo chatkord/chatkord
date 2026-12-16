@@ -17,7 +17,11 @@ STORE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$STORE_DIR/../../tools/find-python.sh"
 [[ -n "${PYTHON:-}" ]] || { echo "FAIL: no Python $PYTHON_FLOOR+" >&2; exit 1; }
 
-store_root() { echo "${CHATKORD_DEPS_STORE:-${XDG_CACHE_HOME:-$HOME/.cache}/chatkord/deps}"; }
+# One spelling of the path for the asker and the build: MSYS rewrites a path it hands a native program (the lock).
+store_root() {
+  local root="${CHATKORD_DEPS_STORE:-${XDG_CACHE_HOME:-$HOME/.cache}/chatkord/deps}"
+  if command -v cygpath > /dev/null; then cygpath -m "$root"; else echo "$root"; fi
+}
 
 # The lock is the kernel's, held by scripts/deps/locked.py around the build: it is let go when its holder ends, however
 # it ends, so a build the budget kills never leaves the next ask waiting.

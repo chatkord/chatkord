@@ -27,7 +27,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=stamp.sh
 . "$ROOT/scripts/deps/stamp.sh"
 recipe_files() {
-  printf '%s\n' scripts/deps/ffmpeg-windows.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/source.sh patches/ffmpeg/*.patch
+  printf '%s\n' scripts/deps/ffmpeg-windows.sh scripts/deps/ffmpeg-pin.sh scripts/deps/codecs-pin.sh scripts/deps/source.sh scripts/deps/windows-tools.sh patches/ffmpeg/*.patch
 }
 # An install names its absolute prefix (its pkg-config files), so a tree moved elsewhere builds it again. The folder
 # in one form: MSYS2's bash, which writes .recipe, and Git Bash, which checks it, spell it `D:/…` and `/d/…`.
@@ -37,28 +37,17 @@ recipe_flag "$@"
 . "$ROOT/scripts/deps/ffmpeg-pin.sh"
 # shellcheck source=codecs-pin.sh
 . "$ROOT/scripts/deps/codecs-pin.sh"
+# shellcheck source=windows-tools.sh
+. "$ROOT/scripts/deps/windows-tools.sh"
 
+# Run again inside MSYS2's bash with the compiler's environment: FFmpeg's configure needs MSYS2's make. Git Bash also
+# exports ORIGINAL_PATH, which MSYS2's profile would take instead of the PATH vcvars made.
+msys2=${MSYS2:-C:/msys64}
 if [ -z "${VCToolsInstallDir:-}" ]; then
-  # Run again inside MSYS2's bash with the compiler's environment: FFmpeg's configure needs MSYS2's make,
-  # and Git Bash's PATH has a coreutils `link` where MSVC's linker must be. Git Bash also exports
-  # ORIGINAL_PATH, which MSYS2's profile would take instead of the PATH vcvars made.
-  installer="/c/Program Files (x86)/Microsoft Visual Studio/Installer"
-  vs=$("$installer/vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath)
-  [ -n "$vs" ] || { echo "FAIL: no Visual Studio with the C++ build tools" >&2; exit 1; }
-  msys2=${MSYS2:-C:/msys64}
   [ -x "$msys2/usr/bin/bash.exe" ] || { echo "FAIL: no MSYS2 at $msys2 (set MSYS2)" >&2; exit 1; }
-  mkdir -p "$ROOT/build/deps-src"
-  run=$ROOT/build/deps-src/msvc-msys2.cmd
-  cat > "$run" <<EOF
-@call "$vs\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
-@set MSYS2_PATH_TYPE=inherit
-@set ORIGINAL_PATH=
-@set CHERE_INVOKING=1
-@set MSYSTEM=MSYS
-@"$(cygpath -w "$msys2")\usr\bin\bash.exe" -l %*
-EOF
-  PATH="$installer:$PATH" exec cmd //c "$(cygpath -w "$run")" "$(cygpath -u "$0")"
 fi
+msvc_reexec MSYS2_PATH_TYPE=inherit ORIGINAL_PATH= CHERE_INVOKING=1 MSYSTEM=MSYS \
+  -- "$(cygpath -w "$msys2")\\usr\\bin\\bash.exe" -l
 
 for tool in make nasm pkgconf diff; do
   command -v "$tool" >/dev/null || { echo "FAIL: $tool is needed (pacman -S make nasm pkgconf diffutils)" >&2; exit 1; }
@@ -74,22 +63,7 @@ export PKG_CONFIG_LIBDIR=$PKG_CONFIG_PATH   # only ours: nothing else on this ma
 # shellcheck source=source.sh
 . "$ROOT/scripts/deps/source.sh"
 
-# shellcheck source=../../tools/find-python.sh
-. "$ROOT/tools/find-python.sh"
-[ -n "$PYTHON" ] || { echo "FAIL: no Python $PYTHON_FLOOR+ for meson" >&2; exit 1; }
-# The build tools, from the wheels scripts/deps/python-tools.sh checked, into a venv of their own made again when they change.
-"$ROOT/scripts/deps/python-tools.sh"
-WHEELS=$(cygpath -m "$ROOT/build/deps-src/wheels")
-made_here "$SRC/tools"
-if ! cmp -s "$WHEELS/.lock" "$SRC/tools/.lock"; then
-  rm -rf "$SRC/tools"
-  $PYTHON -m venv "$SRC/tools"
-  "$SRC/tools/Scripts/python.exe" -m pip -q install --no-index --find-links "$WHEELS" meson ninja cmake
-  cp "$WHEELS/.lock" "$SRC/tools/.lock"
-fi
-# MSVC's own bin first: MSYS2's /usr/bin carries a coreutils `link` too.
-PATH="$(cygpath -u "$VCToolsInstallDir")bin/Hostx64/x64:$(cygpath -u "$SRC/tools/Scripts"):$PATH"
-export PATH
+pinned_tools
 
 # NVENC: the headers only; the driver is loaded at run time.
 fetch nv-codec-headers https://github.com/FFmpeg/nv-codec-headers.git "$NVCODEC_TAG" "$NVCODEC_COMMIT"

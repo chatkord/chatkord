@@ -66,7 +66,8 @@ RUN PATH=/usr/lib/llvm-22/bin:$PATH PREFIX=/opt/chatkord/deps SRC=/opt/chatkord/
 
 # The shader compiler.
 FROM tools AS glslang
-COPY scripts/deps/glslang.sh scripts/deps/source.sh scripts/deps/
+COPY scripts/deps/glslang.sh scripts/deps/windows-tools.sh scripts/deps/source.sh scripts/deps/
+COPY tools/find-python.sh tools/
 RUN PREFIX=/opt/chatkord/deps SRC=/opt/chatkord/deps-src scripts/deps/glslang.sh \
     && cd /opt/chatkord/deps-src && rm -rf glslang
 

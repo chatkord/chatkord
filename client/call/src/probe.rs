@@ -262,6 +262,7 @@ pub async fn run(
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
     use testserver::sound::Lab;
     use tokio::time::timeout;
 
@@ -313,6 +314,7 @@ mod tests {
     mod lab {
         use super::*;
 
+        #[cfg(target_os = "linux")]
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn the_probe_lists_the_devices_reports_the_level_plays_the_chime_and_ends_when_told_to_close() {
             let Some(lab) = Lab::take() else { return skipped("the sound lab cannot be locked") };

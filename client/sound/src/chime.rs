@@ -210,6 +210,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     mod lab {
         use super::*;
         use crate::chime::heard::{self, Heard};

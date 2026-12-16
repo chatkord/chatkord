@@ -1,7 +1,7 @@
 //! What the client's tests start outside their own process: a real `chatkord-server` on a temporary store, a container
 //! of the server's test image (`scripts/test-image.sh`) on this machine's network, the same on Linux and Windows; and
-//! `Undo` (Unix), a step that is undone even when its test crashes; [`sound`], a microphone and a speaker made for a
-//! test. Only ever a dev-dependency: a failure here is the failing test's, so it panics with what went wrong.
+//! `Undo` (Unix), a step that is undone even when its test crashes; `sound` (Linux), a microphone and a speaker made
+//! for a test. Only ever a dev-dependency: a failure here is the failing test's, so it panics with what went wrong.
 #![forbid(unsafe_code)]
 #![allow(clippy::expect_used, clippy::panic, reason = "a test harness: a server that does not start fails the test")]
 
@@ -10,6 +10,7 @@ mod forward;
 mod impair;
 mod line;
 mod relay;
+#[cfg(target_os = "linux")]
 pub mod sound;
 #[cfg(unix)]
 mod undo;

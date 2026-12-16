@@ -4425,7 +4425,7 @@ fn about_shows_the_servers_release_and_protocol_in_the_card_the_clients_about_dr
     for shown in ["Version", "Protocol", "License", "Source"] {
         assert!(says_at(&clients, size, shown), "the client's {shown}");
     }
-    let this = screens::protocol_said(proto::envelope::PROTO);
+    let this = screens::protocol_said(harness::BUILD.protocol);
     assert!(says_at(&clients, size, this.as_str()), "the client's own protocol {this}");
 }
 

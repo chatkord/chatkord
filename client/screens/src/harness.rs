@@ -305,7 +305,7 @@ pub fn refused(code: proto::chatkord_v1::ErrorCode) -> LinkError {
 /// Two remembered accounts, both signed in on their tokens, with their channels listed.
 pub fn two_signed_in(clock: &Clock) -> Window {
     let rows = vec![door::Opening::Account(owls(), ADA.into()), door::Opening::Account(books(), ADA.into())];
-    let (mut window, _) = Window::launch(rows, None, clock.0);
+    let (mut window, _) = launched(rows, clock);
     for at in 0..2 {
         let place = id(&window, at);
         tell(&mut window, clock, place, flow(token()));
@@ -322,7 +322,7 @@ pub fn holding(clock: &Clock, grants: Grants) -> (Window, PlaceId) {
 
 /// [`holding`], at `place` in the roles' order from the sign-in on.
 pub fn placed_holding(clock: &Clock, place: RolePlace, grants: Grants) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let (mut window, _) = launched(vec![door::Opening::Account(owls(), ADA.into())], clock);
     let owls_id = id(&window, 0);
     tell(&mut window, clock, owls_id, flow(token()));
     let standing = Standing { place, grants, ..standing_as(ADA) };
@@ -389,7 +389,7 @@ pub fn in_call(window: &mut Window, clock: &Clock, place: PlaceId) {
 
 /// Signed in as `ada` at the first server, with its channels listed and a call on Lounge joined.
 pub fn ada_in_call(clock: &Clock) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let (mut window, _) = launched(vec![door::Opening::Account(owls(), ADA.into())], clock);
     let place = id(&window, 0);
     tell(&mut window, clock, place, flow(token()));
     tell(&mut window, clock, place, flow(accepted_as(ADA)));
@@ -400,7 +400,7 @@ pub fn ada_in_call(clock: &Clock) -> (Window, PlaceId) {
 
 /// Ada signed in at the first server, at `at` in the roles' order and holding `grants`, with its channels listed.
 fn signed_in_holding(clock: &Clock, at: RolePlace, grants: Grants) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let (mut window, _) = launched(vec![door::Opening::Account(owls(), ADA.into())], clock);
     let place = id(&window, 0);
     tell(&mut window, clock, place, flow(token()));
     let standing = Standing { place: at, grants, ..standing_as(ADA) };
@@ -581,7 +581,7 @@ pub fn chatting_beside_others(clock: &Clock, beside: Vec<Server>) -> (Window, Pl
 
 fn chatting_beside(clock: &Clock, read: u64, unread: u32, beside: Vec<Server>) -> (Window, PlaceId) {
     let opening = std::iter::once(owls()).chain(beside).map(|server| door::Opening::Account(server, ADA.into()));
-    let (mut window, _) = Window::launch(opening.collect(), None, clock.0);
+    let (mut window, _) = launched(opening.collect(), clock);
     let owls = id(&window, 0);
     tell(&mut window, clock, owls, flow(token()));
     let ada = standing_as(ADA);
@@ -612,7 +612,7 @@ fn chatting_beside(clock: &Clock, read: u64, unread: u32, beside: Vec<Server>) -
 
 /// A member signed in as the channels `listed` arrive, none open: what the place opens on arrival.
 pub fn arriving(clock: &Clock, listed: place::ChannelList) -> (Window, PlaceId) {
-    let (mut window, _) = Window::launch(vec![door::Opening::Account(owls(), ADA.into())], None, clock.0);
+    let (mut window, _) = launched(vec![door::Opening::Account(owls(), ADA.into())], clock);
     let owls = id(&window, 0);
     tell(&mut window, clock, owls, flow(token()));
     tell(&mut window, clock, owls, flow(Report::Accepted { token: None, named: None, standing: standing_as(ADA) }));
@@ -769,8 +769,17 @@ pub fn conversation_told(window: &mut Window, clock: &Clock, id: PlaceId, told: 
 }
 
 /// The build Settings › Licenses states in the design, whatever version runs.
-pub const BUILD: crate::window::Build =
-    crate::window::Build { version: "0.9.0", protocol: proto::envelope::PROTO, licence: "GPL-3.0-or-later" };
+pub const BUILD: crate::window::Build = crate::window::Build {
+    version: "0.9.0",
+    protocol: proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 },
+    licence: "GPL-3.0-or-later",
+};
+
+/// [`Window::launch`] stating [`BUILD`], so a picture never moves with the running version or protocol.
+pub fn launched(rows: Vec<door::Opening>, clock: &Clock) -> (Window, Vec<Ask>) {
+    let (window, asked) = Window::launch(rows, None, clock.0);
+    (window.built_as(BUILD), asked)
+}
 
 /// The notices Settings › Licenses shows in the design: projects the package builds, each with where it came from,
 /// then the Rust packages under a licence, the fonts and the art.

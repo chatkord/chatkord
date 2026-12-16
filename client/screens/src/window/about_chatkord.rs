@@ -205,7 +205,7 @@ mod tests {
     #[test]
     fn the_clients_protocol_is_the_one_the_wire_names() {
         let clock = Clock(Instant::now());
-        let window = two_signed_in(&clock);
+        let window = two_signed_in(&clock).built_as(Build::THIS);
         assert_eq!(Build::THIS.protocol, proto::envelope::PROTO);
         assert_eq!(window.stated().protocol, crate::protocol_said(proto::envelope::PROTO));
     }

@@ -13,6 +13,8 @@ pub struct ListView {
     pub folded: BTreeSet<CategoryId>,
     /// Muted channels are left out of the list unless open, joined or speaking.
     pub hide_muted: bool,
+    /// Its revision as the server keeps it: 0 while no change of it was kept.
+    pub revision: u64,
 }
 
 impl ListView {
@@ -21,6 +23,7 @@ impl ListView {
         ListView {
             folded: told.folded.iter().filter_map(|id| CategoryId::parse(id)).collect(),
             hide_muted: told.hide_muted,
+            revision: told.revision,
         }
     }
 }
@@ -119,13 +122,13 @@ impl Place {
         vec![ops::set_view(&fold, &unfold, hide_muted)]
     }
 
-    /// The server's word on the view: taken whole once no change of this device's is waiting; a refused change is said
+    /// The server's word on the view: taken whole when this device takes it (`takes`); a refused change is said
     /// and the view read again, which puts it back.
     pub(super) fn on_view(&mut self, message: ViewMessage, told: &mut Option<Told>) -> Vec<Ask> {
         let said = |why: &LinkError| Some(Told::Toast(Telling::of(design::Status::Danger, failure::said(why))));
         match message {
             ViewMessage::Read(Ok(view)) | ViewMessage::Changed(view) => {
-                if self.view.sent == 0 {
+                if self.takes(&view) {
                     self.view.kept = view;
                 }
                 Vec::new()
@@ -138,7 +141,7 @@ impl Place {
                 self.view.sent = self.view.sent.saturating_sub(1);
                 match answer {
                     Ok(view) => {
-                        if self.view.sent == 0 {
+                        if self.takes(&view) {
                             self.view.kept = view;
                         }
                         Vec::new()
@@ -150,6 +153,14 @@ impl Place {
                 }
             }
         }
+    }
+
+    /// Whether a view is taken: none while a change of this device's is in flight, for its answer holds it all; then,
+    /// where the server keeps a revision, none older than the held one, so an older view told after a newer undoes
+    /// nothing. One as old as the held is taken: a refused change shown at once is put back by the view read again.
+    fn takes(&self, view: &ListView) -> bool {
+        self.view.sent == 0
+            && (!self.served.offers(wire::Feature::ChannelListViewRevision) || view.revision >= self.view.kept.revision)
     }
 }
 
@@ -165,14 +176,14 @@ mod tests {
     }
 
     fn view(folded: &[&str], hide_muted: bool) -> ListView {
-        ListView { folded: folded.iter().map(|id| category(id)).collect(), hide_muted }
+        ListView { folded: folded.iter().map(|id| category(id)).collect(), hide_muted, ..Default::default() }
     }
 
-    /// A server offering the view whose list holds the categories `chat` and `games`.
-    fn serving(clock: &Clock, offers: bool) -> (crate::Window, crate::PlaceId) {
+    /// A server offering `offers` whose list holds the categories `chat` and `games`.
+    fn serving(clock: &Clock, offers: &[wire::Feature]) -> (crate::Window, crate::PlaceId) {
         let (mut window, owls) = harness::holding(clock, Grants::default());
-        if offers {
-            harness::offering(&mut window, clock, owls, &[wire::Feature::ChannelListView]);
+        if !offers.is_empty() {
+            harness::offering(&mut window, clock, owls, offers);
         }
         let channel = |id: &str, category: &str| ChannelSummary {
             channel_id: id.into(),
@@ -208,7 +219,7 @@ mod tests {
     #[test]
     fn a_fold_is_shown_at_once_and_sent_as_only_what_it_changed() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, true);
+        let (mut window, owls) = serving(&clock, &[wire::Feature::ChannelListView]);
         let todo = tell(
             &mut window,
             &clock,
@@ -230,7 +241,7 @@ mod tests {
     #[test]
     fn the_view_read_on_sign_in_and_one_told_from_another_device_are_taken_whole() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, true);
+        let (mut window, owls) = serving(&clock, &[wire::Feature::ChannelListView]);
         tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Read(Ok(view(&["games"], true)))));
         assert_eq!(folded(&window, owls), ["games"]);
         assert!(window.place(owls).expect("place").hides_muted());
@@ -242,7 +253,7 @@ mod tests {
     #[test]
     fn what_the_server_tells_while_a_change_is_in_flight_waits_for_its_answer() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, true);
+        let (mut window, owls) = serving(&clock, &[wire::Feature::ChannelListView]);
         tell(
             &mut window,
             &clock,
@@ -261,9 +272,55 @@ mod tests {
     }
 
     #[test]
+    fn an_older_view_told_after_a_newer_undoes_nothing() {
+        let clock = Clock(std::time::Instant::now());
+        let features = [wire::Feature::ChannelListView, wire::Feature::ChannelListViewRevision];
+        let (mut window, owls) = serving(&clock, &features);
+        let at = |folded: &[&str], revision: u64| ListView {
+            folded: folded.iter().map(|id| category(id)).collect(),
+            hide_muted: false,
+            revision,
+        };
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Changed(at(&["chat"], 2))));
+        assert_eq!(folded(&window, owls), ["chat"]);
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Changed(at(&["games"], 1))));
+        assert_eq!(folded(&window, owls), ["chat"], "a telling older than the held view undoes nothing");
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Set(Ok(at(&["games"], 1)))));
+        assert_eq!(folded(&window, owls), ["chat"], "not even the device's own answer, when it is older");
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Changed(at(&[], 3))));
+        assert!(folded(&window, owls).is_empty(), "a newer telling is taken whole");
+    }
+
+    #[test]
+    fn with_revisions_a_change_in_flight_waits_for_its_answer_and_a_refused_one_is_put_back() {
+        let clock = Clock(std::time::Instant::now());
+        let features = [wire::Feature::ChannelListView, wire::Feature::ChannelListViewRevision];
+        let (mut window, owls) = serving(&clock, &features);
+        let at = |folded: &[&str], revision: u64| ListView {
+            folded: folded.iter().map(|id| category(id)).collect(),
+            hide_muted: false,
+            revision,
+        };
+        let fold = |id: &str| crate::place::Message::Lobby(crate::place::LobbyMessage::Fold(category(id)));
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Read(Ok(at(&[], 1)))));
+        tell(&mut window, &clock, owls, fold("chat"));
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Changed(at(&["games"], 2))));
+        assert_eq!(folded(&window, owls), ["chat"], "another device's telling waits for this one's answer");
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Set(Ok(at(&["chat", "games"], 3)))));
+        assert_eq!(folded(&window, owls), ["chat", "games"], "the answer holds it all");
+
+        tell(&mut window, &clock, owls, fold("chat"));
+        let refused = ViewMessage::Set(Err(refused(ErrorCode::InvalidRequest)));
+        tell(&mut window, &clock, owls, crate::place::Message::View(refused));
+        assert_eq!(folded(&window, owls), ["games"], "shown as sent until the server's view is read");
+        tell(&mut window, &clock, owls, crate::place::Message::View(ViewMessage::Read(Ok(at(&["chat", "games"], 3)))));
+        assert_eq!(folded(&window, owls), ["chat", "games"], "the refused change is put back by the view read again");
+    }
+
+    #[test]
     fn collapse_all_folds_every_category_in_one_change_and_expand_all_opens_them() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, true);
+        let (mut window, owls) = serving(&clock, &[wire::Feature::ChannelListView]);
         tell(
             &mut window,
             &clock,
@@ -284,7 +341,7 @@ mod tests {
     #[test]
     fn a_refused_change_is_said_and_the_view_read_again() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, true);
+        let (mut window, owls) = serving(&clock, &[wire::Feature::ChannelListView]);
         tell(
             &mut window,
             &clock,
@@ -308,7 +365,7 @@ mod tests {
     #[test]
     fn a_server_that_offers_no_view_is_never_asked_and_its_folds_stand_for_the_run() {
         let clock = Clock(std::time::Instant::now());
-        let (mut window, owls) = serving(&clock, false);
+        let (mut window, owls) = serving(&clock, &[]);
         let todo = tell(
             &mut window,
             &clock,

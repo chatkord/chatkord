@@ -14,3 +14,8 @@ none="$(run | strip)"
 [[ "$(run chat -E 'test(x)')" == *"-E (package(chat)) & (test(x))"* ]] || { echo "nextest test: a caller's filterset not joined" >&2; exit 1; }
 # Gate runs build without incremental state, in a target of their own: a switch of mode in the writer's target would rebuild it.
 [[ "$one" == "CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="*"/client/target/gate cargo nextest "* ]] || { echo "nextest test: not off, or not its own target: $one" >&2; exit 1; }
+# The tool config's path is absolute to nextest itself, which on Windows reads no MSYS path.
+config="$(grep -o -- '--tool-config-file gate:[^ ]*' <<<"$one")"; config="${config#*gate:}"
+if command -v cygpath > /dev/null; then want="$(cygpath -m "$config")"; else want="$config"; fi
+[[ "$config" == /* || "$config" == [A-Za-z]:/* ]] && [[ "$config" == "$want" ]] ||
+  { echo "nextest test: the tool config is not a path nextest reads: $config" >&2; exit 1; }

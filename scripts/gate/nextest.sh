@@ -33,8 +33,11 @@ fi
 filter=()
 [[ -z "$expr" ]] || filter=(-E "$expr")
 [[ -z "${GATE_KEEP_GOING:-}" ]] || filter+=(--no-fail-fast)
+# Behind its `gate:` prefix the path is not one Git Bash converts, so on Windows nextest is given its native form.
+config="$root/scripts/gate/nextest.toml"
+if command -v cygpath > /dev/null; then config="$(cygpath -m "$config")"; fi
 cmd=(cargo nextest run --locked --workspace --build-jobs "${GATE_BUILD_JOBS:-$(nproc)}" --profile "${NEXTEST_PROFILE:-lab}"
-  --no-tests=warn --tool-config-file "gate:$root/scripts/gate/nextest.toml" "${filter[@]}" "${rest[@]}")
+  --no-tests=warn --tool-config-file "gate:$config" "${filter[@]}" "${rest[@]}")
 cd "$root/$dir"
 # Incremental state is half of a cold build's writes and no gate run reads it, so these runs build without it. Switching
 # a target between modes rebuilds its workspace crates, so they keep a target of their own beside the writer's.

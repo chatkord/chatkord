@@ -61,8 +61,37 @@ image() { echo "${CHATKORD_BUILDER:-localhost/chatkord-builder}:$(tag)"; }
 # Whether the runtime has this recipe's image already; nothing is built or pulled.
 present() { "$runtime" image exists "$1" 2> /dev/null || "$runtime" image inspect "$1" > /dev/null 2>&1; }
 
-# On Windows, Podman runs in a Linux machine: the default one (Podman's to say, by any name) is started when stopped.
-# Making one is the machine's own set-up.
+# On Windows, Podman runs in a WSL distribution `podman-<machine>`; its disk file never shrinks unless it is sparse.
+wsl_disk() {
+  local base
+  base=$(powershell.exe -NoProfile -Command "(Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss | \
+    Get-ItemProperty | Where-Object DistributionName -eq 'podman-$1').BasePath" | tr -d '\r') && [[ -n "$base" ]] &&
+    cygpath -w "$base/ext4.vhdx"
+}
+
+disk_sparse() { [[ "$(fsutil sparse queryflag "$1" 2> /dev/null)" == *'is set as sparse'* ]]; }
+
+# A stopped machine's disk is made sparse once; a running one is left to its user, who is told.
+sparse_machine() {
+  local name=$1 running=$2 disk
+  disk=$(wsl_disk "$name") || { echo "warning: Podman's disk for $name was not found, so its space will not return to Windows" >&2; return; }
+  disk_sparse "$disk" && return
+  if [[ "$running" == true ]]; then
+    echo "warning: Podman's machine $name is running with a disk that is not sparse; stop it once and run this again" >&2
+    return
+  fi
+  wsl.exe --manage "podman-$name" --set-sparse true --allow-unsafe > /dev/null 2>&1 ||
+    echo "warning: Podman's disk for $name could not be made sparse, so its space will not return to Windows" >&2
+}
+
+# Space an image's removal freed inside the machine goes back to Windows only once the machine discards it.
+trim_machine() {
+  [[ -n "${machine_name:-}" ]] || return 0
+  wsl.exe -d "podman-$machine_name" -u root fstrim -a > /dev/null 2>&1 ||
+    echo "warning: Podman's disk for $machine_name could not be trimmed, so freed space stays with the machine" >&2
+}
+
+# The default machine (Podman's to say, by any name) is started when stopped. Making one is the machine's own set-up.
 machine() {
   local list default running name
   list=$(podman machine list --format '{{.Default}} {{.Running}} {{.Name}}') ||
@@ -70,6 +99,8 @@ machine() {
   while read -r default running name; do
     [[ "$default" == true ]] || continue
     name="${name%\*}" # the list marks the default's name with a star
+    machine_name=$name
+    sparse_machine "$name" "$running"
     [[ "$running" == true ]] || podman machine start "$name" > /dev/null ||
       { echo "FAIL: Podman's machine $name did not start" >&2; exit 1; }
     return
@@ -149,6 +180,8 @@ case "${1:-}" in
     # One builder a machine: an older recipe's image, 4 GB each, is made again if an old commit asks for it.
     "$runtime" images --format '{{.Repository}}:{{.Tag}}' | grep "^${name%:*}:" | grep -vxF "$name" |
       xargs -r "$runtime" rmi > /dev/null || true
+    "$runtime" image prune -f > /dev/null || true
+    trim_machine
     [[ "${1:-}" == --push ]] && "$runtime" push "$(image)"
     echo "builder: $(image)" ;;
   run)

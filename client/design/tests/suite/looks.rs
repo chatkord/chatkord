@@ -24,7 +24,11 @@ fn every_button_but_a_ghost_link_and_a_glyph_has_an_edge() {
     for variant in ButtonVariant::ALL {
         let edged = matches!(
             variant,
-            ButtonVariant::Primary | ButtonVariant::Secondary | ButtonVariant::Danger | ButtonVariant::OnPicture
+            ButtonVariant::Primary
+                | ButtonVariant::Secondary
+                | ButtonVariant::Danger
+                | ButtonVariant::OnPicture
+                | ButtonVariant::Hud
         );
         assert_eq!(button(variant, Interaction::Idle).border.is_some(), edged, "{variant:?}");
     }

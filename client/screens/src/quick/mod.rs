@@ -150,12 +150,12 @@ pub const PREFIXES: [(char, Phrase); 4] = [
     ('*', Phrase::QuickTipServers),
 ];
 
-/// A step of the selection.
+/// A step along a list that wraps round at either end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// Down, wrapping round at the end.
+    /// On, from the last to the first.
     Next,
-    /// Up, wrapping round at the start.
+    /// Back, from the first to the last.
     Previous,
 }
 

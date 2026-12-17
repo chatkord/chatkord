@@ -35,6 +35,9 @@ listed! {
         OnScrim,
         /// An action with an edge on a picture's black ground, light in both schemes: a card's Stop sharing.
         OnPicture,
+        /// A glyph floating over the picture viewer's media on its own dark ground with a hairline edge, light in
+        /// both schemes, the glyph muted until the pointer lights it: the viewer's step arrows.
+        Hud,
     }
 }
 
@@ -155,6 +158,29 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
         ButtonVariant::OnPicture => {
             ButtonLook { fill: scrim_fill(interaction), text: Role::OnScrim, border: Some(Role::PictureEdge) }
         }
+        ButtonVariant::Hud => ButtonLook {
+            fill: Some(if hover || pressed { Role::HudHover } else { Role::HudGround }),
+            text: if hover || pressed { Role::OnHud } else { Role::OnHudMuted },
+            border: Some(Role::HudEdge),
+        },
+    }
+}
+
+/// The colour of a button's icon: its look's text at rest whatever the pointer does, so only its ground answers the
+/// pointer; a HUD glyph alone lights with its text.
+pub const fn button_glyph(variant: ButtonVariant, interaction: Interaction) -> Role {
+    match variant {
+        ButtonVariant::Hud => button(variant, interaction).text,
+        ButtonVariant::Primary
+        | ButtonVariant::Secondary
+        | ButtonVariant::Danger
+        | ButtonVariant::Ghost
+        | ButtonVariant::Quiet
+        | ButtonVariant::Faint
+        | ButtonVariant::Chip
+        | ButtonVariant::Link
+        | ButtonVariant::OnScrim
+        | ButtonVariant::OnPicture => button(variant, Interaction::Idle).text,
     }
 }
 

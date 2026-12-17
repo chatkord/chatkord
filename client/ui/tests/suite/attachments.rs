@@ -1,6 +1,6 @@
 //! A message's files and the composer's strip: each picture opens the viewer, each file's Save, each strip tile's way
-//! out and the paperclip send theirs, and the viewer saves and closes by its buttons, Escape or a press beside the
-//! picture.
+//! out and the paperclip send theirs, and the viewer steps between the message's pictures by its arrows and keys,
+//! saves and closes by its buttons, Escape or a press beside the picture.
 
 use std::time::Instant;
 
@@ -14,7 +14,7 @@ use slint::platform::Key;
 use ui::headless::{Drawn, Part};
 use words::{Phrase, Sentence};
 
-use crate::common::{click, control, control_in, go, key, pressed, said, shown};
+use crate::common::{all, click, control, control_in, go, key, pressed, said, settle, shown};
 use crate::fixtures::WORDS;
 
 const BUTTON: AccessibleRole = AccessibleRole::Button;
@@ -173,6 +173,57 @@ fn a_press_beside_the_viewers_picture_closes_it_and_one_on_it_does_not() {
     );
 }
 
+/// The viewer steps to the message's other pictures by its arrows and its keys, wrapping at either end and passing
+/// the message's files; a message with one picture shows no arrows and does not step.
+#[test]
+fn the_viewer_steps_between_the_pictures_by_its_arrows_and_keys() {
+    let mut drawn = shown(with_files().0);
+    open_dice(&mut drawn);
+    let shown_as = |drawn: &mut Drawn, name: &str| {
+        settle(drawn);
+        let viewer = control(drawn, AccessibleRole::Groupbox, name);
+        (
+            control_in(drawn, &viewer, BUTTON, &WORDS.phrase(Phrase::PreviousAttachment)).centre,
+            control_in(drawn, &viewer, BUTTON, &WORDS.phrase(Phrase::NextAttachment)).centre,
+        )
+    };
+    shown_as(&mut drawn, "dice.png");
+    key(&drawn, Key::RightArrow);
+    let (_, next) = shown_as(&mut drawn, "saturday.png");
+    click(&drawn, next);
+    let (previous, _) = shown_as(&mut drawn, "dice.png");
+    click(&drawn, previous);
+    shown_as(&mut drawn, "saturday.png");
+    key(&drawn, Key::LeftArrow);
+    shown_as(&mut drawn, "dice.png");
+    key(&drawn, Key::RightArrow);
+    shown_as(&mut drawn, "saturday.png");
+    let one = viewing();
+    assert!(all(&one, BUTTON, &WORDS.phrase(Phrase::PreviousAttachment)).is_empty(), "one picture, no arrows");
+    assert!(all(&one, BUTTON, &WORDS.phrase(Phrase::NextAttachment)).is_empty(), "one picture, no arrows");
+}
+
+/// dice.png, the first of the board's pictures, opened in the viewer.
+fn open_dice(drawn: &mut Drawn) {
+    let owls = harness::id(&drawn.window, 0);
+    let view = DiscussionMessage::View { message: harness::message_id(2), file: file(1) };
+    go(drawn, WindowMessage::At(owls, PlaceMessage::Discussion(view)));
+    settle(drawn);
+}
+
+/// At the mobile shape the viewer shows no arrows, as a finger has no use for them; its keys still step.
+#[test]
+fn at_the_mobile_shape_the_viewer_shows_no_arrows_and_its_keys_still_step() {
+    let mut drawn = crate::common::drawn_in(with_files().0, design::Scheme::Dark, slint::PhysicalSize::new(390, 844));
+    open_dice(&mut drawn);
+    control(&drawn, AccessibleRole::Groupbox, "dice.png");
+    assert!(all(&drawn, BUTTON, &WORDS.phrase(Phrase::PreviousAttachment)).is_empty(), "no arrows at the mobile shape");
+    assert!(all(&drawn, BUTTON, &WORDS.phrase(Phrase::NextAttachment)).is_empty(), "no arrows at the mobile shape");
+    key(&drawn, Key::RightArrow);
+    settle(&mut drawn);
+    control(&drawn, AccessibleRole::Groupbox, "saturday.png");
+}
+
 /// A picture of the canvas's kind: a table in one colour over a floor in another.
 struct Shot {
     name: &'static str,
@@ -324,6 +375,29 @@ fn the_files_the_strip_the_drop_and_the_viewer_are_the_references() {
         &Part::component("Viewer"),
         "chat-files-viewer",
     );
+}
+
+/// The viewer over the three photos sent together: its arrows, a 48 of radius 18 on their own dark ground with a
+/// hairline edge, 6 in from the viewer's sides and level with the picture.
+#[test]
+fn the_viewer_over_several_pictures_is_the_reference_with_its_arrows() {
+    let stepping = |window: &mut Window, clock: &Clock| {
+        let owls = harness::id(window, 0);
+        let view = DiscussionMessage::View { message: harness::message_id(3), file: TABLE.file };
+        harness::tell(window, clock, owls, harness::discussion(view));
+        harness::tell(window, clock, owls, PlaceMessage::Server(ServerMessage::FileReady(TABLE.file)));
+    };
+    let mut drawn = canvas_files(stepping, slint::PhysicalSize::new(1280, 768));
+    let previous = control(&drawn, BUTTON, &WORDS.phrase(Phrase::PreviousAttachment));
+    let next = control(&drawn, BUTTON, &WORDS.phrase(Phrase::NextAttachment));
+    let step = design::VIEWER_STEP;
+    assert_eq!((previous.size.width, previous.size.height), (step, step), "a 48 square");
+    let viewer = crate::common::part(&drawn, "Viewer");
+    assert_eq!(previous.at.x - viewer.at.x, design::VIEWER_STEP_INSET, "6 in from the viewer's start");
+    let end = viewer.at.x + viewer.size.width;
+    assert_eq!(end - (next.at.x + next.size.width), design::VIEWER_STEP_INSET, "and from its end");
+    assert_eq!(previous.at.y, next.at.y, "both level");
+    crate::common::part_both(&mut drawn, &Part::component("Viewer"), "chat-files-viewer-steps");
 }
 
 /// A message in #general from `author` with the one picture `shot`, `alt` as its alt text and `cover` over it.

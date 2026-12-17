@@ -358,6 +358,7 @@ impl Place {
                 open.viewing = None;
                 Vec::new()
             }
+            DiscussionMessage::StepViewer(step) => view_stepped(open, step),
             DiscussionMessage::Save { file, name } => {
                 open.notice = None;
                 vec![Ask::SaveFile { file, name }]

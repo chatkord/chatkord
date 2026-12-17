@@ -20,6 +20,7 @@ use crate::{
 use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, SkinTone, TONES};
 use screens::chat::{Author, MessageId, Press, ReactionEmoji, Scroll};
+use screens::quick::Step;
 use screens::{
     AttachState, Choice, Clicked, CodeIn, Discussion, DiscussionMessage, LinkPreviewShown, Opened, Owner, Pane,
     PersonFrom, PickFor, PickerMessage, Place, PlaceId, PlaceMessage, Quoted, Roll, Root, Slot, TalkMessage,
@@ -1303,12 +1304,17 @@ fn viewer(window: &Window, place: &Place, open: &Discussion, hold: &mut Hold, he
         }
         (false, None) => words.say(&Sentence::FileNote { size: file.size, name: file.name.as_str().to_owned() }),
     };
+    let steps = open.viewer_steps();
     ViewerView {
         open: true,
         picture: shown.map_or(0, |picture| slot(held, picture, design::Radius::None)),
         pictured: shown.is_some(),
         name: said(file.name.as_str()),
         note: said(note),
+        steps,
+        arrows: steps && !window.mobile(),
+        previous: phrase(words, Phrase::PreviousAttachment),
+        next: phrase(words, Phrase::NextAttachment),
         save: phrase(words, Phrase::Save),
         close: phrase(words, Phrase::Close),
         width: file.picture.map_or(0, |shape| i32::try_from(shape.width).unwrap_or(0)),
@@ -1817,4 +1823,9 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     });
     let (sent, kept) = (send.clone(), held.clone());
     global.on_viewer_close(move |slot| said_in(&sent, &kept, slot, DiscussionMessage::CloseViewer));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_viewer_step(move |slot, previous| {
+        let step = if previous { Step::Previous } else { Step::Next };
+        said_in(&sent, &kept, slot, DiscussionMessage::StepViewer(step));
+    });
 }

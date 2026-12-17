@@ -1119,6 +1119,7 @@ const HANDLE: [Shadow; 1] = [layer(6.0, 14.0, 0.0, 46)];
 const THUMB: [Shadow; 1] = [layer(1.0, 2.0, 0.0, 20)];
 const SWITCHER: [Shadow; 2] = [layer(10.0, 20.0, 0.0, 38), layer(4.0, 8.0, 0.0, 26)];
 const NEW_PILL: [Shadow; 2] = [layer(10.0, 20.0, -12.0, 191), layer(4.0, 6.0, -2.0, 115)];
+const HUD: [Shadow; 1] = [layer(10.0, 28.0, 0.0, 107)];
 
 listed! {
     /// What a floating thing is, which sets the shadow it casts.
@@ -1142,6 +1143,8 @@ listed! {
         NewPill,
         /// The quick switcher's box: the largest shadow.
         Switcher,
+        /// A control floating over the picture viewer's media.
+        Hud,
     }
 }
 
@@ -1160,6 +1163,7 @@ impl Lift {
             (Lift::Thumb, _) => &THUMB,
             (Lift::NewPill, _) => &NEW_PILL,
             (Lift::Switcher, _) => &SWITCHER,
+            (Lift::Hud, _) => &HUD,
         }
     }
 }

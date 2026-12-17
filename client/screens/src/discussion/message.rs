@@ -267,6 +267,8 @@ pub enum DiscussionMessage {
     },
     /// The viewer's Close, or Escape.
     CloseViewer,
+    /// The viewer stepped to the message's previous or next picture, by its arrow or its key.
+    StepViewer(Step),
     /// A file's Save: the person is asked where.
     Save {
         /// The file.

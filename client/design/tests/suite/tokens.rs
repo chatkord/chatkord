@@ -11,7 +11,7 @@ use design::{
     MENU_SHEET_SLIDER_PAD, MENU_SLIDER_HANDLE, MENU_SLIDER_HEIGHT, MENU_SLIDER_TRACK, MarkupRole, Palette,
     PresenceRole, RADIO_DIM, RADIO_DOT, RADIO_RING, RADIO_SIZE, Radius, Rgb, Rgba, Role, SEGMENT_RADIUS,
     SELECT_COMPACT_HEIGHT, SLIDER_DIM, SLIDER_DRAG_SCALE, Scheme, ShellRole, Space, Status, StatusRole, Surface,
-    TypeStyle, Weight, button, input, row, slider,
+    TypeStyle, Weight, button, button_glyph, input, row, slider,
 };
 
 /// A colour as a catalogue row writes it: `RRGGBB`, or `RRGGBB@P%` for a share of opacity.
@@ -924,4 +924,36 @@ fn a_toasts_place_and_a_connection_bar_are_the_designs() {
         (design::CALLOUT_BAR, design::CALLOUT_PAD_Y, design::CALLOUT_PAD_START, design::CALLOUT_PAD_END),
         (4.0, 6.0, 16.0, 12.0)
     );
+}
+
+#[test]
+fn the_viewers_step_arrows_are_the_designs() {
+    holds(&[
+        (Role::HudGround, "000000@58%", "000000@58%"),
+        (Role::HudEdge, "FFFFFF@11%", "FFFFFF@11%"),
+        (Role::HudHover, "FFFFFF@13%", "FFFFFF@13%"),
+        (Role::OnHudMuted, "FFFFFF@72%", "FFFFFF@72%"),
+        (Role::OnHud, "FFFFFF@92%", "FFFFFF@92%"),
+    ]);
+    let rest = button(ButtonVariant::Hud, Interaction::Idle);
+    assert_eq!((rest.fill, rest.text, rest.border), (Some(Role::HudGround), Role::OnHudMuted, Some(Role::HudEdge)));
+    let hover = button(ButtonVariant::Hud, Interaction::Hover);
+    assert_eq!((hover.fill, hover.text, hover.border), (Some(Role::HudHover), Role::OnHud, Some(Role::HudEdge)));
+    assert_eq!(button_glyph(ButtonVariant::Hud, Interaction::Hover), Role::OnHud, "its glyph lights");
+    for variant in ButtonVariant::ALL.into_iter().filter(|variant| *variant != ButtonVariant::Hud) {
+        let at_rest = button(variant, Interaction::Idle).text;
+        for interaction in Interaction::ALL {
+            assert_eq!(button_glyph(variant, interaction), at_rest, "{variant:?} {interaction:?}: never lit");
+        }
+    }
+    assert_eq!((design::VIEWER_STEP, design::VIEWER_STEP_RADIUS, design::VIEWER_STEP_INSET), (48.0, 18.0, 6.0));
+    let black = Rgb::hex(0);
+    for scheme in Scheme::ALL {
+        let layers: Vec<_> = Lift::Hud
+            .layers(scheme)
+            .iter()
+            .map(|s| (s.offset_y, s.blur, s.spread, s.color.rgb, s.color.alpha))
+            .collect();
+        assert_eq!(layers, [(10.0, 28.0, 0.0, black, fx("000000@42%").alpha)], "{scheme:?}");
+    }
 }

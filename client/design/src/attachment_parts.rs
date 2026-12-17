@@ -64,4 +64,10 @@ crate::sized! {
     pub const TILE_PILL_RADIUS: f32 = 20.0;
     /// The room the picture viewer keeps above the picture for its bar, in logical pixels.
     pub const VIEWER_BAR_ROOM: f32 = 72.0;
+    /// Each of the viewer's step arrows, square, in logical pixels.
+    pub const VIEWER_STEP: f32 = 48.0;
+    /// Its corners.
+    pub const VIEWER_STEP_RADIUS: f32 = 18.0;
+    /// Its room from the side of the media's area.
+    pub const VIEWER_STEP_INSET: f32 = 6.0;
 }

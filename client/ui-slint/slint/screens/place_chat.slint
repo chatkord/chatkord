@@ -491,6 +491,13 @@ export struct ViewerView {
     name: string,
     /// Its size or what failed, said.
     note: string,
+    /// The message has another picture to step to, by the arrow keys.
+    steps: bool,
+    /// The arrows that step to it show: not at the mobile shape.
+    arrows: bool,
+    /// The step arrows' names, each its tooltip and its screen reader's word.
+    previous: string,
+    next: string,
     /// The save button's words.
     save: string,
     /// The close button's words.
@@ -612,6 +619,7 @@ export global Chat {
     callback pins-more(slot: DiscussionSlot);
     callback viewer-save(slot: DiscussionSlot);
     callback viewer-close(slot: DiscussionSlot);
+    callback viewer-step(slot: DiscussionSlot, previous: bool);
 }
 
 /// A pane's header: the way back, the title and its buttons.
@@ -2076,68 +2084,112 @@ component Viewer inherits Rectangle {
         width: root.width;
         height: root.height;
         close-policy: close-on-click-outside;
-        Rectangle {
-            background: Colors.dialog-scrim;
-            accessible-role: AccessibleRole.groupbox;
-            accessible-label: viewer.name;
-            TouchArea {
-                clicked => {
-                    Chat.viewer-close(slot);
+        forward-focus: keys;
+        keys := FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            // The arrows step to the message's other pictures; every other key is the window's or a button's.
+            key-pressed(event) => {
+                if viewer.steps && event.text == Key.LeftArrow {
+                    Chat.viewer-step(slot, true);
+                    return accept;
                 }
+                if viewer.steps && event.text == Key.RightArrow {
+                    Chat.viewer-step(slot, false);
+                    return accept;
+                }
+                reject
             }
-            VerticalLayout {
-                padding: Size.space-xl;
-                spacing: Size.space-m;
-                area := Rectangle {
-                    property <float> aspect: viewer.height > 0 ? viewer.width / viewer.height : 1;
-                    vertical-stretch: 1;
-                    if viewer.pictured: Rectangle {
-                        x: (area.width - self.width) / 2;
-                        y: (area.height - self.height) / 2;
-                        width: min(area.width, area.height * area.aspect);
-                        height: self.width / area.aspect;
-                        Image {
-                            source: Pictures.slots[viewer.picture];
-                            width: 100%;
-                            height: 100%;
-                            image-fit: contain;
-                        }
-                        // A press on the picture is its own; only the scrim round it closes the viewer.
-                        TouchArea { }
+            Rectangle {
+                background: Colors.dialog-scrim;
+                accessible-role: AccessibleRole.groupbox;
+                accessible-label: viewer.name;
+                TouchArea {
+                    clicked => {
+                        Chat.viewer-close(slot);
                     }
                 }
-                HorizontalLayout {
+                shown := VerticalLayout {
+                    padding: Size.space-xl;
                     spacing: Size.space-m;
-                    alignment: center;
-                    VerticalLayout {
-                        Label {
-                            text: viewer.name;
-                            look: Type.body-strong;
-                            color: Colors.on-scrim;
-                            wrap: no-wrap;
-                            overflow: elide;
-                        }
-                        Label {
-                            text: viewer.note;
-                            look: Type.caption;
-                            color: Colors.on-scrim;
-                        }
-                    }
-                    Button {
-                        text: viewer.save;
-                        variant: ButtonVariant.on-scrim;
-                        icon: Icons.download-simple-bold;
-                        clicked => {
-                            Chat.viewer-save(slot);
+                    area := Rectangle {
+                        property <float> aspect: viewer.height > 0 ? viewer.width / viewer.height : 1;
+                        vertical-stretch: 1;
+                        if viewer.pictured: Rectangle {
+                            x: (area.width - self.width) / 2;
+                            y: (area.height - self.height) / 2;
+                            width: min(area.width, area.height * area.aspect);
+                            height: self.width / area.aspect;
+                            Image {
+                                source: Pictures.slots[viewer.picture];
+                                width: 100%;
+                                height: 100%;
+                                image-fit: contain;
+                            }
+                            // A press on the picture is its own; only the scrim round it closes the viewer.
+                            TouchArea { }
                         }
                     }
-                    Button {
-                        text: viewer.close;
-                        variant: ButtonVariant.on-scrim;
-                        icon: Icons.x-bold;
-                        clicked => {
-                            Chat.viewer-close(slot);
+                    HorizontalLayout {
+                        spacing: Size.space-m;
+                        alignment: center;
+                        VerticalLayout {
+                            Label {
+                                text: viewer.name;
+                                look: Type.body-strong;
+                                color: Colors.on-scrim;
+                                wrap: no-wrap;
+                                overflow: elide;
+                            }
+                            Label {
+                                text: viewer.note;
+                                look: Type.caption;
+                                color: Colors.on-scrim;
+                            }
                         }
+                        Button {
+                            text: viewer.save;
+                            variant: ButtonVariant.on-scrim;
+                            icon: Icons.download-simple-bold;
+                            clicked => {
+                                Chat.viewer-save(slot);
+                            }
+                        }
+                        Button {
+                            text: viewer.close;
+                            variant: ButtonVariant.on-scrim;
+                            icon: Icons.x-bold;
+                            clicked => {
+                                Chat.viewer-close(slot);
+                            }
+                        }
+                    }
+                }
+                // The arrows keep to the viewer's sides, over the room round the picture, level with its middle.
+                if viewer.arrows: Button {
+                    x: Size.viewer-step-inset;
+                    y: shown.y + area.y + (area.height - self.height) / 2;
+                    text: viewer.previous;
+                    variant: ButtonVariant.hud;
+                    icon: Icons.caret-left-bold;
+                    icon-only: true;
+                    size: ButtonHeight.step;
+                    glyph-size: Size.icon-l;
+                    clicked => {
+                        Chat.viewer-step(slot, true);
+                    }
+                }
+                if viewer.arrows: Button {
+                    x: root.width - self.width - Size.viewer-step-inset;
+                    y: shown.y + area.y + (area.height - self.height) / 2;
+                    text: viewer.next;
+                    variant: ButtonVariant.hud;
+                    icon: Icons.caret-right-bold;
+                    icon-only: true;
+                    size: ButtonHeight.step;
+                    glyph-size: Size.icon-l;
+                    clicked => {
+                        Chat.viewer-step(slot, false);
                     }
                 }
             }

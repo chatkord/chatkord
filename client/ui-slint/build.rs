@@ -156,7 +156,7 @@ fn tokens() -> Result<String, std::fmt::Error> {
     )?;
     writeln!(out, "/// The layers of the shadow each kind of floating thing casts in the window's scheme, zoomed.")?;
     writeln!(out, "export global Shadows {{")?;
-    for kind in ["menu", "tooltip", "dialog", "toast", "knob", "handle", "thumb", "new-pill", "switcher"] {
+    for kind in ["menu", "tooltip", "dialog", "toast", "knob", "handle", "thumb", "new-pill", "switcher", "hud"] {
         writeln!(out, "    in property <[ShadowLook]> {kind};")?;
     }
     writeln!(out, "}}\n")?;
@@ -328,6 +328,23 @@ fn looks() -> Result<String, std::fmt::Error> {
         function: "button",
         structure: "ButtonLook",
         fields: &[("fill", "color"), ("text", "color"), ("border", "color")],
+        params: &[("variant", "ButtonVariant"), ("interaction", "Interaction")],
+    }
+    .write(&mut out, cases)?;
+
+    let mut cases = Vec::new();
+    for variant in ButtonVariant::ALL {
+        for interaction in Interaction::ALL {
+            cases.push((
+                vec![named(variant), named(interaction)],
+                vec![role(design::button_glyph(variant, interaction))],
+            ));
+        }
+    }
+    Look {
+        function: "button-glyph",
+        structure: "ButtonGlyphLook",
+        fields: &[("ink", "color")],
         params: &[("variant", "ButtonVariant"), ("interaction", "Interaction")],
     }
     .write(&mut out, cases)?;

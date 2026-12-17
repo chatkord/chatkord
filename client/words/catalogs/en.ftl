@@ -1630,6 +1630,9 @@ new-messages = New messages
 new-mark = New
 # The picture viewer while the picture could not be had.
 picture-not-fetched = This picture couldn't be loaded.
+# The picture viewer's arrows over a message with more than one picture: the step's way.
+previous-attachment = Previous attachment
+next-attachment = Next attachment
 # The side pane's two rows above the channels, and the lists they open.
 threads = Threads
 direct-messages = Direct messages

@@ -392,6 +392,16 @@ pub enum Role {
     ScrimHover,
     /// The same while pressed.
     ScrimPressed,
+    /// The ground of a control floating over the picture viewer's media: black at 58 %, in both schemes.
+    HudGround,
+    /// Its hairline edge: white at 11 %.
+    HudEdge,
+    /// Its ground while the pointer is on it or it is pressed: white at 13 %.
+    HudHover,
+    /// Its glyph at rest: white at 72 %.
+    OnHudMuted,
+    /// Its glyph under the pointer: white at 92 %.
+    OnHud,
     /// The ground a shared screen or a camera is drawn on: black in both schemes.
     PictureGround,
     /// The edge of a control on a picture.
@@ -445,6 +455,11 @@ impl Role {
                 Role::OnScrimDisabled,
                 Role::ScrimHover,
                 Role::ScrimPressed,
+                Role::HudGround,
+                Role::HudEdge,
+                Role::HudHover,
+                Role::OnHudMuted,
+                Role::OnHud,
                 Role::PictureGround,
                 Role::PictureEdge,
                 Role::RadioEdge,

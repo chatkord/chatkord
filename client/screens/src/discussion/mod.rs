@@ -7,6 +7,7 @@ use crate::place::{
 };
 
 use crate::chime::Chime;
+use crate::quick::Step;
 use crate::reading::Reading;
 use chat::{Draft, End, MessageId, Row, RowKey, Scroll, TimeZone, Timeline};
 use proto::files::FileId;

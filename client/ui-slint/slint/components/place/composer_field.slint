@@ -3,6 +3,18 @@
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Label } from "../label.slint";
 
+/// The markup a key wraps: the markers the message's own style draws round the words.
+export enum MarkupKind {
+    /// `**` round the words.
+    bold,
+    /// `*` round the words.
+    italic,
+    /// `__` under the words.
+    underline,
+    /// `~~` struck through the words.
+    strike,
+}
+
 /// A field of several lines over text the model holds: it keeps what is typed until the model answers and tells each
 /// edit by `edited`. Enter submits and Shift+Enter breaks the line; Escape is the screen's; while a chooser is open
 /// the arrow keys and Tab are the chooser's. The caret is told in bytes of the text and put where the model says each
@@ -18,6 +30,11 @@ export component ComposerField inherits Rectangle {
     in property <int> caret;
     /// Counts each time the model moves the caret.
     in property <int> caret-moved;
+    /// The selection the model draws, its anchor and caret in bytes of the text; a markup key's press sets it.
+    in property <int> sel-anchor;
+    in property <int> sel-focus;
+    /// Counts each time the model asks for the selection to be drawn.
+    in property <int> sel-moved;
     /// Counts each time the model asks for the keyboard.
     in property <int> focus-asked;
     /// A chooser is open over it: the arrow keys and Tab are its.
@@ -26,6 +43,9 @@ export component ComposerField inherits Rectangle {
     callback edited(text: string);
     /// The caret moved, in bytes of the text now.
     callback moved(text: string, offset: int);
+    /// A markup key pressed over the selection, from its anchor to the caret: the model wraps its markers round it
+    /// or takes them out of it.
+    callback markup(kind: MarkupKind, anchor: int, focus: int);
     /// Enter.
     callback submitted();
     /// Escape.
@@ -63,6 +83,9 @@ export component ComposerField inherits Rectangle {
     }
     changed caret-moved => {
         input.set-selection-offsets(caret, caret);
+    }
+    changed sel-moved => {
+        input.set-selection-offsets(sel-anchor, sel-focus);
     }
     changed focus-asked => {
         input.focus();
@@ -140,6 +163,29 @@ export component ComposerField inherits Rectangle {
                 if event.text == Key.Escape {
                     root.escaped();
                     return accept;
+                }
+                if event.modifiers.control && !event.modifiers.alt {
+                    // The key's letter comes without Ctrl's control character; "\u{9}", "\u{13}" and "\u{15}" are
+                    // Tab, AltGr and right Shift.
+                    let bold = !event.modifiers.shift && (event.text == "b" || event.text == "B");
+                    let italic = !event.modifiers.shift && (event.text == "i" || event.text == "I");
+                    let under = !event.modifiers.shift && (event.text == "u" || event.text == "U");
+                    let struck = event.modifiers.shift && (event.text == "s" || event.text == "S");
+                    if bold || italic || under || struck {
+                        let anchor = input.anchor-position-byte-offset;
+                        let focus = input.cursor-position-byte-offset;
+                        if anchor != focus {
+                            root.markup(
+                                bold ? MarkupKind.bold
+                                    : italic ? MarkupKind.italic
+                                    : under ? MarkupKind.underline
+                                    : MarkupKind.strike,
+                                anchor,
+                                focus,
+                            );
+                            return accept;
+                        }
+                    }
                 }
                 if root.choosing && event.text == Key.UpArrow {
                     root.chose-previous();

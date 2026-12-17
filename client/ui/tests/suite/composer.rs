@@ -229,3 +229,90 @@ fn the_composer_box_is_the_reference() {
     let (mut drawn, _owls) = chatting();
     crate::common::part_both(&mut drawn, &ui::headless::Part::component("Bottom"), "chat-composer");
 }
+
+/// The draft the field holds, as the model keeps it.
+fn draft_of(drawn: &Drawn) -> String {
+    let place = &drawn.window.places()[0];
+    let open = place.discussion().expect("the channel is open");
+    place.composing(&open.compose).expect("a composer").draft.text().to_owned()
+}
+
+/// The markup keys wrap the field's selection with their markers and take them out again, the selection drawn after.
+#[test]
+fn the_markup_keys_wrap_the_selection_and_take_it_out_again() {
+    let (mut drawn, _owls) = chatting();
+    focus_composer(&drawn);
+    typed(&drawn, "hello");
+    chord(&drawn, Key::Control, "a");
+    chord(&drawn, Key::Control, "b");
+    let sent = feed(&mut drawn);
+    assert!(
+        discussed(
+            &sent,
+            |said| matches!(said, DiscussionMessage::Markup { kind, .. } if *kind == screens::chat::Markup::Bold)
+        ),
+        "{sent:?}"
+    );
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "**hello**", "the markers went round the selection");
+    chord(&drawn, Key::Control, "b");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "hello", "the markers just outside the selection came out");
+    chord(&drawn, Key::Control, "s");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "hello", "without the shift, s is no markup key");
+}
+
+/// The selection drawn after a wrap is the words' own over multibyte text, so a second key wraps those words alone.
+#[test]
+fn the_selection_drawn_after_a_wrap_holds_the_words_over_multibyte_text() {
+    let (mut drawn, _owls) = chatting();
+    focus_composer(&drawn);
+    typed(&drawn, "γειά 👋");
+    feed(&mut drawn);
+    chord(&drawn, Key::Control, "a");
+    chord(&drawn, Key::Control, "b");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "**γειά 👋**");
+    chord(&drawn, Key::Control, "u");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "**__γειά 👋__**", "the second key wraps the words the first selection held");
+}
+
+/// Ctrl with Tab, which a control character would read as Ctrl+I, wraps nothing.
+#[test]
+fn ctrl_tab_over_the_selection_wraps_nothing() {
+    let (mut drawn, _owls) = chatting();
+    focus_composer(&drawn);
+    typed(&drawn, "hello");
+    feed(&mut drawn);
+    chord(&drawn, Key::Control, "a");
+    chord(&drawn, Key::Control, &SharedString::from(Key::Tab));
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "hello");
+}
+
+/// A selection taken backwards stays backwards after a wrap: Shift+Left grows it on the left.
+#[test]
+fn a_wrap_keeps_the_selection_s_direction() {
+    let (mut drawn, _owls) = chatting();
+    focus_composer(&drawn);
+    typed(&drawn, "hello world");
+    for _ in 0..5 {
+        chord(&drawn, Key::Shift, &SharedString::from(Key::LeftArrow));
+    }
+    chord(&drawn, Key::Control, "b");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "hello **world**");
+    chord(&drawn, Key::Shift, &SharedString::from(Key::LeftArrow));
+    chord(&drawn, Key::Control, "u");
+    feed(&mut drawn);
+    settle(&mut drawn);
+    assert_eq!(draft_of(&drawn), "hello *__*world__**", "the caret stayed at the selection's start");
+}

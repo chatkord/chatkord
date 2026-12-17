@@ -68,6 +68,16 @@ pub enum DiscussionMessage {
     Retry,
     /// The composer's text changed.
     Draft(String),
+    /// A markup key pressed over the composer's selection: its markers wrapped round it or taken out of it, the
+    /// selection's ends in bytes of the text the field shows.
+    Markup {
+        /// The markup the key stands for.
+        kind: chat::Markup,
+        /// Where the selection was started from.
+        anchor: usize,
+        /// Where the caret is, before the anchor for a selection taken backwards.
+        focus: usize,
+    },
     /// Send what the composer holds.
     Send,
     /// A send was answered, or why not.

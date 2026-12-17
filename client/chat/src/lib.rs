@@ -29,7 +29,7 @@ mod typed;
 pub use ansi::Ansi;
 pub use block::{Alert, Item, Line, MOST_LEVELS};
 pub use body::{Body, FlatRun, FlatStyle, MOST_JUMBO, Run, RunKind};
-pub use draft::{COUNT_SHOWN_WITHIN, Completion, Draft, EMOJI_QUERY_FROM, Query, Trigger};
+pub use draft::{COUNT_SHOWN_WITHIN, Completion, Draft, EMOJI_QUERY_FROM, Markup, Query, Trigger};
 pub use flow::{Around, Emoji, Flow, Ground, Look, Press, Span, Stamp, Tabled, TimeSaid, Veil};
 pub use heights::{Heights, Scroll, Window};
 pub use jiff::civil::{Date, DateTime};

@@ -94,6 +94,10 @@ pub struct Composing {
     pub(crate) caret: Option<usize>,
     /// How often the composer moved the cursor itself.
     pub(crate) caret_moved: u64,
+    /// The selection the field is to draw, its anchor and caret in scalars of the draft; a markup key's press sets it.
+    pub(crate) sel: Option<(usize, usize)>,
+    /// How often the composer was told to draw a selection.
+    pub(crate) sel_moved: u64,
     /// How often the field was asked to take the keyboard (Reply pressed).
     pub(crate) focus_asked: u64,
     /// The chooser's selected choice.

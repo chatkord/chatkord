@@ -130,6 +130,9 @@ impl Place {
         // The composer's own, which reach its draft wherever the channel is open.
         match message {
             DiscussionMessage::Draft(text) => self.drafted(&compose, text, grants.holds(Grant::SendMessage), at.now),
+            DiscussionMessage::Markup { kind, anchor, focus } => {
+                self.wrapped(&compose, kind, (anchor, focus), grants.holds(Grant::SendMessage), at.now)
+            }
             DiscussionMessage::Caret(caret) => {
                 let composing = &mut self.held.entry(compose).or_default().composing;
                 composing.caret = Some(caret);
@@ -379,6 +382,7 @@ impl Place {
             | DiscussionMessage::Sent { .. }
             | DiscussionMessage::Typing { .. }
             | DiscussionMessage::Draft(_)
+            | DiscussionMessage::Markup { .. }
             | DiscussionMessage::Caret(_)
             | DiscussionMessage::ChooseNext
             | DiscussionMessage::ChoosePrevious

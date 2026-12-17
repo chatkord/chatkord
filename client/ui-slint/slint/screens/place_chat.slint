@@ -24,7 +24,7 @@ import { TextField } from "../components/text_field.slint";
 import { Elevation, Surface } from "../components/panel.slint";
 import { Popover } from "../components/popover.slint";
 import { StatusSlate, SlateMark } from "../components/place/status_slate.slint";
-import { ComposerField } from "../components/place/composer_field.slint";
+import { ComposerField, MarkupKind } from "../components/place/composer_field.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { RowList } from "../components/row_list.slint";
 import { SectionHeading } from "../components/forms/form_row.slint";
@@ -251,6 +251,11 @@ export struct ComposerView {
     caret: int,
     /// Counts the model's moves of the caret.
     caret-moved: int,
+    /// The selection the model draws, its anchor and caret in bytes of the text; a markup key's press sets it.
+    sel-anchor: int,
+    sel-focus: int,
+    /// Counts the model's asks for the selection to be drawn.
+    sel-moved: int,
     /// Counts the model's asks for the keyboard.
     focus-asked: int,
     /// The reply being written.
@@ -620,6 +625,8 @@ export global Chat {
     callback viewer-save(slot: DiscussionSlot);
     callback viewer-close(slot: DiscussionSlot);
     callback viewer-step(slot: DiscussionSlot, previous: bool);
+    /// A markup key pressed over the composer's selection: the markers the model wraps round it or takes out of it.
+    callback markup(slot: DiscussionSlot, kind: MarkupKind, anchor: int, focus: int);
 }
 
 /// A pane's header: the way back, the title and its buttons.
@@ -1674,6 +1681,9 @@ component Bottom inherits VerticalLayout {
                     label: composer.placeholder;
                     caret: composer.caret;
                     caret-moved: composer.caret-moved;
+                    sel-anchor: composer.sel-anchor;
+                    sel-focus: composer.sel-focus;
+                    sel-moved: composer.sel-moved;
                     focus-asked: composer.focus-asked;
                     choosing: composer.choosing;
                     horizontal-stretch: 1;
@@ -1682,6 +1692,9 @@ component Bottom inherits VerticalLayout {
                     }
                     moved(text, offset) => {
                         Chat.caret(slot, text, offset);
+                    }
+                    markup(kind, anchor, focus) => {
+                        Chat.markup(slot, kind, anchor, focus);
                     }
                     submitted => {
                         Chat.send(slot);

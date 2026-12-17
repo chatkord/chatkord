@@ -16,6 +16,80 @@ pub const COUNT_SHOWN_WITHIN: usize = 200;
 /// How many characters after `:` start an emoji completion.
 pub const EMOJI_QUERY_FROM: usize = 2;
 
+/// A message's markup a key wraps: its markers, the same at either end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Markup {
+    /// `**` round the words.
+    Bold,
+    /// `*` round the words.
+    Italic,
+    /// `__` under the words.
+    Underline,
+    /// `~~` struck through the words.
+    Strike,
+}
+
+impl Markup {
+    /// Its markers, opening and closing.
+    pub const fn markers(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Bold => ("**", "**"),
+            Self::Italic => ("*", "*"),
+            Self::Underline => ("__", "__"),
+            Self::Strike => ("~~", "~~"),
+        }
+    }
+
+    /// Whether a run of so many asterisks holds this markup, for a markup whose marker is the asterisk's: a run of
+    /// two or more holds bold, an odd run italic, so `***` holds both.
+    fn held_by_asterisks(self) -> Option<fn(usize) -> bool> {
+        match self {
+            Self::Bold => Some(|run| run >= 2),
+            Self::Italic => Some(|run| run % 2 == 1),
+            Self::Underline | Self::Strike => None,
+        }
+    }
+}
+
+/// Where a markup's markers sit about the words a key is pressed over.
+enum Wrap {
+    /// Inside the words' ends.
+    Inside,
+    /// Just outside them.
+    Flank,
+    /// Neither.
+    Bare,
+}
+
+impl Wrap {
+    /// Where the markers of `kind` sit about `chars[start..end]`, a non-empty range within them.
+    fn of(chars: &[char], start: usize, end: usize, kind: Markup) -> Self {
+        let (opening, closing) = kind.markers();
+        let (open, close) = (opening.chars().count(), closing.chars().count());
+        if let Some(held) = kind.held_by_asterisks() {
+            let ahead = |at: usize| chars[at..].iter().take_while(|c| **c == '*').count();
+            let behind = |at: usize| chars[..at].iter().rev().take_while(|c| **c == '*').count();
+            let (leading, trailing) = (ahead(start), behind(end));
+            return if held(leading) && held(trailing) && end - start >= leading + trailing {
+                Self::Inside
+            } else if held(behind(start)) && held(ahead(end)) {
+                Self::Flank
+            } else {
+                Self::Bare
+            };
+        }
+        let is =
+            |at: Range<usize>, marker: &str| chars.get(at).is_some_and(|got| got.iter().copied().eq(marker.chars()));
+        if end - start >= open + close && is(start..start + open, opening) && is(end - close..end, closing) {
+            Self::Inside
+        } else if start >= open && is(start - open..start, opening) && is(end..end + close, closing) {
+            Self::Flank
+        } else {
+            Self::Bare
+        }
+    }
+}
+
 /// A message being written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Draft {
@@ -138,6 +212,65 @@ impl Draft {
         };
         self.marks = moved(&self.marks, at..at + removed, inserted);
         self.text = text;
+    }
+
+    /// What a markup key's press makes of the draft's marked range, from `anchor` to `focus`: the markers wrapped
+    /// round it, or taken out of it when they already sit inside its ends or just outside them. The selection after,
+    /// anchor and focus in scalars of the new text, in its direction; nothing and `None` for an empty range, clamped
+    /// to the text's length.
+    pub fn markup(&mut self, kind: Markup, anchor: usize, focus: usize) -> Option<(usize, usize)> {
+        let (opening, closing) = kind.markers();
+        let (open, close) = (opening.chars().count(), closing.chars().count());
+        let chars: Vec<char> = self.text.chars().collect();
+        let (anchor, focus) = (anchor.min(chars.len()), focus.min(chars.len()));
+        let (start, end) = (anchor.min(focus), anchor.max(focus));
+        if start == end {
+            return None;
+        }
+        let (kept, marks, (start, end)) = match Wrap::of(&chars, start, end, kind) {
+            Wrap::Inside => {
+                // The markers sit inside the selection's ends: taken out, the words between them stand.
+                let first = start..start + open;
+                let second = end - close - open..end - open;
+                (
+                    [chars[..start].to_vec(), chars[start + open..end - close].to_vec(), chars[end..].to_vec()]
+                        .concat(),
+                    moved(&moved(&self.marks, first, 0), second, 0),
+                    (start, end - open - close),
+                )
+            }
+            Wrap::Flank => {
+                // The markers sit just outside it: taken out, the words keep their place.
+                let first = start - open..start;
+                let second = end - open..end + close - open;
+                (
+                    [chars[..start - open].to_vec(), chars[start..end].to_vec(), chars[end + close..].to_vec()]
+                        .concat(),
+                    moved(&moved(&self.marks, first, 0), second, 0),
+                    (start - open, end - open),
+                )
+            }
+            Wrap::Bare => {
+                // No markers on the words: the markers go round them.
+                let first = start..start;
+                let second = end + open..end + open;
+                (
+                    [
+                        chars[..start].to_vec(),
+                        opening.chars().collect(),
+                        chars[start..end].to_vec(),
+                        closing.chars().collect(),
+                        chars[end..].to_vec(),
+                    ]
+                    .concat(),
+                    moved(&moved(&self.marks, first, open), second, close),
+                    (start + open, end + open),
+                )
+            }
+        };
+        self.text = kept.into_iter().collect();
+        self.marks = marks;
+        Some(if anchor > focus { (end, start) } else { (start, end) })
     }
 
     /// The completion being typed with the cursor at the draft's end.
@@ -476,5 +609,63 @@ mod tests {
         assert!(draft.send(Carries::Nothing, |_| Vec::new()).unwrap().marks().is_empty());
         let draft = marked("@Ada `x`", 0..4);
         assert_eq!(draft.send(Carries::Nothing, |_| Vec::new()).unwrap().marks().len(), 1);
+    }
+
+    #[test]
+    fn the_markup_keys_wrap_the_marked_range_and_take_it_out_again() {
+        let mut draft = Draft::new("hello world");
+        assert_eq!(draft.markup(Markup::Bold, 0, 5), Some((2, 7)), "the markers go round it");
+        assert_eq!(draft.text(), "**hello** world");
+        assert_eq!(draft.markup(Markup::Bold, 2, 7), Some((0, 5)), "the markers just outside come out");
+        assert_eq!(draft.text(), "hello world");
+        let mut draft = Draft::new("**hello** world");
+        assert_eq!(draft.markup(Markup::Bold, 0, 9), Some((0, 5)), "the markers inside the ends come out");
+        assert_eq!(draft.text(), "hello world");
+        let mut draft = Draft::new("hello");
+        assert_eq!(draft.markup(Markup::Italic, 5, 0), Some((6, 1)), "a range taken backwards stays backwards");
+        assert_eq!(draft.text(), "*hello*");
+        assert_eq!(draft.markup(Markup::Italic, 6, 1), Some((5, 0)), "and comes out backwards");
+        assert_eq!(draft.text(), "hello");
+    }
+
+    #[test]
+    fn a_run_of_asterisks_says_which_markup_it_holds() {
+        let wrapped = |text: &str, kind: Markup, start: usize, end: usize| {
+            let mut draft = Draft::new(text);
+            let selection = draft.markup(kind, start, end);
+            (draft.text().to_owned(), selection)
+        };
+        assert_eq!(
+            wrapped("**hello**", Markup::Italic, 0, 9),
+            ("***hello***".into(), Some((1, 10))),
+            "two asterisks are bold, not italic: italic goes round"
+        );
+        assert_eq!(
+            wrapped("**hello**", Markup::Italic, 2, 7),
+            ("***hello***".into(), Some((3, 8))),
+            "nor italic just outside"
+        );
+        assert_eq!(wrapped("***hello***", Markup::Italic, 0, 11), ("**hello**".into(), Some((0, 9))), "three hold it");
+        assert_eq!(wrapped("***hello***", Markup::Bold, 3, 8), ("*hello*".into(), Some((1, 6))), "and bold");
+        assert_eq!(wrapped("*hello*", Markup::Bold, 1, 6), ("***hello***".into(), Some((3, 8))), "one is no bold");
+        assert_eq!(wrapped("**", Markup::Bold, 0, 2), ("******".into(), Some((2, 4))), "markers alone are words");
+    }
+
+    #[test]
+    fn the_markup_keys_leave_an_empty_or_past_range_alone() {
+        let mut draft = Draft::new("hello");
+        assert_eq!(draft.markup(Markup::Bold, 3, 3), None, "an empty range is no wrap");
+        assert_eq!(draft.markup(Markup::Bold, 9, 20), None, "past the text, clamped to nothing");
+        assert_eq!(draft.text(), "hello");
+    }
+
+    #[test]
+    fn wrapping_moves_the_marks_with_the_words() {
+        let mut draft = marked("hello world", 6..11);
+        assert_eq!(draft.markup(Markup::Bold, 0, 5), Some((2, 7)));
+        assert_eq!(ranges(&draft), vec![10..15], "the mark after the wrapped words moves with them");
+        let mut draft = marked("@Ada hi", 0..4);
+        assert_eq!(draft.markup(Markup::Bold, 5, 7), Some((7, 9)), "a range after the mark");
+        assert_eq!(ranges(&draft), vec![0..4], "a mark before the wrap stays");
     }
 }

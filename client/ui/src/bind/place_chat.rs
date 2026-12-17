@@ -13,9 +13,9 @@ use crate::flow;
 use crate::picture::Painted;
 use crate::{
     AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, DiscussionSlot,
-    DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MessageRowView, PendingKind,
-    PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow, ToolKind,
-    ViewerView,
+    DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MarkupKind, MessageRowView,
+    PendingKind, PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow,
+    ToolKind, ViewerView,
 };
 use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, SkinTone, TONES};
@@ -1178,6 +1178,9 @@ fn composer(
         placeholder: said(&named),
         caret: bytes_of(text, composing.and_then(screens::Composing::caret).unwrap_or_else(|| text.chars().count())),
         caret_moved: composing.map_or(0, |composing| counter(composing.caret_moved())),
+        sel_anchor: composing.and_then(screens::Composing::sel).map_or(0, |(anchor, _)| bytes_of(text, anchor)),
+        sel_focus: composing.and_then(screens::Composing::sel).map_or(0, |(_, focus)| bytes_of(text, focus)),
+        sel_moved: composing.map_or(0, |composing| counter(composing.sel_moved())),
         focus_asked: composing.map_or(0, |composing| counter(composing.focus_asked())),
         reply,
         files: ModelRc::from(hold.files.clone()),
@@ -1827,5 +1830,24 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     global.on_viewer_step(move |slot, previous| {
         let step = if previous { Step::Previous } else { Step::Next };
         said_in(&sent, &kept, slot, DiscussionMessage::StepViewer(step));
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_markup(move |slot, kind, anchor, focus| {
+        let kind = match kind {
+            MarkupKind::Bold => screens::chat::Markup::Bold,
+            MarkupKind::Italic => screens::chat::Markup::Italic,
+            MarkupKind::Underline => screens::chat::Markup::Underline,
+            MarkupKind::Strike => screens::chat::Markup::Strike,
+        };
+        said_in(
+            &sent,
+            &kept,
+            slot,
+            DiscussionMessage::Markup {
+                kind,
+                anchor: usize::try_from(anchor).unwrap_or_default(),
+                focus: usize::try_from(focus).unwrap_or_default(),
+            },
+        );
     });
 }

@@ -232,6 +232,17 @@ impl Composing {
         self.caret_moved
     }
 
+    /// The selection the field is to draw, its anchor and caret in scalars of the draft; a markup key's press sets it.
+    pub fn sel(&self) -> Option<(usize, usize)> {
+        self.sel
+    }
+
+    /// How many times the composer was told to draw a selection; the front end draws [`Composing::sel`] each time
+    /// this changes.
+    pub fn sel_moved(&self) -> u64 {
+        self.sel_moved
+    }
+
     /// How many times the field was asked to take the keyboard, as Reply asks; the front end gives it the keyboard
     /// each time this changes.
     pub fn focus_asked(&self) -> u64 {
@@ -513,12 +524,41 @@ impl Place {
     /// The composer's text changed: its marks follow the edit, and the server is told this account is writing, at
     /// most once every [`TYPING_EVERY`], where the composer has a timeline to be writing in.
     pub(super) fn drafted(&mut self, compose: &Compose, text: String, may_send: bool, now: Instant) -> Vec<Ask> {
-        let held = self.held.entry(compose.clone()).or_default();
-        let composing = &mut held.composing;
+        let composing = &mut self.held.entry(compose.clone()).or_default().composing;
         if composing.draft.text() == text {
             return Vec::new();
         }
         composing.draft.edit(text);
+        self.redrafted(compose, may_send, now)
+    }
+
+    /// A markup key pressed over the composer's selection, its anchor and focus in the field's bytes of the text,
+    /// which are the draft's own: the draft's markers go round it or out of it, an edit like any other, and the field
+    /// draws the selection after it in its direction.
+    pub(super) fn wrapped(
+        &mut self,
+        compose: &Compose,
+        kind: chat::Markup,
+        (anchor, focus): (usize, usize),
+        may_send: bool,
+        now: Instant,
+    ) -> Vec<Ask> {
+        let composing = &mut self.held.entry(compose.clone()).or_default().composing;
+        let text = composing.draft.text();
+        let scalars = |byte: usize| text.char_indices().take_while(|(i, _)| *i < byte).count();
+        let Some(selection) = composing.draft.markup(kind, scalars(anchor), scalars(focus)) else {
+            return Vec::new();
+        };
+        composing.sel = Some(selection);
+        composing.sel_moved += 1;
+        self.redrafted(compose, may_send, now)
+    }
+
+    /// What follows any change to the draft's text: an unanswered send of the old text is a new send, the chooser
+    /// starts again, and typing is told at most once every [`TYPING_EVERY`].
+    fn redrafted(&mut self, compose: &Compose, may_send: bool, now: Instant) -> Vec<Ask> {
+        let held = self.held.entry(compose.clone()).or_default();
+        let composing = &mut held.composing;
         composing.nonce = None;
         composing.caret = None;
         composing.selected = 0;
@@ -560,7 +600,7 @@ mod tests {
     use crate::harness::{ADA, Clock, chatting, discussion, general_compose, member, standing, tell};
     use crate::place::{self, AttachState, Choice, DiscussionMessage};
     use proto::files::{FileKind, FileRefusal};
-    use proto::rules::{AltText, Cover, Grant};
+    use proto::rules::{AltText, Cover, Grant, TYPING_EVERY};
     use std::time::{Duration, Instant};
     use words::Sentence;
 
@@ -743,6 +783,22 @@ mod tests {
     }
 
     #[test]
+    fn a_markup_key_tells_typing_as_any_edit_does() {
+        let mut clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        tell(&mut window, &clock, owls, discussion(DiscussionMessage::Draft("hello".into())));
+        clock.pass(TYPING_EVERY);
+        let todo = tell(
+            &mut window,
+            &clock,
+            owls,
+            discussion(DiscussionMessage::Markup { kind: chat::Markup::Bold, anchor: 0, focus: 5 }),
+        );
+        let told = todo.iter().filter(|done| matches!(done, crate::Ask::At(_, place::Ask::Typing { .. }))).count();
+        assert_eq!(told, 1, "the wrap changed the draft");
+    }
+
+    #[test]
     fn a_mark_of_a_channel_the_reader_cannot_see_opens_nothing() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = chatting(&clock);
@@ -771,6 +827,32 @@ mod tests {
             })
             .collect();
         assert_eq!(offered, [("general", None), ("Lounge", None)], "offered, none left out");
+    }
+
+    #[test]
+    fn a_markup_key_wraps_the_draft_and_the_field_draws_the_selection_after() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = chatting(&clock);
+        tell(&mut window, &clock, owls, discussion(DiscussionMessage::Draft("hello world".into())));
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            discussion(DiscussionMessage::Markup { kind: chat::Markup::Bold, anchor: 0, focus: 5 }),
+        );
+        let composing = window.places()[0].composing(&general_compose()).expect("a composer");
+        assert_eq!(composing.draft.text(), "**hello** world", "the markers went round the marked words");
+        assert_eq!(composing.sel(), Some((2, 7)), "the selection follows the markers");
+        assert_eq!(composing.sel_moved(), 1, "the field is told once");
+        tell(
+            &mut window,
+            &clock,
+            owls,
+            discussion(DiscussionMessage::Markup { kind: chat::Markup::Bold, anchor: 2, focus: 7 }),
+        );
+        let composing = window.places()[0].composing(&general_compose()).expect("a composer");
+        assert_eq!(composing.draft.text(), "hello world", "the markers just outside came out");
+        assert_eq!(composing.sel(), Some((0, 5)));
     }
 
     #[test]

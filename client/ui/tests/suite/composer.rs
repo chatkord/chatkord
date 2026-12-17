@@ -222,3 +222,10 @@ fn the_composer_box_is_58_and_48_on_mobile() {
     let box_and_room = 2.0 * design::COMPOSER_PAD_Y + design::HIT_TARGET + 2.0 * design::FOOTER_INSET;
     assert!((bottom.size.height - box_and_room).abs() < 0.5, "the box and the room round it: {:?}", bottom.size);
 }
+
+/// The composer's box as the canvas draws it: its inset ground, its 8 round and the ring round it, in both schemes.
+#[test]
+fn the_composer_box_is_the_reference() {
+    let (mut drawn, _owls) = chatting();
+    crate::common::part_both(&mut drawn, &ui::headless::Part::component("Bottom"), "chat-composer");
+}

@@ -1503,7 +1503,7 @@ component Bottom inherits VerticalLayout {
         // Sized by its words: a bare rectangle would take all the room the list leaves.
         height: gone-words.preferred-height + 2 * Size.space-m;
         background: Colors.surface-inset;
-        border-radius: Size.radius-m;
+        border-radius: Size.radius-l;
         border-width: Size.border-width;
         border-color: Colors.border-subtle;
         gone-words := Label {
@@ -1518,8 +1518,8 @@ component Bottom inherits VerticalLayout {
         }
     }
     if composer.writable: Rectangle {
-        background: Colors.surface-base;
-        border-radius: Size.radius-m;
+        background: Colors.surface-inset;
+        border-radius: Size.radius-l;
         border-width: Size.border-width;
         border-color: Colors.border-subtle;
         VerticalLayout {
@@ -1530,8 +1530,8 @@ component Bottom inherits VerticalLayout {
                 Rectangle {
                     height: Size.reply-bar-height;
                     background: Colors.surface-raised;
-                    border-top-left-radius: Size.radius-m - Size.border-width;
-                    border-top-right-radius: Size.radius-m - Size.border-width;
+                    border-top-left-radius: Size.radius-l - Size.border-width;
+                    border-top-right-radius: Size.radius-l - Size.border-width;
                     HorizontalLayout {
                         padding-left: Size.space-m;
                         padding-right: Size.space-xs;

@@ -9,9 +9,9 @@ use proto::files::FileId;
 use proto::rules::Colour;
 use proto::status::Shown;
 use screens::{
-    PersonFrom, PlaceId, PlaceMessage, ROSTER_BOTTOM, ROSTER_HEADING, ROSTER_HEADING_ABOVE, ROSTER_HEADING_BELOW,
-    ROSTER_ROW, ROSTER_SIDE, ROSTER_SPACING, ROSTER_TOP, RosterGroup, RosterLine, RosterMessage, StatusWord, Window,
-    WindowMessage,
+    PersonFrom, PlaceId, PlaceMessage, ROSTER_BOTTOM, ROSTER_BUTTON, ROSTER_HEADING, ROSTER_HEADING_ABOVE,
+    ROSTER_HEADING_BELOW, ROSTER_ROW, ROSTER_SIDE, ROSTER_SPACING, ROSTER_TOP, RosterGroup, RosterLine, RosterMessage,
+    StatusWord, Window, WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -53,6 +53,7 @@ enum Facts {
         picture: Option<FileId>,
         role_colour: Option<Colour>,
         owner: bool,
+        faint: bool,
     },
 }
 
@@ -61,7 +62,7 @@ impl Facts {
         match (self, line) {
             (Facts::Heading(group, members), RosterLine::Heading(now, count)) => group == now && members == count,
             (
-                Facts::Member { user_id, name, colour, presence, picture, role_colour, owner },
+                Facts::Member { user_id, name, colour, presence, picture, role_colour, owner, faint },
                 RosterLine::Member(row),
             ) => {
                 user_id == row.user_id
@@ -71,6 +72,7 @@ impl Facts {
                     && *picture == row.picture
                     && *role_colour == row.role_colour
                     && *owner == row.owner
+                    && *faint == row.faint
             }
             _ => false,
         }
@@ -87,6 +89,7 @@ impl Facts {
                 picture: row.picture,
                 role_colour: row.role_colour,
                 owner: row.owner,
+                faint: row.faint,
             },
         }
     }
@@ -124,7 +127,7 @@ pub(super) fn build(
                 heading: true,
                 text: said(words.say(&heading)),
                 face: crate::FaceView::default(),
-                offline: false,
+                faint: false,
                 label: said(words.say(&heading)),
                 who: SharedString::default(),
                 name_colour: slint::Color::default(),
@@ -139,11 +142,12 @@ pub(super) fn build(
             let offline = status == StatusWord::Offline;
             let mut pictures = held.pictures.borrow_mut();
             let mark = pictures.mark();
+            // The row is dimmed as a whole where it is faint, so the picture never dims itself as well.
             let avatar = person_avatar(
                 member.name,
                 Colouring::Called(member.colour),
                 member.picture,
-                offline,
+                false,
                 palette,
                 &mut pictures,
             );
@@ -153,7 +157,7 @@ pub(super) fn build(
                 heading: false,
                 text: said(member.name),
                 face: face(avatar, (!offline).then_some(status)),
-                offline,
+                faint: member.faint,
                 label: said(member.name),
                 who: said(member.user_id.as_str()),
                 name_colour: ink.unwrap_or_default(),
@@ -216,6 +220,7 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
                 hide: phrase(words, Phrase::CloseMembers),
                 lines: ModelRc::from(kept.model.clone()),
                 row: ROSTER_ROW * zoom,
+                button: ROSTER_BUTTON * zoom,
                 heading: ROSTER_HEADING * zoom,
                 heading_above: ROSTER_HEADING_ABOVE * zoom,
                 heading_below: ROSTER_HEADING_BELOW * zoom,

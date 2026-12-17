@@ -8,7 +8,6 @@ import { Label } from "../components/label.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 import { PersonRow } from "../components/person_row.slint";
 import { GroupHeading } from "../components/section_heading.slint";
-import { RowDensity } from "../components/list_row.slint";
 import { Opens } from "../components/opens.slint";
 import { ListView } from "../components/list_view.slint";
 import { FaceView } from "../components/place/person_face.slint";
@@ -22,8 +21,8 @@ export struct MemberLineView {
     text: string,
     /// The member's picture and status dot.
     face: FaceView,
-    /// Whether they are offline: faint.
-    offline: bool,
+    /// Whether their row is drawn faint: shown offline, and not the account itself.
+    faint: bool,
     /// What a screen reader says.
     label: string,
     /// Whose row it is, so their popover hangs beside it; empty for a heading.
@@ -46,8 +45,11 @@ export struct MembersView {
     hide: string,
     /// Every line, of which Slint builds those in and round the view.
     lines: [MemberLineView],
-    /// A member row's height.
+    /// A member's line's height.
     row: length,
+    /// The height of a member's row within their line, centred in it: what the pointer's hover and an open popover
+    /// fill.
+    button: length,
     /// A heading's height.
     heading: length,
     /// The room over a heading's words.
@@ -82,6 +84,8 @@ export component MemberLine inherits VerticalLayout {
     in property <MemberLineView> line;
     /// Its place among the lines, by which a press opens the member.
     in property <int> index;
+    /// A member's row's height within the line: the row's own, or the whole line where a finger presses it.
+    in property <length> button: Members.view.button;
     height: (line.heading ? Members.view.heading : Members.view.row) + self.padding-top + self.padding-bottom;
     padding-top: index == 0 ? Members.view.top : 0;
     padding-bottom: index == Members.view.lines.length - 1 ? Members.view.bottom : Members.view.gap;
@@ -91,9 +95,10 @@ export component MemberLine inherits VerticalLayout {
         height: line.heading ? Members.view.heading : Members.view.row;
         padding-top: line.heading ? Members.view.heading-above : 0;
         padding-left: line.heading ? Size.space-s : 0;
-        alignment: start;
+        alignment: line.heading ? LayoutAlignment.start : LayoutAlignment.center;
         if line.heading: GroupHeading {
             text: line.text;
+            look: Type.member-heading;
         }
         // Their popover hangs from the row's top left, a gap out from it.
         if !line.heading: Rectangle {
@@ -106,17 +111,19 @@ export component MemberLine inherits VerticalLayout {
             }
         }
         if !line.heading: PersonRow {
-            kind: line.offline ? RowKind.quiet : RowKind.plain;
+            kind: RowKind.plain;
             label: line.label;
             // Their popover or menu is open from this row.
             opens: Menus.spot.origin == MenuOrigin.members && Menus.spot.who == line.who
                 && (Menus.person.open || Menus.sheet.open) ? Opens.open : Opens.shut;
-            density: RowDensity.roomy;
+            row-height: root.button;
+            gap: Size.members-row-gap;
+            dim: line.faint && !self.hovered && self.opens != Opens.open ? Size.members-dim : 1;
+            name-look: Type.member-row-name;
             person: line.face;
             picture: AvatarSize.m;
             name: line.text;
-            name-tone: line.coloured ? line.name-colour
-                : line.offline ? Colors.content-muted : Colors.content-primary;
+            name-tone: line.coloured ? line.name-colour : Colors.content-primary;
             crowned: line.owner;
             crown-tip: line.crown-tip;
             clicked => {

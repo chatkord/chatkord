@@ -455,6 +455,8 @@ listed! {
         CaptionStrong,
         /// The heading over a group of a list of pages or of people.
         Section,
+        /// The members column's heading over Online and Offline: 14 on a line of 16, 600.
+        MemberHeading,
         /// A field's name, above it.
         Label,
         /// A line smaller than the body: an error under a field, a footer, a menu's item.
@@ -509,6 +511,8 @@ listed! {
         TabTitle,
         /// A person's name on a list's row.
         MemberName,
+        /// A member's name in the members column's row: 16 on a line of 20, 500.
+        MemberRowName,
         /// The initials in the smallest picture, a dot beside a name.
         Pip,
         /// The initials on a person's tile in a call.
@@ -692,6 +696,7 @@ impl TypeStyle {
             | TypeStyle::CardAction
             | TypeStyle::HeaderTopic => 13.0,
             TypeStyle::Section
+            | TypeStyle::MemberHeading
             | TypeStyle::RowTitle
             | TypeStyle::RowNote
             | TypeStyle::SectionNote
@@ -731,6 +736,7 @@ impl TypeStyle {
             | TypeStyle::PanelTitle
             | TypeStyle::Message
             | TypeStyle::Author
+            | TypeStyle::MemberRowName
             | TypeStyle::HomeName
             | TypeStyle::SheetUsername
             | TypeStyle::SheetAction
@@ -752,6 +758,7 @@ impl TypeStyle {
         match self {
             TypeStyle::Caption
             | TypeStyle::CaptionStrong
+            | TypeStyle::MemberHeading
             | TypeStyle::MonoCaption
             | TypeStyle::Muted
             | TypeStyle::QuickKey
@@ -823,7 +830,8 @@ impl TypeStyle {
             | TypeStyle::BodyStrong
             | TypeStyle::PanelTitle
             | TypeStyle::RowTitle
-            | TypeStyle::RowNote => 20.0,
+            | TypeStyle::RowNote
+            | TypeStyle::MemberRowName => 20.0,
             TypeStyle::Message
             | TypeStyle::Author
             | TypeStyle::Stamp
@@ -896,6 +904,7 @@ impl TypeStyle {
             | TypeStyle::QuickAction
             | TypeStyle::SheetTab
             | TypeStyle::SheetPerson
+            | TypeStyle::MemberRowName
             | TypeStyle::ListTitle => Weight::Medium,
             TypeStyle::CaptionStrong
             | TypeStyle::SmallStrong
@@ -904,6 +913,7 @@ impl TypeStyle {
             | TypeStyle::PageHeader
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Section
+            | TypeStyle::MemberHeading
             | TypeStyle::DialogTitle
             | TypeStyle::Toast
             | TypeStyle::ToastMobile
@@ -969,10 +979,12 @@ impl TypeStyle {
             TypeStyle::Mono | TypeStyle::MonoRow | TypeStyle::MonoCaption => Face::Mono,
             TypeStyle::Message
             | TypeStyle::Author
+            | TypeStyle::MemberRowName
             | TypeStyle::Stamp
             | TypeStyle::Caption
             | TypeStyle::CaptionStrong
             | TypeStyle::Section
+            | TypeStyle::MemberHeading
             | TypeStyle::Label
             | TypeStyle::Small
             | TypeStyle::SmallStrong
@@ -1209,8 +1221,12 @@ mod tests {
                 .map(Space::px);
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
-            // A dialog's title, a key's cap and a badge's word (`line-height: 1`) tighter than the rest.
-            if !matches!(style, TypeStyle::DialogTitle | TypeStyle::KeyCap | TypeStyle::Badge) {
+            // A dialog's title, a key's cap, a badge's word (`line-height: 1`) and the members column's heading,
+            // 14 on 16 as its list draws it, tighter than the rest.
+            if !matches!(
+                style,
+                TypeStyle::DialogTitle | TypeStyle::KeyCap | TypeStyle::Badge | TypeStyle::MemberHeading
+            ) {
                 assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             }
             if !matches!(style, TypeStyle::Display | TypeStyle::DisplayLarge | TypeStyle::ProfileInitials) {
@@ -1483,6 +1499,11 @@ crate::sized! {
     pub const HEADER_TOPIC_FADE: f32 = 40.0;
     /// The members column beside the content: fixed width.
     pub const MEMBERS_WIDTH: f32 = 264.0;
+    /// The room between a member's picture and their name in the members column's row.
+    pub const MEMBERS_ROW_GAP: f32 = 10.0;
+    /// An offline member's row in the members column, drawn at this while the pointer is off it and nothing it opens
+    /// is open; the account's own row is never dimmed.
+    pub const MEMBERS_DIM: f32 = 0.3;
     /// The search's results beside the content, in the members column's place.
     pub const SEARCH_RESULTS_WIDTH: f32 = 420.0;
     /// A field that sits at the end of a setting's row, as the Do not disturb choice does.
@@ -2107,7 +2128,8 @@ crate::sized! {
     pub const OWNER_CROWN_DROP: f32 = 1.4;
     /// The room between a message and the "(edited)" mark after it.
     pub const EDITED_GAP: f32 = 1.0;
-    /// How faint a member who is offline is drawn in the members column.
+    /// How faint an offline person's picture is drawn on a list whose row is not dimmed as a whole, and a pane's faint
+    /// row.
     pub const OFFLINE_DIM: f32 = 0.5;
     /// The dot that says a person's status beside a word, in their popover and the status menu; on a picture it is
     /// [`AvatarSize::presence`]'s, by the picture's size.

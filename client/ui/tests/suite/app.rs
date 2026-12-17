@@ -5550,6 +5550,72 @@ fn a_member_row_says_it_opened() {
     assert_eq!(row(&drawn).element.accessible_expanded(), Some(true), "the row, open");
 }
 
+/// The members column: 264 wide, four of room over its first line, a heading 32 tall with its words twelve down, and
+/// each member a line 44 tall holding their row 40 tall at its middle, the offline one among them.
+#[test]
+fn the_members_column_is_drawn_as_the_canvas_has_it() {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::people_listed(&mut window, &clock, id);
+    let drawn = shown(window);
+    let column = control(&drawn, AccessibleRole::Groupbox, &word(Phrase::Members));
+    assert!((column.size.width - 264.0).abs() < 1.0, "the column 264 wide: {:?}", column.size);
+    let list = control(&drawn, MENU, &word(Phrase::Members));
+    let rows = ["Ada", "Bo", "grace", "mira"].map(|name| control(&drawn, ITEM, name));
+    for row in &rows {
+        assert!((row.size.height - 40.0).abs() < 1.0, "a row 40 tall: {:?}", row.size);
+    }
+    let heading = control(&drawn, TEXT, &WORDS.say(&Sentence::MembersOnline(3)));
+    assert!(
+        (heading.at.y - list.at.y - 16.0).abs() < 1.0,
+        "the heading's words 4 + 12 down: {:?} {:?}",
+        list.at,
+        heading.at
+    );
+    let first = rows[0].at.y - list.at.y;
+    assert!((first - 38.0).abs() < 1.0, "the first row 4 + 32 + 2 down: {first}");
+    for pair in rows[..3].windows(2) {
+        let pitch = pair[1].at.y - pair[0].at.y;
+        assert!((pitch - 44.0).abs() < 1.0, "the rows 44 apart: {pitch}");
+    }
+    let offline = rows[3].at.y - rows[2].at.y;
+    assert!((offline - 76.0).abs() < 1.0, "the offline heading's 32 between two lines' 44: {offline}");
+}
+
+/// The faintest thing drawn in `row`'s box.
+fn faintest(drawn: &Drawn, row: &Found) -> f32 {
+    shown_elements(drawn)
+        .iter()
+        .filter(|found| found.inside(row))
+        .map(|found| found.element.computed_opacity())
+        .filter(|opacity| *opacity > 0.0)
+        .fold(1.0, f32::min)
+}
+
+/// An offline member's row is drawn at 0.3 as a whole, its picture no fainter, and whole while the pointer is on it or
+/// its popover is open; an online member's row is whole.
+#[test]
+fn an_offline_members_row_is_dimmed_once_and_whole_while_pointed_at_or_open() {
+    let clock = Clock(Instant::now());
+    let (mut window, id) = harness::chatting(&clock);
+    harness::people_listed(&mut window, &clock, id);
+    let mut drawn = shown(window);
+    let row = |drawn: &Drawn, name: &str| control(drawn, ITEM, name);
+    assert!((faintest(&drawn, &row(&drawn, "Bo")) - 1.0).abs() < 0.01, "an online row, whole");
+    let mira = row(&drawn, "mira");
+    assert!((faintest(&drawn, &mira) - 0.3).abs() < 0.01, "the offline row at 0.3: {}", faintest(&drawn, &mira));
+    hover(&drawn, mira.centre);
+    settle(&mut drawn);
+    assert!((faintest(&drawn, &row(&drawn, "mira")) - 1.0).abs() < 0.01, "whole under the pointer");
+    crate::common::pointer_gone(&mut drawn);
+    assert!((faintest(&drawn, &row(&drawn, "mira")) - 0.3).abs() < 0.01, "faint again once it leaves");
+    go(&mut drawn, WindowMessage::Person(id, harness::member("mira"), screens::PersonFrom::Members));
+    crate::common::pointer_gone(&mut drawn);
+    let open = row(&drawn, "mira");
+    assert_eq!(open.element.accessible_expanded(), Some(true), "its popover open");
+    assert!((faintest(&drawn, &open) - 1.0).abs() < 0.01, "whole while its popover is open");
+}
+
 /// The channel header's Pins opens the pinned messages, and says whether they are open.
 #[test]
 fn pins_say_they_opened() {

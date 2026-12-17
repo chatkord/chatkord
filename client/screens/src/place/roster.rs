@@ -3,25 +3,28 @@
 //! so where each stands is arithmetic.
 
 use super::*;
-use design::{RowDensity, Space, TypeStyle};
+use design::{AvatarSize, RowDensity, Space, TypeStyle};
 use proto::status::Shown;
 
 /// The room above the column's first line.
 pub const ROSTER_TOP: f32 = Space::Xs.px();
 /// The room below its last line.
-pub const ROSTER_BOTTOM: f32 = Space::S.px();
+pub const ROSTER_BOTTOM: f32 = Space::L.px();
 /// The room either side of its lines.
 pub const ROSTER_SIDE: f32 = Space::S.px();
-/// The room between two lines, and between a line and a space standing for others.
-pub const ROSTER_SPACING: f32 = Space::Xxs.px();
+/// The room between two lines, and between a line and a space standing for others: none, each line holding its own.
+pub const ROSTER_SPACING: f32 = 0.0;
 /// The room above a group's heading's words.
-pub const ROSTER_HEADING_ABOVE: f32 = Space::M.px() + Space::Xxs.px();
+pub const ROSTER_HEADING_ABOVE: f32 = Space::M.px();
 /// The room below them.
 pub const ROSTER_HEADING_BELOW: f32 = Space::Xs.px();
-/// A group's heading, as tall as its words in [`TypeStyle::Section`] and the room round them.
-pub const ROSTER_HEADING: f32 = ROSTER_HEADING_ABOVE + TypeStyle::Section.line_height() + ROSTER_HEADING_BELOW;
-/// A member's row: a roomy one, which holds their picture with its status and a list row's room above and below it.
+/// A group's heading, as tall as its words in [`TypeStyle::MemberHeading`] and the room round them.
+pub const ROSTER_HEADING: f32 = ROSTER_HEADING_ABOVE + TypeStyle::MemberHeading.line_height() + ROSTER_HEADING_BELOW;
+/// A member's line, which holds their [`ROSTER_BUTTON`] centred.
 pub const ROSTER_ROW: f32 = RowDensity::Roomy.px();
+/// A member's row within their line, which the pointer's hover and their open popover fill: their picture with the
+/// room above and below it.
+pub const ROSTER_BUTTON: f32 = AvatarSize::M.px() + 2.0 * Space::Xs.px();
 
 /// The viewport's height until the column says it: tall, so the first screen is whole on any monitor.
 const FIRST_VIEWPORT: f32 = 2400.0;
@@ -61,6 +64,8 @@ pub struct RosterRow<'a> {
     pub role_colour: Option<proto::rules::Colour>,
     /// They hold the owner role, which the column marks with a crown.
     pub owner: bool,
+    /// Their row is drawn faint: they are shown offline and are not the account itself.
+    pub faint: bool,
 }
 
 /// One line of the column.
@@ -238,14 +243,16 @@ impl Place {
     /// `user_id`'s row of the column, while the directory knows them.
     fn roster_row<'a>(&'a self, user_id: &'a MemberId) -> Option<RosterRow<'a>> {
         let named = self.directory.person(user_id)?;
+        let presence = self.directory.presence(user_id);
         Some(RosterRow {
             user_id,
             name: &named.name,
             colour: colour_of(user_id, named.colour),
-            presence: self.directory.presence(user_id),
+            presence,
             picture: self.picture_of(user_id),
             role_colour: self.role_list().name_colour(&named.roles),
             owner: self.role_list().owns(&named.roles),
+            faint: presence == Shown::Offline && self.me() != Some(user_id),
         })
     }
 
@@ -361,6 +368,36 @@ mod tests {
             })
             .collect();
         assert_eq!(owners, [(ADA.to_owned(), true), ("bo".to_owned(), false)]);
+    }
+
+    #[test]
+    fn an_offline_members_row_is_faint_but_the_accounts_own_never() {
+        let clock = Clock(Instant::now());
+        let (mut window, owls) = crate::harness::holding(&clock, proto::rules::Grants::default());
+        let me = window.open().unwrap().me().cloned().unwrap();
+        let named = |name: &str| Named { name: name.into(), colour: None, roles: Vec::new(), picture: None };
+        let entries = vec![
+            (me.clone(), named("me"), Shown::Offline.into()),
+            (member("bo"), named("bo"), Shown::Online.into()),
+            (member("mira"), named("mira"), Shown::Offline.into()),
+            (member("zed"), named("zed"), Shown::Away.into()),
+        ];
+        let page = PeoplePage { entries, next: None, presence: 1 };
+        tell(&mut window, &clock, owls, place::Message::People(PeopleMessage::Page(Ok(page))));
+        let faint: Vec<_> = window
+            .open()
+            .unwrap()
+            .roster()
+            .lines
+            .iter()
+            .filter_map(|line| match line {
+                RosterLine::Member(row) => Some((row.name.to_owned(), row.faint)),
+                RosterLine::Heading(..) => None,
+            })
+            .collect();
+        let want =
+            [("bo", false), ("zed", false), ("me", false), ("mira", true)].map(|(name, faint)| (name.into(), faint));
+        assert_eq!(faint, want, "only another offline member is faint, the account offline among them");
     }
 
     #[test]

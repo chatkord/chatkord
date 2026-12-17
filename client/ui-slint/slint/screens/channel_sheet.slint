@@ -569,6 +569,8 @@ component SheetRows inherits Rectangle {
             if index > 0 && root.members && !root.people: MemberLine {
                 line: Members.view.lines[index - 1];
                 index: index - 1;
+                // A finger's target is the whole line.
+                button: Members.view.row;
             }
             if index > 0 && !root.members: VerticalLayout {
                 padding: Size.channel-sheet-side;

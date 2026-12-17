@@ -166,8 +166,8 @@ pub use place::{
     SearchMessage, SearchStage, Walk,
 };
 pub use place::{
-    ROSTER_BOTTOM, ROSTER_HEADING, ROSTER_HEADING_ABOVE, ROSTER_HEADING_BELOW, ROSTER_ROW, ROSTER_SIDE, ROSTER_SPACING,
-    ROSTER_TOP,
+    ROSTER_BOTTOM, ROSTER_BUTTON, ROSTER_HEADING, ROSTER_HEADING_ABOVE, ROSTER_HEADING_BELOW, ROSTER_ROW, ROSTER_SIDE,
+    ROSTER_SPACING, ROSTER_TOP,
 };
 pub use proof::{Leaving, Proof, Refused};
 pub use proto::rules::Place as RolePlace;

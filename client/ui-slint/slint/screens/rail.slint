@@ -883,14 +883,20 @@ export component RailRegion inherits Rectangle {
         }
     }
 
+    // The rail is shown down to the foot it keeps: the user panel over it is no scroll room, and the list is cut there.
     area := ScrollArea {
         fill-height: false;
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height - root.foot;
+        vertical-stretch: 0;
+        horizontal-stretch: 0;
         moved => {
             Rail.scrolled(self.scrolled / 1px / Zoom.factor);
         }
         VerticalLayout {
             padding-top: Size.rail-top-pad;
-            padding-bottom: root.foot;
             for item[index] in Rail.view.rows: RailRowItem {
                 item: item;
                 at: index;

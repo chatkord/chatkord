@@ -39,6 +39,6 @@ impl Window {
                 at
             })
             .collect();
-        new_pill::pills(&rows, scrolled, view, Reach::Nearest)
+        new_pill::pills(&rows, scrolled, view, Reach::Nearest, new_pill::Cut::Whole)
     }
 }

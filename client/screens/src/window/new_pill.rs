@@ -56,11 +56,27 @@ pub(super) enum Reach {
     Nearest,
 }
 
+/// What a list holds a row beyond its edge to need.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Cut {
+    /// Only a row wholly beyond an edge needs one: a row the edge still cuts shows enough of itself.
+    Whole,
+    /// A row the edge cuts needs one: the list ends at its edge and shows none of what lies past it.
+    Part,
+}
+
 /// The pills for the unread rows out of the view `scrolled` from the list's start and `view` high: at each edge a
-/// mention wins, else the row `reach` names. A row still partly in view is not out of it.
-pub(super) fn pills(rows: &[Placed], scrolled: f32, view: f32, reach: Reach) -> EdgePills {
-    let above = |row: &Placed| row.top + row.height <= scrolled;
-    let below = |row: &Placed| row.top >= scrolled + view;
+/// mention wins, else the row `reach` names. A row still partly in view is out of it only where `cut` says a
+/// row the edge cuts is.
+pub(super) fn pills(rows: &[Placed], scrolled: f32, view: f32, reach: Reach, cut: Cut) -> EdgePills {
+    let above = |row: &Placed| match cut {
+        Cut::Whole => row.top + row.height <= scrolled,
+        Cut::Part => row.top < scrolled,
+    };
+    let below = |row: &Placed| match cut {
+        Cut::Whole => row.top >= scrolled + view,
+        Cut::Part => row.top + row.height > scrolled + view,
+    };
     let chosen = |beyond: &dyn Fn(&Placed) -> bool, top_edge: bool| {
         let mut found: Vec<usize> = (0..rows.len()).filter(|at| rows[*at].unread && beyond(&rows[*at])).collect();
         // From the farthest row to the nearest.
@@ -95,13 +111,19 @@ mod tests {
     #[test]
     fn each_edge_has_its_own_pill_and_a_row_partly_in_view_is_not_out_of_it() {
         let rows = [row(4.0, true, false), row(58.0, false, false), row(500.0, true, false), row(554.0, true, false)];
-        let seen = pills(&rows, 100.0, 400.0, Reach::Nearest);
+        let seen = pills(&rows, 100.0, 400.0, Reach::Nearest, Cut::Whole);
         assert_eq!(seen.top.map(|pill| (pill.edge, pill.row)), Some((Edge::Top, 0)));
         assert_eq!(seen.bottom.map(|pill| (pill.edge, pill.row)), Some((Edge::Bottom, 2)));
         assert_eq!(seen.top.map(|pill| pill.scroll_to), Some(0.0), "never before the list's start");
         assert_eq!(seen.bottom.map(|pill| pill.scroll_to), Some(500.0 + 48.0 + NEW_PILL_CLEAR - 400.0));
-        assert_eq!(pills(&rows, 0.0, 120.0, Reach::Nearest).top, None, "a row partly in view is in view");
-        assert_eq!(pills(&rows, 0.0, 900.0, Reach::Nearest), EdgePills::default(), "everything is in view");
+        assert_eq!(pills(&rows, 0.0, 120.0, Reach::Nearest, Cut::Whole).top, None, "a row partly in view is in view");
+        assert_eq!(pills(&rows, 0.0, 900.0, Reach::Nearest, Cut::Whole), EdgePills::default(), "everything is in view");
+        // Where the list ends at its edge, a row the edge cuts is out of it at either edge.
+        let short = [row(4.0, true, false), row(58.0, true, false), row(112.0, true, false)];
+        assert_eq!(pills(&short, 0.0, 120.0, Reach::Nearest, Cut::Whole), EdgePills::default());
+        assert_eq!(pills(&short, 0.0, 120.0, Reach::Nearest, Cut::Part).bottom.map(|pill| pill.row), Some(2));
+        assert_eq!(pills(&short, 150.0, 400.0, Reach::Nearest, Cut::Whole).top.map(|pill| pill.row), Some(1));
+        assert_eq!(pills(&short, 150.0, 400.0, Reach::Nearest, Cut::Part).top.map(|pill| pill.row), Some(2));
     }
 
     #[test]
@@ -118,10 +140,26 @@ mod tests {
             row(762.0, true, false),
         ];
         let at = |pills: EdgePills| (pills.top.map(|pill| pill.row), pills.bottom.map(|pill| pill.row));
-        assert_eq!(at(pills(&rows, 260.0, 300.0, Reach::Nearest)), (Some(3), Some(6)), "the nearest mention");
-        assert_eq!(at(pills(&rows, 260.0, 300.0, Reach::Farthest)), (Some(2), Some(7)), "the farthest mention");
+        assert_eq!(
+            at(pills(&rows, 260.0, 300.0, Reach::Nearest, Cut::Whole)),
+            (Some(3), Some(6)),
+            "the nearest mention"
+        );
+        assert_eq!(
+            at(pills(&rows, 260.0, 300.0, Reach::Farthest, Cut::Whole)),
+            (Some(2), Some(7)),
+            "the farthest mention"
+        );
         let plain = [row(4.0, true, false), row(58.0, true, false), row(112.0, true, false), row(600.0, true, false)];
-        assert_eq!(at(pills(&plain, 200.0, 300.0, Reach::Nearest)), (Some(2), Some(3)), "no mention: the nearest row");
-        assert_eq!(at(pills(&plain, 200.0, 300.0, Reach::Farthest)), (Some(0), Some(3)), "no mention: the farthest");
+        assert_eq!(
+            at(pills(&plain, 200.0, 300.0, Reach::Nearest, Cut::Whole)),
+            (Some(2), Some(3)),
+            "no mention: the nearest row"
+        );
+        assert_eq!(
+            at(pills(&plain, 200.0, 300.0, Reach::Farthest, Cut::Whole)),
+            (Some(0), Some(3)),
+            "no mention: the farthest"
+        );
     }
 }

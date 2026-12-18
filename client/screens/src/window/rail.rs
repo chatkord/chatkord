@@ -305,7 +305,7 @@ impl Window {
         let placed = placed(&rows);
         let view = (room.height - frame.bottom.unwrap_or(0.0) - bottom_room).max(0.0);
         let scrolled = self.desk.rail_scrolled;
-        let pills = new_pill::pills(&placed, scrolled, view, Reach::Farthest);
+        let pills = new_pill::pills(&placed, scrolled, view, Reach::Farthest, new_pill::Cut::Part);
         let new_pill = pills.top.or(pills.bottom);
         let scroll_to = self.desk.reveal.as_ref().and_then(|wanted| {
             let at = keys.iter().position(|key| key.as_ref() == Some(wanted))?;
@@ -794,7 +794,9 @@ fn reveal(row: &Placed, scrolled: f32, view: f32) -> Option<f32> {
 mod tests {
     use super::*;
     use crate::harness::ADA;
-    use crate::harness::{Clock, conversation_told, conversation_wire, every_switch_on, id, two_signed_in};
+    use crate::harness::{
+        Clock, channel_id, channels, conversation_told, conversation_wire, every_switch_on, id, tell, two_signed_in,
+    };
 
     const ROOM: Room = Room { width: 1280.0, height: 800.0 };
 
@@ -813,7 +815,7 @@ mod tests {
     }
 
     fn rail_pill(rows: &[Placed], scrolled: f32, view: f32) -> Option<NewPill> {
-        let pills = new_pill::pills(rows, scrolled, view, Reach::Farthest);
+        let pills = new_pill::pills(rows, scrolled, view, Reach::Farthest, new_pill::Cut::Part);
         pills.top.or(pills.bottom)
     }
 
@@ -945,7 +947,35 @@ mod tests {
         let plain = [row(4.0, true, false), row(58.0, true, false), row(112.0, true, false)];
         assert_eq!(rail_pill(&plain, 170.0, 400.0).map(|pill| pill.row), Some(0), "the farthest unread row above");
         assert_eq!(rail_pill(&plain, 0.0, 50.0).map(|pill| pill.row), Some(2), "the farthest unread row below");
-        assert_eq!(rail_pill(&plain, 0.0, 120.0), None, "a row still partly in view is not out of it");
+        assert_eq!(
+            rail_pill(&plain, 0.0, 120.0).map(|pill| pill.row),
+            Some(2),
+            "a row the rail's edge cuts is out of it"
+        );
+    }
+
+    #[test]
+    fn a_tile_behind_the_user_panel_is_out_of_view() {
+        let clock = Clock(Instant::now());
+        let mut window = two_signed_in(&clock);
+        let books = id(&window, 1);
+        let mut listed = channels();
+        let general = listed.standings.entry(channel_id("general")).or_default();
+        (general.unread, general.mentions) = (2, 0);
+        tell(&mut window, &clock, books, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
+        // The room the rail ends in above the user panel: its last server's tile lies behind the panel's top.
+        let room = Room { width: 1280.0, height: 216.0 };
+        window.set_room(room);
+        let rail = window.rail(room);
+        assert_eq!(
+            rail.bottom_room,
+            design::RAIL_FOOT_PAD + design::USER_PANEL_ROW + design::USER_PANEL_BOTTOM,
+            "the foot keeps the pad and the user panel with the room under it"
+        );
+        let last =
+            rail.rows.iter().rposition(|row| matches!(row, RailRow::Server(..))).expect("the second server's tile");
+        let pill = rail.new_pill.expect("the bottom pill names the tile behind the panel");
+        assert_eq!((pill.edge, pill.row), (Edge::Bottom, last), "the tile behind the panel is out of view");
     }
 
     #[test]

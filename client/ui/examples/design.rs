@@ -414,6 +414,7 @@ const SCREENS: &[Screen] = &[
     },
     Screen { name: "header.search.results", fixture: Fixture::OwlsGeneral, then: search_found, press: None },
     Screen { name: "header.narrow", fixture: Fixture::OwlsGeneral, then: |_| {}, press: None },
+    Screen { name: "header.mobile", fixture: Fixture::OwlsGeneral, then: |_| {}, press: None },
     Screen {
         name: "header.more",
         fixture: Fixture::OwlsGeneral,

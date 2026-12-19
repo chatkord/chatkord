@@ -1336,11 +1336,11 @@ unpin-message = Unpin message
 # A message's reactions: the way to add one, and a chip as a screen reader says it, one's own marked.
 add-reaction = Add a reaction
 react-with = React with { $emoji }
-reaction-chip = { $emoji }: { $count } { $count ->
+reaction-chip = { $emoji }: { $shown } { $count ->
     [one] reaction
    *[other] reactions
 }, press to add reaction
-reaction-chip-yours = { $emoji }: { $count } { $count ->
+reaction-chip-yours = { $emoji }: { $shown } { $count ->
     [one] reaction
    *[other] reactions
 }, press to remove reaction

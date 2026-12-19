@@ -25,7 +25,8 @@ export struct ActionView {
 /// card in the strip, under a hit target so the card's bar keeps every control; or the square set in the end of a
 /// field that clears it, the one that shows its secret, the one at the end of a banned member's row that opens its menu,
 /// or the round one that does so on a member's; or the You page's Edit profile, 16 words in a 12 round; or the
-/// picture viewer's step arrow, a 48 square of radius 18.
+/// picture viewer's step arrow, a 48 square of radius 18; or the Add reaction after a message's chips, as tall as
+/// one and as round.
 export enum ButtonHeight {
     control,
     target,
@@ -41,6 +42,7 @@ export enum ButtonHeight {
     tool,
     step,
     notice,
+    reaction,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -80,8 +82,8 @@ export component Button {
     /// The pointer is on it.
     out property <bool> has-hover: touch.has-hover;
     property <bool> active: enabled && !loading;
-    // A chip with its menu open stands as under the pointer.
-    property <Interaction> interaction: variant == ButtonVariant.chip && opens == Opens.open && enabled && !loading
+    // A chip with its menu open, or the Add reaction with its picker open, stands as under the pointer.
+    property <Interaction> interaction: (variant == ButtonVariant.chip || variant == ButtonVariant.react) && opens == Opens.open && enabled && !loading
         ? Interaction.hover
         : Interact.of(enabled, loading, touch.pressed, touch.has-hover);
     property <ButtonLook> look: ButtonLooks.button(variant, interaction);
@@ -103,6 +105,7 @@ export component Button {
         : size == ButtonHeight.sheet ? Size.profile-sheet-edit
         : size == ButtonHeight.step ? Size.viewer-step
         : size == ButtonHeight.notice ? Size.nag-chip-height
+        : size == ButtonHeight.reaction ? Size.chip-height
         : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
     property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line
         : size == ButtonHeight.sheet ? Size.icon-m : Size.icon-s;
@@ -157,6 +160,7 @@ export component Button {
                 : size == ButtonHeight.reveal ? Size.radius-s
                 : size == ButtonHeight.sheet ? Size.profile-sheet-card-radius
                 : size == ButtonHeight.step ? Size.viewer-step-radius
+                : size == ButtonHeight.reaction ? Size.radius-l
                 : round ? self.height / 2 : min(Size.button-radius, self.height / 2);
             animate background, border-color {
                 duration: Motion.reduced ? 0ms : variant == ButtonVariant.chip ? Time.member-more-change : Time.button-change;

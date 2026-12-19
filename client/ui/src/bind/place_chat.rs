@@ -508,18 +508,21 @@ fn message_row(
             Some(screens::CountMove::Shrank) => CountMove::Shrank,
             None => CountMove::None,
         };
-        chips.push(ReactionView {
-            glyph: said(glyph),
-            picture,
-            pictured,
-            count: said(words.count(u64::from(reaction.count))),
-            mine,
-            moved,
-            label: said(words.say(&Sentence::Reaction { emoji: said_as, count: reaction.count, yours: mine })),
-        });
+        chips.push((
+            reaction.emoji.clone(),
+            ReactionView {
+                glyph: said(glyph),
+                picture,
+                pictured,
+                count: said(words.count(u64::from(reaction.count))),
+                mine,
+                moved,
+                label: said(words.say(&Sentence::Reaction { emoji: said_as, count: reaction.count, yours: mine })),
+            },
+        ));
         hold.reactions.push(reaction.emoji.clone());
     }
-    super::rows(&nested.reactions, chips);
+    nested.reactions.set(chips);
     // The bar's quick reactions.
     let mut quick = Vec::new();
     hold.quick.clear();

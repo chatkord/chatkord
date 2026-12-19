@@ -1,14 +1,11 @@
-// The pill with a thread's replies under a message; the reactions beside it have their own chips.
+// The pill with a thread's replies under a message.
 
 import { Size } from "@tokens/tokens.slint";
 import { ChipLook, ChipLooks } from "@tokens/looks.slint";
 import { Interact } from "../interaction.slint";
 
-/// A chip around its children, a press on it asking for what it names; one's own is ringed in the accent on its tint.
-/// Its label says whether it is one's own.
+/// A chip around its children, a press on it asking for what it names.
 export component Chip inherits Rectangle {
-    /// This account's own reaction.
-    in property <bool> mine;
     /// The room before and after its children.
     in property <length> side: Size.space-s;
     /// What a screen reader says of it.
@@ -16,7 +13,7 @@ export component Chip inherits Rectangle {
     /// Pressed.
     callback clicked();
 
-    property <ChipLook> look: ChipLooks.chip(mine, Interact.of(true, false, touch.pressed, touch.has-hover));
+    property <ChipLook> look: ChipLooks.chip(Interact.of(true, false, touch.pressed, touch.has-hover));
     /// What its words are drawn in.
     out property <color> ink: look.text;
 

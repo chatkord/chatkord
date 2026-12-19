@@ -1020,11 +1020,11 @@ pin-message = Fijar mensaje
 unpin-message = Desfijar mensaje
 add-reaction = Añadir una reacción
 react-with = Reaccionar con { $emoji }
-reaction-chip = { $emoji }: { $count } { $count ->
+reaction-chip = { $emoji }: { $shown } { $count ->
     [one] reacción
    *[other] reacciones
 }, pulsa para añadir una reacción
-reaction-chip-yours = { $emoji }: { $count } { $count ->
+reaction-chip-yours = { $emoji }: { $shown } { $count ->
     [one] reacción
    *[other] reacciones
 }, pulsa para quitar la reacción

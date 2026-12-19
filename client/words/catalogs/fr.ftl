@@ -1023,11 +1023,11 @@ pin-message = Épingler le message
 unpin-message = Détacher le message
 add-reaction = Ajouter une réaction
 react-with = Réagir avec { $emoji }
-reaction-chip = { $emoji } : { $count } { $count ->
+reaction-chip = { $emoji } : { $shown } { $count ->
     [one] réaction
    *[other] réactions
 }, appuyez pour ajouter une réaction
-reaction-chip-yours = { $emoji } : { $count } { $count ->
+reaction-chip-yours = { $emoji } : { $shown } { $count ->
     [one] réaction
    *[other] réactions
 }, appuyez pour retirer votre réaction

@@ -6,9 +6,9 @@ use crate::place::ops;
 /// Which way a reaction's count moved at the last telling, which way its chip's count slides for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CountMove {
-    /// One more person reacted: the count slides up.
+    /// One more person reacted: the new count comes in from above.
     Grew,
-    /// One less: it slides down.
+    /// One less: it comes in from below.
     Shrank,
 }
 
@@ -108,7 +108,7 @@ mod tests {
     use std::time::Instant;
 
     #[test]
-    fn a_count_that_grows_slides_up_and_one_that_shrinks_down() {
+    fn a_count_says_whether_it_grew_or_shrank() {
         let clock = Clock(Instant::now());
         let (mut window, owls) = chatting(&clock);
         let (joined, dice) = (chat::ReactionEmoji::Unicode("👍".into()), chat::ReactionEmoji::Unicode("🎲".into()));
@@ -124,10 +124,10 @@ mod tests {
         tell(&mut window, &clock, owls, told(reacted(2, 9, &[(&joined, 3)])));
         assert_eq!(moved(&window, &joined), None, "it came in as it is: it has not moved");
         tell(&mut window, &clock, owls, told(reacted(2, 10, &[(&joined, 4), (&dice, 1)])));
-        assert_eq!(moved(&window, &joined), Some(CountMove::Grew), "one more joined: up");
+        assert_eq!(moved(&window, &joined), Some(CountMove::Grew), "one more joined");
         assert_eq!(moved(&window, &dice), None, "a chip new to the message slides nothing");
         tell(&mut window, &clock, owls, told(reacted(2, 11, &[(&joined, 3)])));
-        assert_eq!(moved(&window, &joined), Some(CountMove::Shrank), "one less: down");
+        assert_eq!(moved(&window, &joined), Some(CountMove::Shrank), "one less");
         assert_eq!(moved(&window, &dice), None, "its emoji is gone, and its move with it");
     }
 }

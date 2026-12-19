@@ -2,21 +2,23 @@
 
 import { Colors, Size } from "@tokens/tokens.slint";
 
-/// The keyboard's focus ring: blue, drawn outside the control at its corners plus the ring, shown only from
-/// the keyboard. A parent that clips cuts it.
+/// The keyboard's focus ring: blue, drawn round the control at its corners plus its offset, shown only from the
+/// keyboard. A parent that clips cuts it, so a control that clips draws it inside, by a negative offset.
 export component FocusRing inherits Rectangle {
     /// Whether the ring shows.
     in property <bool> shown;
     /// The corners of the control it rings.
     in property <length> radius;
+    /// How far the ring's outer edge stands outside the control's edge: inside it when negative.
+    in property <length> offset: Size.focus-ring;
     background: transparent;
     Rectangle {
-        x: -Size.focus-ring;
-        y: -Size.focus-ring;
-        width: parent.width + 2 * Size.focus-ring;
-        height: parent.height + 2 * Size.focus-ring;
+        x: -offset;
+        y: -offset;
+        width: parent.width + 2 * offset;
+        height: parent.height + 2 * offset;
         background: transparent;
-        border-radius: radius + Size.focus-ring;
+        border-radius: radius + offset;
         border-width: shown ? Size.focus-ring : 0;
         border-color: Colors.focus;
     }

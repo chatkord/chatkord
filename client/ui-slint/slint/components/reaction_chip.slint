@@ -1,24 +1,26 @@
 // The chip under a message that one emoji stands for: its emoji, its count, and the whole of it pressed to join
 // the reaction or leave it.
 
-import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { Motion, Size, Time, Type } from "@tokens/tokens.slint";
 import { Interaction, ReactionLook, ReactionLooks } from "@tokens/looks.slint";
 import { Interact } from "./interaction.slint";
 import { Label } from "./label.slint";
 import { Pictures } from "./avatar.slint";
+import { FocusRing } from "./focus_ring.slint";
 
 /// Which way a count moved at the last telling, which way it slides for it.
 export enum CountMove {
     /// It has not moved, or the chip has not seen it move.
     none,
-    /// One more person reacted: the count slides up.
+    /// One more person reacted: the new count comes in from above.
     grew,
-    /// One less: it slides down.
+    /// One less: it comes in from below.
     shrank,
 }
 
-/// A reaction chip, one's own or another's: its emoji and its count, its whole box pressed. Its count slides
-/// twenty the way it moved, none under reduced motion; the keyboard's focus rings it within.
+/// A reaction chip, one's own or another's: its emoji and its count, its whole box pressed, and pressed in for a
+/// screen reader while one's own. Its count slides twenty the way it moved, none under reduced motion; the
+/// keyboard's focus rings it within.
 export component ReactionChip inherits Rectangle {
     /// A Unicode emoji's glyphs; empty for a server's own.
     in property <string> glyph;
@@ -38,12 +40,11 @@ export component ReactionChip inherits Rectangle {
     callback clicked();
 
     property <ReactionLook> look: ReactionLooks.reaction(mine, Interact.of(true, false, touch.pressed, touch.has-hover));
-    /// The count as it stands: the chip takes it as it is built, and slides only from then on.
+    // Slint tells no change of the count it is built with: the chip slides only when it changes after.
     property <string> counted: count;
     // The count's slide: the new count is set, stands twenty off and unseen, and a beat later settles into place.
     property <length> off: 0px;
     property <bool> settling: false;
-    property <bool> seen: false;
 
     // A wrap line takes its height from what a chip asks its line for, not from the height it draws: fixed here,
     // so the line stands the chip's own height and the next one four below it.
@@ -57,6 +58,8 @@ export component ReactionChip inherits Rectangle {
     clip: true;
     accessible-role: button;
     accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: mine;
     accessible-action-default => {
         root.clicked();
     }
@@ -110,13 +113,8 @@ export component ReactionChip inherits Rectangle {
     }
 
     changed counted => {
-        if (!root.seen) {
-            // The chip is only being built, with the count it came with: nothing slid.
-            root.seen = true;
-        } else {
-            root.off = root.moved == CountMove.grew ? Size.chip-slide : root.moved == CountMove.shrank ? -Size.chip-slide : 0px;
-            root.settling = root.off != 0px;
-        }
+        root.off = root.moved == CountMove.grew ? -Size.chip-slide : root.moved == CountMove.shrank ? Size.chip-slide : 0px;
+        root.settling = root.off != 0px;
     }
     Timer {
         running: root.settling;
@@ -126,17 +124,11 @@ export component ReactionChip inherits Rectangle {
         }
     }
 
-    // The keyboard's ring, drawn inside the chip.
-    Rectangle {
-        x: Size.border-width;
-        y: Size.border-width;
-        width: parent.width - 2 * Size.border-width;
-        height: parent.height - 2 * Size.border-width;
-        background: transparent;
-        border-radius: Size.radius-l - Size.border-width;
-        border-width: Size.focus-ring;
-        border-color: Colors.focus;
-        visible: scope.has-focus;
+    // Inside its edge: the chip clips.
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
+        offset: -Size.border-width;
     }
 
     touch := TouchArea {

@@ -1347,11 +1347,14 @@ impl Words {
             Sentence::MoreCount(count) => self.more_count(*count),
             Sentence::Pixels(count) => self.pixels(*count),
             Sentence::SpoilerShown(text) => self.spoiler_shown(text),
-            Sentence::Reaction { emoji, count, yours: false } => {
-                self.reaction_chip(ReactionChipValues { emoji: capitalised(emoji).into(), count: (*count).into() })
-            }
+            Sentence::Reaction { emoji, count, yours: false } => self.reaction_chip(ReactionChipValues {
+                emoji: capitalised(emoji).into(),
+                shown: self.count((*count).into()).into(),
+                count: (*count).into(),
+            }),
             Sentence::Reaction { emoji, count, yours: true } => self.reaction_chip_yours(ReactionChipYoursValues {
                 emoji: capitalised(emoji).into(),
+                shown: self.count((*count).into()).into(),
                 count: (*count).into(),
             }),
             Sentence::EveryoneNote(channel) => self.everyone_note(channel),
@@ -1737,7 +1740,7 @@ mod tests {
         assert_eq!(words.said(&chip(1, false)), "Thumbs up: 1 reaction, press to add reaction");
         assert_eq!(words.said(&chip(2, false)), "Thumbs up: 2 reactions, press to add reaction");
         assert_eq!(words.said(&chip(1, true)), "Thumbs up: 1 reaction, press to remove reaction");
-        assert_eq!(words.said(&chip(1234, true)), "Thumbs up: 1234 reactions, press to remove reaction");
+        assert_eq!(words.said(&chip(1234, true)), "Thumbs up: 1,234 reactions, press to remove reaction");
     }
 
     #[test]

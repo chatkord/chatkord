@@ -41,6 +41,9 @@ listed! {
         OnNoticeText,
         /// An action with an edge on a picture's black ground, light in both schemes: a card's Stop sharing.
         OnPicture,
+        /// The glyph after a message's reaction chips that adds one, in tertiary ink on no ground until the pointer
+        /// or its open picker lights both.
+        React,
         /// A glyph floating over the picture viewer's media on its own dark ground with a hairline edge, light in
         /// both schemes, the glyph muted until the pointer lights it: the viewer's step arrows.
         Hud,
@@ -159,6 +162,11 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
             text: Role::Content(if hover || pressed { Content::Primary } else { Content::Tertiary }),
             border: None,
         },
+        ButtonVariant::React => ButtonLook {
+            fill: if hover || pressed { surface(Surface::Hover) } else { None },
+            text: Role::Content(if hover || pressed { Content::Primary } else { Content::Tertiary }),
+            border: None,
+        },
         ButtonVariant::Link => ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None },
         ButtonVariant::DangerText => ButtonLook {
             fill: ghost_fill(interaction),
@@ -190,10 +198,10 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
 }
 
 /// The colour of a button's icon: its look's text at rest whatever the pointer does, so only its ground answers the
-/// pointer; a HUD glyph alone lights with its text.
+/// pointer; a HUD glyph and the Add reaction smiley alone light with their text.
 pub const fn button_glyph(variant: ButtonVariant, interaction: Interaction) -> Role {
     match variant {
-        ButtonVariant::Hud => button(variant, interaction).text,
+        ButtonVariant::Hud | ButtonVariant::React => button(variant, interaction).text,
         ButtonVariant::Primary
         | ButtonVariant::Secondary
         | ButtonVariant::Danger

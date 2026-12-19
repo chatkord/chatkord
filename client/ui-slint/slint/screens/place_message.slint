@@ -17,7 +17,6 @@ import { Label } from "../components/label.slint";
 import { ListRow } from "../components/list_row.slint";
 import { Chip } from "../components/place/chip.slint";
 import { CountMove, ReactionChip } from "../components/reaction_chip.slint";
-import { FocusRing } from "../components/focus_ring.slint";
 import { UnreadDot } from "../components/place/count_badge.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { TextField } from "../components/text_field.slint";
@@ -491,59 +490,6 @@ component QuickReaction inherits Rectangle {
         clicked => {
             root.clicked();
         }
-    }
-}
-
-/// The Add reaction button that stands after a message's chips, drawn while the viewer may react: the smiley in
-/// quiet ink, its ground and the full ink under the pointer or while its picker is open, which it opens to its right.
-component AddReaction inherits Rectangle {
-    /// Its name: what a screen reader says and its tooltip says.
-    in property <string> label;
-    /// What it opens is open now.
-    in property <bool> held;
-    /// Pressed.
-    callback clicked();
-
-    width: Size.chip-add-width;
-    min-height: Size.chip-height;
-    max-height: Size.chip-height;
-    border-radius: Size.radius-l;
-    background: touch.has-hover || held ? Colors.surface-hover : transparent;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-action-default => {
-        root.clicked();
-    }
-    Icon {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        source: Icons.smiley-fill;
-        size: Size.chip-emoji;
-        tint: touch.has-hover || root.held ? Colors.content-primary : Colors.content-tertiary;
-    }
-    Tip {
-        hover: touch.has-hover;
-        text: label;
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-    scope := FocusScope {
-        focus-on-click: false;
-        key-pressed(event) => {
-            if event.text == " " || event.text == Key.Return {
-                root.clicked();
-                return accept;
-            }
-            reject
-        }
-    }
-    FocusRing {
-        shown: scope.has-focus;
-        radius: root.border-radius;
     }
 }
 
@@ -1071,9 +1017,17 @@ export component MessageRow inherits Rectangle {
                                 root.reacted(index);
                             }
                         }
-                        if message.add-reaction != "": AddReaction {
-                            label: message.add-reaction;
-                            held: message.held;
+                        // Its line stands the chip's height, as each chip's does.
+                        if message.add-reaction != "": Button {
+                            text: message.add-reaction;
+                            icon: Icons.smiley-fill;
+                            icon-only: true;
+                            glyph-size: Size.chip-emoji;
+                            variant: ButtonVariant.react;
+                            size: ButtonHeight.reaction;
+                            opens: message.held ? Opens.open : Opens.shut;
+                            width: Size.chip-add-width;
+                            max-height: Size.chip-height;
                             clicked => {
                                 Menus.anchor-under(self.absolute-position.x + self.width, self.absolute-position.y, self.absolute-position.y + self.height);
                                 root.react-added();

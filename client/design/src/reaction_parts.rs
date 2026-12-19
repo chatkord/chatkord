@@ -21,8 +21,7 @@ crate::sized! {
     pub const CHIP_SLIDE: f32 = 20.0;
     /// The Add reaction button after the chips: its width, its height being the chip's, in logical pixels.
     pub const CHIP_ADD_WIDTH: f32 = 32.0;
-    /// The pill with the thread's replies under a message, which is not a reaction chip and keeps the old chip's
-    /// height, in logical pixels.
+    /// The pill with the thread's replies under a message, which is not a reaction chip, in logical pixels.
     pub const THREAD_CHIP_HEIGHT: f32 = 26.0;
 }
 
@@ -115,39 +114,20 @@ pub const fn reaction(mine: bool, interaction: Interaction) -> ChipLook {
     }
 }
 
-/// The pill under a message, a reaction's for as long as there were two: the thread's keeps it, one's own ringed
-/// in the accent on its tint; another's answers the pointer with the hover fill.
-pub const fn chip(mine: bool, interaction: Interaction) -> ChipLook {
-    match (mine, interaction) {
-        (_, Interaction::Disabled) => ChipLook {
-            fill: Role::Surface(Surface::Raised),
-            text: Role::Content(Content::Disabled),
-            edge: Role::Border(Border::Subtle),
-        },
-        (true, Interaction::Idle | Interaction::Loading) => ChipLook {
-            fill: Role::Accent(AccentRole::Tint),
-            text: Role::Accent(AccentRole::Text),
-            edge: Role::Accent(AccentRole::Fill),
-        },
-        (true, Interaction::Hover | Interaction::Pressed) => ChipLook {
-            fill: Role::Accent(AccentRole::TintHover),
-            text: Role::Accent(AccentRole::Text),
-            edge: Role::Accent(AccentRole::Fill),
-        },
-        (false, Interaction::Idle | Interaction::Loading) => ChipLook {
-            fill: Role::Surface(Surface::Raised),
-            text: Role::Content(Content::Primary),
-            edge: Role::Border(Border::Subtle),
-        },
-        (false, Interaction::Hover) => ChipLook {
-            fill: Role::Surface(Surface::Hover),
-            text: Role::Content(Content::Primary),
-            edge: Role::Border(Border::Subtle),
-        },
-        (false, Interaction::Pressed) => ChipLook {
-            fill: Role::Surface(Surface::Pressed),
-            text: Role::Content(Content::Primary),
-            edge: Role::Border(Border::Subtle),
-        },
-    }
+/// The pill with a thread's replies under a message: on the raised surface, answering the pointer with the hover
+/// fill and a press with the pressed one.
+pub const fn chip(interaction: Interaction) -> ChipLook {
+    let fill = match interaction {
+        Interaction::Disabled => {
+            return ChipLook {
+                fill: Role::Surface(Surface::Raised),
+                text: Role::Content(Content::Disabled),
+                edge: Role::Border(Border::Subtle),
+            };
+        }
+        Interaction::Idle | Interaction::Loading => Surface::Raised,
+        Interaction::Hover => Surface::Hover,
+        Interaction::Pressed => Surface::Pressed,
+    };
+    ChipLook { fill: Role::Surface(fill), text: Role::Content(Content::Primary), edge: Role::Border(Border::Subtle) }
 }

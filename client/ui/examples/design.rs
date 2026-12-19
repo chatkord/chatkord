@@ -992,8 +992,7 @@ fn in_general_with(more: Vec<Server>) -> Window {
 
 /// The canvas's `chat.reactions` as it ships: grace's question with four chips (one this account's), Bo's fifteen
 /// wrapping onto a second line (two of them this account's), and Ada's reply with two, all at rest: a still
-/// drawing has no pointer and no key, so the hovers and the focus live in the state board and the suite's
-/// `chips_are_the_reference` previews.
+/// drawing has no pointer and no key.
 fn reactions_chips(window: &mut Window) {
     use screens::chat::ReactionEmoji;
     let owls = owls_of(window);

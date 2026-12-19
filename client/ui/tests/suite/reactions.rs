@@ -83,7 +83,13 @@ fn a_chip_says_its_count_and_whether_ones_own_is_among_them_and_a_press_toggles_
     let thumbs = chip(emoji::known(THUMBS).unwrap().name(), 3, true);
     let die = chip(emoji::known(DIE).unwrap().name(), 1, false);
     assert!(!all(&drawn, BUTTON, &chip(":owlwave:", 2, false)).is_empty(), "{:#?}", labels(&drawn));
-    for (label, wanted) in [(thumbs, THUMBS), (die, DIE)] {
+    for (label, wanted, yours) in [(thumbs, THUMBS, true), (die, DIE, false)] {
+        let element = control(&drawn, BUTTON, &label).element;
+        assert_eq!(
+            (element.accessible_checkable(), element.accessible_checked()),
+            (Some(true), Some(yours)),
+            "{label}: pressed in while one's own"
+        );
         let sent = pressed(&drawn, BUTTON, &label);
         assert!(
             matches!(discussed(&sent)[..], [DiscussionMessage::Reaction(id, ReactionEmoji::Unicode(glyph))] if *id == harness::message_id(2) && glyph == wanted),
@@ -320,11 +326,48 @@ fn the_add_button_after_the_chips_shows_without_the_pointer_and_opens_the_picker
     // The pointer is on nothing: the row says on its own that another emoji may join.
     let add = WORDS.phrase(Phrase::AddReaction);
     let button = control(&drawn, BUTTON, &add);
-    let area = row(&drawn);
-    assert!(button.at.y <= area.at.y + area.size.height, "it stands in the row, after the chips");
+    assert_eq!((button.size.width, button.size.height), (32.0, 30.0));
+    let last = control(&drawn, BUTTON, &chip(":owlwave:", 2, false));
+    assert_eq!(button.at.x, last.at.x + last.size.width + 4.0, "four after the last chip");
+    assert_eq!(button.at.y, last.at.y, "on the last chip's line");
     let sent = pressed(&drawn, BUTTON, &add);
     let opened = PickerMessage::Open(PickFor::Message(harness::message_id(2)));
     assert!(matches!(discussed(&sent)[..], [DiscussionMessage::Picker(open)] if *open == opened), "{sent:?}");
+}
+
+/// Ada's message with 👍 three times and 🎲 twice, as told at `revision`, with `dice` of 🎲.
+fn diced(revision: u64, thumbs: bool, dice: u32) -> PlaceMessage {
+    let mut message = harness::said(2, revision, ADA, "who brings the dice?");
+    let thumbs = thumbs.then_some(Reaction { emoji: ReactionEmoji::Unicode(THUMBS.into()), count: 3 });
+    let dice = Reaction { emoji: ReactionEmoji::Unicode(DIE.into()), count: dice };
+    message.reactions = thumbs.into_iter().chain([dice]).collect();
+    harness::told(message)
+}
+
+#[test]
+fn a_chip_slides_its_own_count_however_the_chips_before_it_went() {
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::standing(&mut window, &clock, owls, &GRANTS);
+    harness::tell(&mut window, &clock, owls, diced(6, true, 2));
+    let mut drawn = shown(window);
+    drawn.shown.look(ui::theme::Look {
+        scheme: design::Scheme::Dark,
+        zoom: design::Zoom::DEFAULT,
+        motion: design::MotionPreference::Full,
+    });
+    ui::headless::wait(std::time::Duration::from_secs(1));
+    settle(&mut drawn);
+    assert!(drawn.rests(), "nothing moves while nothing changes");
+    // 👍 went as one more joined 🎲, which now counts the three 👍 did: 🎲's own chip slides from its two.
+    go(&mut drawn, WindowMessage::At(owls, diced(7, false, 3)));
+    // Its new count stands off and unseen a beat, then slides.
+    ui::headless::wait(std::time::Duration::from_millis(10));
+    settle(&mut drawn);
+    assert!(!drawn.rests(), "🎲's count slides in");
+    ui::headless::wait(std::time::Duration::from_secs(1));
+    settle(&mut drawn);
+    assert!(drawn.rests(), "and settles");
 }
 
 /// The picker on its Recent tab after six picks, on the server's own tab, and with nothing matching what is typed.

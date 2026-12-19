@@ -36,7 +36,8 @@ pub(super) enum ListKey {
 
 /// The models of a row's lists, kept for as long as the row is held so its view stays equal while nothing changed.
 pub(super) struct Nested {
-    pub(super) reactions: Rc<VecModel<ReactionView>>,
+    /// By emoji, so a chip keeps its instance, and the count it last showed, however chips come and go round it.
+    pub(super) reactions: Rc<Keyed<ReactionEmoji, ReactionView>>,
     pub(super) quick: Rc<VecModel<ReactionView>>,
     pub(super) pictures: Rc<VecModel<AttachmentView>>,
     pub(super) files: Rc<VecModel<AttachmentView>>,
@@ -45,7 +46,7 @@ pub(super) struct Nested {
 impl Nested {
     pub(super) fn new() -> Nested {
         Nested {
-            reactions: Rc::new(VecModel::default()),
+            reactions: Rc::new(Keyed::default()),
             quick: Rc::new(VecModel::default()),
             pictures: Rc::new(VecModel::default()),
             files: Rc::new(VecModel::default()),

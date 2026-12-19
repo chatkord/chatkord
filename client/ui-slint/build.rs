@@ -549,25 +549,18 @@ fn looks() -> Result<String, std::fmt::Error> {
     }
     .write(&mut out, cases)?;
 
-    let mut text = String::new();
     let mut cases = Vec::new();
-    for mine in [false, true] {
-        for interaction in Interaction::ALL {
-            let look = design::chip(mine, interaction);
-            cases.push((
-                vec![mine.to_string(), named(interaction)],
-                vec![role(look.fill), role(look.text), role(look.edge)],
-            ));
-        }
+    for interaction in Interaction::ALL {
+        let look = design::chip(interaction);
+        cases.push((vec![named(interaction)], vec![role(look.fill), role(look.text), role(look.edge)]));
     }
     Look {
         function: "chip",
         structure: "ChipLook",
         fields: &[("fill", "color"), ("text", "color"), ("edge", "color")],
-        params: &[("mine", "bool"), ("interaction", "Interaction")],
+        params: &[("interaction", "Interaction")],
     }
-    .write(&mut text, cases)?;
-    out.push_str(&text.replace("mine == bool.true", "mine").replace("mine == bool.false", "!mine"));
+    .write(&mut out, cases)?;
 
     let mut text = String::new();
     let mut cases = Vec::new();

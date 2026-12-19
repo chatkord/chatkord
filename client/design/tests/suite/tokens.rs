@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use design::{
     AccentRole, BORDER_WIDTH, BUTTON_CHANGE, BUTTON_COMPACT_HEIGHT, BUTTON_COMPACT_LEAST, BUTTON_PAD_TIGHT, Border,
-    ButtonRole, ButtonVariant, CHECK_BOX, CHECK_BOX_RADIUS, CHECK_DIM, CHECK_MARK, CONTROL_DIM, Content, ControlRole,
-    DIALOG_OPEN, DIALOG_OPEN_SCALE, DestructiveRole, FIELD_CHANGE, IconSize, InputState, Interaction, Lift,
-    MENU_ITEM_HEIGHT, MENU_ITEM_PAD, MENU_RADIO, MENU_RADIO_DOT, MENU_RULE_DIM, MENU_SHEET_SLIDER_GAP,
+    ButtonRole, ButtonVariant, CHECK_BOX, CHECK_BOX_RADIUS, CHECK_DIM, CHECK_MARK, CONTROL_DIM, ChipRole, Content,
+    ControlRole, DIALOG_OPEN, DIALOG_OPEN_SCALE, DestructiveRole, FIELD_CHANGE, IconSize, InputState, Interaction,
+    Lift, MENU_ITEM_HEIGHT, MENU_ITEM_PAD, MENU_RADIO, MENU_RADIO_DOT, MENU_RULE_DIM, MENU_SHEET_SLIDER_GAP,
     MENU_SHEET_SLIDER_PAD, MENU_SLIDER_HANDLE, MENU_SLIDER_HEIGHT, MENU_SLIDER_TRACK, MarkupRole, Palette,
     PresenceRole, RADIO_DIM, RADIO_DOT, RADIO_RING, RADIO_SIZE, Radius, Rgb, Rgba, Role, SEGMENT_RADIUS,
     SELECT_COMPACT_HEIGHT, SLIDER_DIM, SLIDER_DRAG_SCALE, Scheme, ShellRole, Space, Status, StatusRole, Surface,
@@ -186,6 +186,44 @@ fn the_markup_and_selection_colours_are_the_designs_in_both_schemes() {
     for (scheme, wanted) in [(Scheme::Dark, "6CCFF9@35%"), (Scheme::Light, "0D7FF2@20%")] {
         assert!(near(Palette::new(scheme).selection(), fx(wanted)), "{scheme:?}");
     }
+}
+
+#[test]
+fn a_chips_colours_are_the_designs_in_both_schemes() {
+    holds(&[
+        (Role::Chip(ChipRole::Fill), "1A181E", "E7E8F0"),
+        (Role::Chip(ChipRole::Edge), "000000@0%", "E5E6F1"),
+        (Role::Chip(ChipRole::Ink), "B1ACBB", "22252A"),
+        (Role::Chip(ChipRole::FillHover), "FFFFFF@5%", "E6E7F0"),
+        (Role::Chip(ChipRole::EdgeHover), "C9C5D3@15%", "D7D7ED"),
+        (Role::Chip(ChipRole::OwnEdge), "413CDD", "413CDD@45%"),
+        (Role::Chip(ChipRole::OwnInk), "FAFAFA", "413CDD"),
+    ]);
+    // The parts are painted with those roles: another's on its own fill, one's own on the accent's tint.
+    let rest = design::reaction(false, Interaction::Idle);
+    assert_eq!(
+        (rest.fill, rest.text, rest.edge),
+        (Role::Chip(ChipRole::Fill), Role::Chip(ChipRole::Ink), Role::Chip(ChipRole::Edge))
+    );
+    let hover = design::reaction(false, Interaction::Hover);
+    assert_eq!(
+        (hover.fill, hover.text, hover.edge),
+        (Role::Chip(ChipRole::FillHover), Role::Chip(ChipRole::Ink), Role::Chip(ChipRole::EdgeHover))
+    );
+    let own = design::reaction(true, Interaction::Idle);
+    assert_eq!(
+        (own.fill, own.text, own.edge),
+        (Role::Accent(AccentRole::Tint), Role::Chip(ChipRole::OwnInk), Role::Chip(ChipRole::OwnEdge))
+    );
+    let own_hover = design::reaction(true, Interaction::Hover);
+    assert_eq!(own_hover.fill, Role::Accent(AccentRole::TintHover));
+    assert_eq!((own_hover.text, own_hover.edge), (Role::Chip(ChipRole::OwnInk), Role::Chip(ChipRole::OwnEdge)));
+    // The Add reaction smiley after them: tertiary on no ground, lit with the hover ground under the pointer.
+    let add = button(ButtonVariant::React, Interaction::Idle);
+    assert_eq!((add.fill, add.text, add.border), (None, Role::Content(Content::Tertiary), None));
+    let lit = button(ButtonVariant::React, Interaction::Hover);
+    assert_eq!((lit.fill, lit.text), (Some(Role::Surface(Surface::Hover)), Role::Content(Content::Primary)));
+    assert_eq!(button_glyph(ButtonVariant::React, Interaction::Hover), Role::Content(Content::Primary), "it lights");
 }
 
 #[test]
@@ -954,7 +992,9 @@ fn the_viewers_step_arrows_are_the_designs() {
     let hover = button(ButtonVariant::Hud, Interaction::Hover);
     assert_eq!((hover.fill, hover.text, hover.border), (Some(Role::HudHover), Role::OnHud, Some(Role::HudEdge)));
     assert_eq!(button_glyph(ButtonVariant::Hud, Interaction::Hover), Role::OnHud, "its glyph lights");
-    for variant in ButtonVariant::ALL.into_iter().filter(|variant| *variant != ButtonVariant::Hud) {
+    for variant in
+        ButtonVariant::ALL.into_iter().filter(|variant| !matches!(variant, ButtonVariant::Hud | ButtonVariant::React))
+    {
         let at_rest = button(variant, Interaction::Idle).text;
         for interaction in Interaction::ALL {
             assert_eq!(button_glyph(variant, interaction), at_rest, "{variant:?} {interaction:?}: never lit");

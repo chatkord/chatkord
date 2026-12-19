@@ -244,6 +244,9 @@ pub struct Discussion {
     quoted: std::collections::HashMap<u64, Quote>,
     /// This account's own reactions, by message, at the revision they were told at.
     pub(super) mine: std::collections::HashMap<MessageId, (u64, Vec<chat::ReactionEmoji>)>,
+    /// The direction each reaction count last moved, by message and emoji, so its chip slides the right way; a
+    /// message told replaces its whole entry.
+    pub(super) moves: std::collections::HashMap<(MessageId, chat::ReactionEmoji), CountMove>,
     /// The spoilers shown, each by its message.
     pub(super) revealed: std::collections::HashSet<(MessageId, chat::SpoilerId)>,
     /// The files of a message shown past a spoiler cover, each by its message.
@@ -318,6 +321,7 @@ impl Discussion {
             pins: None,
             quoted: std::collections::HashMap::new(),
             mine: std::collections::HashMap::new(),
+            moves: std::collections::HashMap::new(),
             revealed: std::collections::HashSet::new(),
             uncovered: std::collections::HashSet::new(),
             viewing: None,
@@ -410,6 +414,12 @@ impl Discussion {
     pub fn reacted(&self, message: &chat::Message, emoji: &chat::ReactionEmoji) -> bool {
         let counted = message.reactions.iter().any(|reaction| reaction.emoji == *emoji);
         counted && self.mine.get(&message.id).is_some_and(|(_, mine)| mine.contains(emoji))
+    }
+
+    /// Which way the count of the reaction `emoji` on the message `message` last moved, if it moved while this
+    /// channel was open: the way its chip's count slides.
+    pub fn count_moved(&self, message: &MessageId, emoji: &chat::ReactionEmoji) -> Option<CountMove> {
+        self.moves.get(&(message.clone(), emoji.clone())).copied()
     }
 
     /// This account's own reactions as an answer to it told them, kept over what others are told, which carries none.

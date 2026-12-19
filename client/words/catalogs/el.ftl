@@ -1020,8 +1020,14 @@ pin-message = Καρφίτσωμα μηνύματος
 unpin-message = Ξεκαρφίτσωμα μηνύματος
 add-reaction = Προσθήκη αντίδρασης
 react-with = Αντίδραση με { $emoji }
-reaction-chip = { $emoji }: { $count }
-reaction-chip-yours = { $emoji }: { $count }, μαζί και η δική σας
+reaction-chip = { $emoji }: { $count } { $count ->
+    [one] αντίδραση
+   *[other] αντιδράσεις
+}, πατήστε για προσθήκη αντίδρασης
+reaction-chip-yours = { $emoji }: { $count } { $count ->
+    [one] αντίδραση
+   *[other] αντιδράσεις
+}, πατήστε για αφαίρεση της δικής σας αντίδρασης
 replying-to = Απάντηση προς
 mention-author = Αναφορά στον συντάκτη
 mention-on = Ναι

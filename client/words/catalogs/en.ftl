@@ -1336,8 +1336,14 @@ unpin-message = Unpin message
 # A message's reactions: the way to add one, and a chip as a screen reader says it, one's own marked.
 add-reaction = Add a reaction
 react-with = React with { $emoji }
-reaction-chip = { $emoji }, { $count }
-reaction-chip-yours = { $emoji }, { $count }, with you
+reaction-chip = { $emoji }: { $count } { $count ->
+    [one] reaction
+   *[other] reactions
+}, press to add reaction
+reaction-chip-yours = { $emoji }: { $count } { $count ->
+    [one] reaction
+   *[other] reactions
+}, press to remove reaction
 # The bar over the composer while replying: the words before the name, whether the author is mentioned, and its way
 # out.
 replying-to = Replying to

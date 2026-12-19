@@ -1023,8 +1023,14 @@ pin-message = Épingler le message
 unpin-message = Détacher le message
 add-reaction = Ajouter une réaction
 react-with = Réagir avec { $emoji }
-reaction-chip = { $emoji } : { $count }
-reaction-chip-yours = { $emoji } : { $count }, dont la vôtre
+reaction-chip = { $emoji } : { $count } { $count ->
+    [one] réaction
+   *[other] réactions
+}, appuyez pour ajouter une réaction
+reaction-chip-yours = { $emoji } : { $count } { $count ->
+    [one] réaction
+   *[other] réactions
+}, appuyez pour retirer votre réaction
 replying-to = Réponse à
 mention-author = Mentionner l'auteur
 mention-on = Oui

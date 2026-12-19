@@ -12,10 +12,10 @@ use super::place_rows::{ListKey, Nested, RowHold, Rows};
 use crate::flow;
 use crate::picture::Painted;
 use crate::{
-    AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, DiscussionSlot,
-    DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MarkupKind, MessageRowView,
-    PendingKind, PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send, TimelineRow,
-    ToolKind, ViewerView,
+    AppWindow, AttachmentView, BodyFlows, BodyLaid, Chat, ChooserMark, ChooserRowView, ComposerView, CountMove,
+    DiscussionSlot, DiscussionView, HeaderKind, HeaderView, LinkCardView, ListPlace, ListState, MarkupKind,
+    MessageRowView, PendingKind, PendingView, PinCardView, PinsView, PreviewBarView, ReactionView, ReplyView, Send,
+    TimelineRow, ToolKind, ViewerView,
 };
 use proto::files::{AttachmentName, FileId};
 use screens::chat::emoji::{self, SkinTone, TONES};
@@ -503,12 +503,18 @@ fn message_row(
     for reaction in &message.reactions {
         let Some((glyph, picture, pictured, said_as)) = emoji_face(place, held, &reaction.emoji) else { continue };
         let mine = open.reacted(message, &reaction.emoji);
+        let moved = match open.count_moved(&message.id, &reaction.emoji) {
+            Some(screens::CountMove::Grew) => CountMove::Grew,
+            Some(screens::CountMove::Shrank) => CountMove::Shrank,
+            None => CountMove::None,
+        };
         chips.push(ReactionView {
             glyph: said(glyph),
             picture,
             pictured,
-            count: said(reaction.count.to_string()),
+            count: said(words.count(u64::from(reaction.count))),
             mine,
+            moved,
             label: said(words.say(&Sentence::Reaction { emoji: said_as, count: reaction.count, yours: mine })),
         });
         hold.reactions.push(reaction.emoji.clone());
@@ -525,6 +531,7 @@ fn message_row(
             pictured,
             count: SharedString::default(),
             mine: false,
+            moved: CountMove::None,
             label: said(words.say(&Sentence::ReactWith(said_as))),
         });
         hold.quick.push(emoji);

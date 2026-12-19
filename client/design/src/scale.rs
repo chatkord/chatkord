@@ -463,6 +463,8 @@ listed! {
         Small,
         /// A menu's item that removes or leaves something.
         SmallStrong,
+        /// A reaction chip's count: 16 on a line of 16, 600, beyond the chat's own font scaling.
+        ChipCount,
         /// Running text.
         Body,
         /// Running text that is stressed: a row's name, a field's name on a page, a button's words.
@@ -679,6 +681,7 @@ impl TypeStyle {
             TypeStyle::ChannelSheetLine => 14.0,
             TypeStyle::QuickAction => 11.0,
             TypeStyle::SheetTab | TypeStyle::SheetPerson => 16.0,
+            TypeStyle::ChipCount => 16.0,
             TypeStyle::SheetGroup => 14.0,
             TypeStyle::SpoilerPill => 15.0,
             TypeStyle::Badge => 10.0,
@@ -779,7 +782,8 @@ impl TypeStyle {
             | TypeStyle::QuickSheetSecond
             | TypeStyle::QuickSheetHeading
             | TypeStyle::DayLabel
-            | TypeStyle::VoiceCount => 16.0,
+            | TypeStyle::VoiceCount
+            | TypeStyle::ChipCount => 16.0,
             TypeStyle::NewTag | TypeStyle::FaceCount => 13.0,
             TypeStyle::TabLabel => 15.0,
             TypeStyle::Label
@@ -958,6 +962,7 @@ impl TypeStyle {
             | TypeStyle::QuickSheetHeading
             | TypeStyle::ChannelSheetName
             | TypeStyle::SheetGroup
+            | TypeStyle::ChipCount
             | TypeStyle::SliderMark => Weight::SemiBold,
             TypeStyle::Title
             | TypeStyle::Heading
@@ -1091,7 +1096,8 @@ impl TypeStyle {
             | TypeStyle::SheetTab
             | TypeStyle::SheetGroup
             | TypeStyle::SheetPerson
-            | TypeStyle::ProfileInitials => Face::Sans,
+            | TypeStyle::ProfileInitials
+            | TypeStyle::ChipCount => Face::Sans,
         }
     }
 }
@@ -1237,7 +1243,8 @@ mod tests {
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
             // A dialog's title, a key's cap, a badge's word (`line-height: 1`) and the members column's heading,
-            // 14 on 16 as its list draws it, tighter than the rest; a notice's cross, a glyph on its own line.
+            // 14 on 16 as its list draws it, tighter than the rest; a notice's cross, a glyph on its own line; and a
+            // reaction chip's count, 16 on 16, which the chip's own height lines out.
             if !matches!(
                 style,
                 TypeStyle::DialogTitle
@@ -1245,6 +1252,7 @@ mod tests {
                     | TypeStyle::Badge
                     | TypeStyle::MemberHeading
                     | TypeStyle::NagClose
+                    | TypeStyle::ChipCount
             ) {
                 assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             }
@@ -2672,6 +2680,9 @@ crate::sized! {
     pub const TOAST_ACTION_FOR: std::time::Duration = std::time::Duration::from_secs(10);
     /// How long a toast takes to come in from above; none under reduced motion.
     pub const TOAST_IN: std::time::Duration = std::time::Duration::from_millis(200);
+    /// How long a reaction chip's count takes to slide when it changes, up for one more, down for one less; none
+    /// under reduced motion.
+    pub const COUNT_SLIDE: std::time::Duration = std::time::Duration::from_millis(200);
     /// How long a full screen's controls and the pointer stay after the pointer or a key last moved, as Sharkord's do.
     pub const FULL_SCREEN_CALM: std::time::Duration = std::time::Duration::from_secs(3);
     /// How long a person's voice, or a server's connection, may be on its way before it says it is connecting: one as it

@@ -263,6 +263,27 @@ listed! {
 }
 
 listed! {
+    /// The colours a reaction chip is painted with.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum ChipRole {
+        /// Another's chip's ground.
+        Fill,
+        /// Its edge: none in dark.
+        Edge,
+        /// Its count.
+        Ink,
+        /// Its ground under the pointer.
+        FillHover,
+        /// Its edge under the pointer.
+        EdgeHover,
+        /// One's own chip's edge: the accent, thin in light.
+        OwnEdge,
+        /// Its count.
+        OwnInk,
+    }
+}
+
+listed! {
     /// The colours of the shell's own parts: the rail, the user panel, the call card and the "New" pill.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum ShellRole {
@@ -378,6 +399,8 @@ pub enum Role {
     Control(ControlRole),
     /// A colour of marked-up text.
     Markup(MarkupRole),
+    /// A colour of a reaction chip.
+    Chip(ChipRole),
     /// The ring round what holds the keyboard's focus.
     Focus,
     /// A role with no colour of its own: its dot, its picker's start.
@@ -445,6 +468,7 @@ impl Role {
         let buttons = ButtonRole::ALL.into_iter().map(Role::Button);
         let controls = ControlRole::ALL.into_iter().map(Role::Control);
         let markup = MarkupRole::ALL.into_iter().map(Role::Markup);
+        let chips = ChipRole::ALL.into_iter().map(Role::Chip);
         let shell = ShellRole::ALL.into_iter().map(Role::Shell);
         surfaces
             .chain(content)
@@ -456,6 +480,7 @@ impl Role {
             .chain(buttons)
             .chain(controls)
             .chain(markup)
+            .chain(chips)
             .chain(shell)
             .chain([
                 Role::OwnerCrown,

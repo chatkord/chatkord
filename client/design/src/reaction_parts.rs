@@ -2,19 +2,28 @@
 //! a hovered one, the picker, and the composer's chooser after `@`, `#` and `:`.
 
 use crate::look::Interaction;
-use crate::role::{AccentRole, Border, Content, Role, Surface};
+use crate::role::{AccentRole, Border, ChipRole, Content, Role, Surface};
 
 crate::sized! {
     /// Every one-number length of a reaction chip by its name, as a toolkit's tokens are generated from.
     CHIP_SIZES: f32;
     /// A reaction chip's height, in logical pixels.
-    pub const CHIP_HEIGHT: f32 = 26.0;
-    /// A unicode emoji's size on a chip, in logical pixels.
-    pub const CHIP_EMOJI: f32 = 15.0;
-    /// A server emoji's side on a chip, in logical pixels.
-    pub const CHIP_PICTURE: f32 = 18.0;
+    pub const CHIP_HEIGHT: f32 = 30.0;
+    /// An emoji's size on a chip, a Unicode one and a server's picture alike, in logical pixels.
+    pub const CHIP_EMOJI: f32 = 20.0;
     /// The space between a chip's emoji and its count, in logical pixels.
     pub const CHIP_GAP: f32 = 6.0;
+    /// The room at a chip's two ends, in logical pixels.
+    pub const CHIP_PAD: f32 = 6.0;
+    /// The least room its count stands in, whatever the digits, in logical pixels.
+    pub const CHIP_COUNT_LEAST: f32 = 12.0;
+    /// How far its count slides in when it changes, in logical pixels.
+    pub const CHIP_SLIDE: f32 = 20.0;
+    /// The Add reaction button after the chips: its width, its height being the chip's, in logical pixels.
+    pub const CHIP_ADD_WIDTH: f32 = 32.0;
+    /// The pill with the thread's replies under a message, which is not a reaction chip and keeps the old chip's
+    /// height, in logical pixels.
+    pub const THREAD_CHIP_HEIGHT: f32 = 26.0;
 }
 
 /// A hovered message's tools: each button's side, in logical pixels.
@@ -79,8 +88,35 @@ pub struct ChipLook {
     pub edge: Role,
 }
 
-/// A reaction chip, one's own or not, in an interaction: one's own is on the accent's tint, ringed in the accent;
-/// another's answers the pointer with the hover fill.
+/// A reaction chip, one's own or not, in an interaction: one's own is on the accent's tint, edged in the accent and
+/// written in its own ink; another's is on the chip fill and never disabled — anyone may join what is already there.
+pub const fn reaction(mine: bool, interaction: Interaction) -> ChipLook {
+    match (mine, interaction) {
+        (true, Interaction::Idle | Interaction::Loading | Interaction::Disabled) => ChipLook {
+            fill: Role::Accent(AccentRole::Tint),
+            text: Role::Chip(ChipRole::OwnInk),
+            edge: Role::Chip(ChipRole::OwnEdge),
+        },
+        (true, Interaction::Hover | Interaction::Pressed) => ChipLook {
+            fill: Role::Accent(AccentRole::TintHover),
+            text: Role::Chip(ChipRole::OwnInk),
+            edge: Role::Chip(ChipRole::OwnEdge),
+        },
+        (false, Interaction::Idle | Interaction::Loading | Interaction::Disabled) => ChipLook {
+            fill: Role::Chip(ChipRole::Fill),
+            text: Role::Chip(ChipRole::Ink),
+            edge: Role::Chip(ChipRole::Edge),
+        },
+        (false, Interaction::Hover | Interaction::Pressed) => ChipLook {
+            fill: Role::Chip(ChipRole::FillHover),
+            text: Role::Chip(ChipRole::Ink),
+            edge: Role::Chip(ChipRole::EdgeHover),
+        },
+    }
+}
+
+/// The pill under a message, a reaction's for as long as there were two: the thread's keeps it, one's own ringed
+/// in the accent on its tint; another's answers the pointer with the hover fill.
 pub const fn chip(mine: bool, interaction: Interaction) -> ChipLook {
     match (mine, interaction) {
         (_, Interaction::Disabled) => ChipLook {

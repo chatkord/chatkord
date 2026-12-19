@@ -1725,9 +1725,19 @@ mod tests {
     fn a_reaction_is_named_by_its_emoji_from_a_capital() {
         let words = Words::english();
         let chip = |emoji: &str, yours| Sentence::Reaction { emoji: emoji.into(), count: 2, yours };
-        assert_eq!(words.said(&chip("thumbs up", false)), "Thumbs up, 2");
-        assert_eq!(words.said(&chip(":owl:", true)), ":owl:, 2, with you");
+        assert_eq!(words.said(&chip("thumbs up", false)), "Thumbs up: 2 reactions, press to add reaction");
+        assert_eq!(words.said(&chip(":owl:", true)), ":owl:: 2 reactions, press to remove reaction");
         assert_eq!(words.said(&Sentence::EmojiName("thumbs up".into())), "Thumbs up");
+    }
+
+    #[test]
+    fn a_chip_is_read_with_its_count_and_its_press() {
+        let words = Words::english();
+        let chip = |count, yours| Sentence::Reaction { emoji: "thumbs up".into(), count, yours };
+        assert_eq!(words.said(&chip(1, false)), "Thumbs up: 1 reaction, press to add reaction");
+        assert_eq!(words.said(&chip(2, false)), "Thumbs up: 2 reactions, press to add reaction");
+        assert_eq!(words.said(&chip(1, true)), "Thumbs up: 1 reaction, press to remove reaction");
+        assert_eq!(words.said(&chip(1234, true)), "Thumbs up: 1234 reactions, press to remove reaction");
     }
 
     #[test]

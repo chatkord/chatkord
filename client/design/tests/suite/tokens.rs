@@ -455,6 +455,20 @@ fn a_members_more_is_a_raised_round_that_sinks_a_step_under_the_pointer() {
 }
 
 #[test]
+fn a_reaction_chip_is_thirty_high_round_eight() {
+    assert_eq!((design::CHIP_HEIGHT, Radius::L.px()), (30.0, 8.0), "its height, and its corner as `Radius::L`");
+    assert_eq!((design::CHIP_EMOJI, design::CHIP_GAP, design::CHIP_PAD), (20.0, 6.0, 6.0));
+    assert_eq!((design::CHIP_COUNT_LEAST, design::CHIP_ADD_WIDTH), (12.0, 32.0));
+    assert_eq!(
+        (TypeStyle::ChipCount.size(), TypeStyle::ChipCount.line_height(), TypeStyle::ChipCount.weight()),
+        (16.0, 16.0, Weight::SemiBold),
+        "its count, 16 on a line of 16 at 600"
+    );
+    assert_eq!(design::THREAD_CHIP_HEIGHT, 26.0, "the thread's pill keeps what the chip used to be");
+    assert_eq!(design::COUNT_SLIDE, Duration::from_millis(200), "the count's slide when it changes");
+}
+
+#[test]
 fn the_invite_override_and_slate_sizes_are_the_designs() {
     assert_eq!((design::INVITE_INVITER_WIDTH, design::INVITE_INVITER_WIDE), (170.0, 190.0));
     assert_eq!((design::SLATE_FULL, design::OVERRIDE_OFFER_HEIGHT), (320.0, 30.0));

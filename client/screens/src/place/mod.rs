@@ -77,11 +77,11 @@ pub use crate::call::{
 };
 pub use crate::discussion::{
     AttachState, Attaching, AuthorShown, CHOICES_SHOWN, Caught, Choice, Choosing, CodeIn, Compose, ComposerGone,
-    Composing, Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History, LinkPreviewShown,
-    MARK_EVERY, MenuOf, NoPicker, Opened, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection, Picking, Pins,
-    PlaceUnread, PreviewMade, PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer, Search,
-    SearchMessage, SearchStage, Slot, Spot, TextChannel, TimelineLine, Title, Toolbar, ToolbarBell, ToolbarStar,
-    Typers, Unread, Unsent, Upload, Uploaded, Viewing, Walk,
+    Composing, CountMove, Discussion, DiscussionMessage, Early, EditStage, Editing, FoundFile, FoundIn, History,
+    LinkPreviewShown, MARK_EVERY, MenuOf, NoPicker, Opened, PREVIEW_PAUSE, Pane, PickFor, PickerMessage, PickerSection,
+    Picking, Pins, PlaceUnread, PreviewMade, PreviewPicture, Quoted, Readings, Replying, SEARCH_PAUSE, SaveAnswer,
+    Search, SearchMessage, SearchStage, Slot, Spot, TextChannel, TimelineLine, Title, Toolbar, ToolbarBell,
+    ToolbarStar, Typers, Unread, Unsent, Upload, Uploaded, Viewing, Walk,
 };
 use crate::discussion::{Held, leave};
 pub use arrange::*;

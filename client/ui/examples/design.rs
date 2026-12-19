@@ -430,6 +430,8 @@ const SCREENS: &[Screen] = &[
         press: Some(Reach::Point(RULES_SHOWN, 0)),
     },
     Screen { name: "messages.link.bracketed", fixture: Fixture::OwlsGeneral, then: links_bracketed, press: None },
+    Screen { name: "chat.reactions", fixture: Fixture::OwlsGeneral, then: reactions_chips, press: None },
+    Screen { name: "chat.reactions.mobile", fixture: Fixture::OwlsGeneral, then: reactions_chips, press: None },
     Screen { name: "dialog.link", fixture: Fixture::OwlsGeneral, then: rules_link_pressed, press: None },
     Screen { name: "dialog.profile", fixture: Fixture::OwlsGeneral, then: grace_profile, press: None },
     Screen {
@@ -986,6 +988,46 @@ fn in_general_with(more: Vec<Server>) -> Window {
     // Looked at in a focused window, the channel is read: its row in the list is plain again.
     window.update(WindowMessage::Focused, moment());
     window
+}
+
+/// The canvas's `chat.reactions` as it ships: grace's question with four chips (one this account's), Bo's fifteen
+/// wrapping onto a second line (two of them this account's), and Ada's reply with two, all at rest: a still
+/// drawing has no pointer and no key, so the hovers and the focus live in the state board and the suite's
+/// `chips_are_the_reference` previews.
+fn reactions_chips(window: &mut Window) {
+    use screens::chat::ReactionEmoji;
+    let owls = owls_of(window);
+    let reaction = |emoji, count| screens::chat::Reaction { emoji, count };
+    let owlwave = || reaction(ReactionEmoji::Custom(emoji_id("owlwave")), 2);
+    let mut grace = said(9, "grace", tonight(20, 58), "anyone up for a game later?");
+    grace.reactions =
+        vec![reaction(unicode("👍"), 3), reaction(unicode("🎲"), 1), owlwave(), reaction(unicode("😂"), 2)];
+    grace.mine = vec![unicode("👍")];
+    let mut bo = said(10, "bo", tonight(21, 5), "yes! give me ten minutes, I am still at the shop picking up snacks");
+    bo.reactions = vec![
+        reaction(unicode("😀"), 1),
+        reaction(unicode("😄"), 4),
+        owlwave(),
+        reaction(unicode("😭"), 1),
+        reaction(unicode("🔥"), 1),
+        reaction(ReactionEmoji::Custom(emoji_id("pizza")), 12),
+        reaction(unicode("🎉"), 3),
+        reaction(unicode("👌"), 1),
+        reaction(ReactionEmoji::Custom(emoji_id("tomato")), 2),
+        reaction(unicode("🎲"), 1),
+        reaction(unicode("👀"), 1),
+        reaction(ReactionEmoji::Custom(emoji_id("night")), 2),
+        reaction(unicode("🦉"), 1),
+        reaction(unicode("💤"), 1),
+        reaction(unicode("❤️"), 1234),
+    ];
+    bo.mine = vec![ReactionEmoji::Custom(emoji_id("owlwave")), ReactionEmoji::Custom(emoji_id("night"))];
+    let mut ada = said(12, ME, tonight(21, 9), "I'm in. Lounge in five?");
+    ada.reactions = vec![reaction(unicode("🦉"), 2), reaction(unicode("👌"), 1)];
+    let page = screens::chat::Page { messages: vec![grace, bo, ada], older: false, newer: false, revision: 100 };
+    let page =
+        screens::DiscussionMessage::Page { timeline: screens::harness::general_timeline(), end: None, page: Ok(page) };
+    at(window, owls, PlaceMessage::Discussion(page));
 }
 
 /// `Fixture::OwlsOwner`: Night Owls's owner Ada holding every word, the toast that standing brings put away.

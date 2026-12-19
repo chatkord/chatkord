@@ -50,6 +50,7 @@ use permissions::*;
 pub use picker::*;
 use pins::*;
 pub use preview::*;
+pub use reactions::CountMove;
 use reactions::*;
 pub use reading::*;
 use rows::*;

@@ -569,6 +569,26 @@ fn looks() -> Result<String, std::fmt::Error> {
     .write(&mut text, cases)?;
     out.push_str(&text.replace("mine == bool.true", "mine").replace("mine == bool.false", "!mine"));
 
+    let mut text = String::new();
+    let mut cases = Vec::new();
+    for mine in [false, true] {
+        for interaction in Interaction::ALL {
+            let look = design::reaction(mine, interaction);
+            cases.push((
+                vec![mine.to_string(), named(interaction)],
+                vec![role(look.fill), role(look.text), role(look.edge)],
+            ));
+        }
+    }
+    Look {
+        function: "reaction",
+        structure: "ReactionLook",
+        fields: &[("fill", "color"), ("text", "color"), ("edge", "color")],
+        params: &[("mine", "bool"), ("interaction", "Interaction")],
+    }
+    .write(&mut text, cases)?;
+    out.push_str(&text.replace("mine == bool.true", "mine").replace("mine == bool.false", "!mine"));
+
     enumeration(&mut out, "AvatarSize", &design::AvatarSize::ALL)?;
     let mut cases = Vec::new();
     for size in design::AvatarSize::ALL {

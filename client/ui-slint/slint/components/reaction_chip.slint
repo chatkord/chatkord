@@ -1,0 +1,158 @@
+// The chip under a message that one emoji stands for: its emoji, its count, and the whole of it pressed to join
+// the reaction or leave it.
+
+import { Colors, Motion, Size, Time, Type } from "@tokens/tokens.slint";
+import { Interaction, ReactionLook, ReactionLooks } from "@tokens/looks.slint";
+import { Interact } from "./interaction.slint";
+import { Label } from "./label.slint";
+import { Pictures } from "./avatar.slint";
+
+/// Which way a count moved at the last telling, which way it slides for it.
+export enum CountMove {
+    /// It has not moved, or the chip has not seen it move.
+    none,
+    /// One more person reacted: the count slides up.
+    grew,
+    /// One less: it slides down.
+    shrank,
+}
+
+/// A reaction chip, one's own or another's: its emoji and its count, its whole box pressed. Its count slides
+/// twenty the way it moved, none under reduced motion; the keyboard's focus rings it within.
+export component ReactionChip inherits Rectangle {
+    /// A Unicode emoji's glyphs; empty for a server's own.
+    in property <string> glyph;
+    /// A server's own emoji, as a slot of `Pictures`.
+    in property <int> picture;
+    /// Whether `picture` is to be drawn.
+    in property <bool> pictured;
+    /// How many reacted, said.
+    in property <string> count;
+    /// Whether this account reacted.
+    in property <bool> mine;
+    /// What a screen reader says.
+    in property <string> label;
+    /// Which way the count last moved.
+    in property <CountMove> moved: CountMove.none;
+    /// Pressed.
+    callback clicked();
+
+    property <ReactionLook> look: ReactionLooks.reaction(mine, Interact.of(true, false, touch.pressed, touch.has-hover));
+    /// The count as it stands: the chip takes it as it is built, and slides only from then on.
+    property <string> counted: count;
+    // The count's slide: the new count is set, stands twenty off and unseen, and a beat later settles into place.
+    property <length> off: 0px;
+    property <bool> settling: false;
+    property <bool> seen: false;
+
+    // A wrap line takes its height from what a chip asks its line for, not from the height it draws: fixed here,
+    // so the line stands the chip's own height and the next one four below it.
+    min-height: Size.chip-height;
+    max-height: Size.chip-height;
+    width: row.preferred-width;
+    border-radius: Size.radius-l;
+    border-width: Size.border-width;
+    background: look.fill;
+    border-color: look.edge;
+    clip: true;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    row := HorizontalLayout {
+        padding-left: Size.chip-pad;
+        padding-right: Size.chip-pad;
+        spacing: Size.chip-gap;
+        alignment: center;
+        cross-axis-alignment: center;
+        if !pictured: Text {
+            text: glyph;
+            font-family: Type.emoji-family;
+            font-size: Size.chip-emoji;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if pictured: Rectangle {
+            width: Size.chip-emoji;
+            height: Size.chip-emoji;
+            border-radius: Size.radius-s;
+            clip: true;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: Pictures.slots[picture];
+                image-fit: contain;
+            }
+        }
+        // The count, on its least room, sliding the way it moved when it changes.
+        Rectangle {
+            width: Math.max(Size.chip-count-least, said.preferred-width);
+            height: Type.chip-count.line-height;
+            clip: true;
+            said := Label {
+                text: root.counted;
+                look: Type.chip-count;
+                color: root.look.text;
+                wrap: no-wrap;
+                horizontal-alignment: center;
+                width: Math.max(Size.chip-count-least, self.preferred-width);
+                y: root.settling ? root.off : 0px;
+                opacity: root.settling ? 0% : 100%;
+                accessible-role: none;
+
+                animate y, opacity {
+                    duration: Motion.reduced || root.settling ? 0ms : Time.count-slide;
+                }
+            }
+        }
+    }
+
+    changed counted => {
+        if (!root.seen) {
+            // The chip is only being built, with the count it came with: nothing slid.
+            root.seen = true;
+        } else {
+            root.off = root.moved == CountMove.grew ? Size.chip-slide : root.moved == CountMove.shrank ? -Size.chip-slide : 0px;
+            root.settling = root.off != 0px;
+        }
+    }
+    Timer {
+        running: root.settling;
+        interval: 8ms;
+        triggered => {
+            root.settling = false;
+        }
+    }
+
+    // The keyboard's ring, drawn inside the chip.
+    Rectangle {
+        x: Size.border-width;
+        y: Size.border-width;
+        width: parent.width - 2 * Size.border-width;
+        height: parent.height - 2 * Size.border-width;
+        background: transparent;
+        border-radius: Size.radius-l - Size.border-width;
+        border-width: Size.focus-ring;
+        border-color: Colors.focus;
+        visible: scope.has-focus;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}

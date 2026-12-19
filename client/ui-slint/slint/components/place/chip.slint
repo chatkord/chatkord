@@ -1,4 +1,4 @@
-// A pill with an edge under a message: a reaction, or the thread's replies.
+// The pill with a thread's replies under a message; the reactions beside it have their own chips.
 
 import { Size } from "@tokens/tokens.slint";
 import { ChipLook, ChipLooks } from "@tokens/looks.slint";
@@ -20,7 +20,7 @@ export component Chip inherits Rectangle {
     /// What its words are drawn in.
     out property <color> ink: look.text;
 
-    height: Size.chip-height;
+    height: Size.thread-chip-height;
     width: row.preferred-width;
     border-radius: self.height / 2;
     border-width: Size.border-width;

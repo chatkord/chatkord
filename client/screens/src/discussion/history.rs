@@ -48,6 +48,8 @@ pub(super) fn page_read(open: &mut Discussion, end: Option<End>, page: Result<ch
 
 pub(super) fn message_told(open: &mut Discussion, message: Box<chat::Message>) -> Vec<Ask> {
     open.pin_told(&message);
+    let moves = open.moves_for(&message);
+    open.record_moves(&message, moves);
     if message.deleted()
         && open.picking.as_ref().is_some_and(|picking| picking.target == PickFor::Message(message.id.clone()))
     {

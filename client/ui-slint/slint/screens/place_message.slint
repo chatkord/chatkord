@@ -16,6 +16,8 @@ import { Opens } from "../components/opens.slint";
 import { Label } from "../components/label.slint";
 import { ListRow } from "../components/list_row.slint";
 import { Chip } from "../components/place/chip.slint";
+import { CountMove, ReactionChip } from "../components/reaction_chip.slint";
+import { FocusRing } from "../components/focus_ring.slint";
 import { UnreadDot } from "../components/place/count_badge.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { TextField } from "../components/text_field.slint";
@@ -51,6 +53,8 @@ export struct ReactionView {
     mine: bool,
     /// What a screen reader says.
     label: string,
+    /// Which way the count moved at the last telling, which way it slides.
+    moved: CountMove,
 }
 
 /// A file a message carries.
@@ -487,6 +491,59 @@ component QuickReaction inherits Rectangle {
         clicked => {
             root.clicked();
         }
+    }
+}
+
+/// The Add reaction button that stands after a message's chips, drawn while the viewer may react: the smiley in
+/// quiet ink, its ground and the full ink under the pointer or while its picker is open, which it opens to its right.
+component AddReaction inherits Rectangle {
+    /// Its name: what a screen reader says and its tooltip says.
+    in property <string> label;
+    /// What it opens is open now.
+    in property <bool> held;
+    /// Pressed.
+    callback clicked();
+
+    width: Size.chip-add-width;
+    min-height: Size.chip-height;
+    max-height: Size.chip-height;
+    border-radius: Size.radius-l;
+    background: touch.has-hover || held ? Colors.surface-hover : transparent;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: Icons.smiley-fill;
+        size: Size.chip-emoji;
+        tint: touch.has-hover || root.held ? Colors.content-primary : Colors.content-tertiary;
+    }
+    Tip {
+        hover: touch.has-hover;
+        text: label;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    FocusRing {
+        shown: scope.has-focus;
+        radius: root.border-radius;
     }
 }
 
@@ -999,43 +1056,26 @@ export component MessageRow inherits Rectangle {
                             }
                         }
                     }
-                    if message.deleted == "" && message.reactions.length > 0: HorizontalLayout {
+                    if message.deleted == "" && message.reactions.length > 0: FlexboxLayout {
                         spacing: Size.space-xs;
                         alignment: start;
-                        for reaction[index] in message.reactions: Chip {
+                        for reaction[index] in message.reactions: ReactionChip {
+                            glyph: reaction.glyph;
+                            picture: reaction.picture;
+                            pictured: reaction.pictured;
+                            count: reaction.count;
                             mine: reaction.mine;
                             label: reaction.label;
+                            moved: reaction.moved;
                             clicked => {
                                 root.reacted(index);
                             }
-                            if !reaction.pictured: Text {
-                                text: reaction.glyph;
-                                font-family: Type.emoji-family;
-                                font-size: Size.chip-emoji;
-                                vertical-alignment: center;
-                                accessible-role: none;
-                            }
-                            if reaction.pictured: Image {
-                                source: Pictures.slots[reaction.picture];
-                                width: Size.chip-picture;
-                                height: Size.chip-picture;
-                                image-fit: contain;
-                            }
-                            Label {
-                                text: reaction.count;
-                                look: Type.small-strong;
-                                color: parent.ink;
-                                wrap: no-wrap;
-                                accessible-role: none;
-                            }
                         }
-                        if message.add-reaction != "" && tools: IconButton {
-                            text: message.add-reaction;
-                            glyph-size: Size.icon-m;
-                            icon: Icons.smiley-fill;
-                            size: ButtonHeight.small;
+                        if message.add-reaction != "": AddReaction {
+                            label: message.add-reaction;
+                            held: message.held;
                             clicked => {
-                                Menus.anchor-under(self.absolute-position.x, self.absolute-position.y, self.absolute-position.y + self.height);
+                                Menus.anchor-under(self.absolute-position.x + self.width, self.absolute-position.y, self.absolute-position.y + self.height);
                                 root.react-added();
                             }
                         }

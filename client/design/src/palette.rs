@@ -3,8 +3,8 @@
 
 use crate::color::{Oklch, Ratio, Rgb, Rgba};
 use crate::role::{
-    AccentRole, Border, ButtonRole, Content, ControlRole, DestructiveRole, MarkupRole, PresenceRole, Role, ShellRole,
-    Status, StatusRole, Surface,
+    AccentRole, Border, ButtonRole, ChipRole, Content, ControlRole, DestructiveRole, MarkupRole, PresenceRole, Role,
+    ShellRole, Status, StatusRole, Surface,
 };
 use crate::scheme::Scheme;
 
@@ -93,6 +93,7 @@ impl Palette {
             Role::Markup(MarkupRole::SpoilerCoverHover) => per(s, thin(0x000000, 77), thin(0x000000, 38)),
             Role::Markup(MarkupRole::SpoilerPill) => thin(0x000000, 153),
             Role::Markup(MarkupRole::SpoilerPillHover) => thin(0x000000, 204),
+            Role::Chip(part) => chip_color(s, part),
             Role::Shell(part) => shell_color(s, part),
             Role::OwnerCrown => solid(0xD8B36F),
             Role::Notice => solid(0x4285F4),
@@ -305,6 +306,19 @@ const fn control_color(s: Scheme, part: ControlRole) -> Rgba {
         ControlRole::TriStateDeny => per(s, solid(0xCF3534), solid(0xE84F4C)),
         ControlRole::TriStateAllow => per(s, solid(0x1F9F64), solid(0x39B67C)),
         ControlRole::MenuDangerHover => per(s, thin(0xF08F8D, 27), thin(0x8A2A29, 27)),
+    }
+}
+
+/// The colours of a reaction chip: another's on its own fill and edge, one's own on the accent's.
+const fn chip_color(s: Scheme, part: ChipRole) -> Rgba {
+    match part {
+        ChipRole::Fill => per(s, solid(0x1A181E), solid(0xE7E8F0)),
+        ChipRole::Edge => per(s, thin(0x000000, 0), solid(0xE5E6F1)),
+        ChipRole::Ink => per(s, solid(0xB1ACBB), solid(0x22252A)),
+        ChipRole::FillHover => per(s, thin(0xFFFFFF, 13), solid(0xE6E7F0)),
+        ChipRole::EdgeHover => per(s, thin(0xC9C5D3, 38), solid(0xD7D7ED)),
+        ChipRole::OwnEdge => per(s, solid(0x413CDD), thin(0x413CDD, 115)),
+        ChipRole::OwnInk => per(s, solid(0xFAFAFA), solid(0x413CDD)),
     }
 }
 

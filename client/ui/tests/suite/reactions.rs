@@ -233,6 +233,100 @@ fn the_chips_and_the_tools_are_the_reference() {
     });
 }
 
+/// Twenty emoji on one message: the row of chips wraps, and its second line stands four below the first.
+fn crowded() -> Window {
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::standing(&mut window, &clock, owls, &GRANTS);
+    let mut message = harness::said(2, 6, ADA, "every emoji at once");
+    message.reactions = [
+        "\u{1F600}",
+        "\u{1F601}",
+        "\u{1F602}",
+        "\u{1F603}",
+        "\u{1F604}",
+        "\u{1F605}",
+        "\u{1F606}",
+        "\u{1F609}",
+        "\u{1F60A}",
+        "\u{1F60B}",
+        "\u{1F60E}",
+        "\u{1F60D}",
+        "\u{1F618}",
+        "\u{1F917}",
+        "\u{1F914}",
+        "\u{1F610}",
+        "\u{1F60F}",
+        "\u{1F612}",
+    ]
+    .into_iter()
+    .map(|glyph| Reaction { emoji: ReactionEmoji::Unicode(glyph.into()), count: 1 })
+    .collect();
+    harness::tell(&mut window, &clock, owls, harness::told(message));
+    window
+}
+
+#[test]
+fn many_chips_wrap_onto_a_second_line_four_apart() {
+    let drawn = shown(crowded());
+    let glyphs = [
+        "\u{1F600}",
+        "\u{1F601}",
+        "\u{1F602}",
+        "\u{1F603}",
+        "\u{1F604}",
+        "\u{1F605}",
+        "\u{1F606}",
+        "\u{1F609}",
+        "\u{1F60A}",
+        "\u{1F60B}",
+        "\u{1F60E}",
+        "\u{1F60D}",
+        "\u{1F618}",
+        "\u{1F917}",
+        "\u{1F914}",
+        "\u{1F610}",
+        "\u{1F60F}",
+        "\u{1F612}",
+    ];
+    let chips: Vec<Found> = glyphs
+        .iter()
+        .map(|glyph| control(&drawn, BUTTON, &chip(emoji::known(glyph).unwrap().name(), 1, false)))
+        .collect();
+    let first = &chips[0];
+    let below: Vec<&Found> = chips.iter().filter(|chip| chip.at.y > first.at.y + 1.0).collect();
+    assert!(!below.is_empty(), "eighteen chips do not fit one line: they wrapped");
+    assert_eq!(below[0].at.x, first.at.x, "the second line begins where the first does");
+    for chip in &below {
+        assert_eq!(
+            chip.at.y - first.at.y,
+            30.0 + 4.0,
+            "a chip's height, four below: the same four stands between chips on a line"
+        );
+    }
+    let said = labels(&drawn)
+        .into_iter()
+        .find(|shown| shown.starts_with("ListItem ") && shown.contains("every emoji at once"))
+        .and_then(|shown| shown.strip_prefix("ListItem ").map(str::to_owned))
+        .expect("the message");
+    crate::common::in_each_scheme(&drawn, |drawn, scheme| {
+        drawn.matches_part(&Part::control(AccessibleRole::ListItem, &said), &format!("chat-reactions-wrap-{scheme}"));
+    });
+}
+
+#[test]
+fn the_add_button_after_the_chips_shows_without_the_pointer_and_opens_the_picker() {
+    let drawn = shown(reacted());
+    // The pointer is on nothing: the row says on its own that another emoji may join.
+    let add = WORDS.phrase(Phrase::AddReaction);
+    let button = control(&drawn, BUTTON, &add);
+    let area = row(&drawn);
+    assert!(button.at.y <= area.at.y + area.size.height, "it stands in the row, after the chips");
+    let sent = pressed(&drawn, BUTTON, &add);
+    let opened = PickerMessage::Open(PickFor::Message(harness::message_id(2)));
+    assert!(matches!(discussed(&sent)[..], [DiscussionMessage::Picker(open)] if *open == opened), "{sent:?}");
+}
+
 /// The picker on its Recent tab after six picks, on the server's own tab, and with nothing matching what is typed.
 #[test]
 fn the_picker_is_the_reference_on_recent_on_the_servers_own_and_with_no_match() {

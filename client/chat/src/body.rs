@@ -230,8 +230,8 @@ impl Body {
         &self.marks
     }
 
-    /// The target of each link, in order, those in a table's cells among them: a link mark's own text, a masked link's
-    /// address once, whatever its shown text holds.
+    /// The target of each link that may earn a card, in order, those in a table's cells among them: a link mark's own
+    /// text unless written `<…>`, a masked link's address once, whatever its shown text holds.
     pub fn links(&self) -> impl Iterator<Item = &str> {
         let mut last = None;
         self.every_run().filter_map(move |run| match (run.style.masked, run.kind) {

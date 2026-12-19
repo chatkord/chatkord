@@ -1042,6 +1042,18 @@ c"
     }
 
     #[test]
+    fn an_unclosed_or_spaced_bracket_is_drawn() {
+        let rules = "https://games.example.invalid/rules";
+        let mark = |text: &str| {
+            let at = text.find(rules).unwrap();
+            drawn(text, &[at..at + rules.len()])
+        };
+        assert_eq!(mark(&format!("<{rules}")), format!("[<|][{rules}|m]"), "unclosed");
+        assert_eq!(mark(&format!("<{rules} >")), format!("[<|][{rules}|m][ >|]"), "a space before the close");
+        assert_eq!(mark(&format!("< {rules} >")), format!("[< |][{rules}|m][ >|]"), "spaced both sides");
+    }
+
+    #[test]
     fn a_bracketed_link_in_code_stays_code() {
         let rules = "https://games.example.invalid/rules";
         let text = format!("try `<{rules}>` later");

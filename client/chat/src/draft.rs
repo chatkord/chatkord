@@ -572,6 +572,11 @@ mod tests {
             Some("https://maps.example.invalid/pack-2".into()),
             "the unbracketed one still gets the card"
         );
+        let rules = "https://games.example.invalid/rules";
+        assert_eq!(first(&format!("<{rules}> and {rules}")), Some(rules.into()), "written both ways, the plain one");
+        assert_eq!(first(&format!("open <{rules} now")), Some(rules.into()), "unclosed, it is a plain link");
+        assert_eq!(first(&format!("<{rules} >")), Some(rules.into()), "spaced, it is a plain link");
+        assert_eq!(first(&format!("< {rules} >")), Some(rules.into()), "spaced, it is a plain link");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The channel list's "New messages" pills: which unread channels are out of the list's view, from where its front end
 //! says it is scrolled and the heights the core gives its rows.
 
-use super::new_pill::{self, EdgePills, Placed, Reach};
+use super::new_pill::{self, EdgePills, Placed, Reach, Seen};
 use super::*;
 use design::PANE_LIST_PAD;
 
@@ -39,6 +39,6 @@ impl Window {
                 at
             })
             .collect();
-        new_pill::pills(&rows, scrolled, view, Reach::Nearest, new_pill::Cut::Whole)
+        new_pill::pills(&rows, scrolled, view, Reach::Nearest, Seen::Any)
     }
 }

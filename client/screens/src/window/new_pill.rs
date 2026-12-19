@@ -56,26 +56,25 @@ pub(super) enum Reach {
     Nearest,
 }
 
-/// What a list holds a row beyond its edge to need.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Cut {
-    /// Only a row wholly beyond an edge needs one: a row the edge still cuts shows enough of itself.
-    Whole,
-    /// A row the edge cuts needs one: the list ends at its edge and shows none of what lies past it.
-    Part,
+/// What of a row must show for the row to count as in view.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Seen {
+    /// Any of it: a row the edge cuts shows enough of itself.
+    Any,
+    /// The whole of its mark, this high and centred in it: the pill stands in for a mark that cannot be seen.
+    Mark(f32),
 }
 
 /// The pills for the unread rows out of the view `scrolled` from the list's start and `view` high: at each edge a
-/// mention wins, else the row `reach` names. A row still partly in view is out of it only where `cut` says a
-/// row the edge cuts is.
-pub(super) fn pills(rows: &[Placed], scrolled: f32, view: f32, reach: Reach, cut: Cut) -> EdgePills {
-    let above = |row: &Placed| match cut {
-        Cut::Whole => row.top + row.height <= scrolled,
-        Cut::Part => row.top < scrolled,
+/// mention wins, else the row `reach` names. A row is out of view once less of it shows than `seen` asks.
+pub(super) fn pills(rows: &[Placed], scrolled: f32, view: f32, reach: Reach, seen: Seen) -> EdgePills {
+    let above = |row: &Placed| match seen {
+        Seen::Any => row.top + row.height <= scrolled,
+        Seen::Mark(mark) => row.top + (row.height - mark) / 2.0 < scrolled,
     };
-    let below = |row: &Placed| match cut {
-        Cut::Whole => row.top >= scrolled + view,
-        Cut::Part => row.top + row.height > scrolled + view,
+    let below = |row: &Placed| match seen {
+        Seen::Any => row.top >= scrolled + view,
+        Seen::Mark(mark) => row.top + (row.height + mark) / 2.0 > scrolled + view,
     };
     let chosen = |beyond: &dyn Fn(&Placed) -> bool, top_edge: bool| {
         let mut found: Vec<usize> = (0..rows.len()).filter(|at| rows[*at].unread && beyond(&rows[*at])).collect();
@@ -111,19 +110,25 @@ mod tests {
     #[test]
     fn each_edge_has_its_own_pill_and_a_row_partly_in_view_is_not_out_of_it() {
         let rows = [row(4.0, true, false), row(58.0, false, false), row(500.0, true, false), row(554.0, true, false)];
-        let seen = pills(&rows, 100.0, 400.0, Reach::Nearest, Cut::Whole);
+        let seen = pills(&rows, 100.0, 400.0, Reach::Nearest, Seen::Any);
         assert_eq!(seen.top.map(|pill| (pill.edge, pill.row)), Some((Edge::Top, 0)));
         assert_eq!(seen.bottom.map(|pill| (pill.edge, pill.row)), Some((Edge::Bottom, 2)));
         assert_eq!(seen.top.map(|pill| pill.scroll_to), Some(0.0), "never before the list's start");
         assert_eq!(seen.bottom.map(|pill| pill.scroll_to), Some(500.0 + 48.0 + NEW_PILL_CLEAR - 400.0));
-        assert_eq!(pills(&rows, 0.0, 120.0, Reach::Nearest, Cut::Whole).top, None, "a row partly in view is in view");
-        assert_eq!(pills(&rows, 0.0, 900.0, Reach::Nearest, Cut::Whole), EdgePills::default(), "everything is in view");
-        // Where the list ends at its edge, a row the edge cuts is out of it at either edge.
+        assert_eq!(pills(&rows, 0.0, 120.0, Reach::Nearest, Seen::Any).top, None, "a row partly in view is in view");
+        assert_eq!(pills(&rows, 0.0, 900.0, Reach::Nearest, Seen::Any), EdgePills::default(), "everything is in view");
+    }
+
+    #[test]
+    fn a_row_whose_mark_the_edge_cuts_is_out_of_view_at_either_edge() {
+        // Each row 48 high, a mark 8 high in its middle: 20 to 28 down it.
         let short = [row(4.0, true, false), row(58.0, true, false), row(112.0, true, false)];
-        assert_eq!(pills(&short, 0.0, 120.0, Reach::Nearest, Cut::Whole), EdgePills::default());
-        assert_eq!(pills(&short, 0.0, 120.0, Reach::Nearest, Cut::Part).bottom.map(|pill| pill.row), Some(2));
-        assert_eq!(pills(&short, 150.0, 400.0, Reach::Nearest, Cut::Whole).top.map(|pill| pill.row), Some(1));
-        assert_eq!(pills(&short, 150.0, 400.0, Reach::Nearest, Cut::Part).top.map(|pill| pill.row), Some(2));
+        let mark = Seen::Mark(8.0);
+        assert_eq!(pills(&short, 0.0, 140.0, Reach::Nearest, mark), EdgePills::default(), "every mark shows whole");
+        assert_eq!(pills(&short, 0.0, 139.0, Reach::Nearest, mark).bottom.map(|pill| pill.row), Some(2));
+        let nearest_above = |scrolled| pills(&short, scrolled, 400.0, Reach::Nearest, mark).top.map(|pill| pill.row);
+        assert_eq!(nearest_above(78.0), Some(0), "the second's mark shows");
+        assert_eq!(nearest_above(79.0), Some(1));
     }
 
     #[test]
@@ -141,23 +146,23 @@ mod tests {
         ];
         let at = |pills: EdgePills| (pills.top.map(|pill| pill.row), pills.bottom.map(|pill| pill.row));
         assert_eq!(
-            at(pills(&rows, 260.0, 300.0, Reach::Nearest, Cut::Whole)),
+            at(pills(&rows, 260.0, 300.0, Reach::Nearest, Seen::Any)),
             (Some(3), Some(6)),
             "the nearest mention"
         );
         assert_eq!(
-            at(pills(&rows, 260.0, 300.0, Reach::Farthest, Cut::Whole)),
+            at(pills(&rows, 260.0, 300.0, Reach::Farthest, Seen::Any)),
             (Some(2), Some(7)),
             "the farthest mention"
         );
         let plain = [row(4.0, true, false), row(58.0, true, false), row(112.0, true, false), row(600.0, true, false)];
         assert_eq!(
-            at(pills(&plain, 200.0, 300.0, Reach::Nearest, Cut::Whole)),
+            at(pills(&plain, 200.0, 300.0, Reach::Nearest, Seen::Any)),
             (Some(2), Some(3)),
             "no mention: the nearest row"
         );
         assert_eq!(
-            at(pills(&plain, 200.0, 300.0, Reach::Farthest, Cut::Whole)),
+            at(pills(&plain, 200.0, 300.0, Reach::Farthest, Seen::Any)),
             (Some(0), Some(3)),
             "no mention: the farthest"
         );

@@ -889,9 +889,7 @@ export component RailRegion inherits Rectangle {
         x: 0;
         y: 0;
         width: root.width;
-        height: root.height - root.foot;
-        vertical-stretch: 0;
-        horizontal-stretch: 0;
+        height: max(0px, root.height - root.foot);
         moved => {
             Rail.scrolled(self.scrolled / 1px / Zoom.factor);
         }

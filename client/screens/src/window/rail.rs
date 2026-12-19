@@ -2,11 +2,14 @@
 //! what its tooltip and its screen reader say, and where the rail is to scroll. The front end draws these and decides
 //! none of them.
 
-use super::new_pill::{self, Placed, Reach};
+use super::new_pill::{self, Placed, Reach, Seen};
 use super::*;
 use crate::place::{Headcount, Lobby, Status};
 use choices::{Entry, FolderId};
-use design::{RAIL_DIVIDER_HEIGHT, RAIL_DM_GONE, RAIL_FOLDER_OPEN, RAIL_GAP, RAIL_TILE, RAIL_TIP_FACES, RAIL_TOP_PAD};
+use design::{
+    RAIL_DIVIDER_HEIGHT, RAIL_DM_GONE, RAIL_FOLDER_OPEN, RAIL_GAP, RAIL_PILL_UNREAD, RAIL_TILE, RAIL_TIP_FACES,
+    RAIL_TOP_PAD,
+};
 use proto::notify::Mute;
 
 /// The rail's rows, and what stands over them.
@@ -305,8 +308,7 @@ impl Window {
         let placed = placed(&rows);
         let view = (room.height - frame.bottom.unwrap_or(0.0) - bottom_room).max(0.0);
         let scrolled = self.desk.rail_scrolled;
-        let pills = new_pill::pills(&placed, scrolled, view, Reach::Farthest, new_pill::Cut::Part);
-        let new_pill = pills.top.or(pills.bottom);
+        let new_pill = rail_pill(&placed, scrolled, view);
         let scroll_to = self.desk.reveal.as_ref().and_then(|wanted| {
             let at = keys.iter().position(|key| key.as_ref() == Some(wanted))?;
             reveal(&placed[at], scrolled, view)
@@ -779,6 +781,12 @@ impl RailRow {
     }
 }
 
+/// The rail's one pill, a mention first, for the farthest unread tile whose unread mark does not show whole.
+fn rail_pill(rows: &[Placed], scrolled: f32, view: f32) -> Option<NewPill> {
+    let pills = new_pill::pills(rows, scrolled, view, Reach::Farthest, Seen::Mark(RAIL_PILL_UNREAD));
+    pills.top.or(pills.bottom)
+}
+
 /// Where the rail scrolls to to bring `row` to the nearest edge, none while it is in view whole.
 fn reveal(row: &Placed, scrolled: f32, view: f32) -> Option<f32> {
     if row.top < scrolled {
@@ -812,11 +820,6 @@ mod tests {
         told.last =
             Some(proto::chatkord_v1::Preview { user_id: Some(name.into()), text: "hi".into(), created_at: sent });
         conversation_told(window, clock, at, told);
-    }
-
-    fn rail_pill(rows: &[Placed], scrolled: f32, view: f32) -> Option<NewPill> {
-        let pills = new_pill::pills(rows, scrolled, view, Reach::Farthest, new_pill::Cut::Part);
-        pills.top.or(pills.bottom)
     }
 
     fn kinds(model: &RailModel) -> Vec<&'static str> {
@@ -920,7 +923,7 @@ mod tests {
     #[test]
     fn the_new_pill_names_the_farthest_unread_row_out_of_view_and_the_farthest_mention_wins_its_edge() {
         let row = |top: f32, unread: bool, mention: bool| Placed { top, height: 48.0, unread, mention };
-        // A row is out of view above only once its foot is: at 170 the first three are.
+        // A row is out of view above once its unread mark is: at 170 the first three are.
         let rows = [
             row(4.0, true, false),
             row(58.0, true, true),
@@ -950,8 +953,20 @@ mod tests {
         assert_eq!(
             rail_pill(&plain, 0.0, 120.0).map(|pill| pill.row),
             Some(2),
-            "a row the rail's edge cuts is out of it"
+            "a row whose mark the rail's edge cuts is out of it"
         );
+    }
+
+    #[test]
+    fn a_tile_is_in_view_while_its_unread_mark_shows_whole() {
+        // A tile 48 high, its unread mark 8 high in its middle: 20 to 28 down it.
+        let tile = |top: f32| Placed { top, height: 48.0, unread: true, mention: false };
+        let below = [tile(4.0), tile(58.0)];
+        assert_eq!(rail_pill(&below, 0.0, 86.0), None, "the edge cuts the tile under its mark");
+        assert_eq!(rail_pill(&below, 0.0, 85.0).map(|pill| (pill.edge, pill.row)), Some((Edge::Bottom, 1)));
+        let above = [tile(4.0), tile(58.0)];
+        assert_eq!(rail_pill(&above, 24.0, 400.0), None, "the edge cuts the tile over its mark");
+        assert_eq!(rail_pill(&above, 25.0, 400.0).map(|pill| (pill.edge, pill.row)), Some((Edge::Top, 0)));
     }
 
     #[test]
@@ -963,15 +978,13 @@ mod tests {
         let general = listed.standings.entry(channel_id("general")).or_default();
         (general.unread, general.mentions) = (2, 0);
         tell(&mut window, &clock, books, place::Message::Lobby(place::LobbyMessage::Channels(Ok(Box::new(listed)))));
-        // The room the rail ends in above the user panel: its last server's tile lies behind the panel's top.
+        // The room the rail ends in above the user panel: its last server's unread mark lies behind the panel's top.
         let room = Room { width: 1280.0, height: 216.0 };
         window.set_room(room);
         let rail = window.rail(room);
-        assert_eq!(
-            rail.bottom_room,
-            design::RAIL_FOOT_PAD + design::USER_PANEL_ROW + design::USER_PANEL_BOTTOM,
-            "the foot keeps the pad and the user panel with the room under it"
-        );
+        // 8 under the last tile, the panel's 58 row and the 7 under it: the view is 143, the second server's tile at
+        // 120 and its mark at 140 to 148.
+        assert_eq!(rail.bottom_room, 73.0, "the foot keeps the pad and the user panel with the room under it");
         let last =
             rail.rows.iter().rposition(|row| matches!(row, RailRow::Server(..))).expect("the second server's tile");
         let pill = rail.new_pill.expect("the bottom pill names the tile behind the panel");

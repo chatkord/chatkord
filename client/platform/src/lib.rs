@@ -25,6 +25,7 @@ pub mod launcher;
 pub mod logs;
 pub mod look;
 pub mod network;
+pub mod notices;
 pub mod notify;
 pub mod open;
 pub mod package;

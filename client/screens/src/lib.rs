@@ -138,10 +138,11 @@ pub use place::{
     Category, Caught, Channel, ChannelChange, ChannelList, ChannelStanding, CodeIn, Composing, Control, Directory,
     Discussion, DiscussionMessage, Early, EditStage, Editing, EndCard, Faces, Fold, Form, FullScreen, History,
     LinkChannel, ListEntry, ListKey, ListMove, Lobby, LobbyMessage, Marked, Message as PlaceMessage, Moderation,
-    Moment, Named, Occupant, Offers, Out, OutSound, Over, PageMessage, PaneRow, PaneStand, Panel, PeopleMessage,
-    PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId, Placement, RailState, Received, Reconnecting, Roster,
-    RosterGroup, RosterLine, RosterMessage, RosterRow, Row, Sending, ServerMessage, SessionMessage, Sight, SignedIn,
-    Spot, Status, Strip, TextChannel, Unsent, VoiceCount, WayBack, Whom, listed, person_of, read_message, wire_colour,
+    Moment, Named, NoticeMessage, Occupant, Offers, OperatorNotice, Out, OutSound, Over, PageMessage, PaneRow,
+    PaneStand, Panel, PeopleMessage, PeoplePage, PinnedScreen, PinnedShare, Place, PlaceId, Placement, RailState,
+    Received, Reconnecting, Roster, RosterGroup, RosterLine, RosterMessage, RosterRow, Row, Sending, ServerMessage,
+    ServerNotice, SessionMessage, Sight, SignedIn, Spot, Status, Strip, TextChannel, Unsent, VoiceCount, WayBack, Whom,
+    listed, person_of, read_message, wire_colour,
 };
 pub use place::{
     AttachState, Attaching, CHOICES_SHOWN, ChannelLevel, Choice, Choosing, Compose, EmojiList, EmojiMessage, EmojiPage,
@@ -176,7 +177,9 @@ pub use roles::{
     DeletingRole, ListedRole, Message as RolesMessage, RoleEditorView, RoleKind, RoleList, RoleOrder, RoleProblem,
     RoleRow, RoleValues, Roles, RolesView, WORD_GROUPS, WordGroupView, WordRowView, grant_words,
 };
-pub use server_about::{Message as ServerAboutMessage, ServerAbout};
+pub use server_about::{
+    Message as ServerAboutMessage, NoticeField, NoticeForm, NoticeMessage as NoticeFormMessage, ServerAbout,
+};
 pub use server_report::{ReportLine, ServerReport};
 pub use settings::{Measure, OverridePanel, PAGES, Page, PageGroup, ServerPageEntry, ServerSettings};
 pub use setup::{Message as SetUpMessage, SetUp};

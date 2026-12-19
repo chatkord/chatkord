@@ -80,6 +80,7 @@ impl Product {
         }
         let (window, mut todo, startup) = remembered(&runner, &platform);
         let mut window = window.searching(runner.block_on(platform::searches::kept(&platform)));
+        window = window.closing_notices(runner.block_on(platform::notices::kept(&platform)));
         runner.starts_calls(window.next_call());
         let machine = screens::Machine {
             system: platform::system::section(&platform::system::read())

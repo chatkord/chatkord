@@ -18,6 +18,8 @@ pub(crate) enum Keeping {
     Volume { server: ServerUrl, user_id: MemberId, audio: Audio, volume: Volume },
     /// What was searched at a server.
     Searched { server: ServerUrl, histories: choices::SearchHistories },
+    /// The operator's notice this device put away at a server.
+    ClosedNotice { server: ServerUrl, id: String },
     /// What a server says it is, kept beside its address.
     Server { server: ServerUrl, identity: ServerIdentity },
 }
@@ -62,6 +64,7 @@ async fn write(platform: &platform::Platform, kept: Keeping) {
             platform::volume::keep(platform, server, user_id, audio, volume).await
         }
         Keeping::Searched { server, histories } => platform::searches::keep(platform, server, histories).await,
+        Keeping::ClosedNotice { server, id } => platform::notices::keep(platform, server, id).await,
         Keeping::Server { server, identity } => platform::state::remember_server(platform, server, identity).await,
     };
 }

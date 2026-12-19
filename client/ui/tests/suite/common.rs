@@ -323,7 +323,9 @@ pub(crate) fn stacked(frames: &[ui::refs::Frame]) -> ui::refs::Frame {
     for frame in frames {
         for row in frame.pixels.chunks_exact(frame.size.width.max(1) as usize) {
             pixels.extend_from_slice(row);
-            pixels.extend(std::iter::repeat_n(slint::Rgb8Pixel::default(), (width - frame.size.width) as usize));
+            // The gutter under a narrower row carries that row's own edge colour, so it reads as its ground going on.
+            let edge = row.last().copied().unwrap_or_default();
+            pixels.extend(std::iter::repeat_n(edge, (width - frame.size.width) as usize));
         }
     }
     ui::refs::Frame::new(PhysicalSize::new(width, height), pixels)

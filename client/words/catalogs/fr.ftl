@@ -1831,3 +1831,14 @@ expand-channel-topic = Développer le sujet du salon
 collapse-channel-topic = Réduire le sujet du salon
 text-channel = Salon textuel
 you-marked = (vous)
+
+learn-more = En savoir plus
+notice-section = Avis
+notice-line = Un message court que tout le monde voit dans l'application, comme une maintenance prévue. Il s'affiche de l'heure de début à l'heure de fin et peut être ignoré.
+notice-message = Message
+notice-placeholder = Nous mettons à jour le serveur samedi à 10h00. Prévoyez environ 15 minutes d'interruption.
+notice-link = Lien (facultatif)
+notice-remove = Retirer l'avis
+notice-save = Enregistrer l'avis
+notice-saved = Avis enregistré
+notice-link-https = Utilisez un lien https://.

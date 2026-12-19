@@ -165,6 +165,12 @@ listed! {
         GhostHover,
         /// The same, pressed.
         GhostPressed,
+        /// An on-notice button's ground under the pointer: its white ground, thinning to the notice.
+        OnNoticeHover,
+        /// The same, pressed.
+        OnNoticePressed,
+        /// A phone's "Dismiss" on a notice bar: white words at 80 %.
+        NoticeGhostText,
     }
 }
 
@@ -416,6 +422,12 @@ pub enum Role {
     NotchOnLight,
     /// That mark on a dark banner.
     NotchOnDark,
+    /// An operator's notice bar's ground: Google blue 400, the same in both schemes.
+    Notice,
+    /// The button that closes an operator's notice bar, under the pointer: white at 15 %.
+    NoticeCloseHover,
+    /// An operator's notice bar's words and its "Learn more" ground: white in both schemes.
+    OnNotice,
 }
 
 impl Role {
@@ -467,6 +479,9 @@ impl Role {
                 Role::Notch,
                 Role::NotchOnLight,
                 Role::NotchOnDark,
+                Role::Notice,
+                Role::NoticeCloseHover,
+                Role::OnNotice,
             ])
     }
 }

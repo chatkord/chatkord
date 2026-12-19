@@ -132,6 +132,7 @@ async fn greeting_with(socket: &mut Server, version: ProtoVersion, switched_off:
         banner: None,
         banner_width: 0,
         banner_height: 0,
+        notice: None,
     };
     write(socket, reply(&hello, Body::ServerHello(greeting))).await;
 }
@@ -1242,6 +1243,7 @@ async fn greeting_as(name: Option<String>, colour: Option<String>) -> String {
             banner: None,
             banner_width: 0,
             banner_height: 0,
+            notice: None,
         };
         write(&mut socket, reply(&hello, Body::ServerHello(greeting))).await;
         while socket.next().await.is_some() {}

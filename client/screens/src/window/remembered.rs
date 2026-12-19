@@ -30,6 +30,17 @@ impl Window {
         self
     }
 
+    /// The window knowing which operator's notice this device put away at each server, by the server's address, as
+    /// the host read it at the start: each goes to its place, their one owner from then on.
+    pub fn closing_notices(mut self, mut closed: BTreeMap<String, String>) -> Window {
+        for place in &mut self.places {
+            if let Some(id) = closed.remove(place.server().url.as_str()) {
+                place.set_closed_notice(Some(id));
+            }
+        }
+        self
+    }
+
     /// This device's encoders for a screen, in the order they are tried; none until the host has listed them.
     pub fn encoders(&self) -> &[EncoderOption] {
         self.hardware.encoders.as_deref().unwrap_or_default()

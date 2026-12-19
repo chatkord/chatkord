@@ -95,6 +95,9 @@ impl Palette {
             Role::Markup(MarkupRole::SpoilerPillHover) => thin(0x000000, 204),
             Role::Shell(part) => shell_color(s, part),
             Role::OwnerCrown => solid(0xD8B36F),
+            Role::Notice => solid(0x4285F4),
+            Role::NoticeCloseHover => thin(0xFFFFFF, 38),
+            Role::OnNotice => solid(0xFFFFFF),
             Role::Focus => solid(0x00B0F4),
             Role::NoColour => solid(0x99AAB5),
             Role::Speaking => per(s, solid(0x1DAF6B), solid(0x1FAD6B)),
@@ -280,6 +283,9 @@ const fn button_color(s: Scheme, part: ButtonRole) -> Rgba {
         ButtonRole::DangerEdgeHover => thin(0xBD282B, 184),
         ButtonRole::GhostHover => per(s, thin(0xF4F4F6, 31), thin(0x22252A, 31)),
         ButtonRole::GhostPressed => per(s, thin(0xF4F4F6, 15), thin(0x22252A, 15)),
+        ButtonRole::OnNoticeHover => thin(0xFFFFFF, 217),
+        ButtonRole::OnNoticePressed => thin(0xFFFFFF, 191),
+        ButtonRole::NoticeGhostText => thin(0xFFFFFF, 204),
     }
 }
 

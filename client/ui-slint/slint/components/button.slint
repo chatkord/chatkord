@@ -40,6 +40,7 @@ export enum ButtonHeight {
     sheet,
     tool,
     step,
+    notice,
 }
 
 /// A button, reached by Tab and pressed by a click, Space or Enter. Its label is its words and what a screen reader
@@ -88,6 +89,7 @@ export component Button {
     property <bool> link: variant == ButtonVariant.link;
     property <TypeLook> type: size == ButtonHeight.small ? Type.caption-strong
         : size == ButtonHeight.sheet ? Type.sheet-action
+        : size == ButtonHeight.notice ? Type.nag-mobile
         : link ? Type.small : Type.small-strong;
     property <length> tall: size == ButtonHeight.control ? Size.button-height
         : size == ButtonHeight.compact ? Size.button-small-height
@@ -100,6 +102,7 @@ export component Button {
         : size == ButtonHeight.tool ? Size.message-tool
         : size == ButtonHeight.sheet ? Size.profile-sheet-edit
         : size == ButtonHeight.step ? Size.viewer-step
+        : size == ButtonHeight.notice ? Size.nag-chip-height
         : size == ButtonHeight.strip ? Size.small-target : Size.button-tiny-height;
     property <length> glyph: icon-only ? glyph-size : size == ButtonHeight.small ? Size.icon-line
         : size == ButtonHeight.sheet ? Size.icon-m : Size.icon-s;
@@ -111,6 +114,7 @@ export component Button {
     property <length> side: link ? 0 : icon-only ? (tall - glyph) / 2
         : size == ButtonHeight.control ? Size.button-pad
         : size == ButtonHeight.sheet ? Size.space-l
+        : size == ButtonHeight.notice ? Size.nag-chip-pad-x
         : size == ButtonHeight.small ? Size.button-pad-tiny : Size.button-pad-tight;
 
     forward-focus: scope;
@@ -149,6 +153,7 @@ export component Button {
             drop-shadow-color: variant == ButtonVariant.hud ? Shadows.hud[0].color : transparent;
             border-radius: size == ButtonHeight.small || size == ButtonHeight.field || size == ButtonHeight.more || size == ButtonHeight.tool
                 ? Size.radius-m
+                : size == ButtonHeight.notice ? Size.nag-chip-radius
                 : size == ButtonHeight.reveal ? Size.radius-s
                 : size == ButtonHeight.sheet ? Size.profile-sheet-card-radius
                 : size == ButtonHeight.step ? Size.viewer-step-radius

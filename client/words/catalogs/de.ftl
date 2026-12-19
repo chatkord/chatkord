@@ -1828,3 +1828,14 @@ expand-channel-topic = Kanalthema ausklappen
 collapse-channel-topic = Kanalthema einklappen
 text-channel = Textkanal
 you-marked = (du)
+
+learn-more = Mehr erfahren
+notice-section = Hinweis
+notice-line = Eine kurze Nachricht, die alle in der App sehen, etwa eine geplante Wartung. Sie erscheint von der Anfangs- bis zur Endzeit und kann verworfen werden.
+notice-message = Nachricht
+notice-placeholder = Wir aktualisieren den Server am Samstag um 10:00 Uhr. Rechnen Sie mit etwa 15 Minuten Ausfallzeit.
+notice-link = Link (optional)
+notice-remove = Hinweis entfernen
+notice-save = Hinweis speichern
+notice-saved = Hinweis gespeichert
+notice-link-https = Verwenden Sie einen https://-Link.

@@ -2349,3 +2349,24 @@ collapse-channel-topic = Collapse channel topic
 text-channel = Text channel
 # A conversation sheet's people: after the account's own name.
 you-marked = (you)
+
+# What the notice bar offers when it has a link.
+learn-more = Learn more
+# Server settings About: the section that posts the notice everyone sees.
+notice-section = Notice
+# Text: Server settings About: the line under its Notice heading.
+notice-line = A short message shown to everyone in the app, such as planned maintenance. It appears from the start time until the end time, and people can dismiss it.
+# Server settings About: the notice's message field.
+notice-message = Message
+# Text: Server settings About: the notice's message shown as a placeholder.
+notice-placeholder = We are upgrading the server on Saturday at 10:00. Expect about 15 minutes of downtime.
+# Server settings About: the notice's link field.
+notice-link = Link (optional)
+# Server settings About: the button that takes the notice away, at once.
+notice-remove = Remove the notice
+# Server settings About: the button that sends the notice whole.
+notice-save = Save notice
+# The toast that says the server took the notice.
+notice-saved = Notice saved
+# Server settings About: what a link that is not https says under its field.
+notice-link-https = Use an https:// link.

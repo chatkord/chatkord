@@ -1,0 +1,161 @@
+// The bar across the top of a server's area: an operator's notice, or the connection bar as its unclosable variant.
+
+import { Colors, Size, Type } from "@tokens/tokens.slint";
+import { Icons } from "@tokens/icons.slint";
+import { Button, ButtonHeight } from "./button.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
+import { FocusRing } from "./focus_ring.slint";
+import { Icon } from "./icon.slint";
+import { Label } from "./label.slint";
+
+/// A notice bar: its words centred, a "Learn more" after them when it has a link, and a cross at the end that puts
+/// it away on this device until it changes. The connection bar is the same bar unclosable, in its own colours.
+export component NoticeBar inherits Rectangle {
+    /// The notice's own words.
+    in property <string> text;
+    /// The words of the link's button; empty when the notice has no link.
+    in property <string> link-label;
+    /// The words of the phone's "Dismiss".
+    in property <string> dismiss-label;
+    /// The name a screen reader hears for the cross.
+    in property <string> close-name;
+    /// Whether it can be put away: the connection bar cannot.
+    in property <bool> closable: true;
+    /// Whether it is the phone's, whose actions sit under the words.
+    in property <bool> mobile: false;
+    /// Its ground: the notice's blue, or the connection bar's grey.
+    in property <color> ground: Colors.notice;
+    /// Its words' ink.
+    in property <color> ink: Colors.on-notice;
+    /// The link opened through the window's warning about leaving Chatkord.
+    callback open-link();
+    /// The cross or "Dismiss" pressed: this notice is not shown on this device again until it changes.
+    callback close();
+
+    // The bar is at least its height and never less than its words: long words wrap and the bar grows.
+    property <length> least: mobile ? Size.nag-height-mobile : Size.nag-height;
+    preferred-height: max(least, body.preferred-height);
+    min-height: self.preferred-height;
+    background: root.ground;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    accessible-live-region: AccessibleLiveness.polite;
+
+    body := VerticalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        spacing: 0;
+        // Desktop: the words, centred, with the link after them and the cross kept in the room at the end.
+        if !mobile: HorizontalLayout {
+            padding-left: Size.nag-pad-x;
+            padding-right: root.closable ? Size.nag-end-room : Size.nag-pad-x;
+            padding-top: Size.nag-pad-y;
+            padding-bottom: Size.nag-pad-y;
+            spacing: Size.nag-chip-gap;
+            alignment: center;
+            // Centred across, so the chip keeps its 26 and does not stretch to the words' taller line.
+            cross-axis-alignment: center;
+            Label {
+                text: root.text;
+                look: Type.nag;
+                color: root.ink;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            if root.link-label != "": Button {
+                text: root.link-label;
+                variant: ButtonVariant.on-notice;
+                size: ButtonHeight.notice;
+                clicked => {
+                    root.open-link();
+                }
+            }
+        }
+        // The phone's: its words, and under them, 8 apart, the link and "Dismiss"; no cross.
+        if mobile: VerticalLayout {
+            padding-left: Size.nag-pad-mobile;
+            padding-right: Size.nag-pad-mobile;
+            padding-top: Size.nag-pad-mobile;
+            padding-bottom: Size.nag-pad-mobile;
+            spacing: Size.nag-chip-gap-wrapped;
+            alignment: center;
+            Label {
+                text: root.text;
+                look: Type.nag-mobile;
+                color: root.ink;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            HorizontalLayout {
+                spacing: Size.nag-chip-gap-wrapped;
+                alignment: center;
+                // Across, centred too: the chip's 26 and the Dismiss's line stand on one row, each its own height.
+                cross-axis-alignment: center;
+                if root.link-label != "": Button {
+                    text: root.link-label;
+                    variant: ButtonVariant.on-notice;
+                    size: ButtonHeight.notice;
+                    clicked => {
+                        root.open-link();
+                    }
+                }
+                if root.closable: Button {
+                    text: root.dismiss-label;
+                    variant: ButtonVariant.on-notice-text;
+                    // The canvas's phone Dismiss is its words and 8 of padding tall, 32, not a full control.
+                    size: ButtonHeight.inline;
+                    clicked => {
+                        root.close();
+                    }
+                }
+            }
+        }
+    }
+    // The cross, in the room kept at the bar's end: white at 15 % under the pointer, a white ring focused.
+    if root.closable && !mobile: close-box := Rectangle {
+        property <length> corner: Size.radius-s;
+        width: Size.nag-close-target;
+        height: Size.nag-close-target;
+        y: (root.height - self.height) / 2;
+        x: root.width - self.width - Size.nag-close-end;
+        border-radius: corner;
+        background: cross.has-hover ? Colors.notice-close-hover : transparent;
+        accessible-role: AccessibleRole.button;
+        accessible-label: root.close-name;
+        accessible-action-default => {
+            root.close();
+        }
+        cross := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.close();
+            }
+        }
+        scope := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.text == " " || event.text == Key.Return {
+                    root.close();
+                    return accept;
+                }
+                reject
+            }
+        }
+        Icon {
+            source: Icons.x-bold;
+            size: Size.icon-m;
+            tint: Colors.on-notice;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        FocusRing {
+            shown: scope.has-focus;
+            radius: close-box.corner;
+        }
+    }
+}

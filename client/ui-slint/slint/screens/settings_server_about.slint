@@ -1,15 +1,17 @@
-// Server settings › About: the server's release and protocol, and its debug report.
+// Server settings › About: the operator's notice, the server's release and protocol, and its debug report.
 
 import { Colors, Size, Type } from "@tokens/tokens.slint";
 import { Button, ButtonHeight } from "../components/button.slint";
 import { Callout, Tone } from "../components/callout.slint";
 import { FieldNote, NoteTone, NoteView } from "../components/field_note.slint";
 import { Label } from "../components/label.slint";
+import { TextArea } from "../components/text_area.slint";
 import { TextField } from "../components/text_field.slint";
 import { NamedField } from "../components/forms/named_field.slint";
 import { PageStack, QuietLine, Section } from "../components/forms/section.slint";
 import { RowInset, SettingRow } from "../components/forms/form_row.slint";
 import { SettingGroup } from "../components/forms/setting_card.slint";
+import { ButtonVariant } from "@tokens/looks.slint";
 import { FactView } from "settings_licences.slint";
 
 /// A field of the hosting form.
@@ -40,6 +42,21 @@ export enum HostingShows {
 
 /// Server settings › About, as Rust says it.
 export struct ServerAboutSheetView {
+    /// The operator's notice section, offered to its operators alone: its heading and line, the two fields and
+    /// their notes, and the two buttons.
+    has-notice: bool,
+    notice-heading: string,
+    notice-line: string,
+    notice-message-label: string,
+    notice-message: string,
+    notice-placeholder: string,
+    notice-left: string,
+    notice-link-label: string,
+    notice-link: string,
+    notice-link-note: NoteView,
+    notice-save: string,
+    notice-can-save: bool,
+    notice-remove: string,
     /// The About heading and the server's facts; none while it states none.
     facts-heading: string,
     facts: [FactView],
@@ -77,6 +94,11 @@ export global ServerAboutSheet {
     /// A hosting field's text after an edit, and Enter in it; the address is place 0, the numbers follow.
     callback hosting-edited(index: int, text: string);
     callback hosting-saved(index: int);
+    /// A notice field's whole text after an edit: the message is place 0, the link place 1.
+    callback notice-edited(field: int, text: string);
+    /// "Save notice" and "Remove the notice".
+    callback notice-saved();
+    callback notice-removed();
 }
 
 component HostingEntry inherits NamedField {
@@ -116,8 +138,70 @@ component HostingEntry inherits NamedField {
 
 /// The page.
 export component ServerAboutPage inherits PageStack {
-    if ServerAboutSheet.view.facts.length > 0: Section {
+    // The operator's notice, first: its message, its link, and the two ways to post it.
+    if ServerAboutSheet.view.has-notice: Section {
         first: true;
+        heading: ServerAboutSheet.view.notice-heading;
+        description: ServerAboutSheet.view.notice-line;
+        description-ink: Colors.content-muted;
+        SettingGroup {
+            RowInset {
+                spacing: Size.space-m;
+                NamedField {
+                    name: ServerAboutSheet.view.notice-message-label;
+                    TextArea {
+                        min-height: Size.notice-message-height;
+                        text: ServerAboutSheet.view.notice-message;
+                        label: ServerAboutSheet.view.notice-message-label;
+                        placeholder: ServerAboutSheet.view.notice-placeholder;
+                        counter: ServerAboutSheet.view.notice-left;
+                        edited(text) => {
+                            ServerAboutSheet.notice-edited(0, text);
+                        }
+                    }
+                }
+                NamedField {
+                    name: ServerAboutSheet.view.notice-link-label;
+                    note: ServerAboutSheet.view.notice-link-note;
+                    Rectangle {
+                        min-height: Size.field-height;
+                        TextField {
+                            width: parent.width;
+                            height: parent.height;
+                            text: ServerAboutSheet.view.notice-link;
+                            label: ServerAboutSheet.view.notice-link-label;
+                            placeholder: "https://";
+                            invalid: ServerAboutSheet.view.notice-link-note.tone == NoteTone.refusal;
+                            edited(text) => {
+                                ServerAboutSheet.notice-edited(1, text);
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Size.space-m;
+                    alignment: start;
+                    Button {
+                        text: ServerAboutSheet.view.notice-save;
+                        variant: ButtonVariant.primary;
+                        enabled: ServerAboutSheet.view.notice-can-save;
+                        clicked => {
+                            ServerAboutSheet.notice-saved();
+                        }
+                    }
+                    if ServerAboutSheet.view.notice-remove != "": Button {
+                        text: ServerAboutSheet.view.notice-remove;
+                        variant: ButtonVariant.danger-text;
+                        clicked => {
+                            ServerAboutSheet.notice-removed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if ServerAboutSheet.view.facts.length > 0: Section {
+        first: !ServerAboutSheet.view.has-notice;
         heading: ServerAboutSheet.view.facts-heading;
         SettingGroup {
             for fact[index] in ServerAboutSheet.view.facts: VerticalLayout {
@@ -134,7 +218,7 @@ export component ServerAboutPage inherits PageStack {
         }
     }
     if ServerAboutSheet.view.has-report: Section {
-        first: ServerAboutSheet.view.facts.length == 0;
+        first: !ServerAboutSheet.view.has-notice && ServerAboutSheet.view.facts.length == 0;
         heading: ServerAboutSheet.view.report-heading;
         SettingGroup {
             SettingRow {
@@ -153,7 +237,9 @@ export component ServerAboutPage inherits PageStack {
         }
     }
     if ServerAboutSheet.view.has-hosting: Section {
-        first: ServerAboutSheet.view.facts.length == 0 && !ServerAboutSheet.view.has-report;
+        first:
+            !ServerAboutSheet.view.has-notice && ServerAboutSheet.view.facts.length == 0
+                && !ServerAboutSheet.view.has-report;
         heading: ServerAboutSheet.view.hosting-heading;
         if ServerAboutSheet.view.hosting == HostingShows.failed: VerticalLayout {
             spacing: Size.space-s;

@@ -117,6 +117,7 @@ impl<H: Host> Runner<H> {
                 Row::Forgotten => {
                     let _ = platform::volume::forget(&platform, server.url.clone()).await;
                     let _ = platform::searches::forget(&platform, server.url.clone()).await;
+                    let _ = platform::notices::forget(&platform, server.url.clone()).await;
                     platform::state::forget_server(&platform, server.url.clone()).await
                 }
             };
@@ -152,6 +153,10 @@ impl<H: Host> Runner<H> {
                         mailbox.tell(tell(PlaceMessage::Server(spoke))).await;
                         let served = screens::Served::read(&link.switched_off()).offering(link.features());
                         mailbox.tell(tell(PlaceMessage::Server(screens::ServerMessage::Serves(served)))).await;
+                        // The operator's notice its greeting carried, as the place reads it.
+                        let notice =
+                            screens::ServerMessage::Notice(link.notice().and_then(screens::ServerNotice::read));
+                        mailbox.tell(tell(PlaceMessage::Server(notice))).await;
                         let told = mailbox.clone();
                         let listened = crate::Kept::listen(connection, move |heard| {
                             let told = told.clone();
@@ -402,6 +407,7 @@ impl<H: Host> Runner<H> {
                     mailbox.tell(tell(PlaceMessage::Page(screens::PageMessage::MembersListed(members)))).await;
                 });
             }
+            PlaceAsk::KeepClosedNotice { server, id } => drop(self.keeping.send(Keeping::ClosedNotice { server, id })),
             PlaceAsk::KeepSearched { server, histories } => {
                 drop(self.keeping.send(Keeping::Searched { server, histories }))
             }

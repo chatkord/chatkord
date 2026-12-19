@@ -210,6 +210,7 @@ const SCREENS: &[Screen] = &[
         press: None,
     },
     Screen { name: "settings.server.transfer", fixture: Fixture::OwlsOwner, then: server_transfer, press: None },
+    Screen { name: "settings.server.about.notice", fixture: Fixture::OwlsOwner, then: notice_about, press: None },
     Screen { name: "settings.server.roles", fixture: Fixture::OwlsOwner, then: role_chosen, press: None },
     Screen {
         name: "settings.server.roles.back",
@@ -530,6 +531,8 @@ const SCREENS: &[Screen] = &[
     Screen { name: "panel.call", fixture: Fixture::OwlsLounge, then: muted, press: None },
     Screen { name: "panel.connecting", fixture: Fixture::OwlsLounge, then: joining_again, press: None },
     Screen { name: "panel.failed", fixture: Fixture::OwlsGeneral, then: join_failed, press: None },
+    Screen { name: "notice", fixture: Fixture::OwlsGeneral, then: notice_shown, press: None },
+    Screen { name: "notice.mobile", fixture: Fixture::OwlsGeneral, then: notice_shown, press: None },
     Screen {
         name: "popover.own.status",
         fixture: Fixture::OwlsGeneral,
@@ -1601,6 +1604,27 @@ fn reading_general(window: &mut Window) {
 fn settings_opened(window: &mut Window) {
     let owls = owls_of(window);
     window.update(WindowMessage::Pick(owls, Pick::Page(screens::Page::Overview)), moment());
+}
+
+/// Night Owls telling the canvas's notice at once: its words, its status page's link, no times yet (536b).
+fn notice_shown(window: &mut Window) {
+    let notice = screens::ServerNotice {
+        id: "1".repeat(32),
+        message: "Planned maintenance on Saturday at 10:00. Expect about 15 minutes of downtime.".into(),
+        link: Some("https://status.example.invalid".into()),
+        starts_at: None,
+        ends_at: None,
+    };
+    at(window, owls_of(window), PlaceMessage::Server(screens::ServerMessage::Notice(Some(notice))));
+}
+
+/// Server settings › About as its owner opens it with a notice already set: the Notice section first, filled in.
+fn notice_about(window: &mut Window) {
+    let owls = owls_of(window);
+    greeted_builds(window);
+    serves(window, owls);
+    notice_shown(window);
+    window.update(WindowMessage::Pick(owls, Pick::Page(screens::Page::About)), moment());
 }
 
 /// What the Hosts role holds, which is every word.

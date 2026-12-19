@@ -519,6 +519,7 @@ fn steps(channel_id: &ChannelId, me: Option<&MemberId>, event: Event) -> Vec<Ste
             | event::Kind::TimelineStanding(_)
             | event::Kind::DeviceInUse(_)
             | event::Kind::StatusChosen(_)
+            | event::Kind::NoticeChanged(_)
             | event::Kind::NoteChanged(_)
             | event::Kind::ProfileChanged(_),
         ) => vec![Step::Heard(Event { cursor: Vec::new(), kind })],

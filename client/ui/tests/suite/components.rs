@@ -15,7 +15,8 @@ use ui::headless::{Drawn, Part};
 use words::{Phrase, Sentence};
 
 use crate::common::{
-    Found, act, all, all_of, click, control, control_in, cropped, hover, key, now, said, settle, shown, shows, typed,
+    Found, SIZE, act, all, all_of, click, control, control_in, cropped, hover, key, now, part, said, settle, shown,
+    shows, typed,
 };
 use crate::fixtures::{WORDS, call, first, launched, listed, sound, tell, voices};
 
@@ -1497,4 +1498,69 @@ fn buttons_on_a_tile_a_picture_and_the_scrim_are_the_references() {
         tab_to(&drawn, button, &close);
         vec![idle, hovered, pressed, cropped(&drawn, &found, 8.0)]
     });
+}
+
+/// The first server telling an operator's notice of `message`, its link `link`; a device clock none, so it shows now.
+fn noticed(message: &str, link: Option<&str>) -> Window {
+    let mut window = listed(voices());
+    let notice = screens::ServerNotice {
+        id: "1".repeat(32),
+        message: message.into(),
+        link: link.map(str::to_string),
+        starts_at: None,
+        ends_at: None,
+    };
+    let id = first(&window);
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Notice(Some(notice))));
+    window
+}
+
+/// The phone's shape, drawn and settled.
+fn phone(window: Window, scheme: design::Scheme) -> Drawn {
+    drawn_at(window, scheme, slint::PhysicalSize::new(390, 844))
+}
+
+#[test]
+fn an_operators_notice_is_a_blue_bar_with_its_words_and_a_cross() {
+    let message = "Maintenance tonight from 22:00.";
+    let drawn = shown(noticed(message, None));
+    let bar = part(&drawn, "NoticeBar");
+    assert_eq!(bar.element.accessible_role(), Some(AccessibleRole::Text));
+    assert_eq!(bar.element.accessible_label().as_deref(), Some(message), "it says the notice itself");
+    assert!(!shows(&drawn, AccessibleRole::Button, &WORDS.phrase(Phrase::LearnMore)), "no link, no button");
+    let cross = control_in(&drawn, &bar, AccessibleRole::Button, &WORDS.phrase(Phrase::Close));
+    assert!(cross.size.width >= 28.0 && cross.size.height >= 28.0, "a cross with a target of its own");
+    click(&drawn, cross.centre);
+    let closed = |message: &WindowMessage| {
+        matches!(message, WindowMessage::At(_, PlaceMessage::Notice(screens::NoticeMessage::Close)))
+    };
+    assert!(said(&drawn).iter().any(closed), "the cross puts the notice away on this device");
+    for scheme in design::Scheme::ALL {
+        drawn_at(noticed(message, None), scheme, SIZE)
+            .matches_part(&Part::component("NoticeBar"), &format!("notice-bar-{scheme:?}").to_lowercase());
+        phone(noticed(message, None), scheme)
+            .matches_part(&Part::component("NoticeBar"), &format!("notice-bar-mobile-{scheme:?}").to_lowercase());
+    }
+}
+
+#[test]
+fn a_notice_with_a_link_offers_learn_more() {
+    let message = "Back by 10:15.";
+    let drawn = shown(noticed(message, Some("https://example.invalid")));
+    let bar = part(&drawn, "NoticeBar");
+    let more = control_in(&drawn, &bar, AccessibleRole::Button, &WORDS.phrase(Phrase::LearnMore));
+    click(&drawn, more.centre);
+    let opened = |message: &WindowMessage| matches!(message, WindowMessage::Clicked(_, screens::Clicked::Link(link)) if link == "https://example.invalid");
+    assert!(said(&drawn).iter().any(opened), "Learn more goes through the window's warning about leaving");
+    for scheme in design::Scheme::ALL {
+        drawn_at(noticed(message, Some("https://example.invalid")), scheme, SIZE)
+            .matches_part(&Part::component("NoticeBar"), &format!("notice-bar-link-{scheme:?}").to_lowercase());
+        let drawn = phone(noticed(message, Some("https://example.invalid")), scheme);
+        let dismiss = WORDS.phrase(Phrase::Dismiss);
+        assert!(
+            crate::common::shows(&drawn, AccessibleRole::Button, &dismiss),
+            "the phone's bar says its Dismiss where the desktop keeps a cross"
+        );
+        drawn.matches_part(&Part::component("NoticeBar"), &format!("notice-bar-mobile-link-{scheme:?}").to_lowercase());
+    }
 }

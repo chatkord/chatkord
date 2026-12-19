@@ -358,6 +358,11 @@ impl Message {
                 ServerIdentity::read(name, colour, picture)
                     .map(|identity| Message::Server(ServerMessage::ServerChanged { identity, offers, banner }))
             }
+            // Read at the edge: a notice without its id or its text is a server not keeping the protocol, and is
+            // passed over as none.
+            event::Kind::NoticeChanged(changed) => {
+                Some(Message::Server(ServerMessage::Notice(changed.notice.as_ref().and_then(ServerNotice::read))))
+            }
         }
     }
 }

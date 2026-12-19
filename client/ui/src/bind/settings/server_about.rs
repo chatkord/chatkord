@@ -7,9 +7,11 @@ use crate::{
     AppWindow, FactView, HostingFieldView, HostingShows, NoteTone, NoteView, Send, ServerAboutSheet,
     ServerAboutSheetView,
 };
+use proto::rules::Grant;
 use screens::hosting::{AddressLine, Field, Fields, Message as HostingMessage};
 use screens::{
-    FieldSaid, Loaded, PageMessage, Place, ReportLine, ReportMessage, ServerAboutMessage, ServerSettings, Window,
+    FieldSaid, Loaded, NoticeField, NoticeFormMessage, PageMessage, Place, ReportLine, ReportMessage,
+    ServerAboutMessage, ServerSettings, Window,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -67,6 +69,24 @@ pub(super) fn view(window: &Window, place: &Place, settings: &ServerSettings, mo
         ..ServerAboutSheetView::default()
     };
     if let Some(about) = settings.about() {
+        // The notice is the operators' own section: others do not see it.
+        if place.grants().holds(Grant::ManageServer) {
+            let notice = about.notice();
+            view.has_notice = true;
+            view.notice_heading = phrase(words, Phrase::NoticeSection);
+            view.notice_line = said(words.say(&Sentence::Text(words::Text::NoticeLine)));
+            view.notice_message_label = phrase(words, Phrase::NoticeMessage);
+            view.notice_message = said(notice.message());
+            view.notice_placeholder = said(words.say(&Sentence::Text(words::Text::NoticePlaceholder)));
+            view.notice_left = said(notice.message_left().to_string());
+            view.notice_link_label = phrase(words, Phrase::NoticeLink);
+            view.notice_link = said(notice.link());
+            view.notice_link_note = crate::bind::said::note(notice.link_note().as_ref(), words);
+            view.notice_save = phrase(words, Phrase::NoticeSave);
+            view.notice_can_save = notice.can_save();
+            view.notice_remove =
+                if notice.posted() { phrase(words, Phrase::NoticeRemove) } else { SharedString::default() };
+        }
         let report = about.report();
         let (line, refused) = match report.line() {
             ReportLine::Contains => (words.phrase(Phrase::ServerDebugReportLine).into_owned(), false),
@@ -116,6 +136,20 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
         send_page(&kept, &sent, PageMessage::About(asked));
     });
     wire_hosting(ui, send, held);
+    let global = ui.global::<ServerAboutSheet<'_>>();
+    let about = |message: NoticeFormMessage| PageMessage::About(ServerAboutMessage::Notice(message));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_notice_edited(move |field, text| {
+        let field = match field {
+            0 => NoticeField::Message,
+            _ => NoticeField::Link,
+        };
+        send_page(&kept, &sent, about(NoticeFormMessage::Typed(field, text.to_string())));
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_notice_saved(move || send_page(&kept, &sent, about(NoticeFormMessage::Save)));
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_notice_removed(move || send_page(&kept, &sent, about(NoticeFormMessage::Remove)));
 }
 
 /// The field at `index` of the form: the address first, then the numbers.

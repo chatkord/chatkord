@@ -9,6 +9,7 @@ import { Divider, VerticalDivider } from "../components/divider.slint";
 import { Icon } from "../components/icon.slint";
 import { IconButton } from "../components/icon_button.slint";
 import { Label } from "../components/label.slint";
+import { NoticeBar } from "../components/notice_bar.slint";
 import { PaneHeader } from "../components/pane_header.slint";
 import { PreviewRow } from "../components/preview_row.slint";
 import { ScrollArea } from "../components/scroll_area.slint";
@@ -16,6 +17,7 @@ import { StatusSlate, SlateView } from "../components/place/status_slate.slint";
 import { CountBadge } from "../components/place/count_badge.slint";
 import { Face, FaceView } from "../components/place/person_face.slint";
 import { Chat, ChatPane, DiscussionSlot } from "place_chat.slint";
+import { ContentShows, Frame } from "frame.slint";
 import { HeaderEnd, ServerTools } from "header_end.slint";
 
 /// What the content area shows.
@@ -63,6 +65,20 @@ export struct RollView {
 }
 
 /// What the server's content shows, as Rust says it.
+/// The operator's notice across the top of the server's area.
+export struct NoticeBarView {
+    /// Its words; empty for no notice.
+    text: string,
+    /// The words of its link's button; empty for none.
+    link-label: string,
+    /// Its "Dismiss", on the phone.
+    dismiss-label: string,
+    /// The cross's name.
+    close-name: string,
+    /// Whether the window has the phone's shape.
+    mobile: bool,
+}
+
 export struct PlaceView {
     /// What it shows.
     shows: PlaceShows,
@@ -78,6 +94,8 @@ export struct PlaceView {
     arrival: CalloutView,
     /// The connection bar across the top: what holds of a lost connection; empty for none.
     bar: string,
+    /// The operator's notice across the top, under the connection bar; no words for none.
+    notice: NoticeBarView,
     /// The list of threads.
     roll: RollView,
     /// Whether a thread is open beside the channel.
@@ -104,6 +122,10 @@ export global Place {
     callback arrival-dismiss();
     /// A row of the list pressed, by its place.
     callback roll-open(index: int);
+    /// The notice's "Learn more" pressed: open its link, with the warning about leaving Chatkord.
+    callback notice-open();
+    /// The notice's cross or "Dismiss" pressed.
+    callback notice-close();
 }
 
 /// The list of threads: its header and a row each, newest and unread first.
@@ -169,28 +191,6 @@ export component PlaceContent inherits Rectangle {
     }
     if Place.view.shows == PlaceShows.roll: Roll { }
     if Place.view.shows == PlaceShows.centre: VerticalLayout {
-        if Place.view.bar != "": Rectangle {
-            height: Size.nag-height;
-            background: Colors.shell-nag-ground;
-            accessible-role: AccessibleRole.text;
-            accessible-label: Place.view.bar;
-            accessible-live-region: AccessibleLiveness.polite;
-            HorizontalLayout {
-                padding-left: Size.space-s;
-                padding-right: Size.space-s;
-                alignment: center;
-                Label {
-                    text: Place.view.bar;
-                    look: Type.nag;
-                    color: Colors.shell-nag-text;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: no-wrap;
-                    overflow: elide;
-                    accessible-role: none;
-                }
-            }
-        }
         if Place.view.header: PaneHeader {
             channels-name: Place.view.channels;
             end: HeaderEnd.edge;
@@ -221,6 +221,47 @@ export component PlaceContent inherits Rectangle {
             vertical-stretch: 1;
             offered(index) => {
                 Place.offered(index);
+            }
+        }
+    }
+}
+
+/// The strip atop the window's server row, rail to edge: the connection bar and under it the operator's notice,
+/// each when it has words; the rail's square and edge keep the line of them. The pane and the content sit under it.
+export component FrameBars inherits VerticalLayout {
+    spacing: 0;
+    visible:
+        Frame.view.content == ContentShows.place && (Place.view.bar != "" || Place.view.notice.text != "");
+    HorizontalLayout {
+        spacing: 0;
+        if Frame.view.rail: Rectangle {
+            width: Size.rail-width;
+            background: Colors.surface-chrome;
+        }
+        if Frame.view.rail: VerticalDivider { }
+        VerticalLayout {
+            spacing: 0;
+            vertical-stretch: 1;
+            if Place.view.bar != "": NoticeBar {
+                text: Place.view.bar;
+                closable: false;
+                ground: Colors.shell-nag-ground;
+                ink: Colors.shell-nag-text;
+                vertical-stretch: 0;
+            }
+            if Place.view.notice.text != "": NoticeBar {
+                text: Place.view.notice.text;
+                link-label: Place.view.notice.link-label;
+                dismiss-label: Place.view.notice.dismiss-label;
+                close-name: Place.view.notice.close-name;
+                mobile: Place.view.notice.mobile;
+                vertical-stretch: 0;
+                open-link => {
+                    Place.notice-open();
+                }
+                close => {
+                    Place.notice-close();
+                }
             }
         }
     }

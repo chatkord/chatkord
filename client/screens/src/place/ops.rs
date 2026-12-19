@@ -407,6 +407,11 @@ pub(crate) fn set_server_hosting(hosting: wire::Hosting) -> Ask {
     op(wire::SetServerHosting { hosting: Some(hosting) }, |answer| PageMessage::ServerHostingSet(done(answer)))
 }
 
+/// Sets the operator's notice whole, or removes it with none; the server tells every session at once.
+pub(crate) fn set_notice(notice: Option<wire::NoticeText>) -> Ask {
+    op(wire::SetNotice { notice }, |answer| PageMessage::NoticeSet(done(answer)))
+}
+
 /// Every webhook of the server, without its secret.
 pub(crate) fn list_webhooks() -> Ask {
     op(wire::ListWebhooks {}, |listed| PageMessage::WebhooksListed(listed.map(|listed| listed.webhooks)))

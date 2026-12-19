@@ -533,6 +533,10 @@ listed! {
         ToastMobile,
         /// The words of the connection bar across the top of a server's area: 14 at 600.
         Nag,
+        /// The words of a notice bar on a phone, and its "Learn more"'s: 12 at 600.
+        NagMobile,
+        /// The cross that closes a notice bar: 20, bold.
+        NagClose,
         /// A rule a field must keep, kept or not: 14/17.5.
         Rule,
         /// A segmented tab.
@@ -666,7 +670,8 @@ impl TypeStyle {
             | TypeStyle::CaptionStrong
             | TypeStyle::MonoCaption
             | TypeStyle::QuickSecond
-            | TypeStyle::QuickSheetHeading => 12.0,
+            | TypeStyle::QuickSheetHeading
+            | TypeStyle::NagMobile => 12.0,
             TypeStyle::QuickSheetSecond => 13.0,
             TypeStyle::QuickCategory => 9.0,
             TypeStyle::AltBadge => 8.8,
@@ -744,7 +749,11 @@ impl TypeStyle {
             | TypeStyle::PageHeaderNarrow
             | TypeStyle::Toast => 16.0,
             TypeStyle::Subheading => 17.0,
-            TypeStyle::Title | TypeStyle::CardName | TypeStyle::TabTitle | TypeStyle::SlateHomeTitle => 20.0,
+            TypeStyle::Title
+            | TypeStyle::CardName
+            | TypeStyle::TabTitle
+            | TypeStyle::SlateHomeTitle
+            | TypeStyle::NagClose => 20.0,
             TypeStyle::ProfileName | TypeStyle::SheetName => 24.0,
             TypeStyle::Heading | TypeStyle::PageTitle | TypeStyle::Wordmark => 22.0,
             TypeStyle::Display => 28.0,
@@ -824,6 +833,8 @@ impl TypeStyle {
             TypeStyle::Toast => 22.0,
             TypeStyle::ToastMobile => 19.0,
             TypeStyle::Nag => 20.0,
+            TypeStyle::NagClose => 20.0,
+            TypeStyle::NagMobile => 16.0,
             TypeStyle::Rule => 17.5,
             TypeStyle::Section
             | TypeStyle::Body
@@ -918,6 +929,7 @@ impl TypeStyle {
             | TypeStyle::Toast
             | TypeStyle::ToastMobile
             | TypeStyle::Nag
+            | TypeStyle::NagMobile
             | TypeStyle::Tab
             | TypeStyle::SettingsSub
             | TypeStyle::ProfileName
@@ -956,7 +968,8 @@ impl TypeStyle {
             | TypeStyle::NewTag
             | TypeStyle::Display
             | TypeStyle::QuickTitleUnread
-            | TypeStyle::DisplayLarge => Weight::Bold,
+            | TypeStyle::DisplayLarge
+            | TypeStyle::NagClose => Weight::Bold,
         }
     }
 
@@ -1012,6 +1025,8 @@ impl TypeStyle {
             | TypeStyle::Toast
             | TypeStyle::ToastMobile
             | TypeStyle::Nag
+            | TypeStyle::NagMobile
+            | TypeStyle::NagClose
             | TypeStyle::Rule
             | TypeStyle::Tab
             | TypeStyle::OptionLabel
@@ -1222,10 +1237,14 @@ mod tests {
         assert!(spaces.windows(2).all(|pair| pair[0] < pair[1]));
         for style in TypeStyle::ALL {
             // A dialog's title, a key's cap, a badge's word (`line-height: 1`) and the members column's heading,
-            // 14 on 16 as its list draws it, tighter than the rest.
+            // 14 on 16 as its list draws it, tighter than the rest; a notice's cross, a glyph on its own line.
             if !matches!(
                 style,
-                TypeStyle::DialogTitle | TypeStyle::KeyCap | TypeStyle::Badge | TypeStyle::MemberHeading
+                TypeStyle::DialogTitle
+                    | TypeStyle::KeyCap
+                    | TypeStyle::Badge
+                    | TypeStyle::MemberHeading
+                    | TypeStyle::NagClose
             ) {
                 assert!(style.line_height() >= style.size() * 1.2, "{style:?}");
             }
@@ -1264,6 +1283,34 @@ crate::sized! {
     pub const STATUS_DOT: f32 = 8.0;
     /// A connection bar's height: one line across the top of a server's area.
     pub const NAG_HEIGHT: f32 = 36.0;
+    /// An operator's notice bar's least height on a phone: its words and their actions.
+    pub const NAG_HEIGHT_MOBILE: f32 = 48.0;
+    /// The room an operator's notice bar keeps at its end, where its cross sits.
+    pub const NAG_END_ROOM: f32 = 40.0;
+    /// An operator's notice bar's "Learn more" chip: its height.
+    pub const NAG_CHIP_HEIGHT: f32 = 26.0;
+    /// Its words' room above and below.
+    pub const NAG_CHIP_PAD_Y: f32 = 3.0;
+    /// And before and after.
+    pub const NAG_CHIP_PAD_X: f32 = 7.0;
+    /// Its corners.
+    pub const NAG_CHIP_RADIUS: f32 = 4.0;
+    /// The room between an operator's notice's words and its "Learn more", on a line of its own.
+    pub const NAG_CHIP_GAP: f32 = 12.0;
+    /// And when it drops under the wrapped words.
+    pub const NAG_CHIP_GAP_WRAPPED: f32 = 8.0;
+    /// The side of the button that closes an operator's notice bar.
+    pub const NAG_CLOSE_TARGET: f32 = 28.0;
+    /// Its distance from the bar's end.
+    pub const NAG_CLOSE_END: f32 = 8.0;
+    /// An operator's notice bar's room above and below its words.
+    pub const NAG_PAD_Y: f32 = 4.0;
+    /// And at its sides.
+    pub const NAG_PAD_X: f32 = 8.0;
+    /// A phone notice bar's room on every side.
+    pub const NAG_PAD_MOBILE: f32 = 8.0;
+    /// The height of the notice form's message box: its three lines and their room.
+    pub const NOTICE_MESSAGE_HEIGHT: f32 = 84.0;
     /// The bar down the start of a callout, in its kind's colour.
     pub const CALLOUT_BAR: f32 = 4.0;
     /// The room above and below a callout's words.

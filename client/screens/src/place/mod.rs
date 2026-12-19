@@ -58,6 +58,7 @@ mod emoji;
 mod favourites;
 mod lobby;
 mod notify;
+mod operator_notice;
 mod pages;
 mod painted;
 mod profiles;
@@ -92,6 +93,7 @@ pub use emoji::*;
 pub use favourites::*;
 pub use lobby::*;
 pub use notify::*;
+pub use operator_notice::*;
 pub use pages::*;
 pub use profiles::{Banner, MemberProfile, ProfileState, Profiles};
 pub use roster::*;
@@ -293,6 +295,8 @@ pub enum Message {
     Session(SessionMessage),
     /// About what the server and its members are.
     Server(ServerMessage),
+    /// To the operator's notice bar.
+    Notice(NoticeMessage),
     /// About the channels.
     Lobby(LobbyMessage),
     /// In the text channel open here.
@@ -392,6 +396,10 @@ pub struct Place {
     painted: Option<FileId>,
     /// The server's banner, as it last said: its greeting's, then each `ServerChanged`.
     pub(crate) banner: Option<FileId>,
+    /// The operator's notice, as its greeting or the last `NoticeChanged` told it; none for none.
+    pub(crate) notice: Option<ServerNotice>,
+    /// The id of the notice this device last put away here, kept with the server's address.
+    pub(crate) closed_notice: Option<String>,
     /// How loud this device plays the members here: this server's alone, kept with its address.
     pub(crate) volumes: Volumes,
     /// What each timeline keeps while it is open or not: its draft, its unsent sends and its scroll.
@@ -481,6 +489,8 @@ impl Place {
             call_view: CallView::default(),
             painted: None,
             banner: None,
+            notice: None,
+            closed_notice: None,
             volumes: Volumes::default(),
             held: std::collections::HashMap::new(),
             directory: Directory::default(),
@@ -561,6 +571,12 @@ impl Place {
     }
 
     /// How loud this device plays each member here.
+    /// The notice this device put away here, kept on this device with the server's address.
+    pub(crate) fn set_closed_notice(&mut self, id: Option<String>) {
+        self.closed_notice = id;
+    }
+
+    /// The volumes this device kept for this server, as `set_volumes` left them.
     pub fn volumes(&self) -> &Volumes {
         &self.volumes
     }
@@ -681,6 +697,7 @@ impl Place {
         let todo = match message {
             Message::Session(message) => self.on_session(message, &mut told, at),
             Message::Server(message) => self.on_server(message, at),
+            Message::Notice(message) => self.on_notice(message),
             Message::Lobby(message) => self.on_lobby(message, &mut told),
             Message::Discussion(message) => self.on_discussion(Pane::Content, message, &mut told, at, reading),
             Message::CallChat(message) => self.on_discussion(Pane::CallChat, message, &mut told, at, reading),
@@ -747,10 +764,18 @@ impl Place {
                 .min()
                 .and_then(|seconds| now.checked_add(Duration::from_secs(seconds)))
         });
+        // The bar the notice fills changes of itself when the notice begins or ends.
+        let notices = wall.and_then(|wall| {
+            operator_notice::boundary(self, wall)
+                .and_then(|at| u64::try_from(at.saturating_sub(wall)).ok())
+                .filter(|seconds| *seconds > 0)
+                .and_then(|seconds| now.checked_add(Duration::from_secs(seconds)))
+        });
         marks
             .into_iter()
             .chain(lapses)
             .chain(unmutes)
+            .chain(notices)
             .chain(self.invites_due(now, wall))
             .chain(self.relative_due(now, wall))
             .chain(self.search_due())

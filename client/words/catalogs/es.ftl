@@ -1828,3 +1828,14 @@ expand-channel-topic = Expandir el tema del canal
 collapse-channel-topic = Contraer el tema del canal
 text-channel = Canal de texto
 you-marked = (tú)
+
+learn-more = Más información
+notice-section = Aviso
+notice-line = Un mensaje breve que todos ven en la aplicación, como un mantenimiento previsto. Aparece desde la hora de inicio hasta la de fin y se puede descartar.
+notice-message = Mensaje
+notice-placeholder = Actualizaremos el servidor el sábado a las 10:00. Habrá unos 15 minutos sin servicio.
+notice-link = Enlace (opcional)
+notice-remove = Quitar el aviso
+notice-save = Guardar aviso
+notice-saved = Aviso guardado
+notice-link-https = Usa un enlace https://.

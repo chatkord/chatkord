@@ -343,6 +343,13 @@ pub enum Ask {
         /// Every search kept there now.
         histories: choices::SearchHistories,
     },
+    /// Keep that this device put the operator's notice away, with the server's address, for the next run.
+    KeepClosedNotice {
+        /// The address the server is kept under.
+        server: ServerUrl,
+        /// The id of the notice it put away.
+        id: String,
+    },
 }
 
 /// What a person asks of the call they are in.

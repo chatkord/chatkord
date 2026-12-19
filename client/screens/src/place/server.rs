@@ -41,6 +41,8 @@ pub enum ServerMessage {
     },
     /// The banner the server greeted this session with; none when it has none.
     Banner(Option<FileId>),
+    /// The operator's notice, as the greeting or a `NoticeChanged` told it; none when there is none.
+    Notice(Option<ServerNotice>),
     /// The host has this picture ready to paint.
     PictureReady(FileId),
     /// This device's cache has no copy of this picture.
@@ -156,6 +158,17 @@ impl Place {
         }
     }
 
+    /// What a person did to the notice bar: a close is kept on this device with the server's address.
+    pub(super) fn on_notice(&mut self, message: NoticeMessage) -> Vec<Ask> {
+        match message {
+            NoticeMessage::Close => {
+                let Some(id) = self.notice.as_ref().map(|notice| notice.id.clone()) else { return Vec::new() };
+                self.closed_notice = Some(id.clone());
+                vec![Ask::KeepClosedNotice { server: self.server.url.clone(), id }]
+            }
+        }
+    }
+
     /// What the server and its members are.
     pub(super) fn on_server(&mut self, message: ServerMessage, at: Moment) -> Vec<Ask> {
         match message {
@@ -181,6 +194,15 @@ impl Place {
             ServerMessage::Banner(banner) => {
                 self.banner_is(banner);
                 self.follow_server();
+                Vec::new()
+            }
+            ServerMessage::Notice(notice) => {
+                self.notice = notice;
+                if let Status::Signed(signed) = &mut self.status
+                    && let Some(open) = opened::<ServerAbout>(&mut signed.page)
+                {
+                    open.notice.follow(self.notice.as_ref());
+                }
                 Vec::new()
             }
             ServerMessage::ServerChanged { identity, offers, banner } => {

@@ -4637,6 +4637,95 @@ fn about_offers_the_servers_report_asks_for_it_and_lists_what_it_answers_in_the_
     assert!(has_button(&drawn, "Download"), "the button is back");
 }
 
+/// Server settings › About at a server telling the operator's notice `message`, open on the page.
+fn about_with_notice(message: &str) -> (Window, PlaceId) {
+    let (mut window, id) = server_settings();
+    let notice = screens::ServerNotice {
+        id: "1".repeat(32),
+        message: message.into(),
+        link: None,
+        starts_at: None,
+        ends_at: None,
+    };
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Notice(Some(notice))));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(screens::Page::About)));
+    (window, id)
+}
+
+#[test]
+fn the_operators_notice_section_shows_the_notice_and_sends_what_the_operator_asks() {
+    let size = tall();
+    let drawn = {
+        let (window, _) = about_with_notice("Back by 10:15.");
+        let mut drawn = Drawn::new(window, Scheme::Dark, size);
+        settle(&mut drawn);
+        drawn
+    };
+    assert!(shows_text_at(&drawn, size, &word(Phrase::NoticeSection)), "{:?}", names_at(&drawn, size));
+    assert!(
+        says_at(&drawn, size, &word(Phrase::NoticeMessage)) && says_at(&drawn, size, &word(Phrase::NoticeLink)),
+        "the two fields: {:?}",
+        names_at(&drawn, size)
+    );
+    let save = control_at(&drawn, size, &word(Phrase::NoticeSave));
+    assert_eq!(save.element.accessible_enabled(), Some(true), "what is typed stands ready to post");
+    let remove = control_at(&drawn, size, &word(Phrase::NoticeRemove));
+    click(&drawn, save.centre);
+    let posted = |message: &WindowMessage| {
+        matches!(
+            message,
+            WindowMessage::At(
+                _,
+                PlaceMessage::Page(screens::PageMessage::About(screens::ServerAboutMessage::Notice(_)))
+            )
+        )
+    };
+    assert!(said(&drawn).iter().any(posted), "Save notice posts the whole notice: {:?}", said(&drawn));
+    let drawn = {
+        let (window, _) = about_with_notice("Back by 10:15.");
+        let mut drawn = Drawn::new(window, Scheme::Dark, size);
+        settle(&mut drawn);
+        drawn
+    };
+    click(&drawn, control_at(&drawn, size, &word(Phrase::NoticeRemove)).centre);
+    assert!(said(&drawn).iter().any(posted), "Remove asks to clear it: {:?}", said(&drawn));
+    let _ = remove;
+    for scheme in design::Scheme::ALL {
+        let (window, _) = about_with_notice("Back by 10:15.");
+        let mut drawn = Drawn::new(window, scheme, size);
+        settle(&mut drawn);
+        drawn.matches_part(&Part::component("ServerAboutPage"), &crate::common::named_in("settings-notice", scheme));
+    }
+}
+
+#[test]
+fn the_notice_section_is_the_operators_own() {
+    let size = tall();
+    let mut window = listed(voices());
+    let id = first(&window);
+    let notice = screens::ServerNotice {
+        id: "1".repeat(32),
+        message: "Back by 10:15.".into(),
+        link: None,
+        starts_at: None,
+        ends_at: None,
+    };
+    tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Notice(Some(notice))));
+    tell(&mut window, id, PlaceMessage::Page(screens::PageMessage::Settings(screens::Page::About)));
+    let mut drawn = Drawn::new(window, Scheme::Dark, size);
+    settle(&mut drawn);
+    assert!(
+        shows_text_at(&drawn, size, "Back by 10:15."),
+        "the notice itself everyone sees: {:?}",
+        names_at(&drawn, size)
+    );
+    assert!(
+        !shows_text_at(&drawn, size, &word(Phrase::NoticeSave)),
+        "no posting for one who does not run the server: {:?}",
+        names_at(&drawn, size)
+    );
+}
+
 #[test]
 fn advanced_says_where_the_update_stands_and_offers_its_one_button() {
     let size = tall();

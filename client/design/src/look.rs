@@ -31,8 +31,14 @@ listed! {
         Chip,
         /// An action inside a line of text, in the accent's text colour, underlined under the pointer.
         Link,
+        /// A destructive action's words in the danger colour, with no weight of their own: remove a notice.
+        DangerText,
         /// A glyph on the scrim over a picture: a card's bar of controls, light in both schemes.
         OnScrim,
+        /// An action on an operator's notice bar: white ground, the notice's own ink.
+        OnNotice,
+        /// A text action on an operator's notice bar: the notice's own ink, no ground but a hover's. A phone's Dismiss.
+        OnNoticeText,
         /// An action with an edge on a picture's black ground, light in both schemes: a card's Stop sharing.
         OnPicture,
         /// A glyph floating over the picture viewer's media on its own dark ground with a hairline edge, light in
@@ -154,6 +160,11 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
             border: None,
         },
         ButtonVariant::Link => ButtonLook { fill: None, text: Role::Accent(AccentRole::Text), border: None },
+        ButtonVariant::DangerText => ButtonLook {
+            fill: ghost_fill(interaction),
+            text: Role::Status(Status::Danger, StatusRole::Text),
+            border: None,
+        },
         ButtonVariant::OnScrim => ButtonLook { fill: scrim_fill(interaction), text: Role::OnScrim, border: None },
         ButtonVariant::OnPicture => {
             ButtonLook { fill: scrim_fill(interaction), text: Role::OnScrim, border: Some(Role::PictureEdge) }
@@ -163,6 +174,18 @@ pub const fn button(variant: ButtonVariant, interaction: Interaction) -> ButtonL
             text: if hover || pressed { Role::OnHud } else { Role::OnHudMuted },
             border: Some(Role::HudEdge),
         },
+        ButtonVariant::OnNotice => ButtonLook {
+            fill: Some(match interaction {
+                Interaction::Hover => Role::Button(ButtonRole::OnNoticeHover),
+                Interaction::Pressed => Role::Button(ButtonRole::OnNoticePressed),
+                Interaction::Idle | Interaction::Loading | Interaction::Disabled => Role::OnNotice,
+            }),
+            text: Role::Notice,
+            border: None,
+        },
+        ButtonVariant::OnNoticeText => {
+            ButtonLook { fill: scrim_fill(interaction), text: Role::Button(ButtonRole::NoticeGhostText), border: None }
+        }
     }
 }
 
@@ -179,8 +202,11 @@ pub const fn button_glyph(variant: ButtonVariant, interaction: Interaction) -> R
         | ButtonVariant::Faint
         | ButtonVariant::Chip
         | ButtonVariant::Link
+        | ButtonVariant::DangerText
         | ButtonVariant::OnScrim
-        | ButtonVariant::OnPicture => button(variant, Interaction::Idle).text,
+        | ButtonVariant::OnPicture
+        | ButtonVariant::OnNotice
+        | ButtonVariant::OnNoticeText => button(variant, Interaction::Idle).text,
     }
 }
 

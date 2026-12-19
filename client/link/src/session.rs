@@ -159,6 +159,8 @@ pub struct Link {
     protocol: ProtoVersion,
     /// What it offered in its greeting that a minor added.
     features: Vec<proto::chatkord_v1::Feature>,
+    /// The operator's notice its greeting carried; none when it carried none, or carried one out of shape.
+    notice: Option<proto::chatkord_v1::Notice>,
     /// The address the socket connected to, which says how near the server is.
     peer: IpAddr,
 }
@@ -211,7 +213,7 @@ impl Link {
             MaybeTlsStream::Rustls(secured) => secured.get_ref().1.handshake_kind(),
             _ => None,
         };
-        let Greeting { offered, greeted, banner, build, protocol, features } =
+        let Greeting { offered, greeted, banner, build, protocol, features, notice } =
             timeout(OPENING, greet(&mut socket, client_build, platform)).await.map_err(|_| LinkError::Unanswered)??;
 
         let (commands, inbox) = mpsc::channel(COMMAND_BACKLOG);
@@ -241,6 +243,7 @@ impl Link {
                 build,
                 protocol,
                 features,
+                notice,
                 peer,
             },
             Events { events: heard, ended: Some(ended) },
@@ -377,6 +380,11 @@ impl Link {
     /// Every feature the server's greeting offered that this build knows.
     pub fn features(&self) -> &[proto::chatkord_v1::Feature] {
         &self.features
+    }
+
+    /// The operator's notice its greeting carried; none when it carried none.
+    pub fn notice(&self) -> Option<&proto::chatkord_v1::Notice> {
+        self.notice.as_ref()
     }
 
     /// What the server takes in files now.
@@ -610,6 +618,7 @@ struct Greeting {
     build: Option<ServerBuild>,
     protocol: ProtoVersion,
     features: Vec<proto::chatkord_v1::Feature>,
+    notice: Option<proto::chatkord_v1::Notice>,
 }
 
 /// The switches the server has off, the name and colour it gave itself and its release. A name, a colour or a release
@@ -659,6 +668,8 @@ async fn greet(socket: &mut Socket, client_build: &str, platform: &str) -> Resul
                                 .filter_map(|feature| proto::chatkord_v1::Feature::try_from(*feature).ok())
                                 .filter(|feature| *feature != proto::chatkord_v1::Feature::Unspecified)
                                 .collect(),
+                            // A notice out of shape is passed over as the banner's picture would be.
+                            notice: hello.notice.filter(|notice| !notice.notice_id.is_empty()),
                         }),
                         (None, _) | (_, Err(_)) => Err(LinkError::Malformed),
                     }

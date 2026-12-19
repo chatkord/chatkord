@@ -6,12 +6,13 @@ use super::Held;
 use super::place_chat::{self, Around};
 use super::place_held::{Colouring, face, palette, person_avatar, phrase, said};
 use crate::{
-    AppWindow, CalloutView, OfferView, Place, PlaceShows, PlaceView, RollRowView, RollView, Send, SlateMark,
-    SlateReach, SlateView,
+    AppWindow, CalloutView, NoticeBarView, OfferView, Place, PlaceShows, PlaceView, RollRowView, RollView, Send,
+    SlateMark, SlateReach, SlateView,
 };
 use screens::{
-    ConnectionBar, HomeView, LobbyMessage, Mark, Offer, Panel, Pick, Place as ModelPlace, PlaceId, PlaceMessage, Reach,
-    Roll, Rows, SessionMessage, Slate, TalkMessage, Window, WindowMessage,
+    Clicked, ConnectionBar, HomeView, LobbyMessage, Mark, NoticeMessage, Offer, OperatorNotice, Panel, Pick,
+    Place as ModelPlace, PlaceId, PlaceMessage, Reach, Roll, Rows, SessionMessage, Slate, TalkMessage, Window,
+    WindowMessage,
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::rc::Rc;
@@ -21,6 +22,8 @@ use words::{Phrase, Sentence, Words};
 pub(super) struct Kept {
     /// The server the content is of.
     place: Option<PlaceId>,
+    /// The address the notice's "Learn more" opens, while a notice with a link shows.
+    notice_link: Option<String>,
     /// What each offer of the card shown does.
     offers: Vec<Offer>,
     /// The followed thread each row of the list opens.
@@ -36,6 +39,7 @@ impl Kept {
     pub(super) fn new() -> Kept {
         Kept {
             place: None,
+            notice_link: None,
             offers: Vec::new(),
             rows: Vec::new(),
             centre_offers: Rc::new(VecModel::default()),
@@ -335,6 +339,19 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         | Panel::Settings
         | Panel::Account => {}
     }
+    // The operator's notice, atop the whole area, under the connection bar when both show. A clock that cannot be
+    // read shows the notice as it is kept.
+    kept.notice_link = None;
+    if let Some(notice) = OperatorNotice::of(place, window.wall().unwrap_or(i64::MIN)) {
+        view.notice = NoticeBarView {
+            text: said(&notice.message),
+            link_label: if notice.link.is_some() { phrase(words, Phrase::LearnMore) } else { SharedString::default() },
+            dismiss_label: phrase(words, Phrase::Dismiss),
+            close_name: phrase(words, Phrase::Close),
+            mobile: window.mobile(),
+        };
+        kept.notice_link = notice.link;
+    }
     drop(kept);
     place_chat::show(
         window,
@@ -401,5 +418,21 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
             (id, timeline)
         };
         sent(WindowMessage::At(id, PlaceMessage::Talk(TalkMessage::OpenFollowed(timeline))));
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_notice_open(move || {
+        let (link, place) = {
+            let kept = kept.placed.place.borrow();
+            (kept.notice_link.clone(), kept.place)
+        };
+        if let (Some(link), Some(id)) = (link, place) {
+            sent(WindowMessage::Clicked(id, Clicked::Link(link)));
+        }
+    });
+    let (sent, kept) = (send.clone(), held.clone());
+    global.on_notice_close(move || {
+        if let Some(id) = kept.placed.place.borrow().place {
+            sent(WindowMessage::At(id, PlaceMessage::Notice(NoticeMessage::Close)));
+        }
     });
 }

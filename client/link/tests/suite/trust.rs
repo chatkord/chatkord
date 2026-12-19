@@ -65,6 +65,7 @@ async fn greet(acceptor: TlsAcceptor, stream: TcpStream) -> Option<()> {
         banner: None,
         banner_width: 0,
         banner_height: 0,
+        notice: None,
     };
     let answer = WireMessage { seq: 0, ack_of: Some(hello.seq), body: Some(Body::ServerHello(greeting)) };
     socket.send(Message::Binary(write_frame(&answer).ok()?.into())).await.ok()?;

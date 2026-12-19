@@ -146,6 +146,8 @@ pub enum PageMessage {
     ServerHostingListed(Result<proto::chatkord_v1::ServerHosting, LinkError>),
     /// The server's answer to setting how it is hosted.
     ServerHostingSet(Result<(), LinkError>),
+    /// The server's answer to posting or removing the operator's notice.
+    NoticeSet(Result<(), LinkError>),
     /// The webhooks, or why there is no list.
     WebhooksListed(Result<Vec<proto::chatkord_v1::Webhook>, LinkError>),
     /// The server's answer to making a webhook or giving one a new secret: it and its secret, shown once.
@@ -525,6 +527,9 @@ impl Place {
                 if let Some(overview) = open.overview.as_mut() {
                     overview.follow_banner(self.banner);
                 }
+                if let Some(about) = open.about.as_mut() {
+                    about.notice.follow(self.notice.as_ref());
+                }
                 signed.page = Some(OpenPage::Settings(Box::new(open)));
                 todo.extend(match page {
                     // The server's name, colour, picture and banner came with its greeting.
@@ -695,6 +700,16 @@ impl Place {
                 if let Some(open) = opened::<ServerAbout>(&mut signed.page) {
                     open.hosting.answered(&answer);
                 }
+                Vec::new()
+            }
+            PageMessage::NoticeSet(answer) => {
+                if let Some(open) = opened::<ServerAbout>(&mut signed.page) {
+                    open.notice.answered(&answer);
+                }
+                *told = Some(Told::Toast(match &answer {
+                    Ok(()) => Telling::of(design::Status::Success, Sentence::Phrase(Phrase::NoticeSaved)),
+                    Err(refused) => Telling::of(design::Status::Danger, failure::said(refused)),
+                }));
                 Vec::new()
             }
             PageMessage::About(message) => {
@@ -1037,6 +1052,7 @@ fn about_ask(ask: server_about::Ask) -> Ask {
         server_about::Ask::SaveReport(download) => Ask::SaveReport(download),
         server_about::Ask::Hosting(crate::hosting::Ask::Get) => ops::get_server_hosting(),
         server_about::Ask::Hosting(crate::hosting::Ask::Set(hosting)) => ops::set_server_hosting(hosting),
+        server_about::Ask::SetNotice(notice) => ops::set_notice(notice),
     }
 }
 

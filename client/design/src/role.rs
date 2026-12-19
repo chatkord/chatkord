@@ -422,7 +422,7 @@ pub enum Role {
     NotchOnLight,
     /// That mark on a dark banner.
     NotchOnDark,
-    /// An operator's notice bar's ground: Google blue 400, the same in both schemes.
+    /// An operator's notice bar's ground: the notice's blue, the same in both schemes.
     Notice,
     /// The button that closes an operator's notice bar, under the pointer: white at 15 %.
     NoticeCloseHover,

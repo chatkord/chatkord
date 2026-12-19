@@ -159,7 +159,7 @@ pub struct Link {
     protocol: ProtoVersion,
     /// What it offered in its greeting that a minor added.
     features: Vec<proto::chatkord_v1::Feature>,
-    /// The operator's notice its greeting carried; none when it carried none, or carried one out of shape.
+    /// The operator's notice its greeting carried, as it carried it; none when it carried none.
     notice: Option<proto::chatkord_v1::Notice>,
     /// The address the socket connected to, which says how near the server is.
     peer: IpAddr,
@@ -668,8 +668,7 @@ async fn greet(socket: &mut Socket, client_build: &str, platform: &str) -> Resul
                                 .filter_map(|feature| proto::chatkord_v1::Feature::try_from(*feature).ok())
                                 .filter(|feature| *feature != proto::chatkord_v1::Feature::Unspecified)
                                 .collect(),
-                            // A notice out of shape is passed over as the banner's picture would be.
-                            notice: hello.notice.filter(|notice| !notice.notice_id.is_empty()),
+                            notice: hello.notice,
                         }),
                         (None, _) | (_, Err(_)) => Err(LinkError::Malformed),
                     }

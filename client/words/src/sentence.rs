@@ -351,6 +351,8 @@ pub enum Sentence {
     UsesOutOfRange,
     /// An invite's note or a channel's name longer than any may be.
     TextTooLong,
+    /// An operator's notice longer than any may be.
+    NoticeTooLong,
     /// The server holds as many channels as it may.
     TooManyChannels,
     /// The rename dialog's title: the voice channel's name as it is.
@@ -1437,6 +1439,7 @@ impl Words {
             Sentence::TooManyInvites => self.too_many_invites(proto::rules::MAX_LIVE_INVITES),
             Sentence::UsesOutOfRange => self.uses_out_of_range(proto::rules::MAX_INVITE_USES),
             Sentence::TextTooLong => self.no_more_than(proto::rules::MAX_NAME_CHARS),
+            Sentence::NoticeTooLong => self.no_more_than(proto::rules::MAX_NOTICE_CHARS),
             Sentence::TooManyChannels => self.too_many_channels(proto::rules::MAX_CHANNELS),
             Sentence::RenameTitle(name) => self.rename_title(name),
             Sentence::DeleteChannelTitle(name) => self.delete_channel_title(name),

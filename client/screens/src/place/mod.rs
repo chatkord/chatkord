@@ -570,7 +570,6 @@ impl Place {
         &self.server
     }
 
-    /// How loud this device plays each member here.
     /// The notice this device put away here, kept on this device with the server's address.
     pub(crate) fn set_closed_notice(&mut self, id: Option<String>) {
         self.closed_notice = id;

@@ -4,10 +4,9 @@ use super::shared::send_page;
 use super::{phrase, said};
 use crate::bind::Held;
 use crate::{
-    AppWindow, FactView, HostingFieldView, HostingShows, NoteTone, NoteView, Send, ServerAboutSheet,
+    AppWindow, FactView, HostingFieldView, HostingShows, NoteTone, NoteView, NoticeFieldKind, Send, ServerAboutSheet,
     ServerAboutSheetView,
 };
-use proto::rules::Grant;
 use screens::hosting::{AddressLine, Field, Fields, Message as HostingMessage};
 use screens::{
     FieldSaid, Loaded, NoticeField, NoticeFormMessage, PageMessage, Place, ReportLine, ReportMessage,
@@ -69,9 +68,7 @@ pub(super) fn view(window: &Window, place: &Place, settings: &ServerSettings, mo
         ..ServerAboutSheetView::default()
     };
     if let Some(about) = settings.about() {
-        // The notice is the operators' own section: others do not see it.
-        if place.grants().holds(Grant::ManageServer) {
-            let notice = about.notice();
+        if let Some(notice) = about.notice(place) {
             view.has_notice = true;
             view.notice_heading = phrase(words, Phrase::NoticeSection);
             view.notice_line = said(words.say(&Sentence::Text(words::Text::NoticeLine)));
@@ -79,6 +76,7 @@ pub(super) fn view(window: &Window, place: &Place, settings: &ServerSettings, mo
             view.notice_message = said(notice.message());
             view.notice_placeholder = said(words.say(&Sentence::Text(words::Text::NoticePlaceholder)));
             view.notice_left = said(notice.message_left().to_string());
+            view.notice_message_note = crate::bind::said::note(notice.message_note().as_ref(), words);
             view.notice_link_label = phrase(words, Phrase::NoticeLink);
             view.notice_link = said(notice.link());
             view.notice_link_note = crate::bind::said::note(notice.link_note().as_ref(), words);
@@ -141,8 +139,8 @@ pub(super) fn wire(ui: &AppWindow, send: &Send, held: &Rc<Held>) {
     let (sent, kept) = (send.clone(), held.clone());
     global.on_notice_edited(move |field, text| {
         let field = match field {
-            0 => NoticeField::Message,
-            _ => NoticeField::Link,
+            NoticeFieldKind::Message => NoticeField::Message,
+            NoticeFieldKind::Link => NoticeField::Link,
         };
         send_page(&kept, &sent, about(NoticeFormMessage::Typed(field, text.to_string())));
     });

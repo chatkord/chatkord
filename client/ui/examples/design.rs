@@ -1622,7 +1622,8 @@ fn notice_shown(window: &mut Window) {
 fn notice_about(window: &mut Window) {
     let owls = owls_of(window);
     greeted_builds(window);
-    serves(window, owls);
+    let served = screens::Served::read(&[]).offering(&[proto::chatkord_v1::Feature::OperatorNotice]);
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::Serves(served)));
     notice_shown(window);
     window.update(WindowMessage::Pick(owls, Pick::Page(screens::Page::About)), moment());
 }

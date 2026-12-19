@@ -4,10 +4,10 @@
 
 use crate::client_report::{Download, ReportMessage};
 use crate::hosting::{self, HostingForm};
-use crate::place::ServerNotice;
+use crate::place::{Place, ServerNotice};
 use crate::server_report::{self, ServerReport};
-use proto::chatkord_v1::{NoticeText as Wire, ServerHosting};
-use proto::rules::{NoticeRefused, NoticeText};
+use proto::chatkord_v1::{Feature, NoticeText as Wire, ServerHosting};
+use proto::rules::{Grant, NoticeRefused, NoticeText, TextRefused};
 use terms::LinkError;
 use words::{Phrase, Sentence};
 
@@ -53,9 +53,11 @@ impl ServerAbout {
         &self.hosting
     }
 
-    /// The notice form.
-    pub fn notice(&self) -> &NoticeForm {
-        &self.notice
+    /// The notice form, for an account on `place` that may post one, on a server that offers it; none hides the
+    /// section.
+    pub fn notice(&self, place: &Place) -> Option<&NoticeForm> {
+        (place.served.offers(Feature::OperatorNotice) && place.grants().holds(Grant::ManageServer))
+            .then_some(&self.notice)
     }
 
     /// The server's answer to asking how it is hosted.
@@ -105,8 +107,10 @@ pub enum NoticeMessage {
 pub(crate) enum NoticeRefusal {
     /// The link is not an `https://` address within its bound: said under the link field.
     Link,
-    /// The message is empty, a character it may not hold, or over its bound; the link is over its bound.
-    Message(NoticeRefused),
+    /// The message is empty, holds a character it may not, or is over its bound: said under the message field.
+    Message(TextRefused),
+    /// The times sent do not hold: the end not after the start, or already past.
+    Times,
     /// The server would not take it, or did not answer.
     Server(LinkError),
 }
@@ -172,10 +176,29 @@ impl NoticeForm {
                 tone: crate::tell::FieldTone::Refusal,
                 said: Sentence::Phrase(Phrase::NoticeLinkHttps),
             }),
-            Posting::Refused(NoticeRefusal::Message(_) | NoticeRefusal::Server(_))
+            Posting::Refused(NoticeRefusal::Message(_) | NoticeRefusal::Times | NoticeRefusal::Server(_))
             | Posting::Quiet
             | Posting::Asking => None,
         }
+    }
+
+    /// What the message field says under itself: why its text cannot go. An empty one is never sent, as Save waits.
+    pub fn message_note(&self) -> Option<crate::tell::FieldSaid> {
+        let said = match &self.posting {
+            Posting::Refused(NoticeRefusal::Message(TextRefused::TooLong)) => Sentence::NoticeTooLong,
+            Posting::Refused(NoticeRefusal::Message(TextRefused::ControlCharacter)) => {
+                Sentence::Phrase(Phrase::PlainTextOnly)
+            }
+            Posting::Refused(
+                NoticeRefusal::Message(TextRefused::Empty)
+                | NoticeRefusal::Link
+                | NoticeRefusal::Times
+                | NoticeRefusal::Server(_),
+            )
+            | Posting::Quiet
+            | Posting::Asking => return None,
+        };
+        Some(crate::tell::FieldSaid { tone: crate::tell::FieldTone::Refusal, said })
     }
 
     /// The room left in the message, as its counter says it.
@@ -225,7 +248,8 @@ impl NoticeForm {
                     Err(refused) => {
                         self.posting = Posting::Refused(match refused {
                             NoticeRefused::Link => NoticeRefusal::Link,
-                            refused => NoticeRefusal::Message(refused),
+                            NoticeRefused::Message(refused) => NoticeRefusal::Message(refused),
+                            NoticeRefused::EndBeforeStart | NoticeRefused::EndPassed => NoticeRefusal::Times,
                         });
                         None
                     }
@@ -247,18 +271,7 @@ impl NoticeForm {
     pub(crate) fn answered(&mut self, answer: &Result<(), LinkError>) {
         match answer {
             Ok(()) => self.posting = Posting::Quiet,
-            Err(refused) => {
-                // A refusal of a typed link that is no https address says so under the link field; every other
-                // stands as the server's own.
-                let link = self.link.trim();
-                let refused_link = matches!(refused, LinkError::Refused(proto::chatkord_v1::ErrorCode::InvalidRequest))
-                    && !link.is_empty()
-                    && !link.starts_with("https://");
-                self.posting = Posting::Refused(match refused_link {
-                    true => NoticeRefusal::Link,
-                    false => NoticeRefusal::Server(refused.clone()),
-                });
-            }
+            Err(refused) => self.posting = Posting::Refused(NoticeRefusal::Server(refused.clone())),
         }
     }
 }
@@ -318,8 +331,44 @@ mod tests {
         let mut no_link = typed("Back soon.", " ");
         let asked = no_link.update(NoticeMessage::Save).expect("a blank link is no link");
         assert_eq!(asked.expect("the notice").link, None);
-        let mut refused = typed("Back soon.", "https://example.invalid");
+        let mut refused = typed("Back soon.", "http://example.invalid");
         refused.answered(&Err(LinkError::Refused(ErrorCode::InvalidRequest)));
         assert!(refused.link_note().is_none(), "the server's own refusal is its words, not the link's");
+    }
+
+    #[test]
+    fn a_message_past_its_bound_or_with_a_control_character_is_refused_under_its_field() {
+        let at_most = "n".repeat(proto::rules::MAX_NOTICE_CHARS);
+        assert!(typed(&at_most, "").update(NoticeMessage::Save).is_some(), "the longest goes");
+        for (message, said) in [
+            (format!("{at_most}n"), Sentence::NoticeTooLong),
+            ("Back \u{202E}soon.".to_string(), Sentence::Phrase(Phrase::PlainTextOnly)),
+        ] {
+            let mut form = typed(&message, "");
+            assert_eq!(form.update(NoticeMessage::Save), None, "nothing goes");
+            let note = form.message_note().expect("the refusal is said");
+            assert_eq!((note.tone, note.said), (crate::tell::FieldTone::Refusal, said));
+            assert!(form.link_note().is_none(), "under the message, not the link");
+            form.update(NoticeMessage::Typed(NoticeField::Message, "Back soon.".to_string()));
+            assert!(form.message_note().is_none(), "the words go with the typed message");
+        }
+    }
+
+    #[test]
+    fn the_notice_section_shows_only_to_an_operator_on_a_server_that_offers_it() {
+        let clock = &crate::harness::Clock(std::time::Instant::now());
+        let (mut window, owls) = crate::harness::about_open(clock);
+        let shown = |window: &crate::Window| {
+            let place = window.place(owls).expect("the place");
+            let about = place.settings().and_then(crate::ServerSettings::about);
+            about.is_some_and(|about| about.notice(place).is_some())
+        };
+        assert!(!shown(&window), "a server that does not offer the notice has no section");
+        crate::harness::offering(&mut window, clock, owls, &[Feature::OperatorNotice]);
+        assert!(shown(&window), "one that offers it, to an account holding MANAGE_SERVER");
+        let member = [Grant::ManageMembers].into_iter().collect();
+        let standing = crate::place::SessionMessage::Standing { place: crate::harness::ADMIN_PLACE, grants: member };
+        crate::harness::tell(&mut window, clock, owls, crate::place::Message::Session(standing));
+        assert!(!shown(&window), "and none to one without it");
     }
 }

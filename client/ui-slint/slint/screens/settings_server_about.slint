@@ -40,10 +40,18 @@ export enum HostingShows {
     ready,
 }
 
+/// A field of the notice form.
+export enum NoticeFieldKind {
+    /// What the notice says.
+    message,
+    /// The link it may carry.
+    link,
+}
+
 /// Server settings › About, as Rust says it.
 export struct ServerAboutSheetView {
-    /// The operator's notice section, offered to its operators alone: its heading and line, the two fields and
-    /// their notes, and the two buttons.
+    /// The operator's notice section, offered to its operators alone on a server that has one: its heading and
+    /// line, the two fields and their notes, and the two buttons.
     has-notice: bool,
     notice-heading: string,
     notice-line: string,
@@ -51,6 +59,7 @@ export struct ServerAboutSheetView {
     notice-message: string,
     notice-placeholder: string,
     notice-left: string,
+    notice-message-note: NoteView,
     notice-link-label: string,
     notice-link: string,
     notice-link-note: NoteView,
@@ -94,8 +103,8 @@ export global ServerAboutSheet {
     /// A hosting field's text after an edit, and Enter in it; the address is place 0, the numbers follow.
     callback hosting-edited(index: int, text: string);
     callback hosting-saved(index: int);
-    /// A notice field's whole text after an edit: the message is place 0, the link place 1.
-    callback notice-edited(field: int, text: string);
+    /// A notice field's whole text after an edit.
+    callback notice-edited(field: NoticeFieldKind, text: string);
     /// "Save notice" and "Remove the notice".
     callback notice-saved();
     callback notice-removed();
@@ -149,14 +158,16 @@ export component ServerAboutPage inherits PageStack {
                 spacing: Size.space-m;
                 NamedField {
                     name: ServerAboutSheet.view.notice-message-label;
+                    note: ServerAboutSheet.view.notice-message-note;
                     TextArea {
                         min-height: Size.notice-message-height;
                         text: ServerAboutSheet.view.notice-message;
                         label: ServerAboutSheet.view.notice-message-label;
                         placeholder: ServerAboutSheet.view.notice-placeholder;
                         counter: ServerAboutSheet.view.notice-left;
+                        invalid: ServerAboutSheet.view.notice-message-note.tone == NoteTone.refusal;
                         edited(text) => {
-                            ServerAboutSheet.notice-edited(0, text);
+                            ServerAboutSheet.notice-edited(NoticeFieldKind.message, text);
                         }
                     }
                 }
@@ -173,7 +184,7 @@ export component ServerAboutPage inherits PageStack {
                             placeholder: "https://";
                             invalid: ServerAboutSheet.view.notice-link-note.tone == NoteTone.refusal;
                             edited(text) => {
-                                ServerAboutSheet.notice-edited(1, text);
+                                ServerAboutSheet.notice-edited(NoticeFieldKind.link, text);
                             }
                         }
                     }

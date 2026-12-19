@@ -4536,6 +4536,7 @@ fn server_settings() -> (Window, PlaceId) {
     let spoke = proto::chatkord_v1::ProtoVersion { major: 1, minor: 0 };
     tell(&mut window, id, PlaceMessage::Server(screens::ServerMessage::Spoke(spoke)));
     harness::every_switch_on(&mut window, &Clock(Instant::now()), id);
+    harness::offering(&mut window, &Clock(Instant::now()), id, &[proto::chatkord_v1::Feature::OperatorNotice]);
     window.update(WindowMessage::Pick(id, Pick::Page(screens::Page::Overview)), now());
     (window, id)
 }
@@ -4703,6 +4704,7 @@ fn the_notice_section_is_the_operators_own() {
     let size = tall();
     let mut window = listed(voices());
     let id = first(&window);
+    harness::offering(&mut window, &Clock(Instant::now()), id, &[proto::chatkord_v1::Feature::OperatorNotice]);
     let notice = screens::ServerNotice {
         id: "1".repeat(32),
         message: "Back by 10:15.".into(),

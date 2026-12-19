@@ -1550,7 +1550,10 @@ fn a_notice_with_a_link_offers_learn_more() {
     let bar = part(&drawn, "NoticeBar");
     let more = control_in(&drawn, &bar, AccessibleRole::Button, &WORDS.phrase(Phrase::LearnMore));
     click(&drawn, more.centre);
-    let opened = |message: &WindowMessage| matches!(message, WindowMessage::Clicked(_, screens::Clicked::Link(link)) if link == "https://example.invalid");
+    let opened = |message: &WindowMessage| {
+        let WindowMessage::Clicked(_, screens::Clicked::Link(link)) = message else { return false };
+        link == "https://example.invalid"
+    };
     assert!(said(&drawn).iter().any(opened), "Learn more goes through the window's warning about leaving");
     for scheme in design::Scheme::ALL {
         drawn_at(noticed(message, Some("https://example.invalid")), scheme, SIZE)

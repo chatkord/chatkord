@@ -339,10 +339,9 @@ pub(super) fn show(window: &Window, ui: &AppWindow, held: &Held) {
         | Panel::Settings
         | Panel::Account => {}
     }
-    // The operator's notice, atop the whole area, under the connection bar when both show. A clock that cannot be
-    // read shows the notice as it is kept.
+    // The operator's notice, atop the whole area, under the connection bar when both show.
     kept.notice_link = None;
-    if let Some(notice) = OperatorNotice::of(place, window.wall().unwrap_or(i64::MIN)) {
+    if let Some(notice) = OperatorNotice::of(place, window.wall()) {
         view.notice = NoticeBarView {
             text: said(&notice.message),
             link_label: if notice.link.is_some() { phrase(words, Phrase::LearnMore) } else { SharedString::default() },

@@ -428,6 +428,7 @@ const SCREENS: &[Screen] = &[
         then: rules_masked,
         press: Some(Reach::Point(RULES_SHOWN, 0)),
     },
+    Screen { name: "messages.link.bracketed", fixture: Fixture::OwlsGeneral, then: links_bracketed, press: None },
     Screen { name: "dialog.link", fixture: Fixture::OwlsGeneral, then: rules_link_pressed, press: None },
     Screen { name: "dialog.profile", fixture: Fixture::OwlsGeneral, then: grace_profile, press: None },
     Screen {
@@ -884,6 +885,10 @@ fn custom(name: &str) -> screens::chat::MarkKind {
 }
 
 const RULES_LINK: &str = "https://games.example.invalid/rules";
+
+/// Bo's map pack, written `<…>` in the canvas's `messages.link.bracketed`, and Ada's old rules page after it.
+const MAPS_LINK: &str = "https://maps.example.invalid/pack-2";
+const OLD_LINK: &str = "https://games.example.invalid/old-rules";
 
 /// The canvas's #general: Monday's and yesterday's ends, then tonight's runs, with a pin on each of two days, the
 /// reactions on grace's question (this account's the thumb) and mira's reply to Bo.
@@ -2812,6 +2817,46 @@ fn rules_link_pressed(window: &mut Window) {
     rules_masked(window);
     let owls = owls_of(window);
     window.update(WindowMessage::Clicked(owls, screens::Clicked::Link(RULES_LINK.into())), moment());
+}
+
+/// Bo's and Ada's links written `<https://…>`: drawn as links without their brackets, Bo's one plain link keeping
+/// its card, Ada's earning none, and the draft below holding a bracketed link the composer previews nothing for.
+fn links_bracketed(window: &mut Window) {
+    let owls = owls_of(window);
+    let grace = said(11, "grace", tonight(21, 2), "anything to read before Thursday?");
+    let mut bo = marked(
+        12,
+        "bo",
+        tonight(21, 5),
+        &format!("rules {RULES_LINK} and maps <{MAPS_LINK}>"),
+        &[(RULES_LINK, screens::chat::MarkKind::Link), (MAPS_LINK, screens::chat::MarkKind::Link)],
+    );
+    bo.preview = Some(screens::chat::Card {
+        url: RULES_LINK.into(),
+        host: "games.example.invalid".into(),
+        title: "House rules for Thursday night".into(),
+        description: "Who brings the board, how scoring works when someone leaves early, and the snack rota.".into(),
+        picture: Some(screens::chat::CardPicture {
+            file: DICE.file,
+            width: 1600,
+            height: 1200,
+            thumbnail: DICE.thumbnail,
+        }),
+    });
+    let draft = format!("the old page is <{OLD_LINK}>, ignore it");
+    let ada = marked(13, ME, tonight(21, 7), &draft, &[(OLD_LINK, screens::chat::MarkKind::Link)]);
+    let page = screens::chat::Page { messages: vec![grace, bo, ada], older: false, newer: false, revision: 100 };
+    at(
+        window,
+        owls,
+        PlaceMessage::Discussion(screens::DiscussionMessage::Page {
+            timeline: screens::harness::general_timeline(),
+            end: None,
+            page: Ok(page),
+        }),
+    );
+    at(window, owls, PlaceMessage::Server(screens::ServerMessage::FileReady(DICE.thumbnail)));
+    at(window, owls, PlaceMessage::Discussion(screens::DiscussionMessage::Draft(draft)));
 }
 
 /// grace's card opened from the members column, her profile read.

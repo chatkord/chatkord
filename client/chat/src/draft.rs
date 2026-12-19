@@ -564,6 +564,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bracketed_link_gets_no_card() {
+        let first = |text: &str| Draft::new(text).first_link();
+        assert_eq!(first("the old page is <https://games.example.invalid/old-rules>, ignore it"), None);
+        assert_eq!(
+            first("rules <https://games.example.invalid/rules> and maps https://maps.example.invalid/pack-2"),
+            Some("https://maps.example.invalid/pack-2".into()),
+            "the unbracketed one still gets the card"
+        );
+    }
+
+    #[test]
     fn the_link_a_preview_is_made_of_is_the_first_one_and_an_https_one() {
         let first = |text: &str| Draft::new(text).first_link();
         assert_eq!(

@@ -44,6 +44,8 @@ pub struct Style {
     pub table: Option<TableId>,
     /// In the shown text of a masked link `[text](url)`, which opens its target; none outside one.
     pub masked: Option<MaskedId>,
+    /// Written as `<https://…>`: its brackets stand outside the link and are not drawn, and the link earns no card.
+    pub bracketed: bool,
 }
 
 /// One masked link of a body: every run of its shown text carries it, and the body holds its target.
@@ -242,7 +244,8 @@ enum Token {
     Code(Range<usize>),
     /// A fenced block: its shown content and the language word its fence named.
     Block(Range<usize>, Option<Range<usize>>),
-    Mark(usize),
+    /// A mark: its index, and whether the text writes it as an autolink `<https://…>`, its brackets left out.
+    Mark(usize, bool),
     /// A masked link, by its place among the body's.
     Masked(usize),
     Time(Range<usize>, Time),
@@ -430,7 +433,7 @@ fn tokens(
             continue;
         }
         if let Some(mark) = scan.mark_at(at) {
-            out.push((Token::Mark(mark), quote));
+            out.push((Token::Mark(mark, false), quote));
             at = marks.get(mark).map_or(text.len(), |range| range.end);
             continue;
         }
@@ -463,6 +466,16 @@ fn tokens(
             {
                 out.push((Token::Time(at..at + len, time), quote));
                 at += len;
+            }
+            // An autolink `<https://…>`: the brackets stand in the text and are not drawn, what they hold is the link.
+            '<' if let Some(mark) = scan.mark_at(at + 1)
+                && marks.get(mark).is_some_and(|range| {
+                    text.get(range.end..range.end + 1) == Some(">")
+                        && text.get(range.start..range.end).and_then(proto::rules::LinkTarget::parse).is_some()
+                }) =>
+            {
+                out.push((Token::Mark(mark, true), quote));
+                at = marks.get(mark).map_or(text.len(), |range| range.end) + 1;
             }
             '*' if next.is_some_and(|n| n == '\u{FE0F}' || n == '\u{20E3}') => {
                 push_text(&mut out, at..at + 1, quote);
@@ -563,9 +576,9 @@ impl Out<'_> {
                     self.masked(*form, style);
                     p += 1;
                 }
-                Some(Token::Mark(mark)) => {
+                Some(Token::Mark(mark, bracketed)) => {
                     if let Some(range) = self.marks.get(*mark) {
-                        self.push(range.clone(), style, Some(*mark));
+                        self.push(range.clone(), Style { bracketed: *bracketed, ..style }, Some(*mark));
                     }
                     p += 1;
                 }
@@ -777,6 +790,7 @@ mod tests {
                     (style.spoiler.is_some(), 'x'),
                     (style.emoji, 'e'),
                     (piece.mark.is_some(), 'm'),
+                    (style.bracketed, 'a'),
                 ]
                 .iter()
                 .filter(|(on, _)| *on)
@@ -1007,6 +1021,40 @@ c"
         assert_eq!(drawn("**@ada**", &[2..6]), "[@ada|bm]");
         assert_eq!(drawn("`@ada`", &[1..5]), "[@ada|cm]");
         assert_eq!(drawn("*a @b_c* d_", &[3..7]), "[a |i][@b_c|im][ d_|]");
+    }
+
+    #[test]
+    fn a_bracketed_link_is_a_link_without_its_brackets() {
+        let rules = "https://games.example.invalid/rules";
+        let bracketed = format!("see <{rules}> now");
+        let at = bracketed.find(rules).unwrap();
+        assert_eq!(
+            drawn(&bracketed, &[at..at + rules.len()]),
+            format!("[see |][{rules}|ma][ now|]"),
+            "the mark is the link, its brackets stand outside and are not drawn"
+        );
+        let plain = format!("see {rules} now");
+        assert_eq!(
+            drawn(&plain, &[4..4 + rules.len()]),
+            format!("[see |][{rules}|m][ now|]"),
+            "written plain, no flag"
+        );
+    }
+
+    #[test]
+    fn a_bracketed_link_in_code_stays_code() {
+        let rules = "https://games.example.invalid/rules";
+        let text = format!("try `<{rules}>` later");
+        let at = text.find(rules).unwrap();
+        assert_eq!(
+            drawn(&text, &[at..at + rules.len()]),
+            format!("[try |][<|c][{rules}|cm][>|c][ later|]"),
+            "a code span keeps its brackets and its code, marking nothing"
+        );
+        assert!(
+            pieces(&text, &[at..at + rules.len()]).iter().all(|piece| !piece.style.bracketed),
+            "nothing inside code reads as an autolink"
+        );
     }
 
     #[test]

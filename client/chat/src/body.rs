@@ -240,7 +240,7 @@ impl Body {
                 last = Some(id);
                 run.target
             }
-            (None, RunKind::Mark(MarkKind::Link)) => Some(run.text),
+            (None, RunKind::Mark(MarkKind::Link)) if !run.style.bracketed => Some(run.text),
             (None, RunKind::Mark(_) | RunKind::Plain) => None,
         })
     }

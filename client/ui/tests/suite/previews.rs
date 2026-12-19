@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use chat::Card;
+use chat::{Body, Card, Mark, MarkKind};
 use i_slint_backend_testing::AccessibleRole;
 use screens::harness::{self, ADA, Clock};
 use screens::{Clicked, DiscussionMessage, PREVIEW_PAUSE, PlaceMessage, PreviewMade, Window, WindowMessage};
@@ -16,6 +16,9 @@ const BUTTON: AccessibleRole = AccessibleRole::Button;
 const URL: &str = "https://blog.example.invalid/week-12";
 const HOST: &str = "blog.example.invalid";
 const TITLE: &str = "Game night, week 12: the long campaign begins";
+const RULES: &str = "https://games.example.invalid/rules";
+const MAPS: &str = "https://maps.example.invalid/pack-2";
+const OLD: &str = "https://games.example.invalid/old-rules";
 
 #[test]
 fn a_press_on_the_card_opens_the_link() {
@@ -116,6 +119,65 @@ fn the_link_preview_card_is_the_reference_with_a_picture_and_without() {
             &format!("chat-preview{state}"),
         );
     }
+}
+
+/// `text` as a body with every address in `addresses` marked a link, as the server tells it.
+fn linked(text: String, addresses: &[&str]) -> Body {
+    let marks = addresses
+        .iter()
+        .map(|address| {
+            let at = text.split(*address).next().expect("in the text").chars().count();
+            Mark { range: at..at + address.chars().count(), kind: MarkKind::Link }
+        })
+        .collect();
+    Body::new(text, marks).expect("marks in the text")
+}
+
+/// The canvas's `messages.link.bracketed`: Bo's second link and Ada's written `<…>`, drawn as links without their
+/// brackets, Bo's one plain link keeping its card, Ada's earning none, and a bracketed link typed in the draft.
+#[test]
+fn messages_link_bracketed_is_the_reference_in_both_schemes() {
+    use proto::files::FileId;
+    use screens::ServerMessage;
+
+    let clock = Clock(Instant::now());
+    let (mut window, owls) = harness::chatting(&clock);
+    harness::every_switch_on(&mut window, &clock, owls);
+    let grace = harness::said(11, 11, "grace", "anything to read before Thursday?");
+    let bo_text = format!("rules {RULES} and maps <{MAPS}>");
+    let mut bo = harness::said(12, 12, "bo", &bo_text);
+    bo.body = Some(linked(bo_text, &[RULES, MAPS]));
+    let thumbnail = FileId::from_bytes([7; FileId::LEN]);
+    bo.preview = Some(Card {
+        url: RULES.into(),
+        host: "games.example.invalid".into(),
+        title: "House rules for Thursday night".into(),
+        description: "Who brings the board, how scoring works when someone leaves early, and the snack rota.".into(),
+        picture: Some(chat::CardPicture {
+            file: FileId::from_bytes([8; FileId::LEN]),
+            width: 1600,
+            height: 1200,
+            thumbnail,
+        }),
+    });
+    let ada_text = format!("the old page is <{OLD}>, ignore it");
+    let mut ada = harness::said(13, 13, ADA, &ada_text);
+    ada.body = Some(linked(ada_text.clone(), &[OLD]));
+    let page = chat::Page { messages: vec![grace, bo, ada], older: false, newer: false, revision: 13 };
+    harness::tell(&mut window, &clock, owls, harness::first_page(page));
+    harness::tell(&mut window, &clock, owls, PlaceMessage::Server(ServerMessage::FileReady(thumbnail)));
+    harness::tell(&mut window, &clock, owls, harness::discussion(DiscussionMessage::Draft(ada_text)));
+    let mut drawn = shown(window);
+    for painted in drawn.shown.painted() {
+        if matches!(painted, ui::Painted::Picture { picture, .. } if picture == thumbnail) {
+            drawn.shown.picture(&painted, scene(400, 300));
+        }
+    }
+    crate::common::part_both(
+        &mut drawn,
+        &ui::headless::Part::component("MessageList").span(ui::headless::Part::component("Bottom")),
+        "messages-link-bracketed",
+    );
 }
 
 /// The bar over the composer once the preview is made and while the link is read is the reference in both schemes.
